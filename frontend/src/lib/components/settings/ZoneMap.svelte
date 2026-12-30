@@ -17,8 +17,8 @@
    * itself.
    */
   import { onMount, type Snippet } from 'svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReasonInline } from '$lib/utils/errors';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReasonInline } from '#lib/utils/errors.ts';
   import {
     bandAtX,
     chooseHour as chooseHourZone,
@@ -35,9 +35,9 @@
     loadZoneMap,
     loadZoneHours,
     type ZoneMapData
-  } from '$lib/settings/zoneMap';
-  import { dateStyle, hopsMinute } from '$lib/utils/dateTime';
-  import { hoverCardAtPointer } from '$lib/utils/hoverCard';
+  } from '#lib/settings/zoneMap.ts';
+  import { dateStyle, hopsMinute } from '#lib/utils/dateTime.ts';
+  import { hoverCardAtPointer } from '#lib/utils/hoverCard.ts';
 
   interface Props {
     /** The row's zone now: its unsaved pick, else the saved one (its hour is shaded on the map). */

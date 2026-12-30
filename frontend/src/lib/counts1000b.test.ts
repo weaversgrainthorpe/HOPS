@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence } from '$lib/utils/backupRetention';
-import { hiddenTickedMessage } from '$lib/settings/discoverySelection';
-import { alsoAffectedText } from '$lib/settings/alsoAffected';
-import { importProblems } from '$lib/utils/importResult';
-import type { BackupRetention } from '$lib/utils/api';
-import type { ImportResult } from '$lib/utils/importResult';
-import type { AlsoAffected } from '$lib/utils/api';
-import { domainSummary } from '$lib/settings/domainLinks';
-import { missingAssetsWarning } from '$lib/utils/exportResult';
+import { retentionSentence } from '#lib/utils/backupRetention.ts';
+import { hiddenTickedMessage } from '#lib/settings/discoverySelection.ts';
+import { alsoAffectedText } from '#lib/settings/alsoAffected.ts';
+import { importProblems } from '#lib/utils/importResult.ts';
+import type { BackupRetention } from '#lib/utils/api.ts';
+import type { ImportResult } from '#lib/utils/importResult.ts';
+import type { AlsoAffected } from '#lib/utils/api.ts';
+import { domainSummary } from '#lib/settings/domainLinks.ts';
+import { missingAssetsWarning } from '#lib/utils/exportResult.ts';
 
 // Task 179 review round 3, the sweep: counts in these messages over 999 are in the one number style (formatCount).
 describe('more counts over 999', () => {

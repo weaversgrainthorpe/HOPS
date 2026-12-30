@@ -10,14 +10,14 @@
   // No silent failures: every URL that is refused (validation) or fails to
   // load (preload error) is passed to onError, and when nothing can be shown
   // the fallback colour is drawn instead of a blank.
-  import type { Background } from '$lib/types';
-  import { presetUrl } from '$lib/utils/presetUrl';
+  import type { Background } from '#lib/types/index.ts';
+  import { presetUrl } from '#lib/utils/presetUrl.ts';
   import { slideshowInterval, slideshowTransitionDuration } from './backgroundTiming';
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
   import { untrack } from 'svelte';
   import { isDrawableBackground, cssUrl } from './backgroundUrl';
-  import { config } from '$lib/stores/config';
-  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
+  import { config } from '#lib/stores/config.ts';
+  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '#lib/backgrounds/backgroundPointer.ts';
 
   interface Props {
     background?: Background;

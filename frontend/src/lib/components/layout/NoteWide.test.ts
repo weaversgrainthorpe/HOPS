@@ -2,17 +2,17 @@
 // has the folder's width handle (only the right edge), and no other tile has one; on a phone a wide note is
 // the full width. Every note shape draws, Plain draws the tile's own surface.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection, selectedNodes } from '$lib/stores/nodeSelection';
-import { NOTE_SHAPES } from '$lib/layout/geometry';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { clearSelection, selectedNodes } from '#lib/stores/nodeSelection.ts';
+import { NOTE_SHAPES } from '#lib/layout/geometry.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 let width = 1920;
 class FakeRO {

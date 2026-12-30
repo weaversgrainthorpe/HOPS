@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { isWholeDashboard } from '$lib/types/layout';
-  import OneIcon from '$lib/components/shared/OneIcon.svelte';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { suggestDashboardPath, dashboardPathProblem } from '$lib/utils/dashboardPath';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
+  import OneIcon from '#lib/components/shared/OneIcon.svelte';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { suggestDashboardPath, dashboardPathProblem } from '#lib/utils/dashboardPath.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   // Discovery "Promote to tiles": where the new tiles land. Pick a
   // tab (one folder per category is created there, an existing top-level
   // folder with that category's name is reused) or any existing folder at
@@ -12,10 +12,10 @@
   // unsaved (parked) draft is refused here, with the reason (beingEditedRefusal).
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from '../editor/DestinationTree.svelte';
-  import { dashboards } from '$lib/stores/config';
-  import type { PromoteTarget } from '$lib/utils/api';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import { beingEditedRefusal } from '$lib/stores/editSession';
+  import { dashboards } from '#lib/stores/config.ts';
+  import type { PromoteTarget } from '#lib/utils/api.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import { beingEditedRefusal } from '#lib/stores/editSession.ts';
 
   /** A category in the selection: its ref, name, icon (its pointer with its entry; none: undefined) and count. */
   interface Category { ref: string; label: string; icon: PictureEntry | undefined; count: number }

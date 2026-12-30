@@ -6,11 +6,11 @@
    * it (the same rules and messages), so the restored HOPS has it from its first moment. The "Also affected" line
    * reads as the other questions' does (readAlsoAffected). Restore stays dimmed until both boxes are filled and match.
    */
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '$lib/utils/validation';
-  import { readAlsoAffected, CHECKING_TEXT } from '$lib/settings/alsoAffected';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PasswordField from '#lib/components/shared/PasswordField.svelte';
+  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '#lib/utils/validation.ts';
+  import { readAlsoAffected, CHECKING_TEXT } from '#lib/settings/alsoAffected.ts';
   import { onMount } from 'svelte';
 
   let {

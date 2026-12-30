@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import QRCodeModal from './QRCodeModal.svelte';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 
 const dashboard = {
 	id: 'sample',

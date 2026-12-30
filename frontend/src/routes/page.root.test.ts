@@ -4,20 +4,20 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 // "/" shows a dashboard: it redirects to the first one; with none it says so and
 // offers Settings; a failed load or migration is shown as such, never as "no dashboards".
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	getConfig: vi.fn(() => new Promise(() => {})),
 	getBackendVersion: vi.fn(async () => ({ version: 'test' }))
 }));
 
 import { goto } from '$app/navigation';
-import { config, configLoading, configError, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
-import { isAuthenticated } from '$lib/stores/auth';
-import { backendStatus } from '$lib/stores/backendStatus';
-import { getBackendVersion } from '$lib/utils/api';
-import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+import { config, configLoading, configError, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import { getBackendVersion } from '#lib/utils/api.ts';
+import { REPORT_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 import Page from './+page.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 
@@ -46,7 +46,7 @@ describe('/ (the home page)', () => {
 		configLoading.set(false);
 		render(Page);
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledTimes(1));
-		expect(gotoMock).toHaveBeenCalledWith('/first', { replaceState: true });
+		expect(gotoMock).toHaveBeenCalledWith('/first', { replace: true });
 	});
 
 	it('a redirect that fails says so, with a plain link to the dashboard (never "Opening…" forever, never the raw reason)', async () => {
@@ -105,7 +105,7 @@ describe('/ (the home page)', () => {
 		config.set({ ...doc([{ id: 'k', name: 'Kitchen', path: '/kitchen', position: 2 }]), signedOutView: true });
 		configLoading.set(false);
 		render(Page);
-		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/kitchen', { replaceState: true }));
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/kitchen', { replace: true }));
 	});
 
 	it('signed out with every dashboard Admin only: says so, Sign in on a wider screen, no Settings', async () => {
@@ -148,7 +148,7 @@ describe('/ (the home page)', () => {
 		]));
 		configLoading.set(false);
 		render(Page);
-		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/home', { replaceState: true }));
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/home', { replace: true }));
 		expect(gotoMock).toHaveBeenCalledTimes(1);
 	});
 

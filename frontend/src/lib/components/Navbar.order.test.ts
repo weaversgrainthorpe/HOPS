@@ -3,25 +3,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 
-vi.mock('$app/stores', async () => {
-	const { readable, writable } = await import('svelte/store');
-	return {
-		page: writable({
-			url: new URL('http://localhost/d'),
-			params: { dashboard: 'd' },
-			route: { id: '/[dashboard]' },
-			status: 200,
-			error: null,
-			data: {},
-			form: undefined
-		}),
-		navigating: readable(null),
-		updated: readable(false)
-	};
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	logout: vi.fn(async () => {}),
 	// What HOPS last heard from GitHub (the About dot): 'current' unless a test says 'newer'.
 	getLatestVersion: vi.fn(async () => ({ state: latest.state, latest: '9.9.9', url: 'https://example.invalid/release' })),
@@ -35,14 +20,13 @@ const signedOutDoc = vi.hoisted(() => () => ({
 	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
-import { config } from '$lib/stores/config';
-import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/auth';
-import { editMode } from '$lib/stores/editMode';
-import { resetEditSessionForTests } from '$lib/stores/editSession';
-import { textSize } from '$lib/stores/textSize';
-import { page } from '$app/stores';
+import { config } from '#lib/stores/config.ts';
+import { isAuthenticated, mustChangePassword, authUnknown } from '#lib/stores/auth.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { textSize } from '#lib/stores/textSize.ts';
 import Navbar from './Navbar.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 function doc(): Config {
 	return {
@@ -73,7 +57,7 @@ beforeEach(() => {
 	textSize.set('medium');
 	latest.state = 'current';
 	config.set(doc());
-	(page as any).set(dashPage);
+	setPage(dashPage);
 	setWidth(1000);
 });
 afterEach(() => {
@@ -105,7 +89,7 @@ describe('top bar order (Task 125)', () => {
 	});
 
 	it('on a Settings page: no pencil; Help, About, Settings, Sign out in order', () => {
-		(page as any).set({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
+		setPage({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
 		render(Navbar, {});
 		expect(after(names(), 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', "Settings (you're signed in)", 'Sign out']);
 	});
@@ -137,7 +121,7 @@ describe('top bar order (Task 125)', () => {
 
 	it('signed out on a Settings page (its sign-in): Help and About are there too', () => {
 		isAuthenticated.set(false);
-		(page as any).set({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
+		setPage({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
 		render(Navbar, {});
 		expect(after(names(), 'Theme settings').slice(0, 3)).toEqual(['Theme settings', 'Help', 'About HOPS']);
 	});

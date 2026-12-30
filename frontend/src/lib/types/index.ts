@@ -1,5 +1,5 @@
 import type { TreeConfig } from './layout';
-import type { Notice } from '$lib/generated/wire';
+import type { Notice } from '#lib/generated/wire.ts';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -20,7 +20,7 @@ export interface DashboardSettings {
  * behind (no inherit form). `kind` is 'colour', 'picture' or 'slideshow'; a picture is a pointer (a built-in's key,
  * "preset:<file>", or "yours:<id>"), drawn by backgroundPointer.ts.
  */
-export type { Background } from '$lib/generated/wire';
+export type { Background } from '#lib/generated/wire.ts';
 
 /** GET /api/config: the stored v3 document, plus the admin's notices. */
 export interface Config extends TreeConfig {

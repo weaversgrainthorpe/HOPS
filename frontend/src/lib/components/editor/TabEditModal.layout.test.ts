@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
+import { editMode } from '#lib/stores/editMode.ts';
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { saveDashboardAsNew } from './api';
-import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
-import type { TreeDashboard } from '$lib/types/layout';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY } from '#lib/generated/wire.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Phase 3.9 b11: the conflict banner's "Save as a new dashboard" sends the whole draft to POST /api/dashboards as a
 // save sends it ({format, dashboard}), with exactly the answer-only fields left out (the generated list), and no

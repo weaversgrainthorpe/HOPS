@@ -5,12 +5,12 @@
    * (R2, "Who is told why"). A list inside a page that didn't load is LoadError's.
    */
   import type { Snippet } from 'svelte';
-  import Icon from '@iconify/svelte';
   import ActionButton from './shared/ActionButton.svelte';
-  import { backendStatus, isBackendOffline } from '$lib/stores/backendStatus';
-  import { toldWhy } from '$lib/stores/auth';
-  import { HOPS_UNREACHABLE, endSentence } from '$lib/utils/errors';
-  import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+  import FailedCard from './FailedCard.svelte';
+  import { backendStatus, isBackendOffline } from '#lib/stores/backendStatus.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
+  import { HOPS_UNREACHABLE, endSentence } from '#lib/utils/errors.ts';
+  import { ISSUES_ADDRESS, REPORT_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 
   interface Props {
     /** What didn't load, as it finishes "Couldn't load …": "your dashboards", "this dashboard", its name. */
@@ -24,7 +24,7 @@
     /** In place of Retry. */
     actions?: Snippet;
   }
-  let { what, reason, onretry, title, actions }: Props = $props();
+  let { what, reason, onretry, title, actions: given }: Props = $props();
 
   function retry() {
     backendStatus.check();
@@ -32,11 +32,9 @@
   }
 </script>
 
-<div class="card load-failed" role="alert" data-testid="load-failed">
-  <Icon icon={$isBackendOffline ? 'mdi:cloud-off-outline' : 'mdi:alert-circle-outline'} width="32" />
-  <h1>{title ?? `Couldn't load ${what}`}</h1>
+<FailedCard title={title ?? `Couldn't load ${what}`} icon={$isBackendOffline ? 'mdi:cloud-off-outline' : undefined}>
   {#if !$toldWhy}
-    <p>{actions ? "It can't be opened right now. Try again in a minute." : 'HOPS can\'t show this right now. Click Retry in a minute.'}</p>
+    <p>{given ? "It can't be opened right now. Try again in a minute." : 'HOPS can\'t show this right now. Click Retry in a minute.'}</p>
   {:else}
     <p>{endSentence(reason)}</p>
     {#if $backendStatus.status === 'offline'}
@@ -46,47 +44,11 @@
            as the can't-start page does (review R27-3). -->
       <p>
         The HOPS server was reached but answered with an error. Click Retry. If it keeps happening, please report it at
-        <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>, {REPORT_WITH_LOG_FILE}.
+        <a href="https://{ISSUES_ADDRESS}">{ISSUES_ADDRESS}</a>, {REPORT_WITH_LOG_FILE}.
       </p>
     {/if}
   {/if}
-  <div class="actions">
-    {#if actions}{@render actions()}{:else}<ActionButton action="retry" onclick={retry} />{/if}
-  </div>
-</div>
-
-<style>
-  .card {
-    max-width: 440px;
-    margin: 4rem auto 0;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  /* The picture alone: the button's own icon keeps the button's colour. */
-  .card > :global(svg) {
-    color: var(--color-error);
-  }
-
-  h1 {
-    margin: 0;
-    font-size: var(--font-h1);
-  }
-
-  p {
-    margin: 0;
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-  }
-
-  .actions {
-    margin: 0.5rem 0;
-  }
-
-  .actions :global(.action-btn) {
-    min-height: 44px;
-  }
-</style>
+  {#snippet actions()}
+    {#if given}{@render given()}{:else}<ActionButton action="retry" onclick={retry} />{/if}
+  {/snippet}
+</FailedCard>

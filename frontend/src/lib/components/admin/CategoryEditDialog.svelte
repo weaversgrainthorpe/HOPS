@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { MAX_NAME_CHARS } from '$lib/generated/limits';
-  import { errorReason } from '$lib/utils/errors';
+  import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
    * row of the Manage categories dialog (CategoryManagerDialog › YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
@@ -16,14 +16,14 @@
    *   - Cancel and Save; nothing changed: it closes without saving;
    *   - a failed save stays open and says `Couldn't save "Name": …`.
    */
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import TileIconField from '$lib/components/admin/TileIconField.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { nameProblem } from '$lib/icons/iconManage';
-  import { editTitle } from '$lib/utils/editTitle';
-  import { categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
-  import type { PictureEntry } from '$lib/generated/wire';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import TileIconField from '#lib/components/admin/TileIconField.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { nameProblem } from '#lib/icons/iconManage.ts';
+  import { editTitle } from '#lib/utils/editTitle.ts';
+  import { categoryIconTitle, type CategoryKind } from '#lib/icons/categoryIcon.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
 
   /** `entry`: the category's icon, a pointer with its entry (`ref` "" when none is chosen), sent as it is. */
   export type EditableCategory = { id: string; name: string; entry?: PictureEntry };

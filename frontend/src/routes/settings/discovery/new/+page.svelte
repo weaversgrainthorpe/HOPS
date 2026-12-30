@@ -1,21 +1,21 @@
 <script lang="ts">
-  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
-  import { formatCount } from '$lib/utils/formatCount';
-  import BackLink from '$lib/components/shared/BackLink.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { errorReason, withLead } from '$lib/utils/errors';
+  import RemovableChip from '#lib/components/shared/RemovableChip.svelte';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import BackLink from '#lib/components/shared/BackLink.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { errorReason, withLead } from '#lib/utils/errors.ts';
   import { onDestroy, onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
-  import { pageUnsaved } from '$lib/stores/editSession';
+  import { pageUnsaved } from '#lib/stores/editSession.ts';
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
-  import { toast } from '$lib/stores/toast';
-  import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
-  import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
-  import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, normaliseDomain } from '$lib/settings/domainLinks';
-  import { effectiveHostCount, ipToInt, parseTarget, scanSeenFrom, targetProblem, targetSets, targetsProblem, type OwnAddress } from '$lib/settings/discoveryTargets';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '#lib/utils/api.ts';
+  import { LATEST_SCAN_PAGE } from '#lib/settings/fileSites.ts';
+  import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, normaliseDomain } from '#lib/settings/domainLinks.ts';
+  import { effectiveHostCount, ipToInt, parseTarget, scanSeenFrom, targetProblem, targetSets, targetsProblem, type OwnAddress } from '#lib/settings/discoveryTargets.ts';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
   // ("10.0.0.1-50" shorthand or "10.0.0.1-10.0.0.50" full), or a single
@@ -41,7 +41,7 @@
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
+      goto('/settings', { replace: true }); // logged out: Settings asks for the password in place
       return;
     }
     // Pre-fill from URL params if present (the "Edit & re-scan" flow
@@ -148,7 +148,7 @@
   }
 
   // The effective host count: (union of includes) − (union of excludes), as the server's
-  // expandTargets counts it ($lib/settings/discoveryTargets).
+  // expandTargets counts it (#lib/settings/discoveryTargets).
   const rangeSets = $derived(targetSets(targets));
 
   const effectiveCount = $derived(effectiveHostCount(rangeSets));

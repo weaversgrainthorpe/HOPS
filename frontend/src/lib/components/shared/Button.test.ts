@@ -96,8 +96,8 @@ describe('Button component', () => {
 describe('T6: the one disabled look — dimmed and greyed, never a dashed edge', async () => {
 	const { readFileSync } = await import('node:fs');
 	const { join, resolve } = await import('node:path');
-	const { contrastRatio } = await import('$lib/utils/colorContrast');
-	const { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } = await import('$lib/stores/theme');
+	const { contrastRatio } = await import('#lib/utils/colorContrast.ts');
+	const { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } = await import('#lib/stores/theme.ts');
 	const src = (f: string) => readFileSync(join(resolve(process.cwd(), 'src'), f), 'utf8');
 	const app = src('app.css');
 

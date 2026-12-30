@@ -14,10 +14,10 @@
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
   import SourceTag from './SourceTag.svelte';
-  import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
-  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
+  import type { RowChange } from '#lib/components/admin/ReportRowActions.svelte';
+  import type { BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
   import UsagePlaces from './UsagePlaces.svelte';
-  import type { UsagePart, UsagePlace } from '$lib/usage/places';
+  import type { UsagePart, UsagePlace } from '#lib/usage/places.ts';
 
   interface Props extends Omit<HTMLLiAttributes, 'children'> {
     /** The whole name (tooltip, accessible name, and what Enter or a click shows). */

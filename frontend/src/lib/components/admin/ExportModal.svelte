@@ -3,13 +3,13 @@
   // exports what is SAVED: with unsaved changes in the edit session it says so, and offers Save. The
   // export itself is the one Settings › Dashboards uses (exportDashboards).
   import Icon from '@iconify/svelte';
-  import { countWords } from '$lib/utils/formatCount';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import { dashboards } from '$lib/stores/config';
-  import { dirty, save as saveDraft } from '$lib/stores/editSession';
-  import { exportDashboards, type ExportTarget } from '$lib/utils/exportDashboards';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import { dashboards } from '#lib/stores/config.ts';
+  import { dirty, save as saveDraft } from '#lib/stores/editSession.ts';
+  import { exportDashboards, type ExportTarget } from '#lib/utils/exportDashboards.ts';
 
   interface Props {
     onClose: () => void;

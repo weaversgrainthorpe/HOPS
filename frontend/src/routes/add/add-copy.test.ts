@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Task 49 (X1): "Copy the details" (after a hand-off got no answer) uses the shared copyText, one wording.
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
-vi.mock('$lib/utils/editPresence', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/editPresence')),
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
+vi.mock('#lib/utils/editPresence.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/editPresence.ts')),
   watchPresence: () => ({
     query: async () => new Map([['a', [{ tabKey: 'other', dashboardId: 'a', dirty: true, parked: false }]]]),
     handOff: async () => 'timeout',
@@ -14,27 +14,21 @@ vi.mock('$lib/utils/editPresence', async () => ({
     close: () => {}
   })
 }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  return {
-    page: writable({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example'), params: {}, route: { id: '/add' } }),
-    navigating: writable(null),
-    updated: writable(false)
-  };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example'), params: {}, route: { id: '/add' } });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: () => {}, beforeNavigate: () => {} }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getConfig: vi.fn(),
   saveDashboard: vi.fn(),
   lookupAddress: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
-import { config, configLoading, resetPartialLoadingForTests, configError, layoutStale } from '$lib/stores/config';
-import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
-import type { Config } from '$lib/types';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { config, configLoading, resetPartialLoadingForTests, configError, layoutStale } from '#lib/stores/config.ts';
+import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
+import type { Config } from '#lib/types/index.ts';
 import AddPage from './+page.svelte';
 
 const whole = (): Config =>

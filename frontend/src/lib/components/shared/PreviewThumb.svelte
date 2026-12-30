@@ -18,7 +18,7 @@
    */
   import type { Snippet } from 'svelte';
   import { onDestroy } from 'svelte';
-  import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard, visibleView } from '$lib/utils/hoverCard';
+  import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard, visibleView } from '#lib/utils/hoverCard.ts';
 
   interface Props {
     /** What the picture is: the button's name ("Preview Plex") and the popover's first line. */

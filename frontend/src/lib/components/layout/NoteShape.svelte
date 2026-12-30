@@ -19,13 +19,13 @@
    *    shown, so it is never cut off. The text's room never depends on it.
    */
   import { getContext } from 'svelte';
-  import type { NoteFold, NotePin as NotePinKind, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';
-  import { NOTE_OVERHANG_PX, noteReachesAbove, noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
-  import { noteFoldOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
+  import type { NoteFold, NotePin as NotePinKind, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '#lib/types/layout.ts';
+  import { NOTE_OVERHANG_PX, noteReachesAbove, noteRules, noteShapeParts } from '#lib/layout/noteShapePaths.ts';
+  import { noteFoldOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf } from '#lib/layout/geometry.ts';
   import NotePin from './NotePin.svelte';
-  import { tapeEdge } from '$lib/layout/tapeEdge';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
+  import { tapeEdge } from '#lib/layout/tapeEdge.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
 
   interface Props {
     shape: NoteShape;

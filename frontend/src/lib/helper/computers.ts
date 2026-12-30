@@ -8,8 +8,8 @@
 // line (the address, the code, the folder) is quoted for its shell, so no
 // character in a folder name or an address can change what the line does.
 
-import { agoText, isKnownTime, UNKNOWN_TIME } from '$lib/utils/dateTime';
-import { named } from '$lib/utils/untitled';
+import { agoText, isKnownTime, UNKNOWN_TIME } from '#lib/utils/dateTime.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /** The link protocol this HOPS speaks; a helper's hello names its own. */
 export const LINK_VERSION = 1;

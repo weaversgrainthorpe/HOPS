@@ -10,18 +10,18 @@
    * UsageGroup lists its places with it, and so do Removed pictures and Check database's outside
    * pictures (Task 195).
    */
-  import Button from '$lib/components/shared/Button.svelte';
-  import { formatCount } from '$lib/utils/formatCount';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   import ActionButton from './ActionButton.svelte';
   import ReportRow from './ReportRow.svelte';
-  import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
-  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
+  import type { RowChange } from '#lib/components/admin/ReportRowActions.svelte';
+  import type { BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
   import { goto } from '$app/navigation';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import { dashboardHref } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
-  import { errorReason } from '$lib/utils/errors';
-  import { PLACES_SHOWN, type UsagePlace } from '$lib/usage/places';
+  import { showOnDashboard } from '#lib/utils/showIt.ts';
+  import { dashboardHref } from '#lib/stores/config.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { PLACES_SHOWN, type UsagePlace } from '#lib/usage/places.ts';
 
   interface Props {
     places: UsagePlace[];

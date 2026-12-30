@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import Toast from './Toast.svelte';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { tick } from 'svelte';
 
 describe('Toast component', () => {

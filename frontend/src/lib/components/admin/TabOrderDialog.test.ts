@@ -1,33 +1,33 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn()
 }));
 // The leave guard lives in the layout (editSession's guardNavigation); tests play navigations through it.
 const nav = vi.hoisted(() => ({ goto: vi.fn(async (_h?: string) => {}), after: [] as (() => void)[] }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: () => {}, afterNavigate: (fn: () => void) => nav.after.push(fn) }));
-vi.mock('$lib/stores/confirmModal', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
   confirmChoice: vi.fn()
 }));
-vi.mock('$lib/stores/config', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/config.ts')),
   loadConfig: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { get } from 'svelte/store';
-import { loadConfig, config, configError, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '$lib/stores/config';
-import { PAGE_OUT_OF_DATE } from '$lib/utils/api';
-import { guardNavigation, guardUnload, pageUnsaved, session, setPageSave, undo, redo, apply as applyEdit } from '$lib/stores/editSession';
-import { confirmChoice } from '$lib/stores/confirmModal';
-import { draft } from '$lib/components/editor/editorTestKit';
-import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
+import { loadConfig, config, configError, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '#lib/stores/config.ts';
+import { PAGE_OUT_OF_DATE } from '#lib/utils/api.ts';
+import { guardNavigation, guardUnload, pageUnsaved, session, setPageSave, undo, redo, apply as applyEdit } from '#lib/stores/editSession.ts';
+import { confirmChoice } from '#lib/stores/confirmModal.ts';
+import { draft } from '#lib/components/editor/editorTestKit.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { setLayout, resetEditor, startSession } from '#lib/components/editor/editorTestKit.ts';
 import TabOrderDialog from './TabOrderDialog.svelte';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const save = api.saveDashboard as unknown as ReturnType<typeof vi.fn>;
 const load = loadConfig as unknown as ReturnType<typeof vi.fn>;

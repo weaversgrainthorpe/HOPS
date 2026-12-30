@@ -1,11 +1,11 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import { onMount, tick } from 'svelte';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { login, loginError, isLoggingIn } from '$lib/stores/auth';
+  import Button from '#lib/components/shared/Button.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import PasswordField from '#lib/components/shared/PasswordField.svelte';
+  import { login, loginError, isLoggingIn } from '#lib/stores/auth.ts';
 
   // Sign in without leaving the page: the dashboard pencil, and Settings (the gear). The password
   // goes through the auth store's login(), so the session cookie + CSRF flow is the same everywhere.

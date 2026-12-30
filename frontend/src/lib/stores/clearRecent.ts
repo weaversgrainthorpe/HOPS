@@ -1,6 +1,6 @@
 import { confirm } from './confirmModal';
 import { toast } from './toast';
-import { clearRecent } from '$lib/utils/recentTiles';
+import { clearRecent } from '#lib/utils/recentTiles.ts';
 
 /** Clear history (the Recently used row's menu, and Theme settings): asks first, as every Clear does. */
 export async function askClearRecent(): Promise<void> {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { THEME_PRESET_IDS, themeTokens, contrastRatio, TEXT_PRIMARY } from '$lib/stores/theme';
+import { THEME_PRESET_IDS, themeTokens, contrastRatio, TEXT_PRIMARY } from '#lib/stores/theme.ts';
 
 // Owner (Task 30 fix round 1): the Settings sidebar follows the theme. Its colours are the theme's
 // tokens (routes/settings/+layout.svelte), so the contrast it needs holds in every preset and mode.

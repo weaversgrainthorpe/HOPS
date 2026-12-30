@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { dateStyle, hopsNow } from '$lib/utils/dateTime';
-  import { named } from '$lib/utils/untitled';
-  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
-  import SearchField from '$lib/components/shared/SearchField.svelte';
-  import { errorReason, errorReasonInline, notSaved, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
+  import { dateStyle, hopsNow } from '#lib/utils/dateTime.ts';
+  import { named } from '#lib/utils/untitled.ts';
+  import ProgressBar from '#lib/components/shared/ProgressBar.svelte';
+  import SearchField from '#lib/components/shared/SearchField.svelte';
+  import { errorReason, errorReasonInline, notSaved, NO_REASON, NO_REASON_SHORT } from '#lib/utils/errors.ts';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -19,30 +19,30 @@
   // The list can be filtered and sorted; the
   // filters are this browser's convenience (localStorage), and work without it.
   import { onDestroy, onMount, untrack } from 'svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import TickAll from '$lib/components/shared/TickAll.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import TickAll from '#lib/components/shared/TickAll.svelte';
   import { get } from 'svelte/store';
   import {
     startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboard, ConflictError,
     type LinkCheck, type LinkCheckFailure
-  } from '$lib/utils/api';
-  import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '$lib/stores/config';
-  import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
+  } from '#lib/utils/api.ts';
+  import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '#lib/stores/config.ts';
+  import { dashboardsBeingEdited, beingEditedMessage } from '#lib/stores/editSession.ts';
   import {
     summaryText, notCheckedText, watchTiles, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
     reasonOptions, hiddenTickedText, type ResultView
-  } from '$lib/utils/linkCheck';
-  import { countWords as count, formatCount } from '$lib/utils/formatCount';
-  import { toast } from '$lib/stores/toast';
-  import { tileSetting } from '$lib/editor/statusChecks';
-  import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
+  } from '#lib/utils/linkCheck.ts';
+  import { countWords as count, formatCount } from '#lib/utils/formatCount.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { tileSetting } from '#lib/editor/statusChecks.ts';
+  import { deleteReportTiles, whereIsTile, reportPath } from '#lib/editor/reportActions.ts';
   import type { RowChange } from './ReportRowActions.svelte';
-  import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText } from '$lib/utils/frameCheck';
+  import ReportRow from '#lib/components/shared/ReportRow.svelte';
+  import { insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText } from '#lib/utils/frameCheck.ts';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 

@@ -4,8 +4,8 @@
 // can't, such as (?!abcd) or \1; one too complicated for HOPS to check quickly) is left to the server, whose
 // refusal the dialog shows as it comes.
 
-import type { DetectorRuleKind } from '$lib/generated/lists';
-import { countWords, formatCount } from '$lib/utils/formatCount';
+import type { DetectorRuleKind } from '#lib/generated/lists.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
 // The limits, also said by the dialog's hints under each field (one wording for each rule, review 3.7b R2).
 const MAX_NAME_LEN = 200;

@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // AU7: a setting changed in another tab (Date and time style, say) shows in this one when it comes
 // back, without a reload: once per real return (visible again, or focused after being away a few
 // seconds; never focus moving into an iframe tile), at most once per 30 s, never on a timer; a failed
 // re-read keeps the old values and says so once, with a lasting line until a read succeeds.
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ConflictError: actual.ConflictError,
     EditLeaseError: actual.EditLeaseError,
@@ -20,11 +20,11 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { config, loadConfig, refreshServerNotices, migrationFailure, migrationFailureKind, noticesStale, settingsStale, settingsReturn, signedOutButtonsHidden, configLoading, refreshSettingsOnReturn, RETURN_AWAY_MS, RETURN_GAP_MS } from './config';
 import { isOffline } from './network';
-import { noteKept } from '$lib/utils/swCache';
-import { dateStyle } from '$lib/utils/dateTime';
+import { noteKept } from '#lib/utils/swCache.ts';
+import { dateStyle } from '#lib/utils/dateTime.ts';
 import { toast } from './toast';
 
 function dash(id: string, extra: Partial<TreeDashboard> = {}): TreeDashboard {

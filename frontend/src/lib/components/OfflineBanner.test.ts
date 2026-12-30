@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { isOffline } from '$lib/stores/network';
-import * as configStore from '$lib/stores/config';
-import { keptAt, keptFailure, showingKept } from '$lib/stores/config';
-import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME, noteServerClock, forgetServerClock } from '$lib/utils/dateTime';
-import { pageUnsaved } from '$lib/stores/editSession';
-import { isAuthenticated } from '$lib/stores/auth';
-import * as network from '$lib/stores/network';
-import { backendStatus } from '$lib/stores/backendStatus';
+import { isOffline } from '#lib/stores/network.ts';
+import * as configStore from '#lib/stores/config.ts';
+import { keptAt, keptFailure, showingKept } from '#lib/stores/config.ts';
+import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME, noteServerClock, forgetServerClock } from '#lib/utils/dateTime.ts';
+import { pageUnsaved } from '#lib/stores/editSession.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import * as network from '#lib/stores/network.ts';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
 import OfflineBanner from './OfflineBanner.svelte';
 
 describe('OfflineBanner', () => {

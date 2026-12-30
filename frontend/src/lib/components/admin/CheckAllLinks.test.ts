@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     startLinkCheck: vi.fn(),
@@ -13,10 +13,10 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
-import * as api from '$lib/utils/api';
-import { config } from '$lib/stores/config';
-import type { Config } from '$lib/types';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { config } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
+import { toast } from '#lib/stores/toast.ts';
 import CheckAllLinks from './CheckAllLinks.svelte';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
@@ -392,7 +392,7 @@ describe('Check all links now', () => {
   });
 
   it('Delete for the ticked tiles: the ticked row\'s words, and its question says how many the filters hide', async () => {
-    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { confirmModalState, closeConfirmModal } = await import('#lib/stores/confirmModal.ts');
     const { get } = await import('svelte/store');
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
     render(CheckAllLinks);
@@ -414,7 +414,7 @@ describe('Check all links now', () => {
   });
 
   it('every ticked tile hidden by the filters: the question says "Neither is shown" (worded as Settings › Dashboards)', async () => {
-    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { confirmModalState, closeConfirmModal } = await import('#lib/stores/confirmModal.ts');
     const { get } = await import('svelte/store');
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), failure('b')] }));
     render(CheckAllLinks);

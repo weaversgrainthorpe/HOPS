@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isAuthenticated } from '$lib/stores/auth';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
 
   // A tile or folder whose saved data can't be drawn. It is named by its name (never its id: the
   // id goes to the console only, with the technical reason). Why, and what to do, are for the signed-in admin

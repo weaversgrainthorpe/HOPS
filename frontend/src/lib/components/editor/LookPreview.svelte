@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  import type { TextColorMode } from '$lib/generated/lists';
-  import { contrastRatio, deriveFolderColours } from '$lib/layout/folderColours';
+  import type { TextColorMode } from '#lib/generated/lists.ts';
+  import { contrastRatio, deriveFolderColours } from '#lib/layout/folderColours.ts';
 
   /** The light, neutral card every look preview sits on, in both themes. */
   export const PREVIEW_CARD = '#eef2f7';
@@ -31,8 +31,8 @@
    * slider. Decoration only (aria-hidden); the radio beside it is named by its label.
    */
   import FolderShapeView from '../layout/FolderShape.svelte';
-  import { shapeParts } from '$lib/layout/folderShapePaths';
-  import type { FolderShape, TabPosition } from '$lib/types/layout';
+  import { shapeParts } from '#lib/layout/folderShapePaths.ts';
+  import type { FolderShape, TabPosition } from '#lib/types/layout.ts';
 
   interface Props {
     shape: FolderShape;

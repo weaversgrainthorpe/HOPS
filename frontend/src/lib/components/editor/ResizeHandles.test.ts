@@ -1,24 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
 import { render, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
+import TabCanvas from '#lib/components/layout/TabCanvas.svelte';
 import EditToolbar from './EditToolbar.svelte';
-import DragLayer from '$lib/editor/drag/DragLayer.svelte';
-import { drag, setDragEnv, resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
-import { session, undo } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { toggleNode, clearSelection } from '$lib/stores/nodeSelection';
+import DragLayer from '#lib/editor/drag/DragLayer.svelte';
+import { drag, setDragEnv, resetDragForTests, setActiveTab } from '#lib/editor/drag/dragController.ts';
+import { session, undo } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { toggleNode, clearSelection } from '#lib/stores/nodeSelection.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn } from './editorTestKit';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 let width = 1440;
 class RO {

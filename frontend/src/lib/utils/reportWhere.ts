@@ -5,6 +5,9 @@ export const ABOUT_LABEL = 'About HOPS';
 /** About HOPS's link to the issues page (AboutModal). */
 export const REPORT_ISSUE_LABEL = 'Report issue';
 
+/** The issues page's address, for a page that gives it as a link because About HOPS may not open there. */
+export const ISSUES_ADDRESS = 'github.com/weaversgrainthorpe/HOPS/issues';
+
 /**
  * Where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12): its ⓘ button is in
  * the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu). The server's twin

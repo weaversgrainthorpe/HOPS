@@ -3,10 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 // Task 49 (X1): QR code Copy goes through the shared copyText (it works on plain http), one wording.
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
 
 import QRCodeModal from './QRCodeModal.svelte';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 
 const dashboard = { id: 'sample', name: 'Sample', path: '/sample-1' };
 function toasts() {

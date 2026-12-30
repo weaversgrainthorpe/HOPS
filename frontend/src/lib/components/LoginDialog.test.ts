@@ -4,15 +4,15 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	login: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { LoginError } from '$lib/utils/api';
-import { isAuthenticated, loginError } from '$lib/stores/auth';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { LoginError } from '#lib/utils/api.ts';
+import { isAuthenticated, loginError } from '#lib/stores/auth.ts';
+import { toast } from '#lib/stores/toast.ts';
 import LoginDialog from './LoginDialog.svelte';
 
 const apiLogin = api.login as unknown as ReturnType<typeof vi.fn>;

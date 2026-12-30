@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import {
   closeInPlace, closeMovedOpen, openChildOf, openInPlace, openInPlaceFor, pruneOpen, resetOpenInPlaceForTests
 } from './openInPlace';
-import type { TreeTab } from '$lib/types/layout';
+import type { TreeTab } from '#lib/types/layout.ts';
 
 const tile = (id: string): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false }, size: 'medium' });
 const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });

@@ -1,7 +1,7 @@
 // The one path line and the row's icon (Task 54, L1): reportPath() and tileIconIn() in reportActions.
 import { describe, it, expect } from 'vitest';
 import { reportPath, tileIconIn } from './reportActions';
-import type { TreeConfig } from '$lib/types/layout';
+import type { TreeConfig } from '#lib/types/layout.ts';
 
 const doc = {
   dashboards: [{

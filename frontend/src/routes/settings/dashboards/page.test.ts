@@ -4,9 +4,9 @@ import { render, screen } from '@testing-library/svelte';
 // /settings/dashboards: the dashboard list, its own page under the settings shell.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 
-import { config, migrationFailure } from '$lib/stores/config';
+import { config, migrationFailure } from '#lib/stores/config.ts';
 import Page from './+page.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 beforeEach(() => {
 	migrationFailure.set(null);

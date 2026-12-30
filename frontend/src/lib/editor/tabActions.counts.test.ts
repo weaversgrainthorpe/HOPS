@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { allTabsReason, deleteTabsLabel, describeTabDelete, theseTabs } from './tabActions';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
 
 // Review 1 of Task 179, finding 2: every count in a tab message is in the one number style (formatCount),
 // so a message never mixes "1,500" and "1500".

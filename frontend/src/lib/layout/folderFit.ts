@@ -3,13 +3,13 @@
  * (Task 34). ONE rule with the handles: both start from folderMinCells (geometry), so Fit to contents
  * never makes a box the handles would refuse, and a handle that stops says what it stops for.
  */
-import type { FolderItem, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 import {
   FOLDER_CHROME, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, REFERENCE_CELL_PX,
   SIZE_LABELS, folderMinCells, itemsMinCells, levelItemSize, sizeSpan
 } from './geometry';
 import { flowFolder, itemSizingOf } from './inPlace';
-import { named } from '$lib/utils/untitled';
+import { named } from '#lib/utils/untitled.ts';
 
 /** The cells across an open folder's border and side padding (counted at the narrowest grid cell, as its minimum). */
 export const FOLDER_PAD_CELLS = Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX);

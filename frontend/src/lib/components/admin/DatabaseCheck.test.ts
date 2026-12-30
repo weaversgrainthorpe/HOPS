@@ -1,18 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getDatabaseCheck: vi.fn(),
   startDatabaseCheck: vi.fn()
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
-import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
-import type { CheckPart, CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
+import { getDatabaseCheck, startDatabaseCheck } from '#lib/utils/api.ts';
+import type { CheckPart, CheckResult, CheckStatus } from '#lib/utils/databaseCheck.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FINDING_KINDS } from '$lib/generated/lists';
+import { FINDING_KINDS } from '#lib/generated/lists.ts';
 
 // Task 169: Check database (on Settings › Database since Task 172). Each state is said in plain words; "couldn't check"
 // is never shown as "No problems found"; one check at a time.

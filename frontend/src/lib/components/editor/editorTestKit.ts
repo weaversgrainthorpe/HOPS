@@ -1,17 +1,17 @@
 // Shared fixtures for the editor component tests (not shipped: only *.test.ts import it).
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
 import { expect, vi } from 'vitest';
-import { config, layoutStale } from '$lib/stores/config';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
-import { clearNodeClipboard } from '$lib/stores/nodeClipboard';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { canvasStacked, editorDialog, editorMenu } from '$lib/editor/editorUi';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { toast } from '$lib/stores/toast';
-import type { Config } from '$lib/types';
-import type { FolderItem, FolderPart, TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
+import { config, layoutStale } from '#lib/stores/config.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { clearSelection } from '#lib/stores/nodeSelection.ts';
+import { clearNodeClipboard } from '#lib/stores/nodeClipboard.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { canvasStacked, editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { toast } from '#lib/stores/toast.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { FolderItem, FolderPart, TreeDashboard, TreeItem, GridBox } from '#lib/types/layout.ts';
 import { wireFixture } from '../../../test/wireShape';
 
 /**

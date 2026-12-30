@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -9,33 +9,30 @@ import { tick } from 'svelte';
 //    says so once; a failed sign-out says so plainly, and the admin controls hide anyway.
 //  - A narrow window on a computer (not touch) is never signed out: edit mode ends, as Stop editing ends it.
 //  - Editing can't start on a narrow screen, and the edit toolbar never shows there.
-vi.mock('$app/stores', async () => {
-	const { writable } = await import('svelte/store');
-	const page = writable({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' }, status: 200, error: null, data: {}, form: undefined });
-	return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' } });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	logout: vi.fn(async () => {}),
 	saveDashboard: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { initNarrowScreenWatcher } from './narrowScreen';
 import { isAuthenticated, PHONE_SIGNED_OUT_TEXT } from './auth';
 import { editMode, enableEditMode } from './editMode';
 import { begin, apply, dirty, parkedDraft, resetEditSessionForTests } from './editSession';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
-import { updateNode } from '$lib/editor/treeOps';
-import type { TreeItem } from '$lib/types/layout';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import type { TreeItem } from '#lib/types/layout.ts';
 import { config, layoutStale } from './config';
 import { showsAdminOnly } from './viewerVisible';
 import { EDIT_QUERY } from './phoneScreen';
 import { toast } from './toast';
-import Dashboard from '$lib/components/Dashboard.svelte';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import Dashboard from '#lib/components/Dashboard.svelte';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const logoutMock = api.logout as unknown as ReturnType<typeof vi.fn>;
 const SIGNED_OUT = /signed out/i;

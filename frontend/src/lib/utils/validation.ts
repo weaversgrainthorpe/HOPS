@@ -1,4 +1,4 @@
-import { PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARACTERS } from '$lib/generated/limits';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARACTERS } from '#lib/generated/limits.ts';
 // Form validation utilities
 
 export interface ValidationResult {

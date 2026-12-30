@@ -14,22 +14,22 @@
  *   geometry.minOpenFolderCells); it pages its contents instead of growing to fit them.
  */
 import { get } from 'svelte/store';
-import type { MaxTiles, GridBox } from '$lib/types/layout';
-import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
-import { boxOf, isRenderable, sizeSpan } from '$lib/layout/geometry';
-import { noteFitRows } from '$lib/layout/noteFit';
-import { lastCellPx } from '$lib/layout/canvasWidth';
-import { fitToContentsCells, folderMinReason } from '$lib/layout/folderFit';
+import type { MaxTiles, GridBox } from '#lib/types/layout.ts';
+import { clampMaxTiles, maxTilesOf } from '#lib/layout/inPlace.ts';
+import { boxOf, isRenderable, sizeSpan } from '#lib/layout/geometry.ts';
+import { noteFitRows } from '#lib/layout/noteFit.ts';
+import { lastCellPx } from '#lib/layout/canvasWidth.ts';
+import { fitToContentsCells, folderMinReason } from '#lib/layout/folderFit.ts';
 import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
-import { revealItemPage } from '$lib/stores/folderView';
+import { revealItemPage } from '#lib/stores/folderView.ts';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
-import type { TreeDashboard, TreeItem, PlacedItem } from '$lib/types/layout';
-import { apply } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { countWords } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import type { TreeDashboard, TreeItem, PlacedItem } from '#lib/types/layout.ts';
+import { apply } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { countWords } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 export type ResizeEdge = 'corner' | 'right' | 'bottom';
 

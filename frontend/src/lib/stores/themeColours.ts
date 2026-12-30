@@ -1,6 +1,6 @@
 /**
  * The theme presets and the pure colour rules that turn a preset into the CSS tokens HOPS sets on <html>.
- * No Svelte or $lib imports: the theme store (theme.ts) and the browser tests
+ * No Svelte or #lib imports: the theme store (theme.ts) and the browser tests
  * (tests/prerelease/e2e/settings-contrast.spec.ts) both build every token from these same functions.
  */
 export interface ThemePreset {

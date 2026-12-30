@@ -35,6 +35,9 @@ var noLicenceNamed = map[string]string{
 var onlyUpTo = map[string]string{
 	// The rest is the licences of what Vite itself is built with; only Vite's own loader is in HOPS's pages.
 	"vite/LICENSE.md": "\n# Licenses of bundled dependencies\n",
+	// Rolldown's LICENSE says this file has the licences of the software parts of it are derived from: Rollup's and
+	// esbuild's come first and are kept. The rest is for parts of the bundler that never reach HOPS's pages.
+	"rolldown/THIRD-PARTY-LICENSE": "\n---\n\nThe following MIT license applies to @emnapi/core",
 }
 
 // newPiece reads a piece's licence files, at the top of its folder.

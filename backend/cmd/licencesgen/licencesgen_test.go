@@ -39,7 +39,8 @@ func tables(t *testing.T) (hops, helper map[string]string) {
 func TestTheNoticesFollowTheSoftware(t *testing.T) {
 	const run = "run scripts/build-licences.sh and commit what it changes"
 	hops, helper := tables(t)
-	for _, name := range listedPackages(browserPackages) {
+	for _, folder := range listedPackages(browserPackages) {
+		name := packageName(folder)
 		if hops[name] == "" {
 			t.Errorf("%s is in browser_packages.txt and not in %s: %s", name, noticesFile, run)
 		}
@@ -138,11 +139,44 @@ func TestAMissingLicenceStopsIt(t *testing.T) {
 		}
 	}
 
+	// The first part of rolldown's second licence file is all HOPS carries: without the line it ends at, nobody knows how much.
+	if _, err := newPiece("rolldown", "1.0.0", writeFiles(t, map[string]string{"LICENSE": mit, "THIRD-PARTY-LICENSE": mit})); err == nil || !strings.Contains(err.Error(), "see onlyUpTo") {
+		t.Errorf("rolldown's second licence file without its line: %v", err)
+	}
+
 	if _, err := putSection("# Third-party notices\n", "new"); err == nil {
 		t.Error("notices with no software marks were taken")
 	}
 	if _, err := apacheText(t.TempDir()); err == nil {
 		t.Error("a missing Apache License 2.0 was taken")
+	}
+}
+
+// npm keeps 2 copies of devalue: the piece is the one in the listed folder, with its version and its licence, under
+// the package's own name.
+func TestTheListedCopyOfABrowserPackage(t *testing.T) {
+	const own, other = "@sveltejs/kit/node_modules/devalue", "devalue"
+	if !slices.Contains(listedPackages(browserPackages), own) {
+		t.Fatalf("browser_packages.txt has no %s", own)
+	}
+	files := map[string]string{}
+	var lock []string
+	for _, folder := range listedPackages(browserPackages) {
+		files["node_modules/"+folder+"/package.json"] = `{"version":"1.0.0"}`
+		files["node_modules/"+folder+"/LICENSE"] = mit
+		files["node_modules/"+folder+"/LICENSE.md"] = mit + "\n# Licenses of bundled dependencies\n"
+		lock = append(lock, `"node_modules/`+folder+`":{"version":"1.0.0"}`)
+	}
+	files["node_modules/"+other+"/package.json"] = `{"version":"0.9.0"}`
+	files["node_modules/"+other+"/LICENSE"] = strings.ReplaceAll(mit, "Ann", "Wrong")
+	files["package-lock.json"] = `{"packages":{"node_modules/` + other + `":{"version":"0.9.0"},` + strings.Join(lock, ",") + `}}`
+	pieces, err := browserPieces(writeFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(pieces, func(p piece) bool { return p.name == "devalue" })
+	if i < 0 || pieces[i].version != "1.0.0" || pieces[i].copyright != "Copyright (c) 2020 Ann Example" {
+		t.Errorf("devalue isn't the listed copy: %+v", pieces)
 	}
 }
 

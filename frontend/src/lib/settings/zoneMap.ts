@@ -17,8 +17,8 @@
 import { get, writable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
-import { browserKnowsZone, dateStyle, formatTimeAtOffset, formatTimeInZone, hopsNow, monthDayAtOffset, zoneOffsetAt, zoneOffsetsInYear, type DateStyle } from '$lib/utils/dateTime';
-import { isBackendDownStatus, UNREACHABLE_SHORT } from '$lib/utils/errors';
+import { browserKnowsZone, dateStyle, formatTimeAtOffset, formatTimeInZone, hopsNow, monthDayAtOffset, zoneOffsetAt, zoneOffsetsInYear, type DateStyle } from '#lib/utils/dateTime.ts';
+import { isBackendDownStatus, UNREACHABLE_SHORT } from '#lib/utils/errors.ts';
 
 /** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
 export interface ZoneShape {

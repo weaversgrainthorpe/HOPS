@@ -1,6 +1,6 @@
 import { writable, derived } from 'svelte/store';
-import { getBackendVersion, HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
-import { HopsUnreachableError, isBackendDownStatus } from '$lib/utils/errors';
+import { getBackendVersion, HttpStatusError, ProbeTimeoutError } from '#lib/utils/api.ts';
+import { HopsUnreachableError, isBackendDownStatus } from '#lib/utils/errors.ts';
 
 // 'offline': can't reach it. 'error': reached it, it answered with an error. 'slow': reached or not, no reply in
 // time. Three different things, each shown as its own state.

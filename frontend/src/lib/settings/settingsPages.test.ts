@@ -7,7 +7,7 @@
 //  - every settings route is one of the pages checked here (a new page can't slip past the guard);
 //  - follows the sub-list naming rule (only the first sub-item carries the section's name).
 // The checks read the page's source and the admin components it imports, like iconVocabulary.test.ts.
-// Limit: only `$lib/components/admin/*` imports, one level deep, are read (no heading lives in a
+// Limit: only `#lib/components/admin/*` imports, one level deep, are read (no heading lives in a
 // shared/ or settings/ component today, or in an admin component's own children).
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -26,7 +26,7 @@ function pageSource(routeDir: string, dialogs = true): string {
   const file = resolve(SRC, 'routes', routeDir.replace(/^\//, ''), '+page.svelte');
   expect(existsSync(file), `${file} exists`).toBe(true);
   let text = readFileSync(file, 'utf8');
-  for (const m of text.matchAll(/from '\$lib\/components\/admin\/(\w+)\.svelte'/g)) {
+  for (const m of text.matchAll(/from '#lib\/components\/admin\/(\w+)\.svelte'/g)) {
     if (!dialogs && /(Modal|Dialog)$/.test(m[1])) continue;
     text += '\n' + readFileSync(resolve(SRC, 'lib/components/admin', `${m[1]}.svelte`), 'utf8');
   }

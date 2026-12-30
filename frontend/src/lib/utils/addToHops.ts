@@ -4,7 +4,7 @@
 // parameters only prefill the form. Nothing is created until a signed-in user clicks Add (which
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import { named } from './untitled';
 import { formatCount } from './formatCount';
 
@@ -75,7 +75,7 @@ export interface AddParams {
 }
 
 /** The /add query parameters, checked. A refused one is left empty and its reason listed. */
-export function parseAddParams(p: URLSearchParams): AddParams {
+export function parseAddParams(p: Pick<URLSearchParams, 'get'>): AddParams {
 	const problems: string[] = [];
 	const rawUrl = (p.get('url') ?? '').trim();
 	let url = '';

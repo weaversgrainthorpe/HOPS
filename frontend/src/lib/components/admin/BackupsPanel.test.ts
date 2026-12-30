@@ -1,10 +1,10 @@
-import { sizeText } from '$lib/backgrounds/backgroundManage';
+import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   EditLeaseError: class EditLeaseError extends Error {},
   listBackups: vi.fn(),
   createBackup: vi.fn(),
@@ -30,34 +30,34 @@ vi.mock('$lib/utils/api', async (orig) => ({
   downloadDamagedCopy: vi.fn(async () => new Blob(['zip'])),
   deleteDamagedCopy: vi.fn(async () => {})
 }));
-vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<typeof import('$lib/utils/download')>()), downloadBlob: vi.fn() }));
+vi.mock('#lib/utils/download.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/download.ts')>()), downloadBlob: vi.fn() }));
 // The Restart HOPS flow (restartHops.ts) is shared with Settings › Global settings: the waits are
 // stubbed here, otherList (the wording) is the real one.
-vi.mock('$lib/settings/restartHops', async (orig) => ({
-  ...(await orig<typeof import('$lib/settings/restartHops')>()),
+vi.mock('#lib/settings/restartHops.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/settings/restartHops.ts')>()),
   waitForRestart: vi.fn(async () => ({ ok: true })),
   restartAndWait: vi.fn(async () => ({ ok: true })),
   openAfterRestart: vi.fn(),
   currentBootId: vi.fn(async () => 'b0'),
   waitWithoutBootId: vi.fn(async () => {})
 }));
-vi.mock('$lib/stores/confirmModal', async () => {
+vi.mock('#lib/stores/confirmModal.ts', async () => {
   const { writable } = await import('svelte/store');
   return { confirm: vi.fn(async () => true), confirmModalState: writable({ isOpen: false, options: null, resolve: null }) };
 });
-vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$lib/stores/config')>()), refreshServerNotices: vi.fn(async () => {}) }));
-vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
+vi.mock('#lib/stores/config.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/config.ts')>()), refreshServerNotices: vi.fn(async () => {}) }));
+vi.mock('#lib/stores/editSession.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/editSession.ts')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
-import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '$lib/settings/restartHops';
+import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '#lib/settings/restartHops.ts';
 import BackupsPanel from './BackupsPanel.svelte';
-import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
-import { confirm } from '$lib/stores/confirmModal';
-import { toast } from '$lib/stores/toast';
-import { anyBeingEditedRefusal } from '$lib/stores/editSession';
-import { downloadDamagedCopy, withHttpStatus } from '$lib/utils/api';
-import { downloadBlob } from '$lib/utils/download';
-import { formatDate, backupTime } from '$lib/utils/dateTime';
-import { BackupAlreadyHadError } from '$lib/utils/backupRetention';
+import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
+import { downloadDamagedCopy, withHttpStatus } from '#lib/utils/api.ts';
+import { downloadBlob } from '#lib/utils/download.ts';
+import { formatDate, backupTime } from '#lib/utils/dateTime.ts';
+import { BackupAlreadyHadError } from '#lib/utils/backupRetention.ts';
 
 const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', reason: 'by-you', pinned: false };
 
@@ -294,7 +294,7 @@ describe('BackupsPanel', () => {
   });
 
   it('pinning and unpinning say what it means, and the list is read again', async () => {
-    const { pinBackup } = await import('$lib/utils/api');
+    const { pinBackup } = await import('#lib/utils/api.ts');
     const ok = vi.spyOn(toast, 'success');
     listed({ backups: [{ ...backup, reason: 'startup', pinned: false }], problems: [], retention: { count: 7 } });
     render(BackupsPanel);
@@ -335,7 +335,7 @@ describe('BackupsPanel', () => {
 
   for (const fails of [false, true]) {
     it(`after a pin that ${fails ? 'fails' : 'HOPS did not keep'}, the row shows the state HOPS reloaded, never the hoped-for one`, async () => {
-      const { pinBackup } = await import('$lib/utils/api');
+      const { pinBackup } = await import('#lib/utils/api.ts');
       if (fails) vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
       listed({ backups: [{ ...backup, reason: 'startup', pinned: false }] });
       render(BackupsPanel);
@@ -419,7 +419,7 @@ describe('BackupsPanel', () => {
   });
 
   it('Clean up now that couldn\'t delete a backup names it by its time to the second and what made it', async () => {
-    const { confirmBackupCleanup: real } = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+    const { confirmBackupCleanup: real } = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       deleted: ['a'], pictures: 0, error: "Some old backups couldn't be deleted: couldn't delete the old backup made at 24 Oct 2026 09:00:05 GMT (x)",
       failed: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'before-save', why: 'the disk wouldn\'t let HOPS delete it' }]
@@ -433,7 +433,7 @@ describe('BackupsPanel', () => {
   // Owner 2026-12-05: "Refuse, name the existing one". The page names it as it names a backup (its time to the
   // second, what made it), in the one sentence, with nothing before it.
   it('Add a backup from a file of a backup HOPS already has says so, naming that backup', async () => {
-    const real = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+    const real = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
       String(url).includes('upload-limits')
         ? new Response(JSON.stringify({ backup: 1e9 }), { status: 200 })
@@ -468,7 +468,7 @@ describe('BackupsPanel', () => {
   });
 
   it('a pin that fails says so, never shown as done', async () => {
-    const { pinBackup } = await import('$lib/utils/api');
+    const { pinBackup } = await import('#lib/utils/api.ts');
     vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
     listed({ backups: [{ ...backup, reason: 'startup', pinned: false }], problems: [] });
     render(BackupsPanel);
@@ -1423,7 +1423,7 @@ describe('BackupsPanel: damaged copies', () => {
 // there, and the database notices point there too.
 describe('BackupsPanel: the database check lives on Settings › Database', () => {
   it('shows no Check database and asks for no check (the old one-line pointer went, Task 187)', async () => {
-    const { getDatabaseCheck } = await import('$lib/utils/api');
+    const { getDatabaseCheck } = await import('#lib/utils/api.ts');
     vi.mocked(getDatabaseCheck).mockClear();
     listed({ backups: [backup], problems: [] });
     render(BackupsPanel);
@@ -1497,7 +1497,7 @@ describe('BackupsPanel: a backup made without a check', () => {
   it('the row and the message say it may hold the same damage', async () => {
     const made = { ...backup, name: 'hops-backup-2026-11-25_06-00-00_manual.db', pinned: true, unchecked: true };
     listed({ backups: [made], problems: [] });
-    const { createBackup } = await import('$lib/utils/api');
+    const { createBackup } = await import('#lib/utils/api.ts');
     vi.mocked(createBackup).mockResolvedValue({ success: true, name: made.name, path: made.name, message: '', unchecked: true });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-unchecked')).textContent).toContain("Made while HOPS couldn't check its database, so it may hold the same damage.");

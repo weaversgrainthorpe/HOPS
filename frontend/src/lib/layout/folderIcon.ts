@@ -1,4 +1,4 @@
-import type { FolderItem } from '$lib/types/layout';
+import type { FolderItem } from '#lib/types/layout.ts';
 
 /**
  * A minimised folder set to "A folder icon" shows an icon (not its contents): its own icon when it has

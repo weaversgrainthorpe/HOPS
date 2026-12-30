@@ -1,18 +1,18 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Modal from '../shared/Modal.svelte';
-  import { editTitle } from '$lib/utils/editTitle';
+  import { editTitle } from '#lib/utils/editTitle.ts';
   import TileIconField from './TileIconField.svelte';
-  import { addFoundIcon } from '$lib/utils/api';
-  import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
-  import type { DetectorRuleKind } from '$lib/generated/lists';
+  import { addFoundIcon } from '#lib/utils/api.ts';
+  import type { DetectorSave, ListedDetector, PictureEntry } from '#lib/generated/wire.ts';
+  import type { DetectorRuleKind } from '#lib/generated/lists.ts';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import {
     detectorRefusal, parsePorts, type DetectorSeed,
     MAX_PATTERN_LEN, MIN_PATTERN_LEN, MIN_TITLE_TEXT_LEN, MAX_PER_LIST,
-  } from '$lib/settings/detectorPatterns';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { errorReasonShort } from '$lib/utils/errors';
+  } from '#lib/settings/detectorPatterns.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { errorReasonShort } from '#lib/utils/errors.ts';
 
   interface Props {
     /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */

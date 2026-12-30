@@ -23,20 +23,20 @@
   // joins the editor's leave guard, so leaving the page asks first (not in a dialog: pageGuard). A parent can draw a row's own content
   // (`main`) and add its own buttons after the reorder ones (`actions`), and give the ticked rows a
   // Delete (`deleting`: Settings › Dashboards, Task 129).
-  import SearchField from '$lib/components/shared/SearchField.svelte';
-  import { formatCount } from '$lib/utils/formatCount';
+  import SearchField from '#lib/components/shared/SearchField.svelte';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   import { tick, onDestroy, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
-  import { moveBlock, sortByName, sameOrder } from '$lib/editor/tabOrder';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import AmountField from '$lib/components/shared/AmountField.svelte';
-  import TickAll from '$lib/components/shared/TickAll.svelte';
-  import { amountProblem } from '$lib/settings/units';
-  import ReorderButtons, { type ReorderMove } from '$lib/components/shared/ReorderButtons.svelte';
-  import { toast } from '$lib/stores/toast';
+  import { pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
+  import { moveBlock, sortByName, sameOrder } from '#lib/editor/tabOrder.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import AmountField from '#lib/components/shared/AmountField.svelte';
+  import TickAll from '#lib/components/shared/TickAll.svelte';
+  import { amountProblem } from '#lib/settings/units.ts';
+  import ReorderButtons, { type ReorderMove } from '#lib/components/shared/ReorderButtons.svelte';
+  import { toast } from '#lib/stores/toast.ts';
 
   interface Props {
     /** The working order (ids). */

@@ -10,10 +10,10 @@
  * Shapes are decoration on a rectangle: content lays out in shapeInset (geometry.ts), which sits
  * below the tab and inside the front panel (for the open flap, inside its upright part).
  */
-import type { FolderShape } from '$lib/types/layout';
+import type { FolderShape } from '#lib/types/layout.ts';
 import { FLAP_TILT_PX, FOLDER_CHROME, TAB_EDGE_PX, folderTabRect, shapeOf, tabPositionOf, type InsetRect } from './geometry';
 import { measureTextPx, type TextMeasure } from './textMeasure';
-import { TICK_ROOM_PX } from '$lib/editor/handleFit';
+import { TICK_ROOM_PX } from '#lib/editor/handleFit.ts';
 
 export type ShapeState = 'minimised' | 'open' | 'nested';
 

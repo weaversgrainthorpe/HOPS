@@ -4,21 +4,21 @@
  * or copy to another dashboard is saved on both at once (the transfer endpoint), as for items.
  */
 import { get } from 'svelte/store';
-import type { FolderPart, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
-import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
-import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
-import { confirm } from '$lib/stores/confirmModal';
-import { toast } from '$lib/stores/toast';
+import type { FolderPart, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
+import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
+import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
+import { clearTabSelection, liveTabSelection, selectTabsOnly } from '#lib/stores/nodeSelection.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { showNewTabs } from './showCopies';
 import { TreeOpError, duplicateTab, type GrownCopy } from './treeOps';
 import { sayGrownCopies } from './grownCopies';
 import { counted } from './selection';
 import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { countWords, formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;

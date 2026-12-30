@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { tellRemovedPictures, resetRemovedToast, forgetPageState, REMOVED_TOAST_TEXT } from './removedNoticeToast';
 
 // Task 195: the admin is told wherever they sign in (a dashboard too), with a button straight to the list,

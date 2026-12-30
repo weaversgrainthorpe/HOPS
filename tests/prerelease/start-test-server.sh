@@ -53,7 +53,7 @@ FRONTEND_BUILD="$REPO_DIR/frontend/build"
   if [[ ! -f build/index.html ]]; then
     log "Building frontend"
   else
-    newer="$(find src static scripts package.json package-lock.json svelte.config.js vite.config.ts -type f -newer build/index.html -print -quit)"
+    newer="$(find src static scripts package.json package-lock.json vite.config.ts -type f -newer build/index.html -print -quit)"
     if [[ -z "$newer" ]]; then
       log "Using the frontend build already there (no source is newer)"
       exit 0

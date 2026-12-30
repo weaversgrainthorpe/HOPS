@@ -1,9 +1,9 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
-import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
-import type { PictureEntry } from '$lib/generated/wire';
-import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '$lib/utils/api';
-import { TreeOpError } from '$lib/editor/treeOps';
-import { boundsProblem } from '$lib/editor/bounds';
+import type { TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
+import type { PictureEntry } from '#lib/generated/wire.ts';
+import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
+import { TreeOpError } from '#lib/editor/treeOps.ts';
+import { boundsProblem } from '#lib/editor/bounds.ts';
 import {
   layoutDoc,
   layoutStale,
@@ -21,9 +21,9 @@ import {
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
-import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '$lib/utils/errors';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { named } from '$lib/utils/untitled';
+import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 // Edit session (Tenet 5).
 //
@@ -1274,7 +1274,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
 }
 
 /** The in-app "Add to HOPS" page, which an edit session survives (editMode.followRoute too). */
-export function isAddPage(url: URL): boolean {
+export function isAddPage(url: Pick<URL, 'pathname' | 'origin'>): boolean {
   return url.pathname === '/add' && (typeof location === 'undefined' || url.origin === location.origin);
 }
 

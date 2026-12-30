@@ -2,19 +2,19 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-vi.mock('$lib/utils/api', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn(), downloadNoticeReport: vi.fn() }));
-vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<typeof import('$lib/utils/download')>()), downloadBlob: vi.fn() }));
-vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
+vi.mock('#lib/utils/api.ts', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn(), downloadNoticeReport: vi.fn() }));
+vi.mock('#lib/utils/download.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/download.ts')>()), downloadBlob: vi.fn() }));
+vi.mock('#lib/utils/errors.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/errors.ts')>()), logError: vi.fn() }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, configError, noticesStale, settingsStale } from '$lib/stores/config';
-import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
-import type { Config } from '$lib/types';
-import { dismissNotice, downloadNoticeReport } from '$lib/utils/api';
-import { downloadBlob } from '$lib/utils/download';
-import { toast } from '$lib/stores/toast';
+import { config, configError, noticesStale, settingsStale } from '#lib/stores/config.ts';
+import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '#lib/utils/dateTime.ts';
+import type { Config } from '#lib/types/index.ts';
+import { dismissNotice, downloadNoticeReport } from '#lib/utils/api.ts';
+import { downloadBlob } from '#lib/utils/download.ts';
+import { toast } from '#lib/stores/toast.ts';
 
 const notices = [
   'The tab "Main" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)',

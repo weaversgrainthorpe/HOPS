@@ -4,25 +4,25 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // The icon editor (tile, folder and tab dialogs): the × beside a picture is "No icon", and a
 // picture deleted in the icon picker while this dialog uses it is said here, with the default icon.
 // The picker draws the server's one list (rework 3.4): the fake server holds `rows`; its search is the name.
-const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[] }));
+const server = vi.hoisted(() => ({ rows: [] as import('#lib/generated/wire.ts').PictureRow[] }));
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),
 	getPictureUsage: vi.fn(),
 	deletePicture: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const names = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
-vi.mock('$lib/stores/confirmModal', async () => ({
-	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/icons/iconNames.ts', () => ({ loadIconNames: names.load }));
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
 	confirm: vi.fn().mockResolvedValue(true)
 }));
 
 import TileIconField from './TileIconField.svelte';
-import type { PageIconChoice } from '$lib/icons/iconPointer';
+import type { PageIconChoice } from '#lib/icons/iconPointer.ts';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 /** One of yours on the fake server: an upload in Uploads, its file at /pictures/1.png. */

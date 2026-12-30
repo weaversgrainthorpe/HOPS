@@ -1,10 +1,10 @@
 export type { ConfigDashboard, TreeConfig, GridBox, FolderItem, FolderPart, IndexDashboard, PlacedItem, TileItem, TileKind, TreeDashboard, TreeItem, TreeTab } from './views';
 export { isFolderItem, isTileItem, isWholeDashboard } from './views';
 /** A tile's or folder's placement, as the server sends it (a tile's is its corner). */
-export type { Placement } from '$lib/generated/wire';
+export type { Placement } from '#lib/generated/wire.ts';
 
 /*
- * The choice lists' types are generated from the server's Go lists ($lib/generated/lists.ts): the
+ * The choice lists' types are generated from the server's Go lists (#lib/generated/lists.ts): the
  * server refuses any other value.
  *  - ItemSize: the five square item sizes, smallest first (geometry.ITEM_SIZES): Small 2 x 2 cells,
  *    Small+ 3 x 3, Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (geometry.sizeSpan).
@@ -24,13 +24,13 @@ export type { Placement } from '$lib/generated/wire';
  */
 export type {
   ItemSize, FolderShape, NoteShape, NotePin, PinMetal, NoteTape, NoteTail, NotePinAt, NoteFold, TabPosition
-} from '$lib/generated/lists';
+} from '#lib/generated/lists.ts';
 
 
 /** A folder inside a folder's maximum, in its own tiles (FolderPart.maxTiles). */
-export type { MaxTiles } from '$lib/generated/wire';
-import type { MaxTiles } from '$lib/generated/wire';
+export type { MaxTiles } from '#lib/generated/wire.ts';
+import type { MaxTiles } from '#lib/generated/wire.ts';
 /** The maximum of a folder inside a folder that stores none (R4). */
 export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
 /** The most columns and rows a maxTiles may ask for (generated from configdoc.MaxTilesLimit). */
-export { MAX_TILES_LIMIT } from '$lib/generated/layout';
+export { MAX_TILES_LIMIT } from '#lib/generated/layout.ts';

@@ -1,6 +1,6 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 // tabs are 48-column grids of placed items; folder contents are ordered lists
 // with no placements (the ordered operations themselves are in treeOps.folders.test.ts).
 // Placements here are written in 3.1's 24-column cells and doubled by `p` (3.2 converts every 3.1

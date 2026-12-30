@@ -44,12 +44,12 @@ describe('only the time zone map shows a time in another zone', () => {
 
 	it('it would catch a breach: a named import, a use, a namespace or a dynamic import of the date module elsewhere', () => {
 		const planted = new Map([
-			['routes/a.svelte', "<script lang=\"ts\">import { formatTimeInZone } from '$lib/utils/dateTime';</script>"],
+			['routes/a.svelte', "<script lang=\"ts\">import { formatTimeInZone } from '#lib/utils/dateTime.ts';</script>"],
 			['lib/b.ts', "import { formatTimeAtOffset as t } from './utils/dateTime';\nexport const x = t;"],
-			['lib/c.ts', "import * as dt from '$lib/utils/dateTime';"],
-			['lib/d.ts', "export const m = () => import('$lib/utils/dateTime');"],
-			['lib/settings/zoneMap.ts', "import { formatTimeAtOffset } from '$lib/utils/dateTime';"],
-			['lib/e.ts', "import { formatDateTime } from '$lib/utils/dateTime';"]
+			['lib/c.ts', "import * as dt from '#lib/utils/dateTime.ts';"],
+			['lib/d.ts', "export const m = () => import('#lib/utils/dateTime.ts');"],
+			['lib/settings/zoneMap.ts', "import { formatTimeAtOffset } from '#lib/utils/dateTime.ts';"],
+			['lib/e.ts', "import { formatDateTime } from '#lib/utils/dateTime.ts';"]
 		]);
 		expect(breaches(planted)).toEqual(['lib/b.ts', 'lib/c.ts', 'lib/d.ts', 'routes/a.svelte']);
 	});

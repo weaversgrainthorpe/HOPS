@@ -1,22 +1,22 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { named } from '$lib/utils/untitled';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { named } from '#lib/utils/untitled.ts';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
   // with a merge that keeps one and deletes the others. A merge is a normal layout edit: one
   // revision-checked save per dashboard, never silent (a preview and a confirmation first), and
   // refused visibly when a dashboard is being edited or has changed elsewhere.
   import { onMount } from 'svelte';
-  import { config } from '$lib/stores/config';
-  import { isAppIcon, isYoursIcon } from '$lib/icons/iconPointer';
-  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '$lib/editor/reportActions';
-  import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
-  import { toast } from '$lib/stores/toast';
-  import { DEFAULT_OPEN_MODE, OPEN_MODE_WORDS } from '$lib/utils/openModeWords';
-  import type { OpenMode } from '$lib/generated/lists';
+  import { config } from '#lib/stores/config.ts';
+  import { isAppIcon, isYoursIcon } from '#lib/icons/iconPointer.ts';
+  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
+  import ReportRow from '#lib/components/shared/ReportRow.svelte';
+  import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '#lib/utils/duplicates.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { DEFAULT_OPEN_MODE, OPEN_MODE_WORDS } from '#lib/utils/openModeWords.ts';
+  import type { OpenMode } from '#lib/generated/lists.ts';
 
   // The heading and "Finding duplicates…" paint first; the search (seconds over ~100,000 tiles)
   // runs after, so the page never sits blank and unresponsive with no sign of work.

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import {
   folderViewFor, setFolderView, clearFolderView, drawnOpen, applyFolderViews, resetFolderViewsForTests,
@@ -7,7 +7,7 @@ import {
   forgetTemporaryFolderViews, dropStoredLeftovers
 } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const KEY = 'hops.folderView.d1';
 const f = (id: string, extra: any = {}): any => ({

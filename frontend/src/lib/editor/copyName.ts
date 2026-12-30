@@ -1,4 +1,4 @@
-import { MAX_DASHBOARD_NAME } from '$lib/generated/limits';
+import { MAX_DASHBOARD_NAME } from '#lib/generated/limits.ts';
 
 /**
  * The one naming rule for copies (Task 31), for tiles, folders and tabs alike. The server's

@@ -3,17 +3,17 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 // /settings/logs: the recent log lines, honest about what's missing.
 const getLogs = vi.hoisted(() => vi.fn());
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	getLogs
 }));
 
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
 
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import Page from './+page.svelte';
 
 const base = {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { apcaContrast, autoTextFor, drawnColourFor, parseHex, ratio, textColourOn, MIN_TEXT_CONTRAST, contrastRatio } from './colorContrast';
-import { deriveFolderColours } from '$lib/layout/folderColours';
+import { deriveFolderColours } from '#lib/layout/folderColours.ts';
 
 // Batch B 2 (Jonathan's option A): ONE Auto rule everywhere. Auto picks white or black by APCA (the
 // larger |Lc|), and the DRAWN colour (never the stored one) is moved toward black (white text) or white

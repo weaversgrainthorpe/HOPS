@@ -1,7 +1,7 @@
 // Which strings may become a CSS background `url()`, and how to quote them.
-import { isValidUrl } from '$lib/utils/url';
-import { presetUrl } from '$lib/utils/presetUrl';
-import { isHopsPicture } from '$lib/utils/hopsPicture';
+import { isValidUrl } from '#lib/utils/url.ts';
+import { presetUrl } from '#lib/utils/presetUrl.ts';
+import { isHopsPicture } from '#lib/utils/hopsPicture.ts';
 
 /**
  * Same-origin folders background images are served from: HOPS's presets, and the admin's own pictures by

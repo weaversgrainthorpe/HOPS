@@ -8,12 +8,12 @@
    * an empty drop-down.
    */
   import { onMount } from 'svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import ManageLink from '$lib/components/shared/ManageLink.svelte';
+  import CategorySelect from '#lib/components/shared/CategorySelect.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import ManageLink from '#lib/components/shared/ManageLink.svelte';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, goneCategoryNote, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
-  } from '$lib/settings/discoveryCategories';
+  } from '#lib/settings/discoveryCategories.ts';
 
   interface Props {
     id: string;

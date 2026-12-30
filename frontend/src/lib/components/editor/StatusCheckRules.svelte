@@ -2,10 +2,10 @@
   // A tile's three optional status-check rules: its own timeout, which answers count as up, and
   // text the page must contain. Saved with the dialog. An SSH tile has only the timeout (the other
   // two are about web answers). `valid` reports whether every shown field is acceptable.
-  import { parseUpCodes } from '$lib/editor/upCodes';
-  import { unitText, amountProblem } from '$lib/settings/units';
-  import AmountField from '$lib/components/shared/AmountField.svelte';
-  import { MAX_TILE_TIMEOUT_SECONDS } from '$lib/generated/limits';
+  import { parseUpCodes } from '#lib/editor/upCodes.ts';
+  import { unitText, amountProblem } from '#lib/settings/units.ts';
+  import AmountField from '#lib/components/shared/AmountField.svelte';
+  import { MAX_TILE_TIMEOUT_SECONDS } from '#lib/generated/limits.ts';
 
   interface Props {
     ssh: boolean;

@@ -7,9 +7,9 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 // is tested here, so an empty stand-in draws them.
 vi.mock('./ReportRowActions.svelte', async () => ({ default: (await import('../../../test/mocks/Empty.svelte')).default }));
 
-import { config } from '$lib/stores/config';
+import { config } from '#lib/stores/config.ts';
 import Duplicates from './Duplicates.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 // A big setup can have thousands of duplicate groups. Drawing them all at once froze the browser
 // with no sign of work; the report says it is working, then shows a page of groups at a time.

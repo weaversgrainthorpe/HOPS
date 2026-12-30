@@ -1,27 +1,27 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
-import { boxOf } from '$lib/layout/geometry';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   transferNodes: vi.fn(),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { config } from './config';
 import { toast } from './toast';
 import { begin, apply, end, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
 import { toggleNode, tickNode, clearSelection, selectedNodes, ticking } from './nodeSelection';
 import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard, cutIds, cancelCut } from './nodeClipboard';
-import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
+import { updateNode, deleteNodes, moveBetween } from '#lib/editor/treeOps.ts';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 import { everyLine } from '../../test/everyLine';
-import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, GridBox } from '#lib/types/layout.ts';
 
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).

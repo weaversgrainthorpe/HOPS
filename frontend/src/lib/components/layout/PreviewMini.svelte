@@ -7,20 +7,20 @@
    * Theme tokens only (the full tile's); the edge is the closed folder's text colour, so it keeps 3:1
    * against the folder it sits on in every preset.
    */
-  import type { TreeItem } from '$lib/types/layout';
-  import { MINI_DOT_MIN_PX, miniItem, statusWords, type MiniFolder } from '$lib/layout/previewMini';
-  import { isStatusStale, now, statusStore } from '$lib/stores/status';
-  import { computerDots, dotFor } from '$lib/helper/computerDots';
-  import { knownComputerNames } from '$lib/helper/runs';
-  import { isAuthenticated } from '$lib/stores/auth';
+  import type { TreeItem } from '#lib/types/layout.ts';
+  import { MINI_DOT_MIN_PX, miniItem, statusWords, type MiniFolder } from '#lib/layout/previewMini.ts';
+  import { isStatusStale, now, statusStore } from '#lib/stores/status.ts';
+  import { computerDots, dotFor } from '#lib/helper/computerDots.ts';
+  import { knownComputerNames } from '#lib/helper/runs.ts';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
   import { getContext } from 'svelte';
-  import { config } from '$lib/stores/config';
-  import { entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { iconBackdrop, type Backdrop } from '$lib/icons/iconVariant';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { FOLDER_ICON } from '$lib/layout/folderIcon';
+  import { config } from '#lib/stores/config.ts';
+  import { entryLists, iconEntriesGetter } from '#lib/icons/iconPointer.ts';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { iconBackdrop, type Backdrop } from '#lib/icons/iconVariant.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { FOLDER_ICON } from '#lib/layout/folderIcon.ts';
   import ColoredIcon from '../ColoredIcon.svelte';
   import Icon from '@iconify/svelte';
   import FolderShape from './FolderShape.svelte';

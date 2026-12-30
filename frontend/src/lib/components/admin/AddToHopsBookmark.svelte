@@ -2,10 +2,10 @@
   // Settings › Dashboards › Add to HOPS bookmark: the "Add to HOPS" bookmark (bookmarklet). Dragged to the bookmarks bar,
   // clicking it on any tool's page opens HOPS's /add page with that page's address, name and icon
   // filled in. It lives here because it adds tiles to dashboards, next to the dashboard list.
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
   import { onMount } from 'svelte';
-  import { buildBookmarklet } from '$lib/utils/addToHops';
-  import { toast } from '$lib/stores/toast';
+  import { buildBookmarklet } from '#lib/utils/addToHops.ts';
+  import { toast } from '#lib/stores/toast.ts';
 
   let href = $state('');
   onMount(() => (href = buildBookmarklet(window.location.origin)));

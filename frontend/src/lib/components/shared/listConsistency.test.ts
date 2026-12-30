@@ -183,12 +183,12 @@ describe('lists share one approach (Task 54)', () => {
   it('fix round 1: a paged list you add to or edit shows the changed row (lib/utils/revealRow)', () => {
     for (const p of ['routes/settings/discovery/detectors/+page.svelte']) {
       const s = read(p);
-      expect(s, p).toMatch(/import \{ markRow, pageHolding \} from '\$lib\/utils\/revealRow'/);
+      expect(s, p).toMatch(/import \{ markRow, pageHolding \} from '#lib\/utils\/revealRow\.ts'/);
       expect(s, p).toMatch(/pageHolding\(/);
     }
     // The one picture list is paged by the server: it asks for the page holding the row (`at`), then marks it.
     const list = read('lib/components/admin/PictureList.svelte');
-    expect(list).toMatch(/import \{ markRow \} from '\$lib\/utils\/revealRow'/);
+    expect(list).toMatch(/import \{ markRow \} from '#lib\/utils\/revealRow\.ts'/);
     expect(list).toMatch(/\.\.\.\(at \? \{ at \} : \{\}\)/);
     expect(list).toMatch(/await loadList\(ref\)/);
     expect(list).toMatch(/await markRow\(/);

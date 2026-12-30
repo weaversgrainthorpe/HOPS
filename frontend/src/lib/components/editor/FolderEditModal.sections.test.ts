@@ -5,9 +5,9 @@ import { tick } from 'svelte';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import LookPreview, { PREVIEW_CARD, previewNeedsEdge, MIN_NON_TEXT_CONTRAST } from './LookPreview.svelte';
-import type { FolderItem } from '$lib/types/layout';
-import { FOLDER_SHAPES } from '$lib/layout/geometry';
-import { contrastRatio, deriveFolderColours } from '$lib/layout/folderColours';
+import type { FolderItem } from '#lib/types/layout.ts';
+import { FOLDER_SHAPES } from '#lib/layout/geometry.ts';
+import { contrastRatio, deriveFolderColours } from '#lib/layout/folderColours.ts';
 
 const f = (extra: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id: 'f1', name: 'Media', size: 'medium',

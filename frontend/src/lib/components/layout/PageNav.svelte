@@ -8,7 +8,7 @@
    * ("prev" / "next"): a drag held over one turns the page (`holding` shows the hold).
    */
   import type { HTMLAttributes } from 'svelte/elements';
-  import { PAGE_BAR_COMPACT, fitNav, navParts, navWidthPx, numberSlotPx, type NavMetrics } from '$lib/layout/pageNav';
+  import { PAGE_BAR_COMPACT, fitNav, navParts, navWidthPx, numberSlotPx, type NavMetrics } from '#lib/layout/pageNav.ts';
 
   interface Props extends HTMLAttributes<HTMLElement> {
     page: number;

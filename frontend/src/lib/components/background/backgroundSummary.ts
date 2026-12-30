@@ -1,5 +1,5 @@
-import type { Background } from '$lib/types';
-import { countWords } from '$lib/utils/formatCount';
+import type { Background } from '#lib/types/index.ts';
+import { countWords } from '#lib/utils/formatCount.ts';
 
 /**
  * One line, in words, for a dialog's background status (tab and folder dialogs).

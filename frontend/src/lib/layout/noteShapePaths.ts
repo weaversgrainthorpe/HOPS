@@ -8,8 +8,8 @@
  * wide note must be for its text, so the drawing and the height never disagree. No images, no filters, no
  * animation (works offline and on a Pi Zero). Rounded (`plain`) draws nothing here: it is the tile's own surface.
  */
-import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
-import type { NoteShape } from '$lib/types/layout';
+import { cornerHandleFit, tickBadgeEnd } from '#lib/editor/handleFit.ts';
+import type { NoteShape } from '#lib/types/layout.ts';
 import { noteFoldOf, noteShapeOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf } from './geometry';
 import { PIN_LENGTH, PIN_TILT_DEG, pinReach } from './notePins';
 

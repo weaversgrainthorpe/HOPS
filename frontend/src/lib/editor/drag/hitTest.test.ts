@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { containerMetrics } from '$lib/layout/geometry';
+import { containerMetrics } from '#lib/layout/geometry.ts';
 import { hitTest, registerContainer, unregisterContainer, type HitEnv, type ContainerInfo } from './hitTest';
 
 const gridMetrics = containerMetrics(24, 1200);

@@ -2,7 +2,7 @@
 // came in). Sorting, filtering, paging and counting are the server's (store.ListIcons / ListBackgrounds, tested in
 // backend/internal/store/picture_list_test.go); this is what the browser says about a row it was sent.
 import { describe, it, expect } from 'vitest';
-import type { PictureRow, PictureUsage } from '$lib/generated/wire';
+import type { PictureRow, PictureUsage } from '#lib/generated/wire.ts';
 import { BUILT_IN_TAG, addedText, MISSING_TAG, UNKNOWN_TAG, originTag, placesOf, rowFacts, rowParts, shownTag } from './pictureList';
 
 const row = (extra: Partial<PictureRow> = {}): PictureRow => ({

@@ -1,24 +1,24 @@
 <script lang="ts">
-  import { formatCount } from '$lib/utils/formatCount';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   /**
    * THE pager for a list (Settings › Icons; Settings › Backgrounds next). It looks
    * and works like a folder's page navigator, « ‹ 1 2 3 … › » (it IS layout/PageNav.svelte, its page-bar
    * form: the current page bold and boxed with aria-current="page", the buttons "First page" to "Last
    * page"), with "Showing x–y of n" and "Rows per page [25 / 50 / 100 / 200]" beside it. 50 rows by
-   * default; each list remembers its choice in this browser ($lib/utils/pager, storage in try/catch).
+   * default; each list remembers its choice in this browser (#lib/utils/pager, storage in try/catch).
    * Changing the rows per page keeps the row that was first on screen in view.
    *
    * The caller owns `page` (1-based) and `size` (bind both) and slices its list with paginate().
    *
    * The one rule for a list's counts (rulebook entry 47, as amended 2026-11-19): a search shows "Found n of m"
    * beside its box (shared/SearchField); this pager's "Showing x–y of n" shows only with the pager itself,
-   * for a list longer than the smallest page size ($lib/utils/pager pagerShows). A shorter list shows no
+   * for a list longer than the smallest page size (#lib/utils/pager pagerShows). A shorter list shows no
    * pager and no count line under it (no "Showing n of m"): the heading's "(n)" and the search's "Found"
    * are its counts, and an empty or no-match list says so with shared/EmptyState.
    */
-  import PageNav from '$lib/components/layout/PageNav.svelte';
-  import { PAGE_BAR_NAV } from '$lib/layout/pageNav';
-  import { PAGE_SIZES, pageKeepingFirstRow, pagerShows, writePageSize } from '$lib/utils/pager';
+  import PageNav from '#lib/components/layout/PageNav.svelte';
+  import { PAGE_BAR_NAV } from '#lib/layout/pageNav.ts';
+  import { PAGE_SIZES, pageKeepingFirstRow, pagerShows, writePageSize } from '#lib/utils/pager.ts';
 
   interface Props {
     /** The list's key in this browser's storage, e.g. "settings-icons-packaged". */

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { chooseRoute, editorReply, foldPresence, type EditorDeps, type Msg, type Presence } from './editPresence';
-import type { TileItem } from '$lib/types/layout';
+import type { TileItem } from '#lib/types/layout.ts';
 
 const tile = { id: 'n1', kind: 'link', name: 'Grafana', link: { url: 'https://g.test/', statusCheck: false } } as unknown as TileItem;
 

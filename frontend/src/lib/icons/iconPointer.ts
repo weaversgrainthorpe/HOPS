@@ -5,8 +5,8 @@
  * server sent them. Nothing here is stored or sent: the pointer is held and saved as it is.
  */
 import { getContext, setContext } from 'svelte';
-import type { PictureEntry } from '$lib/generated/wire';
-import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
+import type { PictureEntry } from '#lib/generated/wire.ts';
+import { DASHBOARD_ICON_PREFIX } from '#lib/utils/iconSuggest.ts';
 
 export const NO_ICON = 'none';
 const APP = 'app:';

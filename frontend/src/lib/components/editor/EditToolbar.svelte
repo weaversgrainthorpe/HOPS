@@ -1,20 +1,20 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
-  import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '$lib/stores/editSession';
-  import { clearAllSelection, liveTabSelection, selectionInDraft } from '$lib/stores/nodeSelection';
-  import { cancelCut, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
-  import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
-  import { deleteSelection } from '$lib/editor/selectionActions';
-  import { deleteTabs, TABS_NO_CLIPBOARD } from '$lib/editor/tabActions';
-  import { selectionTargets } from '$lib/editor/selection';
-  import { NARROW_HINT, resizeBy } from '$lib/editor/resize';
-  import { toast } from '$lib/stores/toast';
+  import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '#lib/stores/editSession.ts';
+  import { clearAllSelection, liveTabSelection, selectionInDraft } from '#lib/stores/nodeSelection.ts';
+  import { cancelCut, copySelection, cutSelection, pasteInto } from '#lib/stores/nodeClipboard.ts';
+  import { openDialog, currentContainer, canvasStacked } from '#lib/editor/editorUi.ts';
+  import { deleteSelection } from '#lib/editor/selectionActions.ts';
+  import { deleteTabs, TABS_NO_CLIPBOARD } from '#lib/editor/tabActions.ts';
+  import { selectionTargets } from '#lib/editor/selection.ts';
+  import { NARROW_HINT, resizeBy } from '#lib/editor/resize.ts';
+  import { toast } from '#lib/stores/toast.ts';
   import { get } from 'svelte/store';
-  import { drag } from '$lib/editor/drag/dragController';
-  import { playSavedTick } from '$lib/editor/drag/flourishes';
+  import { drag } from '#lib/editor/drag/dragController.ts';
+  import { playSavedTick } from '#lib/editor/drag/flourishes.ts';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
-  import type { Background } from '$lib/types';
+  import type { Background } from '#lib/types/index.ts';
   import { ACTIONS } from '../shared/actions';
   import SelectionBar from './SelectionBar.svelte';
 

@@ -2,20 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 
 const getBackendVersion = vi.fn();
-vi.mock('$lib/utils/api', async () => ({
-	HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
-	ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
-	BACKEND_PROBE_TIMEOUT_MS: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).BACKEND_PROBE_TIMEOUT_MS,
+vi.mock('#lib/utils/api.ts', async () => ({
+	HttpStatusError: (await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')).HttpStatusError,
+	ProbeTimeoutError: (await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')).ProbeTimeoutError,
+	BACKEND_PROBE_TIMEOUT_MS: (await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts')).BACKEND_PROBE_TIMEOUT_MS,
 	getBackendVersion: (...a: unknown[]) => getBackendVersion(...a),
 	// auth.ts (who is told why) registers its session handler with api.ts.
 	setSessionExpiredHandler: vi.fn()
 }));
 
 import BackendStatus from './BackendStatus.svelte';
-import { backendStatus } from '$lib/stores/backendStatus';
-import { isOffline } from '$lib/stores/network';
-import { isAuthenticated } from '$lib/stores/auth';
-import { ProbeTimeoutError } from '$lib/utils/api';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import { isOffline } from '#lib/stores/network.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { ProbeTimeoutError } from '#lib/utils/api.ts';
 
 async function settle() {
 	await new Promise((r) => setTimeout(r, 0));

@@ -18,8 +18,8 @@ import {
 	syslogLine,
 	type LogsResponse
 } from './logView';
-import { isoStamp } from '$lib/utils/dateTime';
-import { SETTING_CHOICE_WORDS } from '$lib/generated/settings';
+import { isoStamp } from '#lib/utils/dateTime.ts';
+import { SETTING_CHOICE_WORDS } from '#lib/generated/settings.ts';
 
 const START = '2026-10-25T09:00:00Z';
 function resp(over: Partial<LogsResponse> = {}): LogsResponse {

@@ -1,27 +1,27 @@
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
-import type { PictureRow } from '$lib/generated/wire';
+import type { PictureRow } from '#lib/generated/wire.ts';
 import { pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 // The icon editor (tile, folder and tab dialogs): the × beside a picture is "No icon", and a
 // picture deleted in the icon picker while this dialog uses it is said here, with the default icon.
 // The picker draws the server's one list (rework 3.4): the fake server holds `rows`; its search is the name.
-const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[] }));
+const server = vi.hoisted(() => ({ rows: [] as import('#lib/generated/wire.ts').PictureRow[] }));
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),
 	getPictureUsage: vi.fn(),
 	deletePicture: vi.fn(),
 	uploadPicture: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const names = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
-vi.mock('$lib/stores/confirmModal', async () => ({
-	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/icons/iconNames.ts', () => ({ loadIconNames: names.load }));
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
 	confirm: vi.fn().mockResolvedValue(true)
 }));
 
@@ -270,7 +270,7 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 // and HOPS's icon address failing says so in plain words (never "offline", never a blank).
 describe('IconEditModal: the live preview asks HOPS, never the internet (Task 171)', () => {
 	async function typeKnown(name: string, answer: (url: string) => Response) {
-		const { registerHopsIcons } = await import('$lib/icons/hopsIcons');
+		const { registerHopsIcons } = await import('#lib/icons/hopsIcons.ts');
 		registerHopsIcons();
 		names.load.mockResolvedValue({ suggest: [name], known: new Set([name]) });
 		const asked: string[] = [];

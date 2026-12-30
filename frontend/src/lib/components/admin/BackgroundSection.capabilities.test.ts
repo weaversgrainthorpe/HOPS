@@ -1,4 +1,4 @@
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import BackgroundSection from './BackgroundSection.svelte';
@@ -7,15 +7,15 @@ import {
   BACKGROUND_CASES,
   BACKGROUND_HINTS,
   type BackgroundCase
-} from '$lib/components/background/backgroundCapabilities';
-import type { Background } from '$lib/types';
+} from '#lib/components/background/backgroundCapabilities.ts';
+import type { Background } from '#lib/types/index.ts';
 import { pictureList, pictureRow, listCategory } from '../../../test/pictureListFixture';
 
 // The dialog renders ONLY from the capability table. For every level x context x form
 // state the controls on screen are exactly the ones the table lists — no control without an
 // effect. (The table's own values are pinned by hand in backgroundCapabilities.test.ts; a few are
 // also written out by hand below.)
-vi.mock('$lib/utils/api', async (orig) => {
+vi.mock('#lib/utils/api.ts', async (orig) => {
   const f = await import('../../../test/pictureListFixture');
   return {
     ...(await orig<object>()),
@@ -183,7 +183,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
   it('switching Image -> Slideshow with motion hidden keeps the stored timing fields', async () => {
     const bg: Background = { kind: 'picture', picture: IMGS[0], interval: 77, transition: 'flip', transitionDuration: 3 };
     // The server's list, searched for "Teal to navy" (the built-in IMGS[1]).
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     vi.mocked(api.getPictureList).mockImplementation(async (_k, ask = {}) =>
       pictureList(ask.q === 'Teal to navy' ? [pictureRow(IMGS[1], 'Teal to navy', { source: 'presets', entry: { ref: IMGS[1], address: '/presets/dark-gradient.jpg' } })] : []));
     const { component } = render(BackgroundSection, {
@@ -236,7 +236,7 @@ describe("the picker's categories", () => {
   });
 
   it('an upload in the picker goes into Uploads (no category is sent: the server\'s door), whatever the Category filter shows', async () => {
-    const api = await import('$lib/utils/api');
+    const api = await import('#lib/utils/api.ts');
     vi.mocked(api.getPictureList).mockResolvedValue(pictureList([], { categories: [listCategory('uploaded', 'Uploads'), listCategory('yours:4', 'Garden', 3)] }));
     vi.mocked(api.uploadPicture).mockResolvedValue({ entry: { ref: 'yours:9', name: 'sky', address: '/pictures/n1.png' }, reused: false });
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });

@@ -7,23 +7,23 @@ import { writable } from 'svelte/store';
 // scan's address goes here: [id]/redirect.test.ts). Every read is the whole scan (GET /api/discovery/scan); each change
 // is one call on the latest scan's routes.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('#lib/stores/confirmModal.ts', () => ({ confirm: vi.fn(async () => true) }));
 // Locate on a row's "Already a tile" list is the shared reveal (Task 146).
-vi.mock('$lib/utils/showIt', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/showIt')),
+vi.mock('#lib/utils/showIt.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/showIt.ts')),
   showOnDashboard: vi.fn(),
 }));
 // The dashboards are read by the test itself (setLayout): Already on your dashboards (Task 142, 146) reads them.
-vi.mock('$lib/stores/config', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/config.ts')),
   loadConfig: vi.fn(async () => {}),
 }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getDiscoveryCategories: vi.fn(),
   getLatestScan: vi.fn(),
   setResult: vi.fn(),
@@ -34,18 +34,18 @@ vi.mock('$lib/utils/api', async () => ({
   lookupAddress: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
-import type { LatestScan, ShownResult, Edits, ScanAnswer } from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
+import type { LatestScan, ShownResult, Edits, ScanAnswer } from '#lib/utils/api.ts';
 import { categoryList } from '../../../test/discoveryCategoryFixture';
 import { latestScan, scanAnswer, shownResult, noEdits } from '../../../test/latestScanFixture';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { goto } from '$app/navigation';
-import { confirm } from '$lib/stores/confirmModal';
+import { confirm } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
-import { config, configError, otherDashboards } from '$lib/stores/config';
-import { showOnDashboard } from '$lib/utils/showIt';
-import type { TreeConfig } from '$lib/types/layout';
-import { SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON } from '$lib/settings/discoveryRowTile';
+import { config, configError, otherDashboards } from '#lib/stores/config.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
+import type { TreeConfig } from '#lib/types/layout.ts';
+import { SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON } from '#lib/settings/discoveryRowTile.ts';
 
 /** The dashboards the page reads (whole, as loadConfig leaves them). */
 function setLayout(dashboards: unknown[] = []) {

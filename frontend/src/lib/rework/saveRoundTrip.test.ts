@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
-import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
-import { config, loadConfig, layoutStale } from '$lib/stores/config';
-import { isAuthenticated } from '$lib/stores/auth';
-import { session, begin, apply, undo, save, dirty, resetEditSessionForTests } from '$lib/stores/editSession';
-import { updateTab } from '$lib/editor/treeOps';
-import type { TreeDashboard } from '$lib/types/layout';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY } from '#lib/generated/wire.ts';
+import { config, loadConfig, layoutStale } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { session, begin, apply, undo, save, dirty, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { updateTab } from '#lib/editor/treeOps.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Review 4, finding 6 (step 16 through the real path): each fixture dashboard as the server reads it goes through
 // what feeds a save: GET /api/config into the config store (loadConfig), the edit session's start (begin), and its

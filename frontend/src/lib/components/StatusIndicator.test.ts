@@ -4,21 +4,21 @@ import { render, waitFor } from '@testing-library/svelte';
 // Entry imports the SSH script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
 // What HOPS answers for one tile; the batch read asks it for each.
 const { getStatus } = vi.hoisted(() => ({ getStatus: vi.fn() }));
-vi.mock('$lib/utils/api', () => {
+vi.mock('#lib/utils/api.ts', () => {
   const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
   return { getStatuses, STATUS_BATCH_MAX: 200, setSessionExpiredHandler: vi.fn() };
 });
-vi.mock('$lib/utils/errors', async (importOriginal) => ({ ...(await importOriginal<object>()), logError: vi.fn() }));
+vi.mock('#lib/utils/errors.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), logError: vi.fn() }));
 
 import Entry from './Entry.svelte';
-import { config } from '$lib/stores/config';
-import type { TileItem as EntryType } from '$lib/types';
+import { config } from '#lib/stores/config.ts';
+import type { TileItem as EntryType } from '#lib/types/index.ts';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
-import { statusStore, type StatusInfo } from '$lib/stores/status';
-import { FOLDER_VIEW_CONTEXT } from '$lib/stores/folderView';
-import { isAuthenticated } from '$lib/stores/auth';
-import { setAnimationEnv } from '$lib/editor/drag/dropAnimation';
+import { statusStore, type StatusInfo } from '#lib/stores/status.ts';
+import { FOLDER_VIEW_CONTEXT } from '#lib/stores/folderView.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { setAnimationEnv } from '#lib/editor/drag/dropAnimation.ts';
 
 // Only a tile that is On (or holds an invalid value) asks for its status; a 'disabled' answer
 // says whether the tile is Off or which Disabled gate stops it.

@@ -1,30 +1,30 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return { ...actual, getDashboardSettings: vi.fn(), listSettings: vi.fn() };
 });
-import { getDashboardSettings, listSettings } from '$lib/utils/api';
-import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
+import { getDashboardSettings, listSettings } from '#lib/utils/api.ts';
+import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
 import { get } from 'svelte/store';
 import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
   setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll, selectionActions
 } from './selectionActions';
-import { apply, holdBusy, redo, session, undo } from '$lib/stores/editSession';
-import { confirmModalState } from '$lib/stores/confirmModal';
-import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
+import { apply, holdBusy, redo, session, undo } from '#lib/stores/editSession.ts';
+import { confirmModalState } from '#lib/stores/confirmModal.ts';
+import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '#lib/stores/nodeSelection.ts';
 import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
-import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import type { FolderItem } from '$lib/types/layout';
-import { folderMinCells } from '$lib/layout/geometry';
-import { toast } from '$lib/stores/toast';
+import SelectionBar from '#lib/components/editor/SelectionBar.svelte';
+import { openInPlace, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import type { FolderItem } from '#lib/types/layout.ts';
+import { folderMinCells } from '#lib/layout/geometry.ts';
+import { toast } from '#lib/stores/toast.ts';
 import {
-  setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p, at } from '$lib/components/editor/editorTestKit';
-import type { TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
+  setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p, at } from '#lib/components/editor/editorTestKit.ts';
+import type { TreeDashboard, TreeItem, GridBox, TileItem } from '#lib/types/layout.ts';
 
 // One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
 // sub-folder G holding g1) and an empty folder E on the row below.

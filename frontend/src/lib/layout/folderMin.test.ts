@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/store/testdata/folder_min_cases.json';
 import { folderMinCells, minOpenFolderCells } from './geometry';
-import type { FolderItem } from '$lib/types/layout';
+import type { FolderItem } from '#lib/types/layout.ts';
 
 // THE open-folder minimum table (wire form), shared with the Go twin (store.FolderMinCells). Conventions:
 // backend/internal/store/testdata/folder_min_cases.README.md.

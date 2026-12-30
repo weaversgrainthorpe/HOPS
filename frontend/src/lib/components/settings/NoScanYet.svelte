@@ -5,7 +5,7 @@
    * and found no scan, never for a read that failed. The buttons it names are in Settings › Discovery's header; on any
    * other page (`elsewhere`) it says where they are, with a link there.
    */
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
 
   let { elsewhere = false }: { elsewhere?: boolean } = $props();
 </script>

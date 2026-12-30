@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { migrationFailure } from '$lib/stores/config';
-  import DashboardList from '$lib/components/admin/DashboardList.svelte';
+  import { migrationFailure } from '#lib/stores/config.ts';
+  import DashboardList from '#lib/components/admin/DashboardList.svelte';
 
   // Settings → Dashboards: add, rename, reorder (the list itself, with one Save), delete, import and export.
 </script>

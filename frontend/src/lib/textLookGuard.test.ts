@@ -1,7 +1,7 @@
 // UI rulebook 4 (Hint), 19 (Field labels) and 61 (Text sizes), Task 74. Small text is one of two tokens
 // (--font-small 0.875rem, --font-tiny 0.8125rem) and nothing smaller; a hint is app.css .hint (grey, small,
 // never italic); a field label is app.css's label rule (bold, 1rem). No component keeps its own copy.
-import { PHONE_QUERY, EDIT_QUERY } from '$lib/stores/phoneScreen';
+import { PHONE_QUERY, EDIT_QUERY } from '#lib/stores/phoneScreen.ts';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';

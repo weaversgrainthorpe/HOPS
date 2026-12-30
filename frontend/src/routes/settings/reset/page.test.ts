@@ -4,15 +4,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 // /settings/reset: Factory reset lives on its own page, never next to everyday settings.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	resetConfig: vi.fn(async () => ({})),
 	getConfig: vi.fn(() => new Promise(() => {}))
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -136,8 +136,8 @@ describe('/settings/reset', () => {
 	});
 
 	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
-		const { config } = await import('$lib/stores/config');
-		const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
+		const { config } = await import('#lib/stores/config.ts');
+		const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
 		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
 		const t = watchToasts();
 		try {

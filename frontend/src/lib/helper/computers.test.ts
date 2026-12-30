@@ -1,4 +1,4 @@
-import { timeLeftText } from '$lib/utils/dateTime';
+import { timeLeftText } from '#lib/utils/dateTime.ts';
 import { describe, it, expect } from 'vitest';
 import {
 	LINK_VERSION,

@@ -4,18 +4,18 @@ import { writable } from 'svelte/store';
 
 // Task 49 (X1): the copy-only address button uses the shared copyText, with the one wording.
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('#lib/utils/clipboard.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/clipboard.ts')), copyText }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({ isAuthenticated: writable(true), waitForAuthChecked: vi.fn(async () => {}) }));
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/stores/auth.ts', () => ({ isAuthenticated: writable(true), waitForAuthChecked: vi.fn(async () => {}) }));
+vi.mock('#lib/stores/confirmModal.ts', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getLatestScan: vi.fn(),
   setResult: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
 import Page from './+page.svelte';
 import { latestScan, scanAnswer, shownResult } from '../../../test/latestScanFixture';
 

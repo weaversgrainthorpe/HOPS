@@ -6,7 +6,7 @@
    * empty list in its place: can't read is not the same as nothing there.
    */
   import ActionButton from './ActionButton.svelte';
-  import { endSentence, withLead, NO_REASON } from '$lib/utils/errors';
+  import { endSentence, withLead, NO_REASON } from '#lib/utils/errors.ts';
 
   interface Props {
     /** What didn't load, as it finishes "Couldn't load …": "the icons", "your backgrounds", "this dashboard's settings". */

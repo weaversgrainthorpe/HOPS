@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
+import { ZONE_MAP_FILES } from '#lib/settings/zoneMap.ts';
 import { getConfigFor } from './api';
 import { HOPS_UNREACHABLE } from './errors';
 import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging, HOPS_ANSWER_HEADER, answerNavigation, fromGatewayNotHops, installRequests } from './swCache';

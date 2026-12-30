@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('$lib/utils/api', () => ({
+vi.mock('#lib/utils/api.ts', () => ({
   getBackendVersion: vi.fn(async () => ({ version: '3.0.0' })),
   getAbout: vi.fn(async () => ({ dataDir: '/var/lib/hops' })),
   getLatestVersion: vi.fn(async () => ({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: new Date().toISOString(), stale: false })),
@@ -14,12 +14,12 @@ vi.mock('$lib/utils/api', () => ({
 }));
 import { render, screen, within } from '@testing-library/svelte';
 import AboutModal from './AboutModal.svelte';
-import { offlineCopy } from '$lib/stores/offlineCopy';
-import { isAuthenticated } from '$lib/stores/auth';
-import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, HttpStatusError } from '$lib/utils/api';
+import { offlineCopy } from '#lib/stores/offlineCopy.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, HttpStatusError } from '#lib/utils/api.ts';
 import { fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { NO_REASON } from '$lib/utils/errors';
+import { NO_REASON } from '#lib/utils/errors.ts';
 
 const ABOUT_FEATURES = [
   'Everything set in the browser: no config files',

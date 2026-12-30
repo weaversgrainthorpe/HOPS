@@ -1,38 +1,38 @@
 <script lang="ts">
-  import { formatDate, backupTime, dateStyle } from '$lib/utils/dateTime';
-  import { sizeText } from '$lib/backgrounds/backgroundManage';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
-  import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
-  import { globalSettingsPath } from '$lib/settings/globalGroups';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PanelClose from '$lib/components/shared/PanelClose.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { formatDate, backupTime, dateStyle } from '#lib/utils/dateTime.ts';
+  import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '#lib/utils/backupRetention.ts';
+  import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '#lib/generated/lists.ts';
+  import { globalSettingsPath } from '#lib/settings/globalGroups.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PanelClose from '#lib/components/shared/PanelClose.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
     backupDownloadUrl, downloadBackupLeftover, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
-  } from '$lib/utils/api';
-  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE, THEN_START_AGAIN } from '$lib/generated/wire';
+  } from '#lib/utils/api.ts';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE, THEN_START_AGAIN } from '#lib/generated/wire.ts';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
-  import { refreshServerNotices } from '$lib/stores/config';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { toast } from '$lib/stores/toast';
-  import { anyBeingEditedRefusal } from '$lib/stores/editSession';
+  import { refreshServerNotices } from '#lib/stores/config.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
   import { onMount } from 'svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { downloadBlob, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, oldFileDownloadName } from '$lib/utils/download';
-  import Pager from '$lib/components/shared/Pager.svelte';
-  import { paginate, readPageSize } from '$lib/utils/pager';
-  import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
-  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
-  import { IF_IT_KEEPS_HAPPENING, DATA_FOLDER_CHECK_SENTENCE, DATA_FOLDER_WHERE } from '$lib/utils/reportWhere';
+  import Button from '#lib/components/shared/Button.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
+  import RestartPanel from '#lib/components/shared/RestartPanel.svelte';
+  import { downloadBlob, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, oldFileDownloadName } from '#lib/utils/download.ts';
+  import Pager from '#lib/components/shared/Pager.svelte';
+  import { paginate, readPageSize } from '#lib/utils/pager.ts';
+  import { confirmWithAlsoAffected } from '#lib/settings/alsoAffected.ts';
+  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '#lib/settings/restartHops.ts';
+  import { IF_IT_KEEPS_HAPPENING, DATA_FOLDER_CHECK_SENTENCE, DATA_FOLDER_WHERE } from '#lib/utils/reportWhere.ts';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed

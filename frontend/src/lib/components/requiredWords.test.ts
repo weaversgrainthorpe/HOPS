@@ -7,18 +7,18 @@ import { tick } from 'svelte';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	login: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import EntryEditModal from './admin/EntryEditModal.svelte';
 import TabEditModal from './admin/TabEditModal.svelte';
 import LoginDialog from './LoginDialog.svelte';
 import RestoreBackupDialog from './admin/RestoreBackupDialog.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 const SRC = resolve(process.cwd(), 'src');
 const svelteFiles = (dir: string): string[] =>

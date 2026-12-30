@@ -3,7 +3,7 @@ import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords
 import { backupTime } from './dateTime';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { BackupReason } from '$lib/generated/lists';
+import type { BackupReason } from '#lib/generated/lists.ts';
 
 const when = (iso: string) => `<${iso}>`;
 

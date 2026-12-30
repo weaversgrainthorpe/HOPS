@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { errorReasonInline, errorReasonShort, endSentence } from '$lib/utils/errors';
+  import { errorReasonInline, errorReasonShort, endSentence } from '#lib/utils/errors.ts';
   import { get } from 'svelte/store';
-  import { toast } from '$lib/stores/toast';
-  import { anyBeingEditedRefusal } from '$lib/stores/editSession';
-  import { isBackendOffline } from '$lib/stores/backendStatus';
-  import { resetConfig, EditLeaseError } from '$lib/utils/api';
-  import { loadConfig, configError, refreshServerNotices } from '$lib/stores/config';
-  import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
+  import { toast } from '#lib/stores/toast.ts';
+  import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
+  import { isBackendOffline } from '#lib/stores/backendStatus.ts';
+  import { resetConfig, EditLeaseError } from '#lib/utils/api.ts';
+  import { loadConfig, configError, refreshServerNotices } from '#lib/stores/config.ts';
+  import { confirmWithAlsoAffected } from '#lib/settings/alsoAffected.ts';
 
   // Settings → Factory reset: on its own page, never next to everyday settings.
   // The button is an emergency stop — a round red mushroom cap on a yellow housing, drawn

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
+  import RemovableChip from '#lib/components/shared/RemovableChip.svelte';
   // Settings › Discovery › Sites from a file (Task 126, owner-approved design; Task 142: only this file).
   // Pattern (tenet 12): the lede, then "What you can use" (ImportModal's Supported formats box), then ONE
   // input area copied from New scan's form (.form, .field, .actions: Upload a file or paste the text, one
@@ -12,23 +12,23 @@
   // checks: to check again, give it the file again.
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
-  import { pageUnsaved } from '$lib/stores/editSession';
-  import Button from '$lib/components/shared/Button.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import { pageUnsaved } from '#lib/stores/editSession.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
   import Icon from '@iconify/svelte';
-  import { sizeText } from '$lib/backgrounds/backgroundManage';
-  import UploadResults from '$lib/components/shared/UploadResults.svelte';
-  import { errorReason, withLead } from '$lib/utils/errors';
-  import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
-  import { toast } from '$lib/stores/toast';
+  import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
+  import UploadResults from '#lib/components/shared/UploadResults.svelte';
+  import { errorReason, withLead } from '#lib/utils/errors.ts';
+  import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
+  import { toast } from '#lib/stores/toast.ts';
   import {
     uploadFileCheck, type FileCheckAnswer,
-  } from '$lib/utils/api';
-  import { checkUploadSize, uploadLimitOf, formatMB } from '$lib/utils/uploadLimits';
-  import { formatCount } from '$lib/utils/formatCount';
-  import { FILE_ADDRESS_LIMIT } from '$lib/generated/limits';
-  import { uploadLines, uploadNeedsCare, fileStart, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
-  import { ALREADY_RULE } from '$lib/settings/onDashboards';
+  } from '#lib/utils/api.ts';
+  import { checkUploadSize, uploadLimitOf, formatMB } from '#lib/utils/uploadLimits.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { FILE_ADDRESS_LIMIT } from '#lib/generated/limits.ts';
+  import { uploadLines, uploadNeedsCare, fileStart, LATEST_SCAN_PAGE } from '#lib/settings/fileSites.ts';
+  import { ALREADY_RULE } from '#lib/settings/onDashboards.ts';
 
   let actionError = $state('');
   let pasted = $state('');
@@ -57,7 +57,7 @@
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
+      goto('/settings', { replace: true }); // logged out: Settings asks for the password in place
       return;
     }
     fileLimit = await uploadLimitOf('fileSites');

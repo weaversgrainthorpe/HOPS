@@ -1,7 +1,7 @@
 // A Vite plugin (Task 171): the icon component (@iconify/svelte) names three outside icon services
 // as its default sources. HOPS never fetches an icon from outside (TENETS.md tenets 3 and 10, Ruling
-// R1): every built-in set is sent by HOPS itself ($lib/icons/hopsIcons) and the component's own fetch
-// answers "not found" without a request ($lib/icons/iconSets). So the shipped page must not even carry
+// R1): every built-in set is sent by HOPS itself (#lib/icons/hopsIcons) and the component's own fetch
+// answers "not found" without a request (#lib/icons/iconSets). So the shipped page must not even carry
 // those addresses: this rewrites the component's default source to HOPS's own icon address, and
 // drops the two fallbacks, as the module is built.
 //

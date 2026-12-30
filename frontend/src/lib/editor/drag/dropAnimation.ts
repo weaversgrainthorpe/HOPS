@@ -29,10 +29,10 @@
  *   up and said once per page (a toast), never silently swallowed; the edit is untouched either way.
  */
 import { get } from 'svelte/store';
-import { config } from '$lib/stores/config';
-import { globalAnimations } from '$lib/settings/globalAnimations';
-import { toast } from '$lib/stores/toast';
-import { logError } from '$lib/utils/errors';
+import { config } from '#lib/stores/config.ts';
+import { globalAnimations } from '#lib/settings/globalAnimations.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { logError } from '#lib/utils/errors.ts';
 
 /** Into a folder: the tile's flight. */
 export const DROP_MS = 1500;

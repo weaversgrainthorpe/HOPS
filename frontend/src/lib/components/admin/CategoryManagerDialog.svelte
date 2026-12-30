@@ -16,10 +16,10 @@
    * (`onclose`), so the Category filter and every row's category show a change at once.
    */
   import type { ComponentProps, Snippet } from 'svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import YourCategories from '$lib/components/admin/YourCategories.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { CATEGORY_PAGES, MANAGE_CATEGORIES } from '$lib/icons/categoryIcon';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import YourCategories from '#lib/components/admin/YourCategories.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { CATEGORY_PAGES, MANAGE_CATEGORIES } from '#lib/icons/categoryIcon.ts';
 
   type ListProps = ComponentProps<typeof YourCategories>;
 

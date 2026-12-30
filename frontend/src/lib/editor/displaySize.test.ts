@@ -3,7 +3,7 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { displaySize, tileSizeOf } from './editorActions';
-import type { FolderItem, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 
 const tile = (size?: unknown): TreeItem =>
   { const it = ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };

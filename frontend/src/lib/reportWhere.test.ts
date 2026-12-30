@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { REPORT_WHERE, REPORT_ISSUE_LABEL, ABOUT_BUTTON_WHERE, ABOUT_ICON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING, LOG_FILE_WHERE, IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+import { REPORT_WHERE, REPORT_ISSUE_LABEL, ISSUES_ADDRESS, ABOUT_BUTTON_WHERE, ABOUT_ICON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING, LOG_FILE_WHERE, IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 
 // Review 3.6c list r18, R18-1 (R29 7, R5, tenet 12): every message that asks the reader to report a problem says where,
 // in one wording, one source per side: REPORT_WHERE here, plainerr.ReportWhere on the server (the same words).
@@ -23,7 +23,7 @@ function files(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** The lines of text that ask for a report with neither REPORT_WHERE nor the address to report at beside them. */
+/** The lines of text that ask for a report with neither REPORT_WHERE nor the address to report at (typed, or ISSUES_ADDRESS) beside them. */
 function reportsWithoutWhere(text: string): string[] {
   const lines = text.split('\n');
   const bad: string[] = [];
@@ -32,7 +32,7 @@ function reportsWithoutWhere(text: string): string[] {
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || t.startsWith('<!--')) return;
     if (!ASKS.test(line)) return;
     const near = lines.slice(i, i + 3).join('\n');
-    if (line.includes('REPORT_WHERE') || near.includes(ISSUES)) return;
+    if (line.includes('REPORT_WHERE') || near.includes(ISSUES) || near.includes('{ISSUES_ADDRESS}')) return;
     bad.push(`${i + 1}: ${t}`);
   });
   return bad;
@@ -111,6 +111,8 @@ describe('where to report a problem', () => {
     expect(goConst(go, 'LogFileWhere')).toBe(LOG_FILE_WHERE);
     expect(goConst(go, 'IfItKeepsHappeningWithLogFile')).toBe(IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE);
   });
+
+  it('the address, as a constant, is the one to report at', () => expect(ISSUES_ADDRESS).toBe(ISSUES));
 
   it('every browser message that asks for a report says where', () => {
     const all = files(SRC);

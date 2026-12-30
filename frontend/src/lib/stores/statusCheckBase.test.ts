@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return { MigrationFailedError: actual.MigrationFailedError, getDashboardSettings: vi.fn(), listSettings: vi.fn() };
 });
-vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
+vi.mock('#lib/utils/errors.ts', async (orig) => ({ ...(await orig<typeof import('#lib/utils/errors.ts')>()), logError: vi.fn() }));
 
-import { getDashboardSettings, listSettings, type DashboardSettingsResponse } from '$lib/utils/api';
+import { getDashboardSettings, listSettings, type DashboardSettingsResponse } from '#lib/utils/api.ts';
 import { statusBaseFor, freshStatusBaseFor, settledStatusBase, refreshStatusBase, refreshAllStatusBases, resetStatusBaseCache } from './statusCheckBase';
 
 const resp = (override: boolean | null) =>

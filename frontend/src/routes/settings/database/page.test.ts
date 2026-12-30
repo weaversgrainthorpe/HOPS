@@ -1,20 +1,20 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async (orig) => ({
+vi.mock('#lib/utils/api.ts', async (orig) => ({
 	...(await orig<object>()),
 	getDatabaseCheck: vi.fn(),
 	startDatabaseCheck: vi.fn()
 }));
-vi.mock('$lib/stores/config', async (orig) => ({
+vi.mock('#lib/stores/config.ts', async (orig) => ({
 	...(await orig<object>()),
 	refreshServerNotices: vi.fn(async () => {})
 }));
 
 // /settings/database (Task 172): Check database on its own page, Settings › Password's layout.
 import Page from './+page.svelte';
-import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
-import { refreshServerNotices } from '$lib/stores/config';
+import { getDatabaseCheck, startDatabaseCheck } from '#lib/utils/api.ts';
+import { refreshServerNotices } from '#lib/stores/config.ts';
 
 const result = {
 	startedAt: '2026-11-25T08:59:59Z',

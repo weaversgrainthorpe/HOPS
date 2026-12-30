@@ -3,8 +3,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import Entry from './Entry.svelte';
-import type { TileItem as EntryType } from '$lib/types';
-import { config } from '$lib/stores/config';
+import type { TileItem as EntryType } from '#lib/types/index.ts';
+import { config } from '#lib/stores/config.ts';
 
 const D = '/api/icons/dashboard/';
 const tile = (over: Partial<EntryType>): EntryType => ({

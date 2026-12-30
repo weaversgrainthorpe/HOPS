@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { migrationFailure } from '$lib/stores/config';
-  import DeadLinks from '$lib/components/admin/DeadLinks.svelte';
+  import { migrationFailure } from '#lib/stores/config.ts';
+  import DeadLinks from '#lib/components/admin/DeadLinks.svelte';
 
   // Settings → Dashboards → Dead links: its own page under the Dashboards sub-menu.
 </script>

@@ -1,5 +1,5 @@
-import type { StatusInfo } from '$lib/stores/status';
-import { NOT_CHECKED_LEAD } from '$lib/generated/lists';
+import type { StatusInfo } from '#lib/stores/status.ts';
+import { NOT_CHECKED_LEAD } from '#lib/generated/lists.ts';
 
 /**
  * A tile badge's tooltip. The server's `detail` is plain words (status/shown.go): a lower-case

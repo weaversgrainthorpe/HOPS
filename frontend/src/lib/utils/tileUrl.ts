@@ -4,7 +4,7 @@
 // tile, the iframe/popup modes, search — asks this module, so they all agree.
 // Status checks are not affected: the server is at home and checks the address (`link.url`).
 import { isValidUrl } from './url';
-import type { ConfigDashboard, TreeItem } from '$lib/types/layout';
+import type { ConfigDashboard, TreeItem } from '#lib/types/layout.ts';
 
 /** A tile's addresses: a link tile's own part (link.url, link.awayUrl); a note or script tile has none. */
 interface HasUrls {

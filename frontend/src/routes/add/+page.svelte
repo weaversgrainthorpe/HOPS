@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { isWholeDashboard } from '$lib/types/layout';
-  import { formatCount } from '$lib/utils/formatCount';
-  import { forgetTemporaryFolderViews } from '$lib/stores/folderView';
-  import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
-  import { linkUrlProblem } from '$lib/utils/tileUrl';
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonShort, mayBeDone, MAYBE_ADDED } from '$lib/utils/errors';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PanelClose from '$lib/components/shared/PanelClose.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { forgetTemporaryFolderViews } from '#lib/stores/folderView.ts';
+  import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
+  import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import { errorReason, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PanelClose from '#lib/components/shared/PanelClose.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
   // "Add to HOPS" (/add): where the bookmarklet lands. The query parameters only PREFILL this form
   // (as plain text, checked: addToHops.parseAddParams); nothing is created until a signed-in user
   // clicks Add. The tile is placed by the tile dialog's own rules (withNewTile). Where it goes:
@@ -23,39 +23,39 @@
   // The default target is the dashboard you came from (resolveAddDefault). Cancel goes back where
   // you came from inside HOPS; opened by the bookmark in a new tab, it closes it (or says to).
   import { onMount, untrack } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto, afterNavigate } from '$app/navigation';
-  import LoginDialog from '$lib/components/LoginDialog.svelte';
-  import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
-  import { phoneScreen, editTooNarrow } from '$lib/stores/phoneScreen';
-  import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
-  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword } from '$lib/stores/auth';
+  import LoginDialog from '#lib/components/LoginDialog.svelte';
+  import NeedsBiggerScreen from '#lib/components/NeedsBiggerScreen.svelte';
+  import { phoneScreen, editTooNarrow } from '#lib/stores/phoneScreen.ts';
+  import SessionCheckNotice from '#lib/components/SessionCheckNotice.svelte';
+  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword } from '#lib/stores/auth.ts';
   import {
     config, configError, configLoading, layoutStale, sortedDashboards, findLayoutDashboard, layoutDoc,
     applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning, dashboardHref,
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
-  } from '$lib/stores/config';
-  import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboard, lookupAddress, addFoundIcon, ConflictError } from '$lib/utils/api';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import TileIconField from '$lib/components/admin/TileIconField.svelte';
-  import { NO_ICON, drawnIcon } from '$lib/icons/iconPointer';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
-  import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
-  import { blankTile, withNewTile } from '$lib/editor/editorActions';
-  import { newItemWords, showNewOnArrival, showSafely } from '$lib/editor/showCopies';
-  import { showTabRequest } from '$lib/editor/editorUi';
-  import { session, parkedDraft, begin, apply, addPictureEntry } from '$lib/stores/editSession';
-  import { editMode } from '$lib/stores/editMode';
-  import { toast } from '$lib/stores/toast';
-  import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
+  } from '#lib/stores/config.ts';
+  import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
+  import { saveDashboard, lookupAddress, addFoundIcon, ConflictError } from '#lib/utils/api.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import TileIconField from '#lib/components/admin/TileIconField.svelte';
+  import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
+  import { iconUrlSummary } from '#lib/icons/iconManage.ts';
+  import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '#lib/utils/addressLookup.ts';
+  import { blankTile, withNewTile } from '#lib/editor/editorActions.ts';
+  import { newItemWords, showNewOnArrival, showSafely } from '#lib/editor/showCopies.ts';
+  import { showTabRequest } from '#lib/editor/editorUi.ts';
+  import { session, parkedDraft, begin, apply, addPictureEntry } from '#lib/stores/editSession.ts';
+  import { editMode } from '#lib/stores/editMode.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '#lib/utils/editPresence.ts';
   import {
     parseAddParams, foldersOf, treePlace, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
     cleanName, URL_MAX
-  } from '$lib/utils/addToHops';
-  import type { TreeDashboard, TileItem } from '$lib/types/layout';
+  } from '#lib/utils/addToHops.ts';
+  import type { TreeDashboard, TileItem } from '#lib/types/layout.ts';
 
-  const params = parseAddParams($page.url.searchParams);
+  const params = parseAddParams(page.url.searchParams);
   let name = $state(params.name);
   let url = $state(params.url);
   // The icon pointer (iconPointer.ts), chosen with the tile dialog's icon field (TileIconField): '' = none chosen
@@ -488,12 +488,17 @@
     void goto(dashboardHref(target.path));
   }
 
+  /** Back to `to`. An address that isn't one of HOPS's pages (a mistyped one you came from) opens as a full page load. */
+  function goBack(to: string) {
+    void goto(to).catch(() => { location.href = to; });
+  }
+
   /** Cancel: back where you came from inside HOPS (still editing, if you were); else close this tab. */
   function leave() {
     if (cameFrom) {
       const s = $session;
       if (s && lastViewed?.dashboardId === s.dashboardId && lastViewed.tabId) showTabRequest.set(lastViewed.tabId);
-      void goto(cameFrom);
+      goBack(cameFrom);
       return;
     }
     closeWindow();
@@ -517,7 +522,7 @@
     text={$phoneScreen
       ? 'Adding a page to HOPS needs a bigger screen. Open HOPS on a tablet or computer to change things.'
       : 'To add a page to HOPS, make this window at least 720 px wide.'}
-    onBack={() => void goto(cameFrom ?? '/')}
+    onBack={() => goBack(cameFrom ?? '/')}
   />
 {:else}
 <main class="add-page">

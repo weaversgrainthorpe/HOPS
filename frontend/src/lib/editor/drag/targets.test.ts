@@ -1,29 +1,29 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
-import { dragOpenLayer, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { dragOpenLayer, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
 import { render, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { containerMetrics, type ContainerMetrics } from '$lib/layout/geometry';
-import { toast } from '$lib/stores/toast';
+import { containerMetrics, type ContainerMetrics } from '#lib/layout/geometry.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { editorDialog } from '../editorUi';
-import type { FolderItem, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 import type { ContainerRef } from '../treeOps';
 import type { HitResult } from './hitTest';
 import DragLayer from './DragLayer.svelte';
 import DragBreadcrumb from './DragBreadcrumb.svelte';
-import EditorDialogs from '$lib/components/editor/EditorDialogs.svelte';
+import EditorDialogs from '#lib/components/editor/EditorDialogs.svelte';
 import {
   drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, MERGE_DWELL_MS, OPEN_DWELL_MS
 } from './dragController';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from '#lib/components/editor/editorTestKit.ts';
 
 // t1's root: 48 columns of 25 px (square rows): a Medium tile (4 x 4) is a 100 px box.
 const GRID = containerMetrics(48, 1200);

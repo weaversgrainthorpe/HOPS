@@ -3,24 +3,19 @@ import { render, cleanup, waitFor, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  return { page, navigating: writable(null), updated: writable(false) };
-});
 
 import Dashboard from './Dashboard.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { requestReveal, revealRequest } from '$lib/stores/reveal';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { toast } from '$lib/stores/toast';
-import { begin, apply, resetEditSessionForTests } from '$lib/stores/editSession';
-import { liveTabSelection, clearAllSelection } from '$lib/stores/nodeSelection';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { requestReveal, revealRequest } from '#lib/stores/reveal.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { begin, apply, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { liveTabSelection, clearAllSelection } from '#lib/stores/nodeSelection.ts';
 import { fireEvent } from '@testing-library/svelte';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Locate (search, Dead links, Duplicates, Check all links, Blocked status checks, helpers' and icons'
 // where-used: all showOnDashboard) arriving at a dashboard with edit mode on, before this dashboard's

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -7,18 +7,12 @@ import { get } from 'svelte/store';
 // A connection that stalls while a dashboard is being opened, against the real API layer: the
 // one-dashboard read gives up, and the page shows the failure with Retry, never a skeleton forever.
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
-  pageStore.set = page.set as (p: unknown) => void;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 
-import { LIGHT_READ_TIMEOUT_MS } from '$lib/utils/api';
-import { config, configLoading, configError, loadConfig, resetPartialLoadingForTests } from '$lib/stores/config';
-import { isAuthenticated } from '$lib/stores/auth';
+import { LIGHT_READ_TIMEOUT_MS } from '#lib/utils/api.ts';
+import { config, configLoading, configError, loadConfig, resetPartialLoadingForTests } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import Page from './+page.svelte';
 
 class FakeRO {
@@ -61,7 +55,7 @@ afterEach(() => {
 });
 
 const goTo = (seg: string) =>
-  pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
+  setPage({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 
 describe('a stalled connection', () => {
   it('while a dashboard is opened on its own: the visible error with Retry, and Retry recovers', async () => {

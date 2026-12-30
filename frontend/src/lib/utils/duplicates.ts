@@ -1,4 +1,4 @@
-import type { TreeConfig, TreeDashboard, TreeItem, TileItem } from '$lib/types/layout';
+import type { TreeConfig, TreeDashboard, TreeItem, TileItem } from '#lib/types/layout.ts';
 
 /**
  * Duplicate finder: tiles that point at the same address. The address is compared after

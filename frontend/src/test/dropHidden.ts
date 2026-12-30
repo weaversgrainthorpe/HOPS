@@ -3,7 +3,7 @@
 // it, so an editor action whose save the server would trim fails in a unit test, not only on screen (review 4
 // follow-up, 2026-12-01). shared cases: backend/internal/store/testdata/drop_hidden_cases.json (read by
 // dropHidden.test.ts here and TestDropHiddenCases there).
-import { FOLDER_SHAPES_WITH_TAB } from '$lib/generated/lists';
+import { FOLDER_SHAPES_WITH_TAB } from '#lib/generated/lists.ts';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);

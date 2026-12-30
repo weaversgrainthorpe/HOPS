@@ -3,13 +3,13 @@
   // dashboard, tab or folder is a gate, On or Off, for every tile inside it (stored as
   // enabled / disabled). The row says when an Off gate above stops this one (or the tile) having any effect. The value is
   // the dialog's own state (saved with the dialog; Cancel discards it).
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import SettingRow from '$lib/components/shared/SettingRow.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import SettingRow from '#lib/components/shared/SettingRow.svelte';
   import {
     contextGateName, dashboardBase, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
-  } from '$lib/editor/statusChecks';
-  import { statusBaseFor, refreshStatusBase, type BaseState } from '$lib/stores/statusCheckBase';
-  import { session } from '$lib/stores/editSession';
+  } from '#lib/editor/statusChecks.ts';
+  import { statusBaseFor, refreshStatusBase, type BaseState } from '#lib/stores/statusCheckBase.ts';
+  import { session } from '#lib/stores/editSession.ts';
 
   interface Props {
     level: 'tile' | 'folder' | 'tab' | 'dashboard';

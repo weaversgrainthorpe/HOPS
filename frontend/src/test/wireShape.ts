@@ -1,6 +1,6 @@
-import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
-import { WIRE_DASHBOARD_ANSWER_ONLY, WIRE_REQUIRED } from '$lib/generated/wire';
-import { SIZE_SPANS } from '$lib/generated/layout';
+import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '#lib/generated/wire.ts';
+import { WIRE_DASHBOARD_ANSWER_ONLY, WIRE_REQUIRED } from '#lib/generated/wire.ts';
+import { SIZE_SPANS } from '#lib/generated/layout.ts';
 import { droppedPaths } from './dropHidden';
 
 // The wire form's shape, for tests (review #9 and review 4, finding 4): every key at its level is one of the

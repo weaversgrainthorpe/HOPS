@@ -7,9 +7,9 @@
    * what the page shows. Crumbs must take pointer hits (elementFromPoint skips pointer-events: none).
    */
   import { drag, crumbAction } from './dragController';
-  import { session } from '$lib/stores/editSession';
-  import { portal } from '$lib/utils/overlayActions';
-  import { named } from '$lib/utils/untitled';
+  import { session } from '#lib/stores/editSession.ts';
+  import { portal } from '#lib/utils/overlayActions.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Crumb {
     key: string;

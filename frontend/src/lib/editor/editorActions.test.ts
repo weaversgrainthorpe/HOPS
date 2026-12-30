@@ -1,19 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import {
   documentIds, setLook, addNode, blankTile, blankFolder, placementsFor,
   moveOrCopyTo, tileProblem, editNode, duplicate, editTab, editFolder
 } from './editorActions';
-import { dirty, session, undo, redo } from '$lib/stores/editSession';
-import { folderMinCells } from '$lib/layout/geometry';
-import { selectedNodes, ticking } from '$lib/stores/nodeSelection';
-import { toast } from '$lib/stores/toast';
+import { dirty, session, undo, redo } from '#lib/stores/editSession.ts';
+import { folderMinCells } from '#lib/layout/geometry.ts';
+import { selectedNodes, ticking } from '#lib/stores/nodeSelection.ts';
+import { toast } from '#lib/stores/toast.ts';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, p, cells, home, other
-} from '$lib/components/editor/editorTestKit';
-import type { FolderItem, TileItem } from '$lib/types/layout';
-import type { Header } from '$lib/generated/wire';
+} from '#lib/components/editor/editorTestKit.ts';
+import type { FolderItem, TileItem } from '#lib/types/layout.ts';
+import type { Header } from '#lib/generated/wire.ts';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -252,7 +252,7 @@ describe('editorActions', () => {
 // e.g. dragged by its name) stays open; moved anywhere else it closes (it never arrives already open).
 describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async () => {
   const { forgetMovedOutFolders } = await import('./editorActions');
-  const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('$lib/stores/openInPlace');
+  const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('#lib/stores/openInPlace.ts');
   const kid = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false } });
   const sub = (id: string) => ({ kind: 'folder', id, name: id, folder: { open: false, contentSize: 'medium', items: [kid(id + 'x')], showTitle: true, stopsStatusChecks: false } });
   const dash = () => ({

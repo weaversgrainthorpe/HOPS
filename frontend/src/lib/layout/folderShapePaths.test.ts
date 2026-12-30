@@ -6,8 +6,8 @@ import { resolve } from 'node:path';
 import { FOLDER_CHROME, FOLDER_SHAPES, TAB_EDGE_PX, TAB_MAX_SHARE, TAB_POSITIONS, folderTabRect, shapeInset } from './geometry';
 import { shapeParts, miniTabPx, miniTabLabel, tabIconPx, tabStartPadPx, tabWantPx, MINI_TAB_NAME_MIN_PX, TAB_FONT_PX, TAB_ICON_ROOM_PX, TAB_PAD_PX, type ShapeState } from './folderShapePaths';
 import type { TextMeasure } from './textMeasure';
-import { TICK_ROOM_PX } from '$lib/editor/handleFit';
-import type { FolderShape } from '$lib/types/layout';
+import { TICK_ROOM_PX } from '#lib/editor/handleFit.ts';
+import type { FolderShape } from '#lib/types/layout.ts';
 
 const TAB_SHAPES = FOLDER_SHAPES.filter((s) => s !== 'rounded') as FolderShape[];
 const STATES: ShapeState[] = ['minimised', 'open', 'nested'];

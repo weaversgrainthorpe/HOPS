@@ -1,4 +1,4 @@
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 // Which discovery results a selection action applies to. Only rows the admin
 // can see count: a tick on a row hidden by the search is kept (clearing the
 // search shows it still ticked) but is never counted or promoted while hidden.

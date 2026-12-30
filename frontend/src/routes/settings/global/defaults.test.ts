@@ -4,23 +4,23 @@ import { get } from 'svelte/store';
 
 // Settings › Global settings: "Default (…)" beside a setting nothing is saved for, Reset to default (then
 // Save stores "not set"), the trusted proxies as a list, and what is said when a save or a Reset fails.
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	listSettings: vi.fn(),
 	getConfig: vi.fn(() => new Promise(() => {}))
 }));
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	saveGlobalSetting: vi.fn(async () => ({ success: true })),
 	saveGlobalSettingList: vi.fn(async () => ({ success: true })),
 	resetGlobalSetting: vi.fn(async () => ({ success: true }))
 }));
 
-import * as api from '$lib/utils/api';
-import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList } from '$lib/stores/config';
-import { resetGlobalNavForTests } from '$lib/settings/globalNav';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList } from '#lib/stores/config.ts';
+import { resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
+import { toast } from '#lib/stores/toast.ts';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
 

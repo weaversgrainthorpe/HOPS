@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   transferNodes: vi.fn(),
   undoTransfer: vi.fn(),
   saveDashboard: vi.fn(),
@@ -13,8 +13,8 @@ vi.mock('$lib/utils/api', async () => ({
 
 // Re-review M-b: making Show for copies on another dashboard can be made to throw.
 const showFail = vi.hoisted(() => ({ on: false }));
-vi.mock('$lib/editor/showCopies', async () => {
-  const real = await vi.importActual<typeof import('$lib/editor/showCopies')>('$lib/editor/showCopies');
+vi.mock('#lib/editor/showCopies.ts', async () => {
+  const real = await vi.importActual<typeof import('#lib/editor/showCopies.ts')>('#lib/editor/showCopies.ts');
   return {
     ...real,
     showElsewhereAction: (...a: Parameters<typeof real.showElsewhereAction>) => {
@@ -24,16 +24,16 @@ vi.mock('$lib/editor/showCopies', async () => {
   };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
-import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '$lib/stores/editSession';
-import { transferSelection, setSizeForSelection } from '$lib/editor/selectionActions';
-import { TRANSFER_TIMEOUT_MS } from '$lib/editor/editorActions';
-import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
-import { updateNode } from '$lib/editor/treeOps';
-import { toast } from '$lib/stores/toast';
+import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '#lib/stores/editSession.ts';
+import { transferSelection, setSizeForSelection } from '#lib/editor/selectionActions.ts';
+import { TRANSFER_TIMEOUT_MS } from '#lib/editor/editorActions.ts';
+import { selectedNodes, tickNode } from '#lib/stores/nodeSelection.ts';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, at } from './editorTestKit';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 /** A third dashboard with two tabs. */
 function lab(): TreeDashboard {

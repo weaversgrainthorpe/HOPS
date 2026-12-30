@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import HeaderSection from './HeaderSection.svelte';
-import type { Header } from '$lib/generated/wire';
+import type { Header } from '#lib/generated/wire.ts';
 
 // The Edit dashboard dialog's header switches write the header as the server holds it (phase 3.2b step 2;
 // owner, 2026-11-30: the left side's choice is kept, "Keep it"): absent = the HOPS logo and the dashboard's name.

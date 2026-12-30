@@ -1,2 +1,2 @@
-// Stand-in for SvelteKit's $app/state in unit tests; a test that needs params mocks this module.
-export const page = { params: {} as Record<string, string>, url: new URL('http://localhost/') };
+// Stand-in for SvelteKit's $app/state in unit tests (page.svelte.ts: a test moves the page with its setPage).
+export { page } from './page.svelte';

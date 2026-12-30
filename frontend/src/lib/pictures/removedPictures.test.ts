@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
-import type { RemovedRecord } from '$lib/utils/api';
-import { setHopsTimeZone } from '$lib/utils/dateTime';
+import type { RemovedRecord } from '#lib/utils/api.ts';
+import { setHopsTimeZone } from '#lib/utils/dateTime.ts';
 
 // Task 195: the list of pictures HOPS removed, its words and its downloads (times in the HOPS time zone, written as
 // the downloaded log writes them, tenet 13; Task 8.63, owner 2026-12-29).

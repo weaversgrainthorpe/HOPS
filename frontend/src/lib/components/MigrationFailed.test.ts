@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import MigrationFailed from './MigrationFailed.svelte';
-import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
-import { isAuthenticated } from '$lib/stores/auth';
+import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 
 // The page's advice must fit why the migration failed: never claim a backup that wasn't taken.
 describe('MigrationFailed advice', () => {

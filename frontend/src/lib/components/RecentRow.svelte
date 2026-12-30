@@ -9,14 +9,14 @@
   // part of the layout.
   import Icon from '@iconify/svelte';
   import Entry from './Entry.svelte';
-  import type { TileItem as EntryT } from '$lib/types';
-  import type { TreeDashboard } from '$lib/types/layout';
-  import { liveTiles, loadRecent, rankRecent, recentVersion, setRecentOn } from '$lib/utils/recentTiles';
-  import { theme } from '$lib/stores/theme';
-  import { hiddenRecentText } from '$lib/utils/recentTiles';
-  import { toast } from '$lib/stores/toast';
-  import { askClearRecent } from '$lib/stores/clearRecent';
-  import { menuKeydown } from '$lib/utils/menuKeys';
+  import type { TileItem as EntryT } from '#lib/types/index.ts';
+  import type { TreeDashboard } from '#lib/types/layout.ts';
+  import { liveTiles, loadRecent, rankRecent, recentVersion, setRecentOn } from '#lib/utils/recentTiles.ts';
+  import { theme } from '#lib/stores/theme.ts';
+  import { hiddenRecentText } from '#lib/utils/recentTiles.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { askClearRecent } from '#lib/stores/clearRecent.ts';
+  import { menuKeydown } from '#lib/utils/menuKeys.ts';
   import { tick } from 'svelte';
 
   let { dashboard, editing = false }: { dashboard: TreeDashboard; editing?: boolean } = $props();

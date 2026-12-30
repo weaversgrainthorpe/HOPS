@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { NOTE_FOLDS, NOTE_PIN_ATS, NOTE_PINS, NOTE_SHAPES, NOTE_TAILS, noteFoldOf, notePinAtOf, noteTailOf } from './geometry';
 import { NOTE_DROOP_DEG, NOTE_DROOP_MIN_SCALE, NOTE_DROOP_OVERHANG_PX, NOTE_PAPER_RADIUS_PX, mirrorPath, noteDroop, noteShapeParts, type Pt } from './noteShapePaths';
 import { pinReach } from './notePins';
-import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
+import { cornerHandleFit, tickBadgeEnd } from '#lib/editor/handleFit.ts';
 
 const BOXES = [
   ...[40, 64, 76, 100, 116, 154, 200, 309].map((s) => ({ widthPx: s, heightPx: s })),

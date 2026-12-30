@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return { ...actual, getDeadLinks: vi.fn() };
 });
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import DeadLinks from './DeadLinks.svelte';
-import { config } from '$lib/stores/config';
-import type { Config } from '$lib/types';
+import { config } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
 
 // The gate rule (store.decideCheck): Off in Settings › Global settings stops every tile; a dashboard, tab or folder
 // is only a gate (Off stops the tiles in it, On watches nothing unless the tile is On).

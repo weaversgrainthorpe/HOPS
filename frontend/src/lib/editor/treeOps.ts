@@ -17,8 +17,8 @@ import {
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
 import { copyNameFitting, copyNames } from './copyName';
-import { ITEM_KINDS } from '$lib/generated/lists';
-import { named } from '$lib/utils/untitled';
+import { ITEM_KINDS } from '#lib/generated/lists.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }

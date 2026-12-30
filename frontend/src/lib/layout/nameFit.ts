@@ -29,7 +29,15 @@ const words = (name: string) => String(name ?? '').trim().split(/\s+/).filter(Bo
  * ("HomeAssistant" → "Home", "Assistant"), so a long name breaks between its words, never mid-word.
  */
 export function camelParts(word: string): string[] {
-  return String(word ?? '').split(/(?<=[a-z])(?=[A-Z])/);
+  // Never a pattern that looks back ("?<="): Safari before 16.4 can't read one (scripts/check-old-browsers.mjs).
+  const text = String(word ?? '');
+  const parts: string[] = [];
+  let from = 0;
+  for (const lower of text.matchAll(/[a-z](?=[A-Z])/g)) {
+    parts.push(text.slice(from, lower.index + 1));
+    from = lower.index + 1;
+  }
+  return [...parts, text.slice(from)];
 }
 
 /** The width of `name`'s widest word, in em at the name's weight (1 for an empty name). */

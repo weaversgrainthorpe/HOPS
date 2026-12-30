@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { formatCount } from '$lib/utils/formatCount';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   import { listIcons } from '@iconify/svelte';
-  import PictureList from '$lib/components/admin/PictureList.svelte';
-  import PictureCategoryManager from '$lib/components/admin/PictureCategoryManager.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
-  import { ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
-  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
-  import type { PictureList as List } from '$lib/generated/wire';
+  import PictureList from '#lib/components/admin/PictureList.svelte';
+  import PictureCategoryManager from '#lib/components/admin/PictureCategoryManager.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ManageCategoriesButton from '#lib/components/admin/ManageCategoriesButton.svelte';
+  import { ICON_UPLOAD_TYPES } from '#lib/icons/iconManage.ts';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '#lib/icons/manageCategoriesAddress.ts';
+  import type { PictureList as List } from '#lib/generated/wire.ts';
 
   // Settings › Icons: THE one list of icons (PictureList, the icon picker's too: one Search, Source, Category and
   // Sort by over every built-in icon and yours, fully mixed), with Upload icons, From address and Manage

@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 // The HOPS logo, bundled into the app at build time (works offline; no request).
-import { HOPS_DARK_BLUE } from '$lib/stores/theme';
+import { HOPS_DARK_BLUE } from '#lib/stores/theme.ts';
 import logoSource from '../../../static/logo.svg?raw';
 
 // Dashboard QR codes carry a small HOPS bunny in their centre. Level H recovers ~30% of

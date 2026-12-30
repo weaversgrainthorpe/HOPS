@@ -17,7 +17,7 @@ import {
 	recentVersion,
 	readRecentOn
 } from './recentTiles';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = 1_800_000_000_000;

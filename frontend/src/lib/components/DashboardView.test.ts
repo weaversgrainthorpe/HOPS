@@ -4,34 +4,28 @@ import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-li
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: any) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
-  pageStore.set = page.set;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 
 import Dashboard from './Dashboard.svelte';
 import Navbar from './Navbar.svelte';
-import { config, layoutStale } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
-import { requestReveal, revealNavigation, revealRequest } from '$lib/stores/reveal';
-import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '$lib/stores/folderView';
-import { inPlacePagesFor, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { toast } from '$lib/stores/toast';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
-import { begin, session, resetEditSessionForTests, apply } from '$lib/stores/editSession';
-import { selectedNodes, clearSelection } from '$lib/stores/nodeSelection';
-import { editorMenu, editorDialog } from '$lib/editor/editorUi';
-import { updateNode } from '$lib/editor/treeOps';
-import type { TreeItem } from '$lib/types/layout';
+import { config, layoutStale } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { requestReveal, revealNavigation, revealRequest } from '#lib/stores/reveal.ts';
+import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { inPlacePagesFor, openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { toast } from '#lib/stores/toast.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
+import { begin, session, resetEditSessionForTests, apply } from '#lib/stores/editSession.ts';
+import { selectedNodes, clearSelection } from '#lib/stores/nodeSelection.ts';
+import { editorMenu, editorDialog } from '#lib/editor/editorUi.ts';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import type { TreeItem } from '#lib/types/layout.ts';
 import { noRequestsButSettingsRead } from './editor/editorTestKit';
-import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
-import { TAB_SLIDE_MS, TAB_SLIDE_PX } from '$lib/editor/drag/flourishes';
-import { setRecentOn } from '$lib/utils/recentTiles';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '#lib/editor/drag/dropAnimation.ts';
+import { TAB_SLIDE_MS, TAB_SLIDE_PX } from '#lib/editor/drag/flourishes.ts';
+import { setRecentOn } from '#lib/utils/recentTiles.ts';
 
 
 class FakeRO {
@@ -211,7 +205,7 @@ describe('Dashboard view/edit rendering', () => {
 });
 
 const atRoute = (path: string, seg?: string) =>
-  pageStore.set!({ url: new URL('http://localhost' + path), params: seg ? { dashboard: seg } : {}, route: { id: seg ? '/[dashboard]' : '/' }, status: 200, error: null, data: {}, form: undefined });
+  setPage({ url: new URL('http://localhost' + path), params: seg ? { dashboard: seg } : {}, route: { id: seg ? '/[dashboard]' : '/' }, status: 200, error: null, data: {}, form: undefined });
 
 // Switching tabs: the new tab's content slides a short way in from the side of the change and fades in.
 describe('switching tabs slides', () => {
@@ -554,7 +548,7 @@ describe('Dashboard edit mode (the editor shell)', () => {
     await tick();
     await fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
     await tick();
-    const { closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { closeConfirmModal } = await import('#lib/stores/confirmModal.ts');
     closeConfirmModal(true);
     await new Promise((r) => setTimeout(r, 0));
     expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Main (Copy)']);
@@ -562,7 +556,7 @@ describe('Dashboard edit mode (the editor shell)', () => {
   });
 
   it('Task 18: each tab has a tick box in edit mode; Ctrl-click ticks a tab without switching; ticking tabs clears ticked tiles', async () => {
-    const { liveTabSelection, tickNode } = await import('$lib/stores/nodeSelection');
+    const { liveTabSelection, tickNode } = await import('#lib/stores/nodeSelection.ts');
     const { container } = render(Dashboard, { dashboard: legacy });
     enterEdit();
     await tick();
@@ -780,7 +774,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
   });
 
   it('a tab dialog whose tab has gone (undo) closes, saying so', async () => {
-    const { toast } = await import('$lib/stores/toast');
+    const { toast } = await import('#lib/stores/toast.ts');
     const err = vi.spyOn(toast, 'error');
     render(Dashboard, { dashboard: legacy });
     enterEdit();

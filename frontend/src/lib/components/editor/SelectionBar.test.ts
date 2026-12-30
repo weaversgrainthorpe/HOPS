@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Opening Status checks ▾ asks for the global setting: never a real request from a test.
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     undoTransfer: vi.fn(() => new Promise(() => {})), // an Undo of a move that stays in flight
@@ -16,18 +16,18 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
-import { clearSelection, selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
-import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
+import { clearSelection, selectedNodes, tickNode, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
 import * as kit from './editorTestKit';
-import { confirmModalState } from '$lib/stores/confirmModal';
-import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { insertNode } from '$lib/editor/treeOps';
+import { confirmModalState } from '#lib/stores/confirmModal.ts';
+import { nodeClipboard } from '#lib/stores/nodeClipboard.ts';
+import { insertNode } from '#lib/editor/treeOps.ts';
 import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, tile, p } from './editorTestKit';
-import { contrastRatio } from '$lib/utils/colorContrast';
-import { editorDialog } from '$lib/editor/editorUi';
-import { PASTE_ON_CUT } from '$lib/editor/selectionActions';
-import { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
+import { contrastRatio } from '#lib/utils/colorContrast.ts';
+import { editorDialog } from '#lib/editor/editorUi.ts';
+import { PASTE_ON_CUT } from '#lib/editor/selectionActions.ts';
+import { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } from '#lib/stores/theme.ts';
 
 const bar = () => screen.queryByRole('toolbar', { name: 'Ticked items' });
 

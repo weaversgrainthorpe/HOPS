@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { CHECK_TRIGGERS, FINDING_KIND, PHYSICAL_STATE } from '$lib/generated/lists';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import { CHECK_TRIGGERS, FINDING_KIND, PHYSICAL_STATE } from '#lib/generated/lists.ts';
   /**
    * Check database on Settings › Database (Task 169; its own page since Task 172): the row with the last
    * check and its button, laid out like Settings › Backups' leftover-pictures row, and the result under it:
@@ -19,16 +19,16 @@
    */
   import { onMount } from 'svelte';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
-  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
-  import { iconPlace } from '$lib/usage/places';
-  import { formatDate, formatDuration, dateStyle } from '$lib/utils/dateTime';
-  import { errorReason } from '$lib/utils/errors';
-  import { formatCount } from '$lib/utils/formatCount';
-  import { RESTORE_BUTTON } from '$lib/utils/backupRetention';
-  import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
+  import Button from '#lib/components/shared/Button.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import UsagePlaces from '#lib/components/shared/UsagePlaces.svelte';
+  import ProgressBar from '#lib/components/shared/ProgressBar.svelte';
+  import { iconPlace } from '#lib/usage/places.ts';
+  import { formatDate, formatDuration, dateStyle } from '#lib/utils/dateTime.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { RESTORE_BUTTON } from '#lib/utils/backupRetention.ts';
+  import { getDatabaseCheck, startDatabaseCheck } from '#lib/utils/api.ts';
   import {
     checkView,
     uncheckedList,
@@ -41,7 +41,7 @@
     checkedLines,
     type CheckStatus,
     type LineTone
-  } from '$lib/utils/databaseCheck';
+  } from '#lib/utils/databaseCheck.ts';
 
   interface Props {
     /** A check finished: the page reads its notices and backups again. */

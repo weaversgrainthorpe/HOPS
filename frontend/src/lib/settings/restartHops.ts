@@ -6,9 +6,9 @@
  * restore of an older backup, before it serves), HOPS is answering, so the wait goes on.
  */
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'unsafe' };
-import { errorReasonInline } from '$lib/utils/errors';
-import { formatDuration } from '$lib/utils/dateTime';
-import { OPEN_AS_ADMIN } from '$lib/helper/computers';
+import { errorReasonInline } from '#lib/utils/errors.ts';
+import { formatDuration } from '#lib/utils/dateTime.ts';
+import { OPEN_AS_ADMIN } from '#lib/helper/computers.ts';
 
 export interface WaitOptions {
 	/** How long to wait in all (default 60 s). */

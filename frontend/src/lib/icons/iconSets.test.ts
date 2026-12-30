@@ -25,7 +25,7 @@ describe('iconSetIncluded', () => {
 			expect(drawnIconName(n)).toBe('mdi:application');
 		}
 		const { render } = await import('@testing-library/svelte');
-		const ColoredIcon = (await import('$lib/components/ColoredIcon.svelte')).default;
+		const ColoredIcon = (await import('#lib/components/ColoredIcon.svelte')).default;
 		await import('./offline-bundle');
 		const spy = vi.spyOn(globalThis, 'fetch');
 		try {

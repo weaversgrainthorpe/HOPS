@@ -1,5 +1,5 @@
 // Standardized error handling utilities
-import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 
 /**
  * An answer that means the backend can't be reached, not that it answered: a proxy in front of it

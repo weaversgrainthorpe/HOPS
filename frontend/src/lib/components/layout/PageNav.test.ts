@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, within } from '@testing-library/svelte';
 import PageNav from './PageNav.svelte';
-import { PAGE_BAR_NAV, innerNavMetrics } from '$lib/layout/pageNav';
+import { PAGE_BAR_NAV, innerNavMetrics } from '#lib/layout/pageNav.ts';
 
 function draw(page: number, pages: number, extra: Record<string, unknown> = {}) {
   const go = vi.fn();

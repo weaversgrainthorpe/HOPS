@@ -5,8 +5,8 @@
    * Discovery › Detectors (beside Add detector). A secondary Button, as From address is. It opens the
    * page's CategoryManagerDialog.
    */
-  import Button from '$lib/components/shared/Button.svelte';
-  import { MANAGE_CATEGORIES } from '$lib/icons/categoryIcon';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { MANAGE_CATEGORIES } from '#lib/icons/categoryIcon.ts';
 
   interface Props {
     onclick: () => void;

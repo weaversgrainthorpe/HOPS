@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { commitResize, innerResizeTarget, resizeBlocked, resizeBy, resizeUnchanged, setInnerLimits, INNER_FOLDER_HINT, IN_FOLDER_HINT, type InnerResize } from './resize';
-import { toast } from '$lib/stores/toast';
-import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf } from '$lib/layout/inPlace';
-import { session, undo, redo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, home, other } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, TreeDashboard } from '$lib/types/layout';
+import { toast } from '#lib/stores/toast.ts';
+import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf } from '#lib/layout/inPlace.ts';
+import { session, undo, redo } from '#lib/stores/editSession.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, home, other } from '#lib/components/editor/editorTestKit.ts';
+import type { FolderItem, TreeDashboard } from '#lib/types/layout.ts';
 
 // The handles of a folder open inside a folder set its maximum (maxTiles) in its own tiles —
 // snapped to whole tiles, stopped at its minimum and at its parent's page, one undo step.

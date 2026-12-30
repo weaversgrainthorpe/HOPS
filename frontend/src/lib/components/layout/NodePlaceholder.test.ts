@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import NodePlaceholder from './NodePlaceholder.svelte';
-import { isAuthenticated } from '$lib/stores/auth';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import { everyLine } from '../../../test/everyLine';
 
 // Review 3.6c list r18, R18-7 (tenet 12, R5): the one click path's words, "click the pencil in the top bar".

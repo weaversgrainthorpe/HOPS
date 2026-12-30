@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { statusStore, subscribeToStatus, isStatusStale, staleReason, now, type StatusInfo } from '$lib/stores/status';
-  import { isOffline } from '$lib/stores/network';
-  import { toldWhy } from '$lib/stores/auth';
+  import { statusStore, subscribeToStatus, isStatusStale, staleReason, now, type StatusInfo } from '#lib/stores/status.ts';
+  import { isOffline } from '#lib/stores/network.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, getContext } from 'svelte';
-  import { FOLDER_VIEW_CONTEXT, type FolderViewContext } from '$lib/stores/folderView';
-  import { playStatusPulse, statusChanged } from '$lib/editor/drag/flourishes';
-  import { layoutDoc } from '$lib/stores/config';
-  import { disabledTooltip } from '$lib/editor/statusChecks';
-  import { statusTitle } from '$lib/components/statusTitle';
+  import { FOLDER_VIEW_CONTEXT, type FolderViewContext } from '#lib/stores/folderView.ts';
+  import { playStatusPulse, statusChanged } from '#lib/editor/drag/flourishes.ts';
+  import { layoutDoc } from '#lib/stores/config.ts';
+  import { disabledTooltip } from '#lib/editor/statusChecks.ts';
+  import { statusTitle } from '#lib/components/statusTitle.ts';
 
   interface Props {
     entryId: string;

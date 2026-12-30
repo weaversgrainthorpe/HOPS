@@ -4,21 +4,21 @@
 // shape draws as Rounded with a visible note in edit mode. The shape is decoration (aria-hidden).
 import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import FolderShape from './FolderShape.svelte';
-import { config } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
-import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
-import { FOLDER_SHAPES, TAB_POSITIONS } from '$lib/layout/geometry';
-import { deriveFolderColours } from '$lib/layout/folderColours';
+import { config } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { resetFolderViewsForTests } from '#lib/stores/folderView.ts';
+import { openInPlace, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { clearSelection } from '#lib/stores/nodeSelection.ts';
+import { FOLDER_SHAPES, TAB_POSITIONS } from '#lib/layout/geometry.ts';
+import { deriveFolderColours } from '#lib/layout/folderColours.ts';
 
 let width = 1440;
 let shapeH: number | undefined; // the measured height of every folder shape (the canvas's one observer)

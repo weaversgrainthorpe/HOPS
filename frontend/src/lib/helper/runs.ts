@@ -14,14 +14,14 @@
 //
 // Nothing here is a scheduler: HOPS only runs the script and shows what it prints.
 
-import { formatDuration, formatMinutes, hopsNow } from '$lib/utils/dateTime';
+import { formatDuration, formatMinutes, hopsNow } from '#lib/utils/dateTime.ts';
 import { writable, get, type Readable } from 'svelte/store';
-import type { TileItem } from '$lib/types';
+import type { TileItem } from '#lib/types/index.ts';
 import { RunError, runApi, visitorCantRun, type EndInfo, type RunErrorCode, type RunEvent, type RunInfo } from './runApi';
-import { toast } from '$lib/stores/toast';
-import { confirm } from '$lib/stores/confirmModal';
-import { isAuthenticated } from '$lib/stores/auth';
-import { checkAuth, noteSessionExpired } from '$lib/utils/api';
+import { toast } from '#lib/stores/toast.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { checkAuth, noteSessionExpired } from '#lib/utils/api.ts';
 
 export interface ScriptTileInfo {
 	/** <dashboardId>/<tileId>: HOPS keeps one active run per tile. */

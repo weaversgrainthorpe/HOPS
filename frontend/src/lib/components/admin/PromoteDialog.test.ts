@@ -4,8 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 // icon is caught (Task 87 fix round 1).
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 import PromoteDialog from './PromoteDialog.svelte';
-import { config } from '$lib/stores/config';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 /** A folder; `onTab` gives it its open box (a folder inside a folder has no placement). */
 const folder = (id: string, name: string, children: TreeItem[] = [], onTab = false): TreeItem =>
@@ -128,10 +128,10 @@ describe('PromoteDialog: targets from the v3 tree', () => {
 });
 
 describe('PromoteDialog: refused while the target dashboard is being edited (audit #4)', () => {
-  afterEach(async () => (await import('$lib/stores/editSession')).resetEditSessionForTests());
+  afterEach(async () => (await import('#lib/stores/editSession.ts')).resetEditSessionForTests());
 
   it('an open edit session on the target: refused with the reason, nothing submitted', async () => {
-    const { begin } = await import('$lib/stores/editSession');
+    const { begin } = await import('#lib/stores/editSession.ts');
     begin('s1');
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     await expand(/^Showcase/);
@@ -144,7 +144,7 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
   });
 
   it('a parked draft on the target: refused the same way; another dashboard and a new one still go', async () => {
-    const { begin, apply, park } = await import('$lib/stores/editSession');
+    const { begin, apply, park } = await import('#lib/stores/editSession.ts');
     begin('s1');
     apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
     expect(park()).toBe(true);

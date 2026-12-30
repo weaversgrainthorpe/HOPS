@@ -73,9 +73,9 @@
    * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
    */
   import Icon from '@iconify/svelte';
-  import { tickBadgeSpot, tickTargetSpot, TICK_BADGE_PX, type TickText } from '$lib/editor/handleFit';
-  import { tickNode, ticking } from '$lib/stores/nodeSelection';
-  import { named } from '$lib/utils/untitled';
+  import { tickBadgeSpot, tickTargetSpot, TICK_BADGE_PX, type TickText } from '#lib/editor/handleFit.ts';
+  import { tickNode, ticking } from '#lib/stores/nodeSelection.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     /** The item's node id. */

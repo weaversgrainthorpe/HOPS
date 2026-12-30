@@ -1,13 +1,13 @@
 // Task 14 review I-1 (2): what the other tabs of this browser are editing counts for the "being
 // edited" rule (dashboardsBeingEdited), over BroadcastChannel, or localStorage without it.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	loadConfig: vi.fn(async () => {})
 }));
-import { loadConfig } from '$lib/stores/config';
+import { loadConfig } from '#lib/stores/config.ts';
 import { initEditPresence, initStoragePresence, protectedIds, PRESENCE_REFRESH_MS, type Msg } from './editPresence';
-import { dashboardsBeingEdited } from '$lib/stores/editSession';
+import { dashboardsBeingEdited } from '#lib/stores/editSession.ts';
 
 class FakeChannel {
 	static all: FakeChannel[] = [];

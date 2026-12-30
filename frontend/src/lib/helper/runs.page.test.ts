@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { isAuthenticated } from '$lib/stores/auth';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import { scriptRuns } from './runs';
 
 // The page's runs follow the page's sign-in: signing out takes every signed-in-only run off at once (I2).

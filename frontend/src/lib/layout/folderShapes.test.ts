@@ -6,7 +6,7 @@ import {
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
   minOpenFolderCells, sizeSpan
 } from './geometry';
-import type { FolderShape, TabPosition } from '$lib/types/layout';
+import type { FolderShape, TabPosition } from '#lib/types/layout.ts';
 
 const TAB_SHAPES: FolderShape[] = ['simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'];
 

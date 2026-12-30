@@ -1,5 +1,5 @@
-import { familyUrlsOf } from '$lib/icons/iconVariant';
-import { HOPS_UNREACHABLE } from '$lib/utils/errors';
+import { familyUrlsOf } from '#lib/icons/iconVariant.ts';
+import { HOPS_UNREACHABLE } from '#lib/utils/errors.ts';
 
 /**
  * Whether the service worker may keep a copy of this API response for offline use. A response

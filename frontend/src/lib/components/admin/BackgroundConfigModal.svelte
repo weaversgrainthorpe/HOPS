@@ -1,16 +1,16 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   /**
    * The tab and folder background picker, nested over their edit dialogs: the
    * BackgroundSection form in its own dialog with Save / Cancel. (The dashboard's background is
    * the dashboard dialog's Background section.)
    */
-  import type { Background } from '$lib/types';
-  import type { PictureEntry } from '$lib/generated/wire';
+  import type { Background } from '#lib/types/index.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
   import Icon from '@iconify/svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
   import BackgroundSection, { LEVEL_TEXT } from './BackgroundSection.svelte';
-  import type { BackgroundContext } from '$lib/components/background/backgroundCapabilities';
+  import type { BackgroundContext } from '#lib/components/background/backgroundCapabilities.ts';
 
   interface Props {
     background?: Background;

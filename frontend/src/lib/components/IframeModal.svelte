@@ -1,12 +1,12 @@
 <script lang="ts">
-  import CloseButton from '$lib/components/shared/CloseButton.svelte';
-  import { focusTrap } from '$lib/utils/focusTrap';
-  import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { safeFrameUrl } from '$lib/utils/url';
-  import { portal } from '$lib/utils/portal';
-  import { backdropClose } from '$lib/utils/backdropClose';
-  import { FRAME_BLANK_HINT } from '$lib/utils/frameCheck';
+  import CloseButton from '#lib/components/shared/CloseButton.svelte';
+  import { focusTrap } from '#lib/utils/focusTrap.ts';
+  import { dialogContentKeydown, dialogWindowEscape } from '#lib/utils/dialogKeys.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { safeFrameUrl } from '#lib/utils/url.ts';
+  import { portal } from '#lib/utils/portal.ts';
+  import { backdropClose } from '#lib/utils/backdropClose.ts';
+  import { FRAME_BLANK_HINT } from '#lib/utils/frameCheck.ts';
 
   interface Props {
     url: string;

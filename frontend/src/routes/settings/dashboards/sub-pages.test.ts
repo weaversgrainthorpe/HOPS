@@ -4,20 +4,20 @@ import { render, screen } from '@testing-library/svelte';
 // The Dashboards sub-pages: Dead links and Duplicates each have their own page (moved off the
 // list page), as does Blocked status checks.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	getDeadLinks: vi.fn(() => new Promise(() => {})),
 	listSettings: vi.fn(() => new Promise(() => {})),
 	getDashboardSettings: vi.fn(() => new Promise(() => {}))
 }));
 
-import { config, migrationFailure } from '$lib/stores/config';
+import { config, migrationFailure } from '#lib/stores/config.ts';
 import ListPage from './+page.svelte';
 import DeadLinksPage from './dead-links/+page.svelte';
 import DuplicatesPage from './duplicates/+page.svelte';
 import BlockedPage from './blocked-status-checks/+page.svelte';
 import { load as oldOverridesLoad } from './status-overrides/+page';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 beforeEach(() => {
 	migrationFailure.set(null);

@@ -1,22 +1,22 @@
 <script lang="ts">
-  import { config, configLoading, waitForFirstLoad, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
-  import { visibleDashboards } from '$lib/stores/viewerVisible';
-  import { page } from '$app/stores';
+  import { config, configLoading, waitForFirstLoad, currentRoute, dashboardHref, signedOutButtonsHidden } from '#lib/stores/config.ts';
+  import { visibleDashboards } from '#lib/stores/viewerVisible.ts';
+  import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
-  import { visibleView } from '$lib/utils/hoverCard';
-  import type { Header } from '$lib/generated/wire';
-  import { isAuthenticated, authChecked, waitForAuthChecked, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
+  import { visibleView } from '#lib/utils/hoverCard.ts';
+  import type { Header } from '#lib/generated/wire.ts';
+  import { isAuthenticated, authChecked, waitForAuthChecked, logout, sessionUnsettled, whenPasswordSettled } from '#lib/stores/auth.ts';
   import { goto } from '$app/navigation';
-  import { theme } from '$lib/stores/theme';
-  import { editMode, editEntry, toggleEditMode, enableEditMode } from '$lib/stores/editMode';
-  import { session } from '$lib/stores/editSession';
-  import { textSize, increaseTextSize, decreaseTextSize, canIncrease, canDecrease, textSizeConfigs } from '$lib/stores/textSize';
-  import { startParty } from '$lib/stores/easterEggs';
-  import { awayMode, setAway } from '$lib/stores/awayMode';
-  import { dashboardHasAway } from '$lib/utils/tileUrl';
-  import { isInstalledApp } from '$lib/utils/installedApp';
-  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
-  import { toast } from '$lib/stores/toast';
+  import { theme } from '#lib/stores/theme.ts';
+  import { editMode, editEntry, toggleEditMode, enableEditMode } from '#lib/stores/editMode.ts';
+  import { session } from '#lib/stores/editSession.ts';
+  import { textSize, increaseTextSize, decreaseTextSize, canIncrease, canDecrease, textSizeConfigs } from '#lib/stores/textSize.ts';
+  import { startParty } from '#lib/stores/easterEggs.ts';
+  import { awayMode, setAway } from '#lib/stores/awayMode.ts';
+  import { dashboardHasAway } from '#lib/utils/tileUrl.ts';
+  import { isInstalledApp } from '#lib/utils/installedApp.ts';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '#lib/stores/phoneScreen.ts';
+  import { toast } from '#lib/stores/toast.ts';
   import Icon from '@iconify/svelte';
   import ThemePickerModal from './admin/ThemePickerModal.svelte';
   import ExportModal from './admin/ExportModal.svelte';
@@ -24,8 +24,8 @@
   import AboutModal from './AboutModal.svelte';
   import LoginDialog from './LoginDialog.svelte';
   import BackendStatus from './BackendStatus.svelte';
-  import { serverVersion } from '$lib/stores/network';
-  import { latestVersion, refreshLatestVersion, forgetLatestVersion, showsNewerDot, ABOUT_LABEL, ABOUT_LABEL_NEWER } from '$lib/stores/latestVersion';
+  import { serverVersion } from '#lib/stores/network.ts';
+  import { latestVersion, refreshLatestVersion, forgetLatestVersion, showsNewerDot, ABOUT_LABEL, ABOUT_LABEL_NEWER } from '#lib/stores/latestVersion.ts';
 
   let { onSearch }: { onSearch?: () => void } = $props();
 
@@ -38,7 +38,7 @@
       : appVersion
   );
 
-  let currentPath = $derived($page.url.pathname);
+  let currentPath = $derived(page.url.pathname);
 
   // Easter egg: triple-click the logo in edit mode for a party (PartyTime.svelte)
   let logoClickCount = $state(0);

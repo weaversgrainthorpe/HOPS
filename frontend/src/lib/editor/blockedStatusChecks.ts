@@ -4,7 +4,7 @@
  * Enabled (when it is Disabled nothing is checked and the page says only that). All resolution
  * goes through gatesAbove, so this can never drift from the dialogs or the checker.
  */
-import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
 import { dashboardBase, gatesAbove, isCheckableTile, levelNameIn, tileSetting, type Block } from './statusChecks';
 
 export interface BlockedRow {

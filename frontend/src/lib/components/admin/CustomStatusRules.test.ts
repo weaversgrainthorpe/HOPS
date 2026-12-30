@@ -2,13 +2,13 @@ import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 
-import { showOnDashboard } from '$lib/utils/showIt';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
 import CustomStatusRules from './CustomStatusRules.svelte';
-import { config, configError } from '$lib/stores/config';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config, configError } from '#lib/stores/config.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const dash = (children: unknown[]) =>
   ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],  tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(children) }] }) as unknown as TreeDashboard;

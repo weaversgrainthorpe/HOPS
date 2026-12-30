@@ -4,7 +4,7 @@ import { render, fireEvent } from '@testing-library/svelte';
 // Each row's reorder buttons (ReorderButtons: their own tests) are most of the cost of drawing a
 // row, and a thousand rows of them take seconds. The counts are what is tested here, so an empty
 // stand-in draws them; the ticked-row buttons in the bar do the moving.
-vi.mock('$lib/components/shared/ReorderButtons.svelte', async () => ({ default: (await import('../../../test/mocks/Empty.svelte')).default }));
+vi.mock('#lib/components/shared/ReorderButtons.svelte', async () => ({ default: (await import('../../../test/mocks/Empty.svelte')).default }));
 // Each row's drag icon (Iconify) is not what is tested either, and 1,001 of them are a good part of the render
 // (review 3.6c list r6, R6-4: measured, not a longer timeout).
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/Empty.svelte')).default }));

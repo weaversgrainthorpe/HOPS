@@ -1,15 +1,15 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
-  import PictureList from '$lib/components/admin/PictureList.svelte';
-  import PictureCategoryManager from '$lib/components/admin/PictureCategoryManager.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
-  import { BACKGROUND_UPLOAD_TYPES } from '$lib/backgrounds/backgroundManage';
-  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
-  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import type { PictureList as List } from '$lib/generated/wire';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PlaceBackgroundEditor from '#lib/components/admin/PlaceBackgroundEditor.svelte';
+  import PictureList from '#lib/components/admin/PictureList.svelte';
+  import PictureCategoryManager from '#lib/components/admin/PictureCategoryManager.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ManageCategoriesButton from '#lib/components/admin/ManageCategoriesButton.svelte';
+  import { BACKGROUND_UPLOAD_TYPES } from '#lib/backgrounds/backgroundManage.ts';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '#lib/icons/manageCategoriesAddress.ts';
+  import type { BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
+  import type { PictureList as List } from '#lib/generated/wire.ts';
 
   // Settings › Backgrounds, laid out and working as Settings › Icons does: THE one list of backgrounds
   // (PictureList, the background picker's too: one Search, Source, Category and Sort by over the built-in

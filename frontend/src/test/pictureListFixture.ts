@@ -1,6 +1,6 @@
 // The one list's answers as the server sends them (generated wire types, rework 3.4), for the component tests
 // that draw PictureList (Settings › Icons, › Backgrounds, the icon and background pickers). Made-up names only.
-import type { ListCategory, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
+import type { ListCategory, PictureList, PictureRow, PictureUsage, UsePlace } from '#lib/generated/wire.ts';
 
 /** One row: one of yours (an upload in Uploads) unless told otherwise. */
 export function pictureRow(ref: string, name: string, extra: Partial<PictureRow> = {}): PictureRow {

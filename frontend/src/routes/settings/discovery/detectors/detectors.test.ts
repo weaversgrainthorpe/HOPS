@@ -3,13 +3,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/auth', () => ({
+vi.mock('#lib/stores/auth.ts', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
 }));
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/stores/confirmModal.ts', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   getDiscoveryCategories: vi.fn(),
   listDetectors: vi.fn(),
   createDetector: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('$lib/utils/api', async () => ({
   resetAllDetectors: vi.fn(),
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
@@ -234,7 +234,7 @@ describe('Manage detectors', () => {
   // Controller's decision on the re-check (2026-12-12): Reset to built-in, and Reset all, keep a built-in you changed
   // and switched off Off: the question says so, with how many (formatCount), naming them "the customised ones" (G2).
   it('Reset to built-in of a changed built-in that is Off says it stays Off', async () => {
-    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    const ask = (await import('#lib/stores/confirmModal.ts')).confirm as unknown as ReturnType<typeof vi.fn>;
     m.listDetectors.mockResolvedValue(answer([det({ changed: true, enabled: false, builtInNow: det() })]));
     m.resetDetector.mockResolvedValue({ ok: true });
     render(Page);
@@ -244,7 +244,7 @@ describe('Manage detectors', () => {
   });
 
   it('Reset to built-in of a changed built-in that is On says only that your changes go', async () => {
-    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    const ask = (await import('#lib/stores/confirmModal.ts')).confirm as unknown as ReturnType<typeof vi.fn>;
     m.listDetectors.mockResolvedValue(answer([det({ changed: true, builtInNow: det() })]));
     m.resetDetector.mockResolvedValue({ ok: true });
     render(Page);
@@ -254,7 +254,7 @@ describe('Manage detectors', () => {
   });
 
   it('Reset all says how many of the customised built-ins are Off and stay Off', async () => {
-    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    const ask = (await import('#lib/stores/confirmModal.ts')).confirm as unknown as ReturnType<typeof vi.fn>;
     m.resetAllDetectors.mockResolvedValue({ reset: 3 });
     const list = (offs: boolean[]) => answer(offs.map((off, i) =>
       det({ ref: `core/app${i}`, name: `App ${i}`, changed: true, enabled: !off, builtInNow: det() })));

@@ -11,12 +11,12 @@
  * Links are compared normalised (linkKey): the scheme and the host in lower case, the usual port dropped, a
  * final slash ignored, the path compared as written. The query and the fragment are ignored.
  */
-import type { TreeConfig } from '$lib/types/layout';
-import { eachTile } from '$lib/utils/duplicates';
-import type { ShownResult } from '$lib/utils/api';
-import type { Place } from '$lib/components/shared/PlacesList.svelte';
-import { formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import type { TreeConfig } from '#lib/types/layout.ts';
+import { eachTile } from '#lib/utils/duplicates.ts';
+import type { ShownResult } from '#lib/utils/api.ts';
+import type { Place } from '#lib/components/shared/PlacesList.svelte';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /**
  * The one rule, in the owner's words (Task 164), with which mark a row gets (3.7c review S3): said on Sites from

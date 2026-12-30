@@ -4,26 +4,11 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
 // On a dashboard page (/d).
-vi.mock('$app/stores', async () => {
-	const { readable, writable } = await import('svelte/store');
-	return {
-		// Writable so a test can navigate (change the URL) under the mounted Navbar.
-		page: writable({
-			url: new URL('http://localhost/d'),
-			params: { dashboard: 'd' },
-			route: { id: '/[dashboard]' },
-			status: 200,
-			error: null,
-			data: {},
-			form: undefined
-		}),
-		navigating: readable(null),
-		updated: readable(false)
-	};
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/d'), params: { dashboard: 'd' }, route: { id: '/[dashboard]' } });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	login: vi.fn(),
 	logout: vi.fn(async () => {}),
 	// Signing out drops the admin's config and reads the signed-out view in its place.
@@ -37,19 +22,17 @@ const signedOutDoc = vi.hoisted(() => () => ({
 	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
-import * as api from '$lib/utils/api';
-import { LoginError } from '$lib/utils/api';
-import { config, configError, configLoading, showingKept } from '$lib/stores/config';
-import { isAuthenticated, mustChangePassword, clearMustChangePassword, authUnknown, authChecked } from '$lib/stores/auth';
+import * as api from '#lib/utils/api.ts';
+import { LoginError } from '#lib/utils/api.ts';
+import { config, configError, configLoading, showingKept } from '#lib/stores/config.ts';
+import { isAuthenticated, mustChangePassword, clearMustChangePassword, authUnknown, authChecked } from '#lib/stores/auth.ts';
 import { goto } from '$app/navigation';
-import { page } from '$app/stores';
-import type { Writable } from 'svelte/store';
-import { editMode, editEntry } from '$lib/stores/editMode';
-import { session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { textSize } from '$lib/stores/textSize';
-import { toast } from '$lib/stores/toast';
+import { editMode, editEntry } from '#lib/stores/editMode.ts';
+import { session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { textSize } from '#lib/stores/textSize.ts';
+import { toast } from '#lib/stores/toast.ts';
 import Navbar from './Navbar.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 const apiLogin = api.login as unknown as ReturnType<typeof vi.fn>;
 
@@ -71,11 +54,10 @@ async function signInWith(pass: string) {
 }
 
 function navigateTo(path: string) {
-	(page as unknown as Writable<{ url: URL; params: Record<string, string> }>).update((p) => ({
-		...p,
+	setPage({
 		url: new URL(`http://localhost${path}`),
 		params: (path.startsWith('/settings') ? {} : { dashboard: path.slice(1) }) as Record<string, string>
-	}));
+	});
 }
 
 describe('Navbar pencil when logged out', () => {

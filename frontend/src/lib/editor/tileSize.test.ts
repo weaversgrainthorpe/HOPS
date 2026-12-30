@@ -2,17 +2,17 @@
 // Medium 4 x 4, Large 8 x 8 of the 48-column grid); inside a folder the tile shows the folder's
 // contents size, and its own size is kept for when it goes back to a tab. There is no "Custom".
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import {
   displaySize, tileSizeOf, sizeTarget, editNode, addNode, blankTile, moveOrCopyTo, documentIds
 } from './editorActions';
 import { assertGridNoOverlap, mergeIntoNewFolder, moveBetween } from './treeOps';
-import { tabSpan } from '$lib/layout/geometry';
-import { session, undo } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, home, at } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, TreeDashboard, TileItem } from '$lib/types/layout';
+import { tabSpan } from '#lib/layout/geometry.ts';
+import { session, undo } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, home, at } from '#lib/components/editor/editorTestKit.ts';
+import type { FolderItem, TreeDashboard, TileItem } from '#lib/types/layout.ts';
 
 beforeEach(() => {
   resetEditor();

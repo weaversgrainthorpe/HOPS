@@ -2,7 +2,7 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { MINI_FOLDER_ITEMS, miniFolder, miniItem, miniTile } from './previewMini';
-import type { FolderItem, TileItem } from '$lib/types/layout';
+import type { FolderItem, TileItem } from '#lib/types/layout.ts';
 
 const tile = (id: string, extra: Partial<TileItem> = {}): TileItem =>
   { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra }) as TileItem; return wireFixture(it, 'item', 'placement' in (it as object)); };

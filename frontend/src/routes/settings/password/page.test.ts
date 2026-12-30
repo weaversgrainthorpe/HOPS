@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 const calls: unknown[][] = [];
 let outcome: 'ok' | 'reject' = 'ok';
-vi.mock('$lib/utils/api', async (orig) => ({
+vi.mock('#lib/utils/api.ts', async (orig) => ({
 	...(await orig<object>()),
 	changePassword: async (...a: unknown[]) => {
 		calls.push(a);

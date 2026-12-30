@@ -4,11 +4,11 @@
   // picture goes through iconSrc, a name through drawnIconName (a set HOPS doesn't include is the plain icon); a
   // picture this HOPS can't draw is HOPS's plain icon; none draws nothing.
   import Icon from '@iconify/svelte';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import { drawnIcon } from '$lib/icons/iconPointer';
-  import { drawnIconName } from '$lib/icons/iconSets';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import { drawnIcon } from '#lib/icons/iconPointer.ts';
+  import { drawnIconName } from '#lib/icons/iconSets.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
 
   let { icon, size }: { icon: PictureEntry | null | undefined; size: number } = $props();
   // An entry with no picture's address is no help (a built-in app icon is then drawn by its key; one of yours is missing).

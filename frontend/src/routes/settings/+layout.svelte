@@ -1,24 +1,24 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
-  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import OtherRestartWays from '#lib/components/shared/OtherRestartWays.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { goto, afterNavigate } from '$app/navigation';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import Icon from '@iconify/svelte';
-  import { toast } from '$lib/stores/toast';
-  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword, logout, isAdminOnlyPath } from '$lib/stores/auth';
-  import { isBackendOffline, backendStatus } from '$lib/stores/backendStatus';
-  import { config, migrationFailure, refreshServerNotices, needsWholeConfig, ensureFullConfig } from '$lib/stores/config';
-  import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import LoginDialog from '$lib/components/LoginDialog.svelte';
-  import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
-  import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
-  import MigrationFailed from '$lib/components/MigrationFailed.svelte';
-  import NoticesBanner from '$lib/components/NoticesBanner.svelte';
-  import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
-  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
-  import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
-  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle } from '$lib/settings/settingsPages';
+  import { toast } from '#lib/stores/toast.ts';
+  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword, logout, isAdminOnlyPath } from '#lib/stores/auth.ts';
+  import { isBackendOffline, backendStatus } from '#lib/stores/backendStatus.ts';
+  import { config, migrationFailure, refreshServerNotices, needsWholeConfig, ensureFullConfig } from '#lib/stores/config.ts';
+  import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
+  import LoginDialog from '#lib/components/LoginDialog.svelte';
+  import SessionCheckNotice from '#lib/components/SessionCheckNotice.svelte';
+  import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
+  import MigrationFailed from '#lib/components/MigrationFailed.svelte';
+  import NoticesBanner from '#lib/components/NoticesBanner.svelte';
+  import NeedsBiggerScreen from '#lib/components/NeedsBiggerScreen.svelte';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '#lib/stores/phoneScreen.ts';
+  import { globalNav, onGroupLinkClick } from '#lib/settings/globalNav.ts';
+  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle } from '#lib/settings/settingsPages.ts';
 
   // Settings is the one admin home, one page per section: this shell is shared
   // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
@@ -32,7 +32,7 @@
   // titles (settingsPages.ts).
   const sections = SECTIONS;
 
-  let pathname = $derived($page.url.pathname);
+  let pathname = $derived(page.url.pathname);
   const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   const discoveryPages = DISCOVERY_PAGES;
@@ -117,7 +117,9 @@
   let loadsAllowed = $derived(ready && !$editTooNarrow);
 
   function toDashboard() {
-    void goto(previous ?? '/');
+    const to = previous ?? '/';
+    // An address that isn't one of HOPS's pages (a mistyped one you came from) opens as a full page load.
+    void goto(to).catch(() => { location.href = to; });
   }
 
   // Too narrow for Settings but wide enough to sign in (481 to 719 px): the panel offers Sign in to someone who isn't
@@ -289,7 +291,7 @@
       {#if $migrationFailure}
         <!-- On top: the stored data could not be upgraded, and HOPS changed nothing; the page says what to do (start the
              HOPS you had before), and Settings › Backups lists the backups to download. -->
-        <MigrationFailed onSettingsPage signedIn={ready} onBackupsPage={$page.url.pathname === '/settings/backups'} />
+        <MigrationFailed onSettingsPage signedIn={ready} onBackupsPage={page.url.pathname === '/settings/backups'} />
       {/if}
 
       {#if $isBackendOffline && !$sessionUnsettled}

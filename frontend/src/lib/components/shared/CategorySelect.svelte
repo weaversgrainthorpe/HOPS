@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { formatCount } from '$lib/utils/formatCount';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   /**
    * THE category drop-down (Settings › Icons and Settings › Backgrounds, the Edit… dialogs, Delete
    * category, Discovery): the first group (Uploads, Discovered), then every other category A–Z ignoring
-   * case ($lib/utils/categoryOrder). Each option can show a count, "Media (14)".
+   * case (#lib/utils/categoryOrder). Each option can show a count, "Media (14)".
    *
    * The first entries are plain options, above the rest in an <optgroup label="Categories">.
    *
@@ -19,7 +19,7 @@
    * - A browser that ignored <optgroup> would still list every option, in the same order.
    */
   import type { HTMLSelectAttributes } from 'svelte/elements';
-  import { orderCategories, FIRST_CATEGORY_IDS } from '$lib/utils/categoryOrder';
+  import { orderCategories, FIRST_CATEGORY_IDS } from '#lib/utils/categoryOrder.ts';
 
   interface Props extends Omit<HTMLSelectAttributes, 'value'> {
     categories: readonly { id: string; name: string }[];

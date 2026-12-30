@@ -8,13 +8,13 @@
 //     the editing tab, still clean, moves its session onto that revision, so its next Save is fine.
 // Editing tabs also announce changes (start, dirty/clean, end) so /add's note stays current.
 import { get } from 'svelte/store';
-import { session, parkedDraft, dirty, apply, addPictureEntry, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '$lib/stores/editSession';
-import { loadConfig } from '$lib/stores/config';
-import { withNewTile } from '$lib/editor/editorActions';
-import { newItemWords, showNewCopies, showSafely } from '$lib/editor/showCopies';
-import { toast } from '$lib/stores/toast';
-import type { TreeDashboard, TileItem } from '$lib/types/layout';
-import type { PictureEntry } from '$lib/generated/wire';
+import { session, parkedDraft, dirty, apply, addPictureEntry, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '#lib/stores/editSession.ts';
+import { loadConfig } from '#lib/stores/config.ts';
+import { withNewTile } from '#lib/editor/editorActions.ts';
+import { newItemWords, showNewCopies, showSafely } from '#lib/editor/showCopies.ts';
+import { toast } from '#lib/stores/toast.ts';
+import type { TreeDashboard, TileItem } from '#lib/types/layout.ts';
+import type { PictureEntry } from '#lib/generated/wire.ts';
 
 const CHANNEL = 'hops.editPresence';
 

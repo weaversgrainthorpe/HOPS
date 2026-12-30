@@ -3,7 +3,7 @@
  * depth, across the dashboards. Pure. Lists a tile whatever its gates say: only the tile's own
  * setting (checkIsOn) is reported; dashboard, tab, folder and global gates are not evaluated here.
  */
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import { isCheckableTile, tileSetting } from './statusChecks';
 import { upCodesText } from './upCodes';
 

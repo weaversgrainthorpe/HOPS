@@ -3,7 +3,7 @@ import {
 	buildBookmarklet, parseAddParams, cleanName, foldersOf,
 	resolveAddDefault, inPlaceAdd, NAME_MAX, URL_MAX
 } from './addToHops';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const q = (o: Record<string, string>) => new URLSearchParams(o);
 

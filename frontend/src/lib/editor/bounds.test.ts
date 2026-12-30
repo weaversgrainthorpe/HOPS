@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-import { toast } from '$lib/stores/toast';
-import { apply } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, home, folder, tile, p } from '$lib/components/editor/editorTestKit';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { apply } from '#lib/stores/editSession.ts';
+import { setLayout, resetEditor, startSession, draft, home, folder, tile, p } from '#lib/components/editor/editorTestKit.ts';
 import { resolveDrop, type DragState } from './drag/dragController';
 import type { HitResult } from './drag/hitTest';
 import { boundsProblem, itemHeight, landingProblem, measureBounds, MAX_NESTING_DEPTH } from './bounds';

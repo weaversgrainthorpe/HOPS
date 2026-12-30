@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  import type { FolderEdit } from '$lib/editor/editorActions';
-  import type { FolderMinimisedIcon, TextColorMode } from '$lib/generated/lists';
-  import type { FolderItem } from '$lib/types/layout';
-  import type { Background } from '$lib/types';
-  import type { PictureEntry } from '$lib/generated/wire';
+  import type { FolderEdit } from '#lib/editor/editorActions.ts';
+  import type { FolderMinimisedIcon, TextColorMode } from '#lib/generated/lists.ts';
+  import type { FolderItem } from '#lib/types/layout.ts';
+  import type { Background } from '#lib/types/index.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
   /**
    * What the dialog saves (editorActions.FolderEdit): the folder's own fields and its part's settings (never id,
    * kind, placement or its items). `background` is present only when one was picked: a Background, or null =
@@ -13,28 +13,28 @@
 </script>
 
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
   import TileIconField from '../admin/TileIconField.svelte';
-  import { hasIcon } from '$lib/icons/iconPointer';
+  import { hasIcon } from '#lib/icons/iconPointer.ts';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
-  import { editedAnimatedFolderBackgrounds, addPictureEntry } from '$lib/stores/editSession';
-  import { reducedMotion } from '$lib/stores/backgroundAnimation';
+  import { editedAnimatedFolderBackgrounds, addPictureEntry } from '#lib/stores/editSession.ts';
+  import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
   import { backgroundSummary } from '../background/backgroundSummary';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import StatusCheckSetting from './StatusCheckSetting.svelte';
-  import { type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
-  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, isFolderShape, sizeOf } from '$lib/layout/geometry';
-  import { deriveFolderColours } from '$lib/layout/folderColours';
-  import { NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
+  import { type GateSetting, type StatusContext } from '#lib/editor/statusChecks.ts';
+  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, isFolderShape, sizeOf } from '#lib/layout/geometry.ts';
+  import { deriveFolderColours } from '#lib/layout/folderColours.ts';
+  import { NO_OWN_ICON_NOTE } from '#lib/layout/folderIcon.ts';
   import LookPreview from './LookPreview.svelte';
   import ColourBlock from './ColourBlock.svelte';
-  import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
-  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
-  import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
-  import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
-  import { editTitle } from '$lib/utils/editTitle';
+  import SizeSlider from '#lib/components/shared/SizeSlider.svelte';
+  import TickOnOff from '#lib/components/shared/TickOnOff.svelte';
+  import type { FolderShape, ItemSize, TabPosition } from '#lib/types/layout.ts';
+  import { itemSizingOf, type ItemSizing } from '#lib/layout/inPlace.ts';
+  import { editTitle } from '#lib/utils/editTitle.ts';
 
   interface Props {
     folder: FolderItem;

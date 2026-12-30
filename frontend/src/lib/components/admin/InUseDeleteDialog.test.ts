@@ -7,10 +7,10 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/sve
 const nav = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto }));
 const show = vi.hoisted(() => ({ showOnDashboard: vi.fn() }));
-vi.mock('$lib/utils/showIt', async () => ({ ...(await vi.importActual<object>('$lib/utils/showIt')), showOnDashboard: show.showOnDashboard }));
+vi.mock('#lib/utils/showIt.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/showIt.ts')), showOnDashboard: show.showOnDashboard }));
 
 import InUseDeleteDialog from './InUseDeleteDialog.svelte';
-import type { UsagePlace } from '$lib/usage/places';
+import type { UsagePlace } from '#lib/usage/places.ts';
 
 const place = (p: Partial<UsagePlace> & { key: string }): UsagePlace => ({ kind: 'tab', name: p.key, path: '', ...p }) as UsagePlace;
 

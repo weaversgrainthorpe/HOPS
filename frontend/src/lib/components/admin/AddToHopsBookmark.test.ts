@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import AddToHopsBookmark from './AddToHopsBookmark.svelte';
-import { buildBookmarklet } from '$lib/utils/addToHops';
+import { buildBookmarklet } from '#lib/utils/addToHops.ts';
 
 describe('AddToHopsBookmark', () => {
   it('folds the bookmark code under "Show the code", closed at first; open, it is in full, wrapped, as a helper command is', async () => {

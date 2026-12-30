@@ -1,26 +1,26 @@
-import { ACTIONS } from '$lib/components/shared/actions';
+import { ACTIONS } from '#lib/components/shared/actions.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   transferNodes: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
 import SelectionBar from './SelectionBar.svelte';
 import EditorDialogs from './EditorDialogs.svelte';
 import { tick } from 'svelte';
-import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
-import { transferSelection } from '$lib/editor/selectionActions';
-import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '$lib/stores/editSession';
-import { updateNode } from '$lib/editor/treeOps';
-import { toast } from '$lib/stores/toast';
+import { selectedNodes, tickNode } from '#lib/stores/nodeSelection.ts';
+import { transferSelection } from '#lib/editor/selectionActions.ts';
+import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '#lib/stores/editSession.ts';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, p } from './editorTestKit';
-import type { FolderItem, TreeDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '#lib/types/layout.ts';
 
 /** d1 gets f1 > g1 > h1 (three deep); dashboard o gets of1 > of2 > of3. */
 function deepHome(): TreeDashboard {

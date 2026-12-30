@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { get } from 'svelte/store';
 import { render, screen } from '@testing-library/svelte';
 
@@ -10,8 +10,8 @@ vi.mock('./config', async () => {
 	route.v = writable<unknown>(undefined);
 	return { ...actual, currentRoute: route.v };
 });
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	saveDashboard: vi.fn(),
 	deleteDashboard: vi.fn(),
 	takeEditLease: vi.fn(),
@@ -22,8 +22,8 @@ vi.mock('$lib/utils/api', async () => ({
 	logout: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { EditLeaseError } from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
+import { EditLeaseError } from '#lib/utils/api.ts';
 import { config, layoutStale, deleteDashboard, saveDashboardDetails } from './config';
 import { isAuthenticated } from './auth';
 import { editMode, enableEditMode, disableEditMode, followRoute } from './editMode';
@@ -31,10 +31,10 @@ import { session, apply, save, leaseLost, resetEditSessionForTests } from './edi
 import { initEditLease, resetEditLeaseForTests, LEASE_RENEW_MS, ACTIVE_RENEW_MIN_MS } from './editLease';
 import { toast } from './toast';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
-import { updateNode } from '$lib/editor/treeOps';
-import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import type { TreeDashboard, TreeConfig, TreeItem } from '$lib/types/layout';
-import type { Config } from '$lib/types';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import ConflictBanner from '#lib/components/ConflictBanner.svelte';
+import type { TreeDashboard, TreeConfig, TreeItem } from '#lib/types/layout.ts';
+import type { Config } from '#lib/types/index.ts';
 
 const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
 
@@ -154,7 +154,7 @@ describe('the edit lease', () => {
 		}), { status: 409 }));
 		vi.stubGlobal('fetch', fetchMock);
 		try {
-			const real = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+			const real = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
 			await expect(real.resetConfig()).rejects.toThrow(WORDS);
 		} finally {
 			vi.unstubAllGlobals();
@@ -326,7 +326,7 @@ describe('the edit lease', () => {
 
 describe('Add to HOPS and a clean edit in another tab of this browser', () => {
 	it('sends that edit\'s lease token with its direct save', async () => {
-		const { chooseRoute } = await import('$lib/utils/editPresence');
+		const { chooseRoute } = await import('#lib/utils/editPresence.ts');
 		const presence = new Map([['d', [{ dashboardId: 'd', dirty: false, tabKey: 'k', lease: 'tok-x' }]]]);
 		expect(chooseRoute('d', null, presence)).toEqual({ kind: 'save-notify', lease: 'tok-x' });
 		const noLease = new Map([['d', [{ dashboardId: 'd', dirty: false, tabKey: 'k' }]]]);
@@ -336,7 +336,7 @@ describe('Add to HOPS and a clean edit in another tab of this browser', () => {
 
 describe('this browser\'s fast first check', () => {
 	it('counts an open edit in another tab that holds the lease, even with nothing unsaved', async () => {
-		const { protectedIds } = await import('$lib/utils/editPresence');
+		const { protectedIds } = await import('#lib/utils/editPresence.ts');
 		const p = new Map([
 			['d', [{ dashboardId: 'd', dirty: false, tabKey: 'k', lease: 'tok' }]],
 			['e', [{ dashboardId: 'e', dirty: false, tabKey: 'k2' }]]

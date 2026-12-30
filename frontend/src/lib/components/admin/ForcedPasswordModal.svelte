@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Modal from '$lib/components/shared/Modal.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
   import ChangePasswordForm from './ChangePasswordForm.svelte';
 
   // The first-login "set a new password" dialog: undismissable until the change succeeds. The form

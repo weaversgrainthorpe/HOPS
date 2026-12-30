@@ -4,24 +4,19 @@ import { tick } from 'svelte';
 
 // "Couldn't load" is said one way on "/" and on a dashboard's own address (tenet 12): the same card. The signed-in
 // admin is told why; anyone else only that it can't be shown (R2, "Who is told why").
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-	const { writable } = await import('svelte/store');
-	const page = writable({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
-	pageStore.set = page.set as (p: unknown) => void;
-	return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 const { getBackendVersion, getConfigFor } = vi.hoisted(() => ({
 	getBackendVersion: vi.fn(async () => ({ version: 't' }) as unknown),
 	getConfigFor: vi.fn(() => new Promise<never>(() => {}))
 }));
-vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<object>()), getBackendVersion, getConfigFor }));
+vi.mock('#lib/utils/api.ts', async (orig) => ({ ...(await orig<object>()), getBackendVersion, getConfigFor }));
 
-import { backendStatus } from '$lib/stores/backendStatus';
-import { config, configError, configLoading, migrationFailure } from '$lib/stores/config';
-import { isAuthenticated } from '$lib/stores/auth';
-import { HOPS_UNREACHABLE } from '$lib/utils/errors';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import { config, configError, configLoading, migrationFailure } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { HOPS_UNREACHABLE } from '#lib/utils/errors.ts';
 import Home from '../../routes/+page.svelte';
 import DashboardPage from '../../routes/[dashboard]/+page.svelte';
 

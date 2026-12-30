@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, nameNoSiteNote, certNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
-import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
+import type { FileCheckAnswer, LatestScan } from '#lib/utils/api.ts';
 import { latestScan, shownResult } from '../../test/latestScanFixture';
-import type { FileFacts } from '$lib/generated/wire';
+import type { FileFacts } from '#lib/generated/wire.ts';
 
 // POST /api/discovery/scan/file's answer (phase 3.7b): what the file held, and the check it started (absent when none
 // started, or one started that HOPS couldn't show), with the server's sentences.

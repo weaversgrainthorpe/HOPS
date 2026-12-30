@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import EditPictureDialog from './EditPictureDialog.svelte';
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
 
 const preview = createRawSnippet(() => ({ render: () => '<span>pic</span>' }));
 

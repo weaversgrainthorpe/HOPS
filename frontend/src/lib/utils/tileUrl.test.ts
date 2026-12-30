@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tileOpenUrl, hasAwayUrl, dashboardHasAway, awayUrlProblem, linkUrlProblem } from './tileUrl';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const tile = (url: string, awayUrl?: string) => ({ link: { url, ...(awayUrl === undefined ? {} : { awayUrl }) } });
 

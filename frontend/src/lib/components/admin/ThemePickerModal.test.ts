@@ -5,10 +5,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { loadRecent, recordTileOpen, setRecentOn } from '$lib/utils/recentTiles';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { loadRecent, recordTileOpen, setRecentOn } from '#lib/utils/recentTiles.ts';
 import ThemePickerModal from './ThemePickerModal.svelte';
-import { theme, applyThemePreset, themeTokens } from '$lib/stores/theme';
+import { theme, applyThemePreset, themeTokens } from '#lib/stores/theme.ts';
 
 const root = () => document.documentElement;
 const bg = () => root().style.getPropertyValue('--bg-primary');

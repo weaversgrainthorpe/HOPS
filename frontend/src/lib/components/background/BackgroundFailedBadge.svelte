@@ -4,10 +4,10 @@
   // and is never drawn over the level's content: `inline` sits in a header
   // bar; `corner` is a small tab just OUTSIDE the box's top-left edge (the
   // parent must be positioned).
-  import type { Background } from '$lib/types';
-  import { failedBackgroundPictures, failedFor } from '$lib/stores/backgroundErrors';
-  import { backgroundNote } from '$lib/layout/barNoteTexts';
-  import { revealNote } from '$lib/utils/revealNote';
+  import type { Background } from '#lib/types/index.ts';
+  import { failedBackgroundPictures, failedFor } from '#lib/stores/backgroundErrors.ts';
+  import { backgroundNote } from '#lib/layout/barNoteTexts.ts';
+  import { revealNote } from '#lib/utils/revealNote.ts';
 
   interface Props {
     background?: Background;

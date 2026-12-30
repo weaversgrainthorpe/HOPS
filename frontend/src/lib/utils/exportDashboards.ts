@@ -2,12 +2,12 @@
 // all, and Export on each row) and by the export dialog opened from edit mode, so the two can never
 // say different things. It exports what the server holds (the SAVED version). Every outcome is said:
 // a success, the pictures left out, a file too big to import back, or the failure with its reason.
-import { exportConfig } from '$lib/utils/api';
-import { ensureFullConfig } from '$lib/stores/config';
-import { toast } from '$lib/stores/toast';
-import { missingAssetsWarning } from '$lib/utils/exportResult';
-import { errorReasonInline, withLead } from '$lib/utils/errors';
-import { downloadBlob as download, downloadName } from '$lib/utils/download';
+import { exportConfig } from '#lib/utils/api.ts';
+import { ensureFullConfig } from '#lib/stores/config.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { missingAssetsWarning } from '#lib/utils/exportResult.ts';
+import { errorReasonInline, withLead } from '#lib/utils/errors.ts';
+import { downloadBlob as download, downloadName } from '#lib/utils/download.ts';
 
 /** Every dashboard, or one. */
 export type ExportTarget = 'all' | { id: string; name: string };

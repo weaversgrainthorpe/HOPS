@@ -14,7 +14,7 @@
  *   tab (opacity below 1) uses the dashboard's darkness and blur, so its own are replaced by a note.
  */
 
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 
 export type BackgroundLevel = 'dashboard' | 'tab' | 'folder';
 export type PictureType = 'none' | 'color' | 'image' | 'slideshow';

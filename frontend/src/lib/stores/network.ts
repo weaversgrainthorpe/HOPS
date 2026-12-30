@@ -1,6 +1,6 @@
-import { agoText } from '$lib/utils/dateTime';
+import { agoText } from '#lib/utils/dateTime.ts';
 import { writable, derived, get } from 'svelte/store';
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 // Online/offline tracking for the PWA: a periodic probe of the server (/api/version, a 200 B answer) decides.
 // The browser's own guess (navigator.onLine, its online and offline events) only asks for a probe now, never

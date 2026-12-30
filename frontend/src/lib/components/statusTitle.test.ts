@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { statusTitle } from './statusTitle';
-import { NOT_CHECKED_LEAD } from '$lib/generated/lists';
+import { NOT_CHECKED_LEAD } from '#lib/generated/lists.ts';
 
 describe("a tile badge's tooltip", () => {
   it('says an answer, with its reason', () => {

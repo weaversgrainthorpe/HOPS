@@ -10,18 +10,13 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 const nav = vi.hoisted(() => ({ after: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
-	replaceState: vi.fn(),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn((cb: (n: unknown) => void) => nav.after.push(cb))
 }));
-const route = vi.hoisted(() => ({ path: '/settings/dashboards' }));
-vi.mock('$app/stores', async () => {
-	const { writable: w } = await import('svelte/store');
-	const page = w({ url: new URL(`http://localhost${route.path}`), params: {}, route: { id: route.path } });
-	return { page, navigating: w(null), updated: w(false) };
-});
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/settings/dashboards'), params: {}, route: { id: '/settings/dashboards' } });
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	login: vi.fn(),
 	logout: vi.fn(async () => {}),
 	getConfig: vi.fn(() => new Promise(() => {})),
@@ -29,28 +24,26 @@ vi.mock('$lib/utils/api', async () => ({
 	getBackendVersion: vi.fn(async () => ({ version: 'test' }))
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import { goto } from '$app/navigation';
-import { page } from '$app/stores';
-import { toast } from '$lib/stores/toast';
-import { backendStatus } from '$lib/stores/backendStatus';
-import { isAuthenticated, authChecked, authUnknown, authFailure, mustChangePassword, clearMustChangePassword } from '$lib/stores/auth';
-import { config, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport, otherDashboards, resetPartialLoadingForTests } from '$lib/stores/config';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { begin, apply, resetEditSessionForTests, dirty } from '$lib/stores/editSession';
-import { updateNode } from '$lib/editor/treeOps';
-import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
+import { toast } from '#lib/stores/toast.ts';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import { isAuthenticated, authChecked, authUnknown, authFailure, mustChangePassword, clearMustChangePassword } from '#lib/stores/auth.ts';
+import { config, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport, otherDashboards, resetPartialLoadingForTests } from '#lib/stores/config.ts';
+import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { begin, apply, resetEditSessionForTests, dirty } from '#lib/stores/editSession.ts';
+import { updateNode } from '#lib/editor/treeOps.ts';
+import { globalNav, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
 import Layout from './+layout.svelte';
-import type { Config } from '$lib/types';
-import type { TreeItem } from '$lib/types/layout';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeItem } from '#lib/types/layout.ts';
 
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 const apiLogin = api.login as unknown as ReturnType<typeof vi.fn>;
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const pageStore = page as unknown as ReturnType<typeof writable>;
 
 function at(path: string) {
-	pageStore.set({ url: new URL(`http://localhost${path}`), params: {}, route: { id: path } });
+	setPage({ url: new URL(`http://localhost${path}`), params: {}, route: { id: path } });
 }
 
 // The page under the layout: a marker, so the tests can see when the layout shows it.
@@ -237,6 +230,18 @@ describe('settings shell, logged out', () => {
 		for (const cb of nav.after) cb({ from: { url: new URL('http://localhost/d?x=1') }, to: { url: new URL('http://localhost/settings/dashboards') } });
 		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 		expect(gotoMock).toHaveBeenCalledWith('/d?x=1');
+	});
+
+	it("Cancel to an address that isn't one of HOPS's pages opens it as a full page load (goto refuses such an address)", async () => {
+		gotoMock.mockImplementationOnce(async () => { throw new Error('no such route'); });
+		renderShell();
+		// Only its # differs from this page's address: the one full load jsdom can do.
+		const there = `${location.pathname}#came-from`;
+		for (const cb of nav.after) cb({ from: { url: new URL(there, location.origin) }, to: { url: new URL('http://localhost/settings/dashboards') } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(location.hash).toBe('#came-from'));
+		expect(gotoMock).toHaveBeenCalledWith(there);
+		history.replaceState(null, '', location.pathname);
 	});
 
 	it('Cancel after moving between settings pages still goes back to where you came from, not to a settings page', async () => {
@@ -488,8 +493,7 @@ describe('settings shell, Global settings groups', () => {
 			await fireEvent.click(within(subList()!).getByRole('link', { name: 'Server' }));
 			expect(get(globalNav).active).toBe('server');
 			expect(document.activeElement).toBe(section.querySelector('h3'));
-			const { replaceState } = await import('$app/navigation');
-			expect(replaceState).toHaveBeenCalledWith('#server', {});
+			expect(goto).toHaveBeenCalledWith('#server', { shallow: true, replace: true });
 		} finally {
 			section.remove();
 		}
@@ -499,7 +503,7 @@ describe('settings shell, Global settings groups', () => {
 // Recognising apps by their icon was removed (3.2): its page is gone from the Discovery pages.
 describe('discovery sub-pages', () => {
 	it('DISCOVERY_PAGES has no "Icon fingerprints"', async () => {
-		const { DISCOVERY_PAGES } = await import('$lib/settings/settingsPages');
+		const { DISCOVERY_PAGES } = await import('#lib/settings/settingsPages.ts');
 		expect(DISCOVERY_PAGES.map((p) => p.label)).not.toContain('Icon fingerprints');
 		expect(DISCOVERY_PAGES.some((p) => p.href.includes('fingerprint'))).toBe(false);
 	});

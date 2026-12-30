@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { findCustomRules } from './customStatusRules';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const tile = (id: string, rules: object = {}, extra: object = {}) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: false, ...rules }, ...extra });
 const folder = (id: string, children: unknown[]) => ({ kind: 'folder', id, name: id.toUpperCase(), folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });

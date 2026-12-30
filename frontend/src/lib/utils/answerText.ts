@@ -1,6 +1,6 @@
 // The words for a failed HTTP answer, for every client call: HOPS's own message when it sent one,
 // else a plain sentence by status. Never the HTTP status text ("Internal Server Error").
-import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { HOPS_UNREACHABLE, isBackendDownStatus } from './errors';
 
 /** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */

@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { config, configError, noticesStale, settingsStale, dismissServerNotice } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
-  import { isBackendOffline } from '$lib/stores/backendStatus';
-  import { logError, errorReason } from '$lib/utils/errors';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import { config, configError, noticesStale, settingsStale, dismissServerNotice } from '#lib/stores/config.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { isBackendOffline } from '#lib/stores/backendStatus.ts';
+  import { logError, errorReason } from '#lib/utils/errors.ts';
   import Icon from '@iconify/svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { downloadNoticeReport } from '$lib/utils/api';
-  import { downloadBlob } from '$lib/utils/download';
-  import { withLocalTime, withBackupTime, dateStyle } from '$lib/utils/dateTime';
-  import { countWords } from '$lib/utils/formatCount';
-  import { LINE_GROUPS, LINE_GROUP_HEADINGS } from '$lib/generated/lists';
-  import type { NoticeLine } from '$lib/generated/wire';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { downloadNoticeReport } from '#lib/utils/api.ts';
+  import { downloadBlob } from '#lib/utils/download.ts';
+  import { withLocalTime, withBackupTime, dateStyle } from '#lib/utils/dateTime.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import { LINE_GROUPS, LINE_GROUP_HEADINGS } from '#lib/generated/lists.ts';
+  import type { NoticeLine } from '#lib/generated/wire.ts';
 
   // The server's notices (`notices`, e.g. a backup problem): Dismiss is stored on the server (POST), so the notice
   // hides only once that succeeded. (HOPS 2's mixed-up ids, told apart at the upgrade, change nothing a person keeps or

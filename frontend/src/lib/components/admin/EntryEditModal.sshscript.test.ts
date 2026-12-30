@@ -8,13 +8,13 @@ import { tick } from 'svelte';
 // Stop it after, Only when signed in; no address, no status check; the server's rules checked before
 // Save; switching type never leaves the other type's fields.
 const h = vi.hoisted(() => ({ getHelperComputers: vi.fn(), getHelperActions: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...h }));
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...h }));
 
 import EntryEditModal from './EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { Computer } from '$lib/helper/computers';
-import type { TileItem } from '$lib/types';
-import { formatDate } from '$lib/utils/dateTime';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { Computer } from '#lib/helper/computers.ts';
+import type { TileItem } from '#lib/types/index.ts';
+import { formatDate } from '#lib/utils/dateTime.ts';
 
 const link: TileItem = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium'

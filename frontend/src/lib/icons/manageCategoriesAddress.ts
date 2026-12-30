@@ -8,13 +8,13 @@
 import { onMount } from 'svelte';
 import { afterNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
-import { toast } from '$lib/stores/toast';
-import { errorReason } from '$lib/utils/errors';
-import { manageCategoriesRequest } from '$lib/icons/categoryIcon';
+import { toast } from '#lib/stores/toast.ts';
+import { errorReason } from '#lib/utils/errors.ts';
+import { manageCategoriesRequest } from '#lib/icons/categoryIcon.ts';
 
 /** Call while the page starts: `open(reveal)` runs whenever the address asks for the dialog. */
 export function openManageCategoriesFromAddress(open: (reveal: string) => void): void {
-	const from = (url: URL | undefined | null) => {
+	const from = (url: Parameters<typeof manageCategoriesRequest>[0]) => {
 		const r = manageCategoriesRequest(url);
 		if (r.open) open(r.reveal);
 	};
@@ -27,11 +27,11 @@ export function openManageCategoriesFromAddress(open: (reveal: string) => void):
 
 /** After the dialog closes: the same address without the request (replacing it in the history). */
 export function clearManageCategoriesAddress(): void {
-	const url = new URL(page.url);
+	const url = new URL(page.url.href);
 	if (!url.searchParams.has('manage') && !url.searchParams.has('category')) return;
 	url.searchParams.delete('manage');
 	url.searchParams.delete('category');
-	goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true, noScroll: true, keepFocus: true }).catch((e) =>
+	goto(`${url.pathname}${url.search}${url.hash}`, { replace: true, reset: false }).catch((e) =>
 		toast.error(`Couldn't update the page address: ${errorReason(e)}`)
 	);
 }

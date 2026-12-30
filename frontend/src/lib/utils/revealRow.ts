@@ -9,7 +9,7 @@
  * that hides a new copy), then sets its page from pageHolding, then calls markRow.
  */
 import { tick } from 'svelte';
-import { animationsAllowed, GLOBAL_ANIMATIONS } from '$lib/editor/drag/dropAnimation';
+import { animationsAllowed, GLOBAL_ANIMATIONS } from '#lib/editor/drag/dropAnimation.ts';
 
 export const ROW_MARK_MS = 1500;
 

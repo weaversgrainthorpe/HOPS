@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
-  import { dateStyle, hopsNow } from '$lib/utils/dateTime';
-  import { isServerDown } from '$lib/stores/backendStatus';
+  import { ICON_TOTAL_ABOUT } from '#lib/icons/iconCountWords.ts';
+  import { dateStyle, hopsNow } from '#lib/utils/dateTime.ts';
+  import { isServerDown } from '#lib/stores/backendStatus.ts';
   import Icon from '@iconify/svelte';
   import { onMount } from 'svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import { getAbout, getBackendVersion } from '$lib/utils/api';
-  import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
-  import { isAuthenticated, toldWhy } from '$lib/stores/auth';
-  import Button from '$lib/components/shared/Button.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason } from '$lib/utils/errors';
-  import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
-  import { REPORT_ISSUE_LABEL } from '$lib/utils/reportWhere';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import { getAbout, getBackendVersion } from '#lib/utils/api.ts';
+  import { offlineCopy, offlineCopyLine } from '#lib/stores/offlineCopy.ts';
+  import { isAuthenticated, toldWhy } from '#lib/stores/auth.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '#lib/stores/latestVersion.ts';
+  import { REPORT_ISSUE_LABEL } from '#lib/utils/reportWhere.ts';
 
   interface Props {
     onClose: () => void;

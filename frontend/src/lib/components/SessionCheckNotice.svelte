@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
-  import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
-  import { authFailure, initAuth } from '$lib/stores/auth';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
+  import { authFailure, initAuth } from '#lib/stores/auth.ts';
 
   // Shown on a page that needs a session when the check couldn't say whether there is one. The two
   // causes read differently: "can't reach" is only said when that is what happened. Sign in is

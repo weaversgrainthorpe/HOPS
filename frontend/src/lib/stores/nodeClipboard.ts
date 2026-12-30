@@ -1,22 +1,22 @@
 import { derived, writable, get, type Readable } from 'svelte/store';
-import type { TreeItem } from '$lib/types/layout';
-import type { ContainerRef } from '$lib/editor/treeOps';
-import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where, type GrownCopy } from '$lib/editor/treeOps';
-import { sayGrownCopies } from '$lib/editor/grownCopies';
+import type { TreeItem } from '#lib/types/layout.ts';
+import type { ContainerRef } from '#lib/editor/treeOps.ts';
+import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where, type GrownCopy } from '#lib/editor/treeOps.ts';
+import { sayGrownCopies } from '#lib/editor/grownCopies.ts';
 import { apply, session, dirty, undoToast } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
 import { clearSelection, liveSelection, selectOnly } from './nodeSelection';
-import { counted, countedIds, selectionTargets, theseItems } from '$lib/editor/selection';
+import { counted, countedIds, selectionTargets, theseItems } from '#lib/editor/selection.ts';
 import { toast } from './toast';
-import { showNewCopies, showSafely } from '$lib/editor/showCopies';
+import { showNewCopies, showSafely } from '#lib/editor/showCopies.ts';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
-} from '$lib/editor/editorActions';
-import type { TreeDashboard, GridBox } from '$lib/types/layout';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { boxOf, isPlaced } from '$lib/layout/geometry';
-import { formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+} from '#lib/editor/editorActions.ts';
+import type { TreeDashboard, GridBox } from '#lib/types/layout.ts';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { boxOf, isPlaced } from '#lib/layout/geometry.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
 // item menu). Held in memory only. Copy keeps a snapshot of the nodes; the

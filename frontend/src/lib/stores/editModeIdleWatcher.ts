@@ -2,10 +2,10 @@ import { get } from 'svelte/store';
 import { toast } from './toast';
 import { editMode, disableEditMode, routeDashboardId } from './editMode';
 import { dirty } from './editSession';
-import { listSettings, getDashboardSettings } from '$lib/utils/api';
+import { listSettings, getDashboardSettings } from '#lib/utils/api.ts';
 import { currentRoute } from './config';
-import { errorReasonShort } from '$lib/utils/errors';
-import { formatMinutes } from '$lib/utils/dateTime';
+import { errorReasonShort } from '#lib/utils/errors.ts';
+import { formatMinutes } from '#lib/utils/dateTime.ts';
 
 // Edit-mode idle timeout.
 //

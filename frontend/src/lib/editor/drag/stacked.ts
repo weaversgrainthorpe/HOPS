@@ -12,8 +12,8 @@
  *     before it (always possible: rows grow downward).
  * Only spots that overlap nothing are taken. Pure; no layout reads.
  */
-import type { TreeItem, GridBox } from '$lib/types/layout';
-import { boxOf, clampPlacement, isPlaced, isRenderable, readingOrder } from '$lib/layout/geometry';
+import type { TreeItem, GridBox } from '#lib/types/layout.ts';
+import { boxOf, clampPlacement, isPlaced, isRenderable, readingOrder } from '#lib/layout/geometry.ts';
 
 export interface StackPlan {
   /** Placements for the incoming items, in their order. */

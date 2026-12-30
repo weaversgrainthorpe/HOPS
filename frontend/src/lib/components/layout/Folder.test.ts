@@ -3,7 +3,7 @@
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { readFileSync } from 'node:fs';
 import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
@@ -11,24 +11,24 @@ import { tick } from 'svelte';
 import { addIcon } from '@iconify/svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
-import { config, layoutDoc } from '$lib/stores/config';
-import { editMode } from '$lib/stores/editMode';
+import { config, layoutDoc } from '#lib/stores/config.ts';
+import { editMode } from '#lib/stores/editMode.ts';
 import {
   folderNavFor, folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
-} from '$lib/stores/folderView';
+} from '#lib/stores/folderView.ts';
 import {
   clearDragOpens, closeInPlace, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
-} from '$lib/stores/openInPlace';
-import type { TreeDashboard, TreeTab } from '$lib/types/layout';
-import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { selectedNodes, clearSelection, toggleNode } from '$lib/stores/nodeSelection';
-import { toast } from '$lib/stores/toast';
-import { editorDialog, editorMenu } from '$lib/editor/editorUi';
+} from '#lib/stores/openInPlace.ts';
+import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
+import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { selectedNodes, clearSelection, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
 import HoverCard from '../shared/HoverCard.svelte';
-import { resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
-import { COLLAPSED_HINT } from '$lib/editor/resize';
-import { openFolderContentBox } from '$lib/layout/geometry';
-import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
+import { resetHoverCard, HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
+import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
+import { openFolderContentBox } from '#lib/layout/geometry.ts';
+import { boxNotes, notesHeightPx } from '#lib/layout/folderNotes.ts';
 import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 
 let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px

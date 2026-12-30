@@ -1,19 +1,19 @@
-import { PIN_RED } from '$lib/constants/colors';
+import { PIN_RED } from '#lib/constants/colors.ts';
 import type {
   FolderItem, FolderShape, ItemSize, TreeItem, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedItem, GridBox, TabPosition, Placement
 } from '../types/layout';
 import {
   ITEM_KINDS, ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
   NOTE_TAPES, NOTE_TAILS, NOTE_PIN_ATS, NOTE_FOLDS
-} from '$lib/generated/lists';
+} from '#lib/generated/lists.ts';
 import {
   ROOT_COLUMNS, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX,
   MIN_HEIGHT_CHROME_CELLS, NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS, FOLDER_PAD_BORDER_PX, FOLDER_TAB_PX,
   FOLDER_TITLE_PX, SIZE_SPANS
-} from '$lib/generated/layout';
+} from '#lib/generated/layout.ts';
 
 /*
- * The lists and numbers the server shares are generated from its Go lists ($lib/generated, `npm run
+ * The lists and numbers the server shares are generated from its Go lists (#lib/generated, `npm run
  * twins`); they are re-exported here, where the layout code has always found them.
  */
 export {

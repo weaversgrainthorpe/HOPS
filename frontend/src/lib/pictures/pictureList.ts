@@ -3,10 +3,10 @@
  * as Settings › Icons, Settings › Backgrounds and both pickers draw it (PictureList.svelte): the words of a row,
  * read from the server's answer as it is sent (generated PictureRow, UsePlace). Nothing here is stored or sent.
  */
-import type { ListSource, PictureAdded, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
-import type { PictureKind } from '$lib/utils/api';
-import type { UsagePart } from '$lib/usage/places';
-import { SIZE_UNREAD, rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
+import type { ListSource, PictureAdded, PictureRow, PictureUsage, UsePlace } from '#lib/generated/wire.ts';
+import type { PictureKind } from '#lib/utils/api.ts';
+import type { UsagePart } from '#lib/usage/places.ts';
+import { SIZE_UNREAD, rowSizeText, sizeText } from '#lib/backgrounds/backgroundManage.ts';
 
 /** The built-in mark (owner 2026-11-29: each result shows whether it is built in). */
 export const BUILT_IN_TAG = 'Built-in';

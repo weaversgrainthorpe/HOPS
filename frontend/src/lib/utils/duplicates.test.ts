@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeAddress, findDuplicates, removeTiles, scopeGroups } from './duplicates';
-import type { TreeConfig } from '$lib/types/layout';
+import type { TreeConfig } from '#lib/types/layout.ts';
 
 const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}, awayUrl?: string) =>
   ({ id, kind: 'link', name, link: { url, statusCheck: false, ...(awayUrl ? { awayUrl } : {}) }, icon: 'mdi:lan', size: 'medium', ...extra });

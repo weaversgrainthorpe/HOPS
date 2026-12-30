@@ -4,8 +4,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
-import type { FolderItem } from '$lib/types/layout';
-import { deriveFolderColours } from '$lib/layout/folderColours';
+import type { FolderItem } from '#lib/types/layout.ts';
+import { deriveFolderColours } from '#lib/layout/folderColours.ts';
 
 const f = (extra: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id: 'f1', name: 'Media', size: 'medium',

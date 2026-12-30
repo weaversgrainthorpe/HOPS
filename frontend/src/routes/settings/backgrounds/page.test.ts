@@ -1,7 +1,7 @@
 import { tick } from 'svelte';
-import { READ_FORMAT } from '$lib/generated/wire';
-import type { ListCategory, ListSource, PictureList, PictureRow, UsePlace } from '$lib/generated/wire';
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import type { ListCategory, ListSource, PictureList, PictureRow, UsePlace } from '#lib/generated/wire.ts';
+import { PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
@@ -17,9 +17,9 @@ import { resolve } from 'node:path';
 // search (name, category name, where used), Source and Category, orders by Sort by, pages, and answers `at`. The real
 // ordering, counting, search and paging are store.ListBackgrounds's (backend/internal/store/picture_list_test.go).
 const server = vi.hoisted(() => ({
-	rows: [] as import('$lib/generated/wire').PictureRow[],
-	cats: [] as import('$lib/generated/wire').ListCategory[],
-	usage: null as import('$lib/generated/wire').PictureUsage | null
+	rows: [] as import('#lib/generated/wire.ts').PictureRow[],
+	cats: [] as import('#lib/generated/wire.ts').ListCategory[],
+	usage: null as import('#lib/generated/wire.ts').PictureUsage | null
 }));
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),
@@ -35,36 +35,36 @@ const api = vi.hoisted(() => ({
 	previewBackgroundFromAddress: vi.fn(),
 	addPictureFromAddress: vi.fn()
 }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	...api
 }));
 const confirmMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/confirmModal', async () => ({
-	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
 	confirm: confirmMock
 }));
-vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('#lib/utils/showIt.ts', () => ({ showOnDashboard: vi.fn() }));
 // A conflict reloads the dashboards (saveReportChanges): here, the doc "as it is now" is set instead.
 const loadConfigMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/config', async () => ({
-	...(await vi.importActual<object>('$lib/stores/config')),
+vi.mock('#lib/stores/config.ts', async () => ({
+	...(await vi.importActual<object>('#lib/stores/config.ts')),
 	loadConfig: loadConfigMock
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} }));
-import { page } from '$app/state';
-// The page address (the stand-in $app/state; svelte-check types it as the real one's).
-const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
+import { setPage } from '../../../test/mocks/app/page.svelte';
+// The page address (the stand-in $app/state).
+const setUrl = (u: string) => setPage({ url: new URL(u) });
 
 import Page from './+page.svelte';
-import { config } from '$lib/stores/config';
-import type { TreeDashboard } from '$lib/types/layout';
-import { showOnDashboard } from '$lib/utils/showIt';
-import { BACKGROUND_CATEGORIES, BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
-import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '$lib/utils/api';
+import { config } from '#lib/stores/config.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
+import { showOnDashboard } from '#lib/utils/showIt.ts';
+import { BACKGROUND_CATEGORIES, BACKGROUND_PRESETS } from '#lib/generated/backgrounds.ts';
+import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '#lib/utils/api.ts';
 import { get } from 'svelte/store';
-import * as editSession from '$lib/stores/editSession';
-import * as configStore from '$lib/stores/config';
+import * as editSession from '#lib/stores/editSession.ts';
+import * as configStore from '#lib/stores/config.ts';
 import { goto } from '$app/navigation';
 import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
@@ -506,7 +506,7 @@ describe('Settings › Backgrounds', () => {
 	});
 
 	it('after a save the list is read again for the background saved: never "couldn\'t be read again" (owner NE9, 2026-11-24)', async () => {
-		const { toast } = await import('$lib/stores/toast');
+		const { toast } = await import('#lib/stores/toast.ts');
 		const err = vi.spyOn(toast, 'error');
 		await shown();
 		const reads = api.getPictureList.mock.calls.length;
@@ -1173,6 +1173,6 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		const dlg = await screen.findByRole('dialog', { name: 'Background categories' });
 		await waitFor(() => expect(dlg.querySelector('[data-category-row="yours:spare"]')?.hasAttribute('data-revealed')).toBe(true));
 		await fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
-		expect(goto).toHaveBeenCalledWith('/settings/backgrounds', { replaceState: true, noScroll: true, keepFocus: true });
+		expect(goto).toHaveBeenCalledWith('/settings/backgrounds', { replace: true, reset: false });
 	});
 });

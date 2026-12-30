@@ -1,11 +1,11 @@
 import { writable, derived, get } from 'svelte/store';
-import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHandler, LoginError } from '$lib/utils/api';
+import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHandler, LoginError } from '#lib/utils/api.ts';
 import { toast } from './toast';
-import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence } from '#lib/utils/errors.ts';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
 import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView, migrationFailure } from './config';
-import { isInstalledApp } from '$lib/utils/installedApp';
+import { isInstalledApp } from '#lib/utils/installedApp.ts';
 
 // Auth state
 export const isAuthenticated = writable(false);

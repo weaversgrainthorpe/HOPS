@@ -7,19 +7,19 @@
    * Add to HOPS, the folder and tab dialogs, detectors and the categories of every kind (ruled by a grep
    * guard, oneIconWay.test.ts). No icon is always a choice.
    */
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { iconBackdrop } from '$lib/icons/iconVariant';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import IconShortcutButton from '../editor/IconShortcutButton.svelte';
-  import { iconUrlSummary, DISCOVERED_PLACE } from '$lib/icons/iconManage';
-  import { iconSetIncluded } from '$lib/icons/iconSets';
-  import { config } from '$lib/stores/config';
-  import { NO_ICON, PAGE_ICON, drawnIcon, entryLists, iconEntriesGetter, type PageIconChoice } from '$lib/icons/iconPointer';
-  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
+  import { iconUrlSummary, DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
+  import { iconSetIncluded } from '#lib/icons/iconSets.ts';
+  import { config } from '#lib/stores/config.ts';
+  import { NO_ICON, PAGE_ICON, drawnIcon, entryLists, iconEntriesGetter, type PageIconChoice } from '#lib/icons/iconPointer.ts';
+  import type { PictureEntry, PictureRow } from '#lib/generated/wire.ts';
 
   interface Props {
     iconBgColor?: string;

@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason } from '#lib/utils/errors.ts';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { changePassword } from '$lib/utils/api';
-  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '$lib/utils/validation';
-  import { isBackendOffline } from '$lib/stores/backendStatus';
-  import { clearMustChangePassword } from '$lib/stores/auth';
-  import { toast } from '$lib/stores/toast';
+  import Button from '#lib/components/shared/Button.svelte';
+  import PasswordField from '#lib/components/shared/PasswordField.svelte';
+  import { changePassword } from '#lib/utils/api.ts';
+  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '#lib/utils/validation.ts';
+  import { isBackendOffline } from '#lib/stores/backendStatus.ts';
+  import { clearMustChangePassword } from '#lib/stores/auth.ts';
+  import { toast } from '#lib/stores/toast.ts';
 
   interface Props {
     /** Forced first-login flow: shows the default-password notice and says "Set password". */

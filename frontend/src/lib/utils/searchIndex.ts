@@ -1,5 +1,5 @@
-import type { TileItem } from '$lib/types';
-import type { FolderItem, TreeConfig, TreeItem } from '$lib/types/layout';
+import type { TileItem } from '#lib/types/index.ts';
+import type { FolderItem, TreeConfig, TreeItem } from '#lib/types/layout.ts';
 
 /** What a search result is. */
 export type SearchKind = 'tab' | 'folder' | 'tile';

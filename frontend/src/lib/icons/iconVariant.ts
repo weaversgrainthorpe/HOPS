@@ -7,8 +7,8 @@
  * Unchanged: uploaded icons, pictures from other sites, Iconify names (mdi:…), built-in icons with no
  * light/dark family, and families whose versions are too alike to tell apart (left out of the index).
  */
-import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
-import { alphaOf, autoTextFor, parseHex } from '$lib/utils/colorContrast';
+import { DASHBOARD_ICON_PREFIX } from '#lib/utils/iconSuggest.ts';
+import { alphaOf, autoTextFor, parseHex } from '#lib/utils/colorContrast.ts';
 import { ICON_VARIANTS } from './icon-variants';
 
 /** What is behind an icon: a dark or a light background. */

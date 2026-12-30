@@ -5,7 +5,7 @@
  * is. A background itself is absent ("use what's behind"), or `{ kind: 'colour' | 'picture' | 'slideshow', … }`.
  */
 import { getContext, setContext } from 'svelte';
-import type { PictureEntry } from '$lib/generated/wire';
+import type { PictureEntry } from '#lib/generated/wire.ts';
 
 const PRESET = 'preset:';
 const PRESET_PATH = '/presets/';

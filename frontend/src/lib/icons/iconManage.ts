@@ -2,10 +2,10 @@
  * The words of icons and of where pictures are used (Settings › Icons and › Backgrounds, the pickers, the in-use
  * questions), kept out of the components so they can be tested on their own. Every name here is plain text.
  */
-import type { UsePlace } from '$lib/generated/wire';
-import { named } from '$lib/utils/untitled';
-import { MAX_NAME_CHARS } from '$lib/generated/limits';
-import { formatCount } from '$lib/utils/formatCount';
+import type { UsePlace } from '#lib/generated/wire.ts';
+import { named } from '#lib/utils/untitled.ts';
+import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
 
 /**
  * One place that shows an icon: the server's place, as sent (generated from store.UsePlace). A tile, folder, tab or

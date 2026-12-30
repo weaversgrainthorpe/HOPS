@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { iconPlace, pictureBackgroundPlace } from './places';
-import { usedByLine, type IconUse } from '$lib/icons/iconManage';
-import { usedByLine as bgUsedByLine } from '$lib/backgrounds/backgroundManage';
-import type { UsePlace } from '$lib/generated/wire';
+import { usedByLine, type IconUse } from '#lib/icons/iconManage.ts';
+import { usedByLine as bgUsedByLine } from '#lib/backgrounds/backgroundManage.ts';
+import type { UsePlace } from '#lib/generated/wire.ts';
 
 // Task 46: the places listed under an icon or a background background, and the group heading's words.
 const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };

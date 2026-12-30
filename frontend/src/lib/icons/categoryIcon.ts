@@ -37,7 +37,7 @@ export function manageCategoriesHref(kind: CategoryKind, categoryId?: string): s
 }
 
 /** What an address asks for: open the dialog, and which category to mark ('' = none). */
-export function manageCategoriesRequest(url: URL | undefined | null): { open: boolean; reveal: string } {
+export function manageCategoriesRequest(url: { searchParams: Pick<URLSearchParams, 'get'> } | undefined | null): { open: boolean; reveal: string } {
 	if (!url || url.searchParams.get('manage') !== 'categories') return { open: false, reveal: '' };
 	return { open: true, reveal: url.searchParams.get('category') ?? '' };
 }

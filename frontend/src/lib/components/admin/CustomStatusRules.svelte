@@ -1,17 +1,17 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { named } from '$lib/utils/untitled';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import { named } from '#lib/utils/untitled.ts';
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
-  import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { findCustomRules, type CustomRulesRow } from '$lib/editor/customStatusRules';
-  import type { TreeDashboard } from '$lib/types/layout';
-  import { isWholeDashboard } from '$lib/types/layout';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { reportPath, type ReportTile } from '$lib/editor/reportActions';
+  import { config, configError, dashboardHref, loadConfig } from '#lib/stores/config.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { findCustomRules, type CustomRulesRow } from '#lib/editor/customStatusRules.ts';
+  import type { TreeDashboard } from '#lib/types/layout.ts';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
+  import { showOnDashboard } from '#lib/utils/showIt.ts';
+  import ReportRow from '#lib/components/shared/ReportRow.svelte';
+  import { reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
 
   const dashboards = $derived<TreeDashboard[]>(($config?.dashboards ?? []).filter(isWholeDashboard));
   const rows = $derived(findCustomRules(dashboards));

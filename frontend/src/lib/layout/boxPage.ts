@@ -1,4 +1,4 @@
-import type { FolderItem, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 import { boxNotes, notesHeightPx, type BoxNote } from './folderNotes';
 import { pagedFolder, type OpenOf, type PageOf } from './inPlace';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { MAX_NAME_CHARS } from '$lib/generated/limits';
-  import { errorReason } from '$lib/utils/errors';
+  import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE "Edit picture" dialog: rename an icon or a background picture and change its category.
    * Edit icon (Settings › Icons and the icon picker) and Edit background (Settings › Backgrounds and the
@@ -14,14 +14,14 @@
    *     throws it away, tenet 5), with the name and category in the same change.
    */
   import type { Snippet } from 'svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import ManageLink, { type ManagePlace } from '$lib/components/shared/ManageLink.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { nameProblem, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
-  import { editTitle } from '$lib/utils/editTitle';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import CategorySelect from '#lib/components/shared/CategorySelect.svelte';
+  import ManageLink, { type ManagePlace } from '#lib/components/shared/ManageLink.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { nameProblem, PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
+  import { editTitle } from '#lib/utils/editTitle.ts';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
 
   type Category = { id: string; name: string };
 

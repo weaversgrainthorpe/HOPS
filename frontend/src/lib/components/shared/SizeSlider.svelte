@@ -4,8 +4,8 @@
    * RangeField, shared with OpacitySlider (owner ruling on CA3-10): the name and the size in words above
    * the track, Reset to default (Medium, HOPS's default size), and the hint under it.
    */
-  import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '$lib/layout/geometry';
-  import type { ItemSize } from '$lib/types/layout';
+  import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '#lib/layout/geometry.ts';
+  import type { ItemSize } from '#lib/types/layout.ts';
   import RangeField from './RangeField.svelte';
 
   interface Props {

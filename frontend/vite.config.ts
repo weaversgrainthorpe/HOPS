@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 // @ts-ignore - a plain .mjs build helper
@@ -49,8 +51,34 @@ function presetsVersion(): string {
 }
 
 export default defineConfig({
+	build: {
+		// The browsers the CSS and scripts are written for: Vite 7's own list, so that HOPS keeps working on older iPads,
+		// iPhones and kiosk browsers. Vite 8's newer one writes "@media (width<=480px)" for "(max-width: 480px)", which
+		// those skip whole. Checked at the end of every build (scripts/check-old-browsers.mjs).
+		target: ['chrome107', 'edge107', 'firefox104', 'safari16']
+	},
 	// iconifyOwnEndpoint: the shipped page names no outside icon service (Task 171).
-	plugins: [iconifyOwnEndpoint(), sveltekit()],
+	plugins: [
+		iconifyOwnEndpoint(),
+		sveltekit({
+			preprocess: vitePreprocess(),
+			// A static build: the HOPS server embeds it (backend/internal/web), and
+			// `npm run build` then stores its text files gzip-compressed (scripts/pack-gzip.mjs).
+			adapter: adapter({
+				pages: 'build',
+				assets: 'build',
+				fallback: 'index.html',
+				precompress: false,
+				strict: true
+			}),
+			// Registered by lib/stores/offlineCopy.ts, which shows a failure instead of only logging it.
+			serviceWorker: { register: false },
+			// No timer that looks for a new build. SvelteKit still asks HOPS for _app/version.json when the window gets the
+			// focus or its tab is shown again; it uses the answer only when a page's file can't be loaded. What tells the
+			// person that the page and the server differ is HOPS's own VersionMismatchBanner.
+			version: { pollInterval: 0 }
+		})
+	],
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version),
 		__PACKAGED_ICONS_VERSION__: JSON.stringify(packagedIconsVersion()),

@@ -3,12 +3,12 @@
 // a dashboard. Pure: the edit session (draft, one undo step) and the direct save from Settings ›
 // Dashboards (one revision-checked PUT) both build the dashboard to keep with this, so the two
 // places can never apply the dialog differently.
-import type { Background } from '$lib/types';
-import type { Header } from '$lib/generated/wire';
-import type { ItemSize, TreeDashboard } from '$lib/types/layout';
-import { sizeOf } from '$lib/layout/geometry';
-import type { SettingsChanges } from '$lib/utils/api';
-import type { DashSettings } from '$lib/generated/wire';
+import type { Background } from '#lib/types/index.ts';
+import type { Header } from '#lib/generated/wire.ts';
+import type { ItemSize, TreeDashboard } from '#lib/types/layout.ts';
+import { sizeOf } from '#lib/layout/geometry.ts';
+import type { SettingsChanges } from '#lib/utils/api.ts';
+import type { DashSettings } from '#lib/generated/wire.ts';
 
 /** The dashboard's own settings (overrides of the global ones), as held in `settings`. */
 export const DASHBOARD_SETTING_KEYS = [

@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { iconBackdrop } from '$lib/icons/iconVariant';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
-  import { iconSetIncluded } from '$lib/icons/iconSets';
+  import { iconSetIncluded } from '#lib/icons/iconSets.ts';
   import { onDestroy, untrack } from 'svelte';
-  import { loadIconNames } from '$lib/icons/iconNames';
+  import { loadIconNames } from '#lib/icons/iconNames.ts';
   import Modal from '../shared/Modal.svelte';
   import Button from '../shared/Button.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
@@ -15,17 +15,17 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
-  import { getPictureList, uploadPicture } from '$lib/utils/api';
-  import type { ListSource, PictureEntry, PictureRow } from '$lib/generated/wire';
-  import { iconUrlSummary, uploadTypeProblem, uploadsHint, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
-  import { drawnIcon } from '$lib/icons/iconPointer';
-  import { addedText, originTag, setNameOf, PICTURE_WORDS } from '$lib/pictures/pictureList';
-  import { errorReason } from '$lib/utils/errors';
-  import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
+  import { getPictureList, uploadPicture } from '#lib/utils/api.ts';
+  import type { ListSource, PictureEntry, PictureRow } from '#lib/generated/wire.ts';
+  import { iconUrlSummary, uploadTypeProblem, uploadsHint, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '#lib/icons/iconManage.ts';
+  import { drawnIcon } from '#lib/icons/iconPointer.ts';
+  import { addedText, originTag, setNameOf, PICTURE_WORDS } from '#lib/pictures/pictureList.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { HOPS_ICON_PREFIXES } from '#lib/icons/hopsIcons.ts';
   import SourceTag from '../shared/SourceTag.svelte';
-  import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
-  import { toast } from '$lib/stores/toast';
-  import { logWarn } from '$lib/utils/errors';
+  import { SuggestionPreviewLoader } from '#lib/utils/suggestionPreview.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { logWarn } from '#lib/utils/errors.ts';
 
   // All icon-related editing lives here, opened from a small "Edit icon"
   // button in the parent (tile / group / tab) modal. Mirrors the original

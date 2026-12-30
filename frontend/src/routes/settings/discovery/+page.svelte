@@ -1,57 +1,57 @@
 <script lang="ts">
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
-  import { formatCount } from '$lib/utils/formatCount';
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
-  import InputWithIcon from '$lib/components/shared/InputWithIcon.svelte';
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PanelClose from '$lib/components/shared/PanelClose.svelte';
-  import SearchField from '$lib/components/shared/SearchField.svelte';
-  import TickAll from '$lib/components/shared/TickAll.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { nothingMatches, clearLabel } from '$lib/utils/noMatch';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonShort, endSentence, NO_REASON } from '$lib/utils/errors';
-  import { warningsHeading } from '$lib/utils/scanWarnings';
+  import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import ProgressBar from '#lib/components/shared/ProgressBar.svelte';
+  import InputWithIcon from '#lib/components/shared/InputWithIcon.svelte';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PanelClose from '#lib/components/shared/PanelClose.svelte';
+  import SearchField from '#lib/components/shared/SearchField.svelte';
+  import TickAll from '#lib/components/shared/TickAll.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import { nothingMatches, clearLabel } from '#lib/utils/noMatch.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReason, errorReasonShort, endSentence, NO_REASON } from '#lib/utils/errors.ts';
+  import { warningsHeading } from '#lib/utils/scanWarnings.ts';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import OneIcon from '$lib/components/shared/OneIcon.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
-  import { isValidUrl } from '$lib/utils/url';
-  import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig, otherDashboards } from '$lib/stores/config';
-  import { tilePlaces, rowPlaces, alreadyMark, alreadyPlaces, alreadyCountText, ALREADY_RULE, type TilePlace } from '$lib/settings/onDashboards';
-  import PlacesList from '$lib/components/shared/PlacesList.svelte';
-  import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
-  import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
-  import NoScanYet from '$lib/components/settings/NoScanYet.svelte';
+  import OneIcon from '#lib/components/shared/OneIcon.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
+  import { isValidUrl } from '#lib/utils/url.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig, otherDashboards } from '#lib/stores/config.ts';
+  import { tilePlaces, rowPlaces, alreadyMark, alreadyPlaces, alreadyCountText, ALREADY_RULE, type TilePlace } from '#lib/settings/onDashboards.ts';
+  import PlacesList from '#lib/components/shared/PlacesList.svelte';
+  import FileCheckGroups from '#lib/components/admin/FileCheckGroups.svelte';
+  import DetectorHonestyNote from '#lib/components/settings/DetectorHonestyNote.svelte';
+  import NoScanYet from '#lib/components/settings/NoScanYet.svelte';
   import {
     getLatestScan, cancelLatestScan, clearScan, setResult, addResults, startScan, httpStatusOf,
     createDetector, EditLeaseError, FieldError,
     type ScanAnswer, type ShownResult, type Edits, type PromoteTarget,
-  } from '$lib/utils/api';
-  import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import { sortedCategories } from '$lib/utils/categoryOrder';
-  import ManageLink from '$lib/components/shared/ManageLink.svelte';
+  } from '#lib/utils/api.ts';
+  import DetectorEditModal from '#lib/components/admin/DetectorEditModal.svelte';
+  import PromoteDialog from '#lib/components/admin/PromoteDialog.svelte';
+  import CategorySelect from '#lib/components/shared/CategorySelect.svelte';
+  import { sortedCategories } from '#lib/utils/categoryOrder.ts';
+  import ManageLink from '#lib/components/shared/ManageLink.svelte';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
-  } from '$lib/settings/discoveryCategories';
-  import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, detectorCreatedText } from '$lib/settings/discoveryRowTile';
-  import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
-  import { provideIconEntries } from '$lib/icons/iconPointer';
-  import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, behindNote, nameNoSiteNote, certNote } from '$lib/settings/fileSites';
-  import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
-  import type { TileItem } from '$lib/types';
-  import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
-  import type { DetectorSeed } from '$lib/settings/detectorPatterns';
+  } from '#lib/settings/discoveryCategories.ts';
+  import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '#lib/settings/discoverySelection.ts';
+  import { rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, detectorCreatedText } from '#lib/settings/discoveryRowTile.ts';
+  import DiscoveryRowIcon from '#lib/components/admin/DiscoveryRowIcon.svelte';
+  import { provideIconEntries } from '#lib/icons/iconPointer.ts';
+  import EntryEditModal from '#lib/components/admin/EntryEditModal.svelte';
+  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, behindNote, nameNoSiteNote, certNote } from '#lib/settings/fileSites.ts';
+  import { domainSwitch, domainSummary } from '#lib/settings/domainLinks.ts';
+  import type { TileItem } from '#lib/types/index.ts';
+  import type { DetectorSave, PictureEntry } from '#lib/generated/wire.ts';
+  import type { DetectorSeed } from '#lib/settings/detectorPatterns.ts';
 
   // HOPS keeps one scan, the latest, and Settings › Discovery shows it itself (phase 3.7c; an old scan's address comes
   // here: [id]/+page.ts). Every read is the whole scan (GET /api/discovery/scan); while it runs the page reads it
@@ -199,7 +199,7 @@
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
+      goto('/settings', { replace: true }); // logged out: Settings asks for the password in place
       return;
     }
     void loadCategories();

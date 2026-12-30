@@ -6,12 +6,12 @@
  * CSV). Every time in a file is written as the downloaded log writes it (isoStamp): in the HOPS time zone,
  * with that zone's offset (tenet 13).
  */
-import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
-import { iconPlace, pictureBackgroundPlace, type UsagePlace } from '$lib/usage/places';
-import { formatCount } from '$lib/utils/formatCount';
-import { downloadName } from '$lib/utils/download';
-import { isKnownTime, isoStamp } from '$lib/utils/dateTime';
-import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
+import type { RemovedPicture, RemovedRecord } from '#lib/utils/api.ts';
+import { iconPlace, pictureBackgroundPlace, type UsagePlace } from '#lib/usage/places.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { downloadName } from '#lib/utils/download.ts';
+import { isKnownTime, isoStamp } from '#lib/utils/dateTime.ts';
+import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '#lib/icons/iconManage.ts';
 
 /** The page, for links and words. */
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';

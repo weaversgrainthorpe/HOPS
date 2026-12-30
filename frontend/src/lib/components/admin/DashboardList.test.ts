@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$lib/utils/api', async () => {
-  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+vi.mock('#lib/utils/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
   return {
     ...actual,
     deleteDashboard: vi.fn(),
@@ -24,20 +24,20 @@ vi.mock('$lib/utils/api', async () => {
 // The leave guard lives in the layout (editSession's guardNavigation); tests play navigations through it.
 const nav = vi.hoisted(() => ({ goto: vi.fn(async (_h?: string) => {}), after: [] as (() => void)[] }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: () => {}, afterNavigate: (fn: () => void) => nav.after.push(fn) }));
-vi.mock('$lib/stores/confirmModal', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/confirmModal')),
+vi.mock('#lib/stores/confirmModal.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/confirmModal.ts')),
   confirmChoice: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
+import * as api from '#lib/utils/api.ts';
 import DashboardList from './DashboardList.svelte';
-import { config, saveConflict } from '$lib/stores/config';
-import { confirmModalState, closeConfirmModal, confirmChoice } from '$lib/stores/confirmModal';
-import { resetEditSessionForTests, guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '$lib/stores/editSession';
-import { startSession } from '$lib/components/editor/editorTestKit';
-import { toast } from '$lib/stores/toast';
-import type { Config } from '$lib/types';
-import type { TreeDashboard } from '$lib/types/layout';
+import { config, saveConflict } from '#lib/stores/config.ts';
+import { confirmModalState, closeConfirmModal, confirmChoice } from '#lib/stores/confirmModal.ts';
+import { resetEditSessionForTests, guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '#lib/stores/editSession.ts';
+import { startSession } from '#lib/components/editor/editorTestKit.ts';
+import { toast } from '#lib/stores/toast.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 const home = (): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 2, 
@@ -227,7 +227,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
   afterEach(() => toast.clear());
 
   it('an open edit session: refused with the reason before the question, nothing sent', async () => {
-    const { begin } = await import('$lib/stores/editSession');
+    const { begin } = await import('#lib/stores/editSession.ts');
     begin('v3d');
     render(DashboardList);
     await tick();
@@ -241,7 +241,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
   });
 
   it('a parked draft: refused the same way (its draft would have nothing to save to)', async () => {
-    const { begin, apply, park } = await import('$lib/stores/editSession');
+    const { begin, apply, park } = await import('#lib/stores/editSession.ts');
     begin('v3d');
     apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
     expect(park()).toBe(true);
@@ -271,7 +271,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
     config.set(doc(...FOUR()) as Config);
   });
   afterEach(async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     pageUnsaved.set(false);
     toast.clear();
   });
@@ -289,7 +289,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
   });
 
   it('a move changes nothing on the server: it is shown as unsaved, and leaving would ask', async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     render(DashboardList);
     await tick();
     await fireEvent.click(btn('Move Zeta down'));
@@ -318,7 +318,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
   });
 
   it('Discard returns to the stored order and sends nothing', async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     render(DashboardList);
     await tick();
     await fireEvent.click(btn('Move Beta 2 to the top'));
@@ -331,7 +331,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
   });
 
   it('Save sends the whole order once, then shows it as saved', async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     put().mockResolvedValue({ layout: doc(d('a', 'alpha', 0), d('b2', 'Beta 2', 1), d('b10', 'Beta 10', 2), d('z', 'Zeta', 3)) } as never);
     render(DashboardList);
     await tick();
@@ -486,7 +486,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
   });
 
   it('a failed config load shows the error and Retry, never "No dashboards yet"', async () => {
-    const { configError } = await import('$lib/stores/config');
+    const { configError } = await import('#lib/stores/config.ts');
     config.set(null);
     configError.set('the server could not be reached');
     render(DashboardList);
@@ -508,7 +508,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
   const dup = () => vi.mocked(api.duplicateDashboard);
   const lastToast = () => get(toast).at(-1);
   afterEach(async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     pageUnsaved.set(false);
     toast.clear();
   });
@@ -594,7 +594,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
   });
 
   it('a dashboard with unsaved changes in this browser can still be duplicated; the toast says the saved version was copied', async () => {
-    const { begin } = await import('$lib/stores/editSession');
+    const { begin } = await import('#lib/stores/editSession.ts');
     begin('v3d');
     dup().mockResolvedValue({
       id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1,
@@ -674,7 +674,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     config.set(doc(...FOUR()) as Config);
   });
   afterEach(async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     pageUnsaved.set(false);
     toast.clear();
     closeConfirmModal(false);
@@ -759,7 +759,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
   });
 
   it('off, with its reason, while a ticked one has unsaved changes in this browser; a click says why and asks nothing', async () => {
-    const { begin } = await import('$lib/stores/editSession');
+    const { begin } = await import('#lib/stores/editSession.ts');
     begin('a');
     render(DashboardList);
     await tick();
@@ -895,7 +895,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
   });
 
   it('the off state follows an edit that starts after the ticks (no click needed to see it)', async () => {
-    const { begin } = await import('$lib/stores/editSession');
+    const { begin } = await import('#lib/stores/editSession.ts');
     render(DashboardList);
     await tick();
     await tickRow('Zeta');
@@ -936,7 +936,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
     config.set(doc(two(), { ...home(), position: 1 }) as Config);
   });
   afterEach(async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     pageUnsaved.set(false);
     toast.clear();
   });
@@ -975,7 +975,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
   });
 
   it("the list's unsaved order keeps its leave guard while the dialog opens and closes", async () => {
-    const { pageUnsaved } = await import('$lib/stores/editSession');
+    const { pageUnsaved } = await import('#lib/stores/editSession.ts');
     render(DashboardList);
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Move Two tabs down' }));

@@ -58,7 +58,7 @@ describe('a nameless thing has one word', () => {
 				const code = line.trim();
 				if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return;
 				const bare = code.split(' // ')[0];
-				if (/^import\b.*\bfrom ['"][^'"]*\/untitled['"];?$/.test(bare)) return;
+				if (/^import\b.*\bfrom ['"][^'"]*\/untitled(\.ts)?['"];?$/.test(bare)) return;
 				const text = bare.replace(/\$\{UNTITLED\}/g, ''); // the shared constant in a template is the one source
 				if (quoted.test(bare) || phrase.test(bare) || unnamed.test(text)) saying.push(`${f}:${i + 1}: ${code}`);
 			});

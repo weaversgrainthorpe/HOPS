@@ -1,19 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', () => ({
+vi.mock('#lib/utils/api.ts', () => ({
   importConfig: vi.fn(),
   previewImport: vi.fn(),
   httpStatusOf: (e: unknown) => (e as { status?: number })?.status
 }));
-vi.mock('$lib/stores/toast', () => ({
+vi.mock('#lib/stores/toast.ts', () => ({
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
 import ImportModal from './ImportModal.svelte';
-import { importFileDescription } from '$lib/utils/importResult';
+import { importFileDescription } from '#lib/utils/importResult.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -327,8 +327,8 @@ describe('ImportModal', () => {
   });
 
   it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
-    const { config } = await import('$lib/stores/config');
-    const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
+    const { config } = await import('#lib/stores/config.ts');
+    const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
     try {
       begin('d1');

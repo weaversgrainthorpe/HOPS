@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
   import { onMount, onDestroy } from 'svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
-  import { backendStatus } from '$lib/stores/backendStatus';
-  import { isOffline } from '$lib/stores/network';
-  import { toldWhy } from '$lib/stores/auth';
-  import { formatDuration } from '$lib/utils/dateTime';
-  import { BACKEND_PROBE_TIMEOUT_MS } from '$lib/utils/api';
+  import { backendStatus } from '#lib/stores/backendStatus.ts';
+  import { isOffline } from '#lib/stores/network.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
+  import { formatDuration } from '#lib/utils/dateTime.ts';
+  import { BACKEND_PROBE_TIMEOUT_MS } from '#lib/utils/api.ts';
 
   // A small status dot for the page header: green online, red offline (can't reach it),
   // amber degraded (reached, but it answered with an error), grey while checking. The version and

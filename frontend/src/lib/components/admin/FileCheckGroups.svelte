@@ -7,10 +7,10 @@
    * Shown once the check has ended (the counts are final then).
    */
   import Icon from '@iconify/svelte';
-  import { formatCount } from '$lib/utils/formatCount';
-  import type { LatestScan } from '$lib/utils/api';
-  import { fileGroupLines, groupListedText, nmapLines, pathsFoundText } from '$lib/settings/fileSites';
-  import { alreadyCountText } from '$lib/settings/onDashboards';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import type { LatestScan } from '#lib/utils/api.ts';
+  import { fileGroupLines, groupListedText, nmapLines, pathsFoundText } from '#lib/settings/fileSites.ts';
+  import { alreadyCountText } from '#lib/settings/onDashboards.ts';
 
   interface Props {
     scan: LatestScan;

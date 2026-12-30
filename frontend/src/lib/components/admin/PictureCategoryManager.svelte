@@ -7,13 +7,13 @@
    * Every change is saved as it is made; closing it is the page's cue to read its list again.
    */
   import { onMount } from 'svelte';
-  import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
-  import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
-  import { getPictureCategories, addPictureCategory, editPictureCategory, deletePictureCategory, type PictureKind } from '$lib/utils/api';
-  import type { ListCategory } from '$lib/generated/wire';
-  import { errorReason } from '$lib/utils/errors';
-  import { FIRST_CATEGORIES, PICTURE_WORDS, UPLOADS_CATEGORY } from '$lib/pictures/pictureList';
-  import { sortedCategories } from '$lib/utils/categoryOrder';
+  import CategoryManagerDialog from '#lib/components/admin/CategoryManagerDialog.svelte';
+  import CategoryDeleteDialog from '#lib/components/admin/CategoryDeleteDialog.svelte';
+  import { getPictureCategories, addPictureCategory, editPictureCategory, deletePictureCategory, type PictureKind } from '#lib/utils/api.ts';
+  import type { ListCategory } from '#lib/generated/wire.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { FIRST_CATEGORIES, PICTURE_WORDS, UPLOADS_CATEGORY } from '#lib/pictures/pictureList.ts';
+  import { sortedCategories } from '#lib/utils/categoryOrder.ts';
 
   interface Props {
     kind: PictureKind;
@@ -52,7 +52,7 @@
   // A category as the list draws it: its ref, its name, and its icon as the draft entry it is.
   const row = (c: ListCategory) => ({ id: c.ref, name: c.name, entry: c.icon });
   const mine = $derived(all.filter((c) => !c.builtIn).map(row));
-  // HOPS's own in the one order of every category list (Uploads first, then A–Z: $lib/utils/categoryOrder).
+  // HOPS's own in the one order of every category list (Uploads first, then A–Z: #lib/utils/categoryOrder).
   const builtIns = $derived(sortedCategories(all.filter((c) => c.builtIn).map(row), FIRST_CATEGORIES[kind]));
   const counts = $derived(new Map(all.map((c) => [c.ref, c.count])));
   // Uploads first in the "where its contents go" list, as everywhere an upload's category is offered.

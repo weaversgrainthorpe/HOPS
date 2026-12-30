@@ -3,7 +3,7 @@
  * nothing used), for pages whose tests mock the API. Never imported by the app. The rows are the
  * server's (discovery.BuiltinCategories), generated into ./generated/discoveryCategories.ts.
  */
-import type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer } from '$lib/utils/api';
+import type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer } from '#lib/utils/api.ts';
 import { BUILTIN_DISCOVERY_CATEGORY_ROWS } from './generated/discoveryCategories';
 
 const none = { detectors: 0, results: 0 };

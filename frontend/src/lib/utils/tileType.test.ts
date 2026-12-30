@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType';
-import type { TileItem } from '$lib/types';
+import type { TileItem } from '#lib/types/index.ts';
 
 const ssh: TileItem = {
   id: 't', kind: 'script', name: 'Backup', size: 'medium',

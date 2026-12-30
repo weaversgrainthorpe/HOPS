@@ -5,21 +5,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 const api = vi.hoisted(() => ({ getPictureList: vi.fn(), getPictureUsage: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...api }));
-vi.mock('$lib/stores/editSession', async () => ({
-  ...(await vi.importActual<object>('$lib/stores/editSession')),
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...api }));
+vi.mock('#lib/stores/editSession.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/stores/editSession.ts')),
   addPictureEntry: vi.fn()
 }));
 const names = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
+vi.mock('#lib/icons/iconNames.ts', () => ({ loadIconNames: names.load }));
 
-import * as editSession from '$lib/stores/editSession';
-import { editMode } from '$lib/stores/editMode';
+import * as editSession from '#lib/stores/editSession.ts';
+import { editMode } from '#lib/stores/editMode.ts';
 import FolderEditModal from './FolderEditModal.svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
 import EntryEditModal from '../admin/EntryEditModal.svelte';
-import type { FolderItem } from '$lib/types/layout';
-import type { TileItem } from '$lib/types';
+import type { FolderItem } from '#lib/types/layout.ts';
+import type { TileItem } from '#lib/types/index.ts';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 const alpha = pictureRow('yours:1', 'Alpha');

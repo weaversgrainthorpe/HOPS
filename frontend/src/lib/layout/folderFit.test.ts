@@ -3,13 +3,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { FOLDER_PAD_CELLS, fitToContentsCells, folderMinReason } from './folderFit';
 import { folderMinCells, MIN_HEIGHT_CHROME_CELLS } from './geometry';
-import type { FolderItem, TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import {
   FIT_ALREADY, FIT_COLLAPSED, FIT_INNER, fitReason, fitState, fitToContents, resizeBy, resizeTarget
-} from '$lib/editor/resize';
-import { session, undo, redo, dirty } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { cells, draft, folder, nodeIn, resetEditor, setLayout, startSession, tile } from '$lib/components/editor/editorTestKit';
+} from '#lib/editor/resize.ts';
+import { session, undo, redo, dirty } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { cells, draft, folder, nodeIn, resetEditor, setLayout, startSession, tile } from '#lib/components/editor/editorTestKit.ts';
 
 const t = (id: string, extra: Record<string, unknown> = {}) => tile(id, undefined, extra);
 const f = (children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}) => folder('f', cells(0, 0, 32, 13), children, over);

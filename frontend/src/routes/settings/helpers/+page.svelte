@@ -1,29 +1,29 @@
 <script lang="ts">
-  import { HELPER_NAME_MAX } from '$lib/generated/limits';
-  import { hopsAddressProblem } from '$lib/utils/tileUrl';
-  import { errorReason, errorReasonShort } from '$lib/utils/errors';
-  import { menuKeydown } from '$lib/utils/menuKeys';
+  import { HELPER_NAME_MAX } from '#lib/generated/limits.ts';
+  import { hopsAddressProblem } from '#lib/utils/tileUrl.ts';
+  import { errorReason, errorReasonShort } from '#lib/utils/errors.ts';
+  import { menuKeydown } from '#lib/utils/menuKeys.ts';
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
-  import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PanelClose from '$lib/components/shared/PanelClose.svelte';
+  import { pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import Icon from '@iconify/svelte';
-  import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
-  import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { formatDate, dateStyle, timeLeftText, hopsNow } from '$lib/utils/dateTime';
-  import { rememberComputerNames } from '$lib/helper/runs';
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { type Place } from '$lib/components/shared/PlacesList.svelte';
-  import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
-  import { countWords } from '$lib/utils/formatCount';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
-  import { config, configError, loadConfig, needsWholeConfig } from '$lib/stores/config';
-  import { tilesUsingComputer } from '$lib/helper/computerTiles';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { globalAnimationScope, playAppear, playSoftPulse } from '#lib/editor/drag/flourishes.ts';
+  import { loadGlobalAnimations } from '#lib/settings/globalAnimations.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { formatDate, dateStyle, timeLeftText, hopsNow } from '#lib/utils/dateTime.ts';
+  import { rememberComputerNames } from '#lib/helper/runs.ts';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import { type Place } from '#lib/components/shared/PlacesList.svelte';
+  import InUseDeleteDialog from '#lib/components/admin/InUseDeleteDialog.svelte';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '#lib/utils/deleteQuestions.ts';
+  import { config, configError, loadConfig, needsWholeConfig } from '#lib/stores/config.ts';
+  import { tilesUsingComputer } from '#lib/helper/computerTiles.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
   import {
     getHelperComputers,
     getHelperInstallInfo,
@@ -33,7 +33,7 @@
     removeHelperComputer,
     ComputerInUseError,
     getHelperActions
-  } from '$lib/utils/api';
+  } from '#lib/utils/api.ts';
   import {
     PLATFORM_LABEL,
     PLATFORMS,
@@ -63,7 +63,7 @@
     type Computer,
     type InstallInfo,
     type Platform
-  } from '$lib/helper/computers';
+  } from '#lib/helper/computers.ts';
 
   // Settings › HOPS helpers: how SSH script tiles work (3 steps), the computers paired with this HOPS
   // (each runs the HOPS helper, which runs the scripts SSH script tiles name: one entry each, with its

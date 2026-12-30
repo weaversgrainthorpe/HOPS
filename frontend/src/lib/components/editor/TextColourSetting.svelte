@@ -8,7 +8,7 @@
    * choice has no effect yet (an item with no colour of its own shows the theme's text), so picking
    * Light or Dark is never silently ignored. The component has no outer margin: each dialog spaces it.
    */
-  import { MIN_TEXT_CONTRAST, type TextColorMode } from '$lib/utils/colorContrast';
+  import { MIN_TEXT_CONTRAST, type TextColorMode } from '#lib/utils/colorContrast.ts';
   import ActionButton from '../shared/ActionButton.svelte';
 
   interface Props {

@@ -1,34 +1,34 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { errorReason, errorReasonInline, mayBeDone } from '$lib/utils/errors';
-  import { countWords } from '$lib/utils/formatCount';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import { errorReason, errorReasonInline, mayBeDone } from '#lib/utils/errors.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
   import {
     config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, deleteDashboards, dashboardHref,
     reorderDashboards, duplicateDashboard
-  } from '$lib/stores/config';
-  import { deleteDashboardsLabel, deleteDashboardsRefusal, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { beingEditedRefusal, dashboardsBeingEdited, session, parkedDraft } from '$lib/stores/editSession';
-  import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
-  import { toast } from '$lib/stores/toast';
+  } from '#lib/stores/config.ts';
+  import { deleteDashboardsLabel, deleteDashboardsRefusal, describeDashboardsDelete } from '#lib/settings/deleteDashboards.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { beingEditedRefusal, dashboardsBeingEdited, session, parkedDraft } from '#lib/stores/editSession.ts';
+  import { animationsAllowed } from '#lib/editor/drag/dropAnimation.ts';
+  import { toast } from '#lib/stores/toast.ts';
   import { goto } from '$app/navigation';
-  import { exportDashboards } from '$lib/utils/exportDashboards';
-  import { MigrationFailedError } from '$lib/utils/api';
-  import { sameOrder } from '$lib/editor/tabOrder';
-  import type { TreeDashboard } from '$lib/types/layout';
-  import { isWholeDashboard } from '$lib/types/layout';
+  import { exportDashboards } from '#lib/utils/exportDashboards.ts';
+  import { MigrationFailedError } from '#lib/utils/api.ts';
+  import { sameOrder } from '#lib/editor/tabOrder.ts';
+  import type { TreeDashboard } from '#lib/types/layout.ts';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
   import { tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
   import ImportModal from './ImportModal.svelte';
   import OrderList from './OrderList.svelte';
-  import { suggestDashboardPath } from '$lib/utils/dashboardPath';
+  import { suggestDashboardPath } from '#lib/utils/dashboardPath.ts';
   import QRCodeModal from './QRCodeModal.svelte';
-  import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
+  import DashboardEditModal from '#lib/components/editor/DashboardEditModal.svelte';
   import TabOrderDialog from './TabOrderDialog.svelte';
 
   // Settings › Dashboards. Every row action writes straight away through its own endpoint (create,

@@ -1,4 +1,4 @@
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 // What an export left out. The server says how many pictures of yours the file uses but couldn't carry, and names
 // the first of them, in the X-HOPS-Missing-Assets response header, which the page reads because a download can't
 // show a warning of its own.

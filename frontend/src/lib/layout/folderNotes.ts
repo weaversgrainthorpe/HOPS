@@ -1,6 +1,6 @@
 import type { TreeItem } from '../types/layout';
 import { NOTE_TEXT } from './barNoteTexts';
-import { named } from '$lib/utils/untitled';
+import { named } from '#lib/utils/untitled.ts';
 
 /**
  * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom

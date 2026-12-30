@@ -7,7 +7,7 @@
 // stands for and saved as that, with no warning. HOPS 3.0.0's own Sample stored "fade" (crossfade);
 // it is the only one: the effect names have not changed since 1.5.
 
-import { BACKGROUND_TRANSITIONS, type TransitionName } from '$lib/generated/lists';
+import { BACKGROUND_TRANSITIONS, type TransitionName } from '#lib/generated/lists.ts';
 
 /** Every name, generated from the server's list (store.BackgroundTransitions). */
 export type { TransitionName };

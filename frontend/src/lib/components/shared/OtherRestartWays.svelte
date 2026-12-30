@@ -2,7 +2,7 @@
   // "Other ways to restart HOPS": the one list, shared by Settings › Global settings › Restart HOPS and
   // the Settings › Backups banner for a restore that is still waiting. It names the server's real
   // service, never a guessed one (restartHops.ts, otherRestartWays).
-  import { otherRestartWays, type RestartRuntime } from '$lib/settings/restartHops';
+  import { otherRestartWays, type RestartRuntime } from '#lib/settings/restartHops.ts';
 
   let { runtime = {} }: { runtime?: RestartRuntime } = $props();
   let ways = $derived(otherRestartWays(runtime));

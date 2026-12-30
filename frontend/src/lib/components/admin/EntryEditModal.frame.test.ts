@@ -2,17 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-vi.mock('$lib/utils/api', async () => ({
-  ...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+  ...(await vi.importActual<object>('#lib/utils/api.ts')),
   lookupAddress: vi.fn(),
   checkFrame: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { toast } from '$lib/stores/toast';
+import * as api from '#lib/utils/api.ts';
+import { toast } from '#lib/stores/toast.ts';
 import EntryEditModal from './EntryEditModal.svelte';
-import { editMode } from '$lib/stores/editMode';
-import type { TileItem } from '$lib/types';
+import { editMode } from '#lib/stores/editMode.ts';
+import type { TileItem } from '#lib/types/index.ts';
 
 // R3.6-IH: choosing Inside HOPS asks HOPS whether the site lets other pages show it, and says the answer under the
 // choice; it never blocks saving.

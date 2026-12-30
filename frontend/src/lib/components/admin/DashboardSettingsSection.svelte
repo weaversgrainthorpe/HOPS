@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { settingLabel } from '$lib/settings/globalGroups';
+  import { settingLabel } from '#lib/settings/globalGroups.ts';
   /**
    * The dashboard's own settings (overrides of the global ones), the dashboard dialog's Settings
    * section. Every row is per dashboard (stored in the dashboard's `settings`).
@@ -14,11 +14,11 @@
    * dialog's one revision-checked save.
    */
   import { onMount } from 'svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason } from '$lib/utils/errors';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import AmountField from '$lib/components/shared/AmountField.svelte';
-  import type { DashboardSettings } from '$lib/types';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import AmountField from '#lib/components/shared/AmountField.svelte';
+  import type { DashboardSettings } from '#lib/types/index.ts';
   import {
     getDashboardSettings,
     listSettings,
@@ -26,12 +26,12 @@
     type SettingsChanges,
     MigrationFailedError,
     type EffectiveDashboardSettings
-  } from '$lib/utils/api';
-  import { noteMigrationFailure } from '$lib/stores/config';
+  } from '#lib/utils/api.ts';
+  import { noteMigrationFailure } from '#lib/stores/config.ts';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
-  import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
-  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '$lib/settings/units';
-  import SettingRow from '$lib/components/shared/SettingRow.svelte';
+  import { contextForTab, gateSetting, type GateSetting } from '#lib/editor/statusChecks.ts';
+  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '#lib/settings/units.ts';
+  import SettingRow from '#lib/components/shared/SettingRow.svelte';
 
   interface Props {
     dashboardId: string;

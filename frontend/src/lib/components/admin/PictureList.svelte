@@ -19,7 +19,7 @@
    */
   import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
   import Icon, { iconLoaded, loadIcons } from '@iconify/svelte';
-  import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
+  import { SuggestionPreviewLoader } from '#lib/utils/suggestionPreview.ts';
   import {
     getPictureList,
     getPictureUsage,
@@ -29,22 +29,22 @@
     deletePicture,
     PictureInUseError,
     type PictureKind
-  } from '$lib/utils/api';
-  import type { PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
-  import { errorReason } from '$lib/utils/errors';
-  import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { presetUrl } from '$lib/utils/presetUrl';
-  import { drawnIcon } from '$lib/icons/iconPointer';
-  import { drawnIconName } from '$lib/icons/iconSets';
-  import { uploadingText, type UploadOutcome } from '$lib/utils/uploadResults';
-  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
-  import { markRow } from '$lib/utils/revealRow';
-  import { readPageSize } from '$lib/utils/pager';
-  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
-  import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
+  } from '#lib/utils/api.ts';
+  import type { PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '#lib/generated/wire.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { presetUrl } from '#lib/utils/presetUrl.ts';
+  import { drawnIcon } from '#lib/icons/iconPointer.ts';
+  import { drawnIconName } from '#lib/icons/iconSets.ts';
+  import { uploadingText, type UploadOutcome } from '#lib/utils/uploadResults.ts';
+  import { clearLabel, nothingMatches } from '#lib/utils/noMatch.ts';
+  import { markRow } from '#lib/utils/revealRow.ts';
+  import { readPageSize } from '#lib/utils/pager.ts';
+  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '#lib/utils/deleteQuestions.ts';
+  import { GLOBAL_SETTING_GROUPS } from '#lib/settings/globalGroups.ts';
   import {
     ICON_UPLOAD_KINDS,
     ICON_UPLOAD_TYPES,
@@ -54,27 +54,27 @@
     uploadsHint as uploadsHintFor,
     usedByLine,
     usePlace
-  } from '$lib/icons/iconManage';
-  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
-  import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
-  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, addedText, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
-  import SearchField from '$lib/components/shared/SearchField.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import SortBy from '$lib/components/shared/SortBy.svelte';
-  import Pager from '$lib/components/shared/Pager.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
-  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import UploadResults from '$lib/components/shared/UploadResults.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
-  import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
-  import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
+  } from '#lib/icons/iconManage.ts';
+  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '#lib/backgrounds/backgroundManage.ts';
+  import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '#lib/usage/places.ts';
+  import type { BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
+  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, addedText, placesOf, rowFacts, rowParts, setNameOf } from '#lib/pictures/pictureList.ts';
+  import SearchField from '#lib/components/shared/SearchField.svelte';
+  import CategorySelect from '#lib/components/shared/CategorySelect.svelte';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import SortBy from '#lib/components/shared/SortBy.svelte';
+  import Pager from '#lib/components/shared/Pager.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import UsageGroup from '#lib/components/shared/UsageGroup.svelte';
+  import PreviewThumb from '#lib/components/shared/PreviewThumb.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
+  import UploadResults from '#lib/components/shared/UploadResults.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import EditPictureDialog from '#lib/components/admin/EditPictureDialog.svelte';
+  import InUseDeleteDialog from '#lib/components/admin/InUseDeleteDialog.svelte';
+  import IconFromAddress from '#lib/components/admin/IconFromAddress.svelte';
 
   interface Props {
     kind: PictureKind;
@@ -314,7 +314,7 @@
   }
 
   /**
-   * Shows a row just added or changed (the one reveal and mark pattern, $lib/utils/revealRow): the list goes to the
+   * Shows a row just added or changed (the one reveal and mark pattern, #lib/utils/revealRow): the list goes to the
    * page that holds it (the server says which: `at`) and marks it. A search that hides it is cleared (the search was
    * for something else); a Source, Category or set category that hides it stays, and the note says where it is, with
    * Show, which clears them and goes there.

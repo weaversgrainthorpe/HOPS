@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
@@ -7,27 +7,21 @@ import { tick } from 'svelte';
 // of them fetches it on its own and renders it (never a blank or partial page); an unknown path is
 // "not found" exactly as before.
 
-const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  const page = writable({ url: new URL('http://localhost/a'), params: { dashboard: 'a' }, route: { id: '/[dashboard]' } });
-  pageStore.set = page.set as (p: unknown) => void;
-  return { page, navigating: writable(null), updated: writable(false) };
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<typeof import('$lib/utils/api')>()),
+vi.mock('#lib/utils/api.ts', async (orig) => ({
+  ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getConfig: vi.fn(),
   getConfigFor: vi.fn(),
   getDashboard: vi.fn()
 }));
 
-import * as api from '$lib/utils/api';
-import { config, configLoading, configError, loadConfig, otherDashboards, resetPartialLoadingForTests } from '$lib/stores/config';
-import { editEntry } from '$lib/stores/editMode';
-import { isAuthenticated } from '$lib/stores/auth';
+import * as api from '#lib/utils/api.ts';
+import { config, configLoading, configError, loadConfig, otherDashboards, resetPartialLoadingForTests } from '#lib/stores/config.ts';
+import { editEntry } from '#lib/stores/editMode.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import Page from './+page.svelte';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -50,7 +44,7 @@ const full = (id: string, name: string, revision: number, tile: string): TreeDas
 const index = (id: string, name: string, revision: number) =>
   ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, adminOnly: false, partial: true }) as unknown as TreeDashboard;
 const goTo = (seg: string) =>
-  pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
+  setPage({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 
 beforeEach(() => {
   isAuthenticated.set(true); // the admin, who is told why (a visitor: DashboardLoadFailed.test.ts)

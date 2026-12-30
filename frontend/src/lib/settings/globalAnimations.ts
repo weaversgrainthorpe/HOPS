@@ -5,7 +5,7 @@
  * outside a dashboard animates: motion is decoration, and the page itself is unaffected.
  */
 import { writable, get, type Readable } from 'svelte/store';
-import { listSettings } from '$lib/utils/api';
+import { listSettings } from '#lib/utils/api.ts';
 
 export type GlobalAnimations = 'on' | 'off' | 'always';
 

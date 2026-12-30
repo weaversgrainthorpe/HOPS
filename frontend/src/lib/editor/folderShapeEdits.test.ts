@@ -2,14 +2,14 @@
 // pushing neighbours, in the Save's one undo step — or refuses visibly. New and
 // merged folders start Flat.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '$lib/layout/geometry';
+import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import { addNode, blankFolder, editFolder, shapeProblem, currentDraft, documentIds } from './editorActions';
 import { mergeIntoNewFolder } from './treeOps';
-import { session, undo } from '$lib/stores/editSession';
-import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, at } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, TreeDashboard } from '$lib/types/layout';
+import { session, undo } from '#lib/stores/editSession.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, at } from '#lib/components/editor/editorTestKit.ts';
+import type { FolderItem, TreeDashboard } from '#lib/types/layout.ts';
 
 /** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8; `narrow`: 2 x 6) with tile `below` under it. */
 function tight(narrow = false): TreeDashboard {

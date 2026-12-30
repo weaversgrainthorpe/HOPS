@@ -9,25 +9,11 @@ import { render, screen, fireEvent, within, cleanup } from '@testing-library/sve
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
-vi.mock('$app/stores', async () => {
-	const { readable, writable } = await import('svelte/store');
-	return {
-		page: writable({
-			url: new URL('http://localhost/d'),
-			params: { dashboard: 'd' },
-			route: { id: '/[dashboard]' },
-			status: 200,
-			error: null,
-			data: {},
-			form: undefined
-		}),
-		navigating: readable(null),
-		updated: readable(false)
-	};
-});
+import { setPage } from '../../test/mocks/app/page.svelte';
+setPage({ url: new URL('http://localhost/d'), params: { dashboard: 'd' }, route: { id: '/[dashboard]' } });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
-vi.mock('$lib/utils/api', async () => ({
-	...(await vi.importActual<object>('$lib/utils/api')),
+vi.mock('#lib/utils/api.ts', async () => ({
+	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	logout: vi.fn(async () => {}),
 	// What HOPS last heard from GitHub (the About dot): 'current' unless a test says 'newer'.
 	getLatestVersion: vi.fn(async () => ({ state: latest.state, latest: '9.9.9', url: 'https://example.invalid/release' })),
@@ -41,14 +27,14 @@ const signedOutDoc = vi.hoisted(() => () => ({
 	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
-import { config } from '$lib/stores/config';
-import { isAuthenticated, mustChangePassword, authUnknown, authChecked } from '$lib/stores/auth';
-import { editMode } from '$lib/stores/editMode';
-import { resetEditSessionForTests } from '$lib/stores/editSession';
-import { textSize } from '$lib/stores/textSize';
-import { toast } from '$lib/stores/toast';
+import { config } from '#lib/stores/config.ts';
+import { isAuthenticated, mustChangePassword, authUnknown, authChecked } from '#lib/stores/auth.ts';
+import { editMode } from '#lib/stores/editMode.ts';
+import { resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { textSize } from '#lib/stores/textSize.ts';
+import { toast } from '#lib/stores/toast.ts';
 import Navbar from './Navbar.svelte';
-import type { Config } from '$lib/types';
+import type { Config } from '#lib/types/index.ts';
 
 function doc(): Config {
 	return {

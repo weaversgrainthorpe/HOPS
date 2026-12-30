@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { minimisedShowsOwnIcon } from './folderIcon';
-import type { FolderItem } from '$lib/types/layout';
+import type { FolderItem } from '#lib/types/layout.ts';
 
 const f = (o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> }) => ({ ...o, folder: { ...o.folder } }) as FolderItem;
 

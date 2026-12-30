@@ -1,5 +1,5 @@
 import type { vi } from 'vitest';
-import type { SettingRow, SettingsAnswer, SettingsRuntime } from '$lib/generated/wire';
+import type { SettingRow, SettingsAnswer, SettingsRuntime } from '#lib/generated/wire.ts';
 
 /**
  * A whole GET /api/settings answer for a test, from the parts the test is about. A row that doesn't say

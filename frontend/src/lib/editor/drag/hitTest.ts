@@ -7,7 +7,7 @@
  * that offset to cells is resolveDrop's job (pointToCell / the metrics), so there is no second
  * sizing path. Layout is read here only — the drag controller calls this once per animation frame.
  */
-import type { ContainerMetrics } from '$lib/layout/geometry';
+import type { ContainerMetrics } from '#lib/layout/geometry.ts';
 import type { ContainerRef } from '../treeOps';
 
 export interface ContainerInfo {

@@ -13,14 +13,14 @@ const r = vi.hoisted(() => ({
   runs: null as unknown as ReturnType<typeof writable<Record<string, unknown>>>,
   problem: null as unknown as ReturnType<typeof writable<{ message: string } | null>>
 }));
-vi.mock('$lib/helper/runs', async () => {
-  const actual = await vi.importActual<typeof import('$lib/helper/runs')>('$lib/helper/runs');
+vi.mock('#lib/helper/runs.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/helper/runs.ts')>('#lib/helper/runs.ts');
   const { writable: w } = await import('svelte/store');
   r.runs = w({});
   r.problem = w(null);
   return {
     ...actual,
-    runSshScript: (entry: import('$lib/types').TileItem, dashboardId: string) => r.run(actual.tileInfo(entry, dashboardId)),
+    runSshScript: (entry: import('#lib/types/index.ts').TileItem, dashboardId: string) => r.run(actual.tileInfo(entry, dashboardId)),
     scriptRuns: () => ({ runs: r.runs, reattachProblem: r.problem, register: r.register, watchDashboard: r.watchDashboard })
   };
 });
@@ -30,8 +30,8 @@ const dots = vi.hoisted(() => ({
   store: null as unknown as ReturnType<typeof writable<Record<string, unknown>>>,
   watch: vi.fn((_d: string) => () => {})
 }));
-vi.mock('$lib/helper/computerDots', async () => {
-  const actual = await vi.importActual<typeof import('$lib/helper/computerDots')>('$lib/helper/computerDots');
+vi.mock('#lib/helper/computerDots.ts', async () => {
+  const actual = await vi.importActual<typeof import('#lib/helper/computerDots.ts')>('#lib/helper/computerDots.ts');
   const { writable: w } = await import('svelte/store');
   dots.store = w({});
   return { ...actual, computerDots: () => ({ dots: dots.store, watch: dots.watch, refreshAll: async () => {} }) };
@@ -39,14 +39,14 @@ vi.mock('$lib/helper/computerDots', async () => {
 
 import Entry from './Entry.svelte';
 import DotHarness from './ScriptComputerDotTestHarness.svelte';
-import { isAuthenticated } from '$lib/stores/auth';
-import { isOffline } from '$lib/stores/network';
-import { rememberComputerNames } from '$lib/helper/runs';
-import { config } from '$lib/stores/config';
-import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
-import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '$lib/editor/drag/flourishes';
-import type { Config } from '$lib/types';
-import type { TileItem as EntryType } from '$lib/types';
+import { isAuthenticated } from '#lib/stores/auth.ts';
+import { isOffline } from '#lib/stores/network.ts';
+import { rememberComputerNames } from '#lib/helper/runs.ts';
+import { config } from '#lib/stores/config.ts';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '#lib/editor/drag/dropAnimation.ts';
+import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '#lib/editor/drag/flourishes.ts';
+import type { Config } from '#lib/types/index.ts';
+import type { TileItem as EntryType } from '#lib/types/index.ts';
 
 const tile: EntryType = {
   id: 't1', kind: 'script', name: 'Restart Plex', script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run' }, icon: '', size: 'medium'

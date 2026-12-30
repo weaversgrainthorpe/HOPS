@@ -9,7 +9,7 @@
  * colour by pinShades, so any colour still looks like a solid, shiny pin, and a very light or very dark one
  * still shows on a note of the same colour.
  */
-import type { NotePin, PinMetal } from '$lib/types/layout';
+import type { NotePin, PinMetal } from '#lib/types/layout.ts';
 
 /** The pin's length in its own frame (needle point to the top of its head), units. */
 export const PIN_LENGTH = 18;

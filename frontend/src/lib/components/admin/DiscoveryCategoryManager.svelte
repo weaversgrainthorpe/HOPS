@@ -12,19 +12,19 @@
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
    * moves every detector and scan result there in one go. The list is the shared
-   * server-read one ($lib/settings/discoveryCategories), so every Category drop-down on the page
+   * server-read one (#lib/settings/discoveryCategories), so every Category drop-down on the page
    * sees a change at once.
    */
   import { onMount } from 'svelte';
-  import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
-  import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type ListedDiscoveryCategory } from '$lib/utils/api';
+  import CategoryManagerDialog from '#lib/components/admin/CategoryManagerDialog.svelte';
+  import CategoryDeleteDialog from '#lib/components/admin/CategoryDeleteDialog.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type ListedDiscoveryCategory } from '#lib/utils/api.ts';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryUsesText, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
-  } from '$lib/settings/discoveryCategories';
-  import { sortedCategories } from '$lib/utils/categoryOrder';
-  import { countWords } from '$lib/utils/formatCount';
+  } from '#lib/settings/discoveryCategories.ts';
+  import { sortedCategories } from '#lib/utils/categoryOrder.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
 
   interface Props {
     /** After a category is added, renamed, re-iconned or deleted (the page re-reads what shows it). */

@@ -4,10 +4,10 @@ import { get, writable } from 'svelte/store';
 // The global Animations setting for pages outside a dashboard: read from HOPS's settings; unknown
 // (not loaded, or the load failed) means no motion.
 const listSettings = vi.hoisted(() => vi.fn());
-vi.mock('$lib/utils/api', () => ({ listSettings }));
+vi.mock('#lib/utils/api.ts', () => ({ listSettings }));
 
 import { globalAnimations, loadGlobalAnimations, animationsValue, reloadAnimationsOnReturn } from './globalAnimations';
-import { animationsAllowed, GLOBAL_ANIMATIONS, setAnimationEnv, resetDropAnimationForTests } from '$lib/editor/drag/dropAnimation';
+import { animationsAllowed, GLOBAL_ANIMATIONS, setAnimationEnv, resetDropAnimationForTests } from '#lib/editor/drag/dropAnimation.ts';
 
 let reduced = false;
 beforeEach(() => {

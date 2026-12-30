@@ -11,21 +11,21 @@
    * after a pass links here.
    */
   import { onMount } from 'svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import Pager from '$lib/components/shared/Pager.svelte';
-  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
-  import { getRemovedPictures, deleteRemovedPictures, type RemovedRecord } from '$lib/utils/api';
-  import { refreshServerNotices } from '$lib/stores/config';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { toast } from '$lib/stores/toast';
-  import { errorReason } from '$lib/utils/errors';
-  import { downloadBlob } from '$lib/utils/download';
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
-  import { paginate, readPageSize } from '$lib/utils/pager';
-  import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName, DAMAGED_LIST } from '$lib/pictures/removedPictures';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import Pager from '#lib/components/shared/Pager.svelte';
+  import UsagePlaces from '#lib/components/shared/UsagePlaces.svelte';
+  import { getRemovedPictures, deleteRemovedPictures, type RemovedRecord } from '#lib/utils/api.ts';
+  import { refreshServerNotices } from '#lib/stores/config.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { downloadBlob } from '#lib/utils/download.ts';
+  import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
+  import { paginate, readPageSize } from '#lib/utils/pager.ts';
+  import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName, DAMAGED_LIST } from '#lib/pictures/removedPictures.ts';
 
   const LIST_KEY = 'settings-removed-pictures';
 

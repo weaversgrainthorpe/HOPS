@@ -5,7 +5,7 @@
    * for a warning, a question otherwise), the question as the title, the × at the top right, and Cancel then
    * the action in the footer. Enter never picks a danger button.
    */
-  import { confirmModalState, closeConfirmModal, type ConfirmOptions, type ConfirmChoice } from '$lib/stores/confirmModal';
+  import { confirmModalState, closeConfirmModal, type ConfirmOptions, type ConfirmChoice } from '#lib/stores/confirmModal.ts';
   import Modal from './shared/Modal.svelte';
   import Button from './shared/Button.svelte';
   import { ACTIONS, actionFor } from './shared/actions';

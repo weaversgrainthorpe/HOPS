@@ -5,7 +5,7 @@ import {
   isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
 } from './statusChecks';
-import type { TreeDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '#lib/types/layout.ts';
 
 describe('gatesAbove', () => {
   const base = (global: boolean, dashboard: boolean) => ({ dashboardId: 'd', global, dashboard });
