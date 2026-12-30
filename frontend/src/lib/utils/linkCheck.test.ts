@@ -201,7 +201,7 @@ describe('the results list', () => {
 describe('reasonGroup (Task 72, plain words 3.2)', () => {
   it("uses HOPS's group when it sends one, so a custom answer code groups by its code", () => {
     expect(reasonGroup({ reason: `Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, kind: 'http4' })).toBe('http4');
-    expect(reasonGroup({ reason: 'Offline: no answer in 10 s', kind: 'timeout' })).toBe('timeout');
+    expect(reasonGroup({ reason: 'Offline: no answer within 10 seconds', kind: 'timeout' })).toBe('timeout');
   });
   it('the Reason filter names the groups in plain words, never HTTP 4xx', () => {
     expect(REASON_GROUPS.map(([, l]) => l).join(' ')).not.toMatch(/HTTP [45]xx/);

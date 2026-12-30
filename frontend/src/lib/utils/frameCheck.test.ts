@@ -12,8 +12,8 @@ describe('Inside HOPS check wording', () => {
       text: "This site doesn't let other pages show it, so Inside HOPS shows a blank window. To open it, choose In a new tab or In this tab.",
       warn: true
     });
-    expect(frameLine({ state: 'unknown', reason: "HOPS couldn't reach it (no answer in 10 s)" })).toEqual({
-      text: "Couldn't check whether this site opens inside HOPS, because HOPS couldn't reach it (no answer in 10 s). If its window stays blank, choose In a new tab or In this tab.",
+    expect(frameLine({ state: 'unknown', reason: "HOPS couldn't reach it (no answer within 10 seconds)" })).toEqual({
+      text: "Couldn't check whether this site opens inside HOPS, because HOPS couldn't reach it (no answer within 10 seconds). If its window stays blank, choose In a new tab or In this tab.",
       warn: true
     });
     expect(frameLine({ state: 'unknown', reason: 'HOPS never contacts this kind of address, for safety' }).text).toBe(

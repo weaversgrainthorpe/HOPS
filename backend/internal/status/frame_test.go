@@ -267,7 +267,7 @@ func TestRunScan_AsksInsideHOPSTilesInTheSameRequest(t *testing.T) {
 
 // The reason a site HOPS couldn't check gives, in plain words, for each way it fails (IH-5).
 func TestFrameReasons_PlainWords(t *testing.T) {
-	if got := frameFailed("no answer in 10 s").Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
+	if got := frameFailed("no answer within 10 seconds").Reason; got != "HOPS couldn't reach it (no answer within 10 seconds)" {
 		t.Errorf("timeout: %q", got)
 	}
 	if got := frameFailed(shownUnknown).Reason; got != "HOPS couldn't connect to it (Settings › Logs has the technical reason, until HOPS next restarts)" {
@@ -282,7 +282,7 @@ func TestFrameReasons_PlainWords(t *testing.T) {
 	if got := noOrigin.Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't tell its own address. Reload the page and click Check again" {
 		t.Errorf("no origin, in Check all links now: %q", got)
 	}
-	if got := frameFailed("no answer in 10 s").Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
+	if got := frameFailed("no answer within 10 seconds").Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't reach it (no answer within 10 seconds)" {
 		t.Errorf("another reason gained a step: %q", got)
 	}
 }
@@ -322,7 +322,7 @@ func TestCheckFrame_LogsAFailureWithNoPlainCause(t *testing.T) {
 func TestFrameReasons_NoNetworkTerms(t *testing.T) {
 	technical := regexp.MustCompile(`(?i)refused|reset|unreachable|dial|tcp|eof|errno|connect:`)
 	for _, c := range []struct{ shown, want string }{ // shown: the badge's words for each cause (shownFail)
-		{"no answer in 10 s", "HOPS couldn't reach it (no answer in 10 s)"},
+		{"no answer within 10 seconds", "HOPS couldn't reach it (no answer within 10 seconds)"},
 		{"the name couldn't be found", "HOPS couldn't reach it (the name couldn't be found)"},
 		{"the name couldn't be looked up", "HOPS couldn't reach it (the name couldn't be looked up)"},
 		{shownRefused, "the site didn't answer, as nothing is listening at that address"},

@@ -36,7 +36,7 @@ const (
 type FrameVerdict struct {
 	State string `json:"state"`
 	// Reason: for FrameUnknown, why HOPS couldn't tell, as a lower-case
-	// clause in plain words ("HOPS couldn't reach it: no answer in 10 s"); for
+	// clause in plain words ("HOPS couldn't reach it: no answer within 10 seconds"); for
 	// FrameRefuses, why when it isn't the site's own refusal (frameHTTPInHTTPS).
 	Reason string `json:"reason,omitempty"`
 }
