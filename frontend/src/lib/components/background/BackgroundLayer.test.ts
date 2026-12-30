@@ -453,7 +453,7 @@ describe('BackgroundLayer', () => {
     expect(vi.getTimerCount()).toBe(0); // it shows: nothing more is asked for
   });
 
-  it('nothing is asked for again while the page is hidden; it is asked for once when it is back, whatever else changes', async () => {
+  it("nothing is asked for again while a tab's own background covers it (paused); it is asked for once when it shows again, whatever else changes", async () => {
     const props = { background: slideshow(['/pictures/a.jpg']), scope: 'viewport' as const, animate: true, paused: false };
     const { rerender, unmount } = render(BackgroundLayer, props);
     await settle();
