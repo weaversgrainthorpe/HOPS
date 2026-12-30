@@ -62,7 +62,7 @@ func haproxyHostValues(fields []string) []string {
 
 // haproxyPairs reads HAProxy's settings (see the top of this file).
 func haproxyPairs(text string, c *pairCollector) {
-	if !strings.Contains(text, "use_backend") || !strings.Contains(text, "backend") {
+	if !strings.Contains(text, "use_backend") {
 		return
 	}
 	type route struct {
