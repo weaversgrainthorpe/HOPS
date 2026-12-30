@@ -48,7 +48,7 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
   if (f.computer.trim() === '' || cc > SSH_COMPUTER_MAX_CHARS) out.computer = 'Choose the computer this script runs on.';
   const chars = [...f.action].length;
   if (f.action.trim() === '') out.action = f.typed ? 'Type the name of the script to run.' : 'Choose the script to run.';
-  else if (chars > SSH_ACTION_MAX_CHARS) out.action = `The script name is ${chars} characters: it must be 1 to ${SSH_ACTION_MAX_CHARS}.`;
+  else if (chars > SSH_ACTION_MAX_CHARS) out.action = `The script name is ${formatCount(chars)} characters: it must be 1 to ${SSH_ACTION_MAX_CHARS}.`;
   else if (/[/\\]/.test(f.action)) out.action = "A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.";
   const m = f.stopAfterMinutes;
   if (m !== undefined && !(Number.isInteger(m) && m >= 1 && m <= SSH_STOP_AFTER_MINUTES_MAX)) {
