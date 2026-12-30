@@ -66,3 +66,11 @@ export const LOGS_HAVE_REASON = 'Settings › Logs has the technical reason, unt
  * (reportWhere.test.ts).
  */
 export const IF_IT_KEEPS_HAPPENING = `if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`;
+
+/**
+ * What to do after a fault in the page itself (not in an answer of HOPS's), as the fault page says it (+error.svelte):
+ * the fault is only in the browser's console, never in HOPS's log, so Settings › Logs isn't named (Task 9.36).
+ * `unsaved`: the dashboard being edited has unsaved changes, which a reload would lose.
+ */
+export const afterPageFault = (unsaved: boolean): string =>
+  `${unsaved ? 'Save your changes, then reload' : 'Reload'} the page and try again. If it keeps happening, please report it at ${ISSUES_ADDRESS}.`;

@@ -23,7 +23,7 @@ import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { forgetOpenInPlace } from './openInPlace';
 import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
-import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
 import { named } from '#lib/utils/untitled.ts';
 
@@ -537,7 +537,7 @@ export function apply(
     } else {
       // The program's own text: in the browser's console only, never on screen.
       console.error(`Edit "${label}"`, e);
-      toast.error(`Couldn't make that change. Try again; ${IF_IT_KEEPS_HAPPENING}.`);
+      toast.error(`Couldn't make that change. ${afterPageFault(isDirty(s))}`);
     }
     return false;
   }

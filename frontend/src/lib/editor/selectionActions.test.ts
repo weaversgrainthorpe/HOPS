@@ -23,7 +23,7 @@ import type { FolderItem } from '#lib/types/layout.ts';
 import { folderMinCells } from '#lib/layout/geometry.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
-import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p, at } from '#lib/components/editor/editorTestKit.ts';
 import type { TreeDashboard, TreeItem, GridBox, TileItem } from '#lib/types/layout.ts';
@@ -934,8 +934,8 @@ describe('an action that breaks (A35-4)', () => {
       expect(await runSelectionAction(a, a.choices![0])).toBe(false);
       expect(await runSelectionAction(broken(new TreeOpError('That folder no longer exists.')))).toBe(false);
       expect(error.mock.calls.map((c) => c[0])).toEqual([
-        `Couldn't do "Fit to contents". Try again; ${IF_IT_KEEPS_HAPPENING}.`,
-        `Couldn't do "Fit to contents: On". Try again; ${IF_IT_KEEPS_HAPPENING}.`,
+        `Couldn't do "Fit to contents". ${afterPageFault(false)}`,
+        `Couldn't do "Fit to contents: On". ${afterPageFault(false)}`,
         'Couldn\'t do "Fit to contents": That folder no longer exists.'
       ]);
       expect(log).toHaveBeenCalledTimes(3);

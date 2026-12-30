@@ -40,7 +40,7 @@ import { editMode } from '#lib/stores/editMode.ts';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
 import { toast } from '#lib/stores/toast.ts';
-import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import { confirmModalState } from '#lib/stores/confirmModal.ts';
 import type { FolderItem } from '#lib/types/layout.ts';
 
@@ -406,7 +406,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     try {
       await fireEvent.click(item(name));
       await vi.waitFor(() => expect(error).toHaveBeenCalled());
-      expect(error.mock.calls.map((c) => c[0])).toEqual([`${words} Try again; ${IF_IT_KEEPS_HAPPENING}.`]);
+      expect(error.mock.calls.map((c) => c[0])).toEqual([`${words} ${afterPageFault(false)}`]);
       expect(log.mock.calls.flat().map(String).join(' ')).toContain('Cannot read properties');
     } finally {
       error.mockRestore();

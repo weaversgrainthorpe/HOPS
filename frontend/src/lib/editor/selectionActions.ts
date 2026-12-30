@@ -7,7 +7,7 @@ import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem }
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
 import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
 import { errorReasonShort } from '#lib/utils/errors.ts';
-import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '#lib/stores/nodeSelection.ts';
@@ -1019,7 +1019,7 @@ export function actionTitle(a: SelectionAction): string | undefined {
 export function sayActionFailed(label: string, err: unknown): void {
   const what = `Couldn't do "${label.replace(/…$/, '')}"`;
   console.error(what, err);
-  toast.error(err instanceof TreeOpError ? `${what}: ${err.message}` : `${what}. Try again; ${IF_IT_KEEPS_HAPPENING}.`);
+  toast.error(err instanceof TreeOpError ? `${what}: ${err.message}` : `${what}. ${afterPageFault(get(dirty))}`);
 }
 
 /**

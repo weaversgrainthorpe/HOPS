@@ -20,10 +20,12 @@ import { TreeOpError } from '#lib/editor/treeOps.ts';
 import { addNode, contentSizeProblem, shapeProblem, sizeTarget } from '#lib/editor/editorActions.ts';
 import { resizeTarget } from '#lib/editor/resize.ts';
 import { runSelectionAction, selectAllIn, selectionActions } from '#lib/editor/selectionActions.ts';
-import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { apply } from '#lib/stores/editSession.ts';
 import { draft, resetEditor, setLayout, startSession, tile } from '#lib/components/editor/editorTestKit.ts';
 
+// A fault in the page never reaches HOPS's log, so the message doesn't send anyone to Settings › Logs (R35-5).
+const RELOAD = 'Reload the page and try again. If it keeps happening, please report it at github.com/weaversgrainthorpe/HOPS/issues.';
 const PROGRAM = "Cannot read properties of undefined (reading 'x')";
 let said: ReturnType<typeof vi.spyOn>;
 let log: ReturnType<typeof vi.spyOn>;
@@ -68,7 +70,7 @@ describe('Size, Select everything and Add', () => {
     const large = size.choices!.find((c) => c.label === 'Large')!;
     breaks('placeNode', 2); // past the trial run (sizeTarget), in the change itself
     expect(await runSelectionAction(size, large)).toBe(false);
-    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't do "Size: Large". Try again; ${IF_IT_KEEPS_HAPPENING}.`]);
+    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't do "Size: Large". ${RELOAD}`]);
     expect(logged()).toContain(PROGRAM);
   });
   it('Select everything: it is left to the menu, which says it by its name', () => {
@@ -85,5 +87,19 @@ describe('Size, Select everything and Add', () => {
     expect(addNode(tile('new'), { tabId: 't1' })).toBeNull();
     expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual(["Couldn't add that tile or folder. Try again."]);
     expect(logged()).toContain(PROGRAM);
+  });
+  it('a change to the dashboard that breaks', () => {
+    expect(apply('Break', () => { throw new TypeError(PROGRAM); })).toBe(false);
+    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't make that change. ${RELOAD}`]);
+    expect(logged()).toContain(PROGRAM);
+  });
+  it('with unsaved changes, both say to save first: a reload would lose them', async () => {
+    apply('Rename', (d) => ({ ...d, name: 'Home 2' }));
+    apply('Break', () => { throw new TypeError(PROGRAM); });
+    const size = selectionActions({ ids: ['a'], anchor: null, clipboard: null }).find((a) => a.id === 'size')!;
+    breaks('placeNode', 2);
+    await runSelectionAction(size, size.choices!.find((c) => c.label === 'Large')!);
+    const save = RELOAD.replace('Reload', 'Save your changes, then reload');
+    expect(said.mock.calls.map((c: unknown[]) => c[0])).toEqual([`Couldn't make that change. ${save}`, `Couldn't do "Size: Large". ${save}`]);
   });
 });
