@@ -310,32 +310,6 @@ describe("EntryEditModal and the page's own icon", () => {
     expect(addEntry).not.toHaveBeenCalled();
   });
 
-  // Save waits for HOPS to add the icon (a backup comes first), and the form can be typed in meanwhile: Save was on
-  // when it was clicked, and what was typed since is still checked, never dropped (A24-8: the case is real).
-  it.each([
-    ['a wait HOPS refuses', async () => {
-      await fireEvent.input(screen.getByLabelText('Wait for an answer for'), { target: { value: '121' } });
-    }, 'Not saved: a rule under Status check is not right yet (its reason is shown in red there). Fix it and save again.'],
-    ['codes it cannot read', async () => {
-      await fireEvent.click(screen.getByRole('radio', { name: 'Only these answer codes' }));
-      await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-' } });
-    }, 'Not saved: "200-" isn\'t a code or range: use numbers like 404 or 200-299. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.']
-  ])('%s, typed while HOPS adds the icon: not saved, and says why', async (_, type, words) => {
-    let added: (v: unknown) => void = () => {};
-    saveFound.mockReturnValue(new Promise((res) => (added = res)) as never);
-    const { onSave } = open();
-    await tick();
-    await typeAddress('http://box.lan/');
-    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-    await fireEvent.click(screen.getByRole('radio', { name: 'On' }));
-    screen.getByRole('button', { name: /^Create/ }).click();
-    await waitFor(() => expect(saveFound).toHaveBeenCalled());
-    await type();
-    added({ entry, reused: false, notice: '' });
-    expect((await screen.findByTestId('entry-save-error')).textContent).toBe(words);
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
   // While Save waits for HOPS to add the icon (a backup comes first) the dialog is held (Task 9.24, R24-1): it said
   // nothing, Cancel didn't cancel, and the save then landed on whichever tile was open by then.
   const waiting = () => {

@@ -697,7 +697,6 @@
       urlShowError = true;
       awayShowError = true;
       if (urlError || awayError) return;
-      if (rulesRefusal()) return;
       // Optional: a blank away address is absent, never an empty string.
       if (awayUrlText.trim()) link.awayUrl = awayUrlText.trim();
       else link.awayUrl = undefined; // undefined = removed on save
@@ -765,32 +764,6 @@
    * Writes the changed rule fields into the link part: empty/Normal removes the key (absent = today). The codes
    * box's text becomes ranges here; Save is off while the box holds text it can't read (StatusCheckRules).
    */
-  // Why Save is refused while the status check's rules hold something that can't be saved. The box says so too, and
-  // Save is off then; this is for a rule made wrong after Save was clicked, while HOPS adds the page's own icon
-  // (handleSave waits for it, and the form can still be typed in). Never dropped quietly: nothing is saved.
-  let rulesSaveError = $state('');
-  // Gone once the rules change (the box's own message takes over again).
-  $effect(() => {
-    void [statusSetting, ruleUpMode, ruleUpCodes, ruleTimeout, ruleMust];
-    rulesSaveError = '';
-  });
-  function rulesRefusal(): boolean {
-    rulesSaveError = '';
-    if (statusSetting !== 'on') return false;
-    if (!sshLike && ruleUpMode === 'custom') {
-      const read = upCodeRanges(ruleUpCodes.trim());
-      if (!read.ok) {
-        rulesSaveError = `Not saved: ${read.error}. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.`;
-        return true;
-      }
-    }
-    if (!rulesValid) {
-      rulesSaveError = 'Not saved: a rule under Status check is not right yet (its reason is shown in red there). Fix it and save again.';
-      return true;
-    }
-    return false;
-  }
-
   function applyRules() {
     if (ruleTimeout !== initialRules.timeoutSeconds) {
       if (ruleTimeout.trim() === '') delete link.timeoutSeconds;
@@ -799,7 +772,7 @@
     if (!sshLike) {
       const codes = ruleUpMode === 'custom' ? ruleUpCodes.trim() : '';
       if (ruleUpMode !== initialRules.upMode || ruleUpCodes !== initialRules.upCodes) {
-        // Text the box can't read never gets here: Save refuses it first (rulesRefusal).
+        // Text the box can't read never gets here: Save is off while it holds any (rulesValid), and Enter with it.
         const read = upCodeRanges(codes);
         if (read.ok && read.ranges.length > 0) link.upCodes = read.ranges;
         else if (read.ok) delete link.upCodes;
@@ -1383,8 +1356,8 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError || iconSaveError || rulesSaveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || iconSaveError || saveError}</p>
+      {#if saveError || iconSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{iconSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>

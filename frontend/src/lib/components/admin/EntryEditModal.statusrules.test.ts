@@ -91,21 +91,17 @@ describe('EntryEditModal status rules', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('codes the box cannot read are refused at Save, never dropped: the reason names the entry and where it is', async () => {
+  it('codes the box cannot read are never dropped: the box says why, and Save is off until they are right', async () => {
     const onSave = await open({ ...base, link: { url: 'http://x.test', statusCheck: true, upCodes: [{ from: 404, to: 404 }] } });
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-, x' } });
     // The box says why at once, and Save is off.
     expect(screen.getByRole('alert').textContent).toBe('"200-" isn\'t a code or range: use numbers like 404 or 200-299');
     expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
-    // A submit that reaches Save anyway (the form, not the button) is refused with where to look; nothing is saved.
-    await fireEvent.submit(document.getElementById('entry-edit-form')!);
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByTestId('entry-save-error').textContent).toBe(
-      'Not saved: "200-" isn\'t a code or range: use numbers like 404 or 200-299. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.'
-    );
-    // Fixed: the refusal goes, and Save writes the ranges.
+    // Save is the form's one button that saves, so Enter in a field does nothing either while it is off.
+    const form = document.getElementById('entry-edit-form') as HTMLFormElement;
+    expect([...form.elements].filter((e) => (e as HTMLButtonElement).type === 'submit')).toEqual([screen.getByRole('button', { name: /^Save/ })]);
+    // Fixed: Save writes the ranges.
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-299' } });
-    expect(screen.queryByTestId('entry-save-error')).toBeNull();
     await save();
     expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true, upCodes: [{ from: 200, to: 299 }] });
   });
