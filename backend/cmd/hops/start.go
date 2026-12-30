@@ -49,7 +49,8 @@ func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, res
 	}
 	st, err := startIn(ctx, cfg.DataDir, version.String(), hopstime.NowMillis(), fetchOutsidePicture)
 	if err != nil {
-		unsafe := databaseNotOpened(cfg.DataDir, err)
+		restored.log()
+		unsafe := restored.onPage(databaseNotOpened(cfg.DataDir, err))
 		slog.Error("refusing to start", "component", "database", "error", unsafe.Msg, "technical", err)
 		if len(unsafe.Steps) > 1 {
 			// With a damaged database nobody can sign in on the page, so the log is where the admin reads the steps: as they are
@@ -60,7 +61,8 @@ func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, res
 		return nil, out, restored, false
 	}
 	if st.Unsafe != nil {
-		slog.Error("refusing to start", "component", "upgrade", "error", st.Unsafe.Msg)
+		restored.log()
+		slog.Error("refusing to start", "component", "upgrade", "error", restored.onPage(st.Unsafe).Msg)
 		if st.Store != nil {
 			_ = st.Store.Close() // HOPS stops here: nothing to keep open
 		}

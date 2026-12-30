@@ -15,6 +15,8 @@ type UnsafeStartError struct {
 	DB string
 	// NoSignIn: the password in DB can't be read (SignInProblem), so the page asks for none and says that the log says why.
 	NoSignIn bool
+	// Restored: this start put a restored database in place first, so the page never says that nothing has changed.
+	Restored bool
 }
 
 func (e *UnsafeStartError) Error() string { return e.Msg }

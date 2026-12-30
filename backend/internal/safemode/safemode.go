@@ -112,7 +112,7 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 {{if .Admin}}
 <h1>HOPS can't start safely</h1>
 {{if .Lead}}<p>{{.Lead}}</p>{{else}}<p>A restore was interrupted and {{.What}}.</p>{{end}}
-<p class="ok"><strong>Nothing was deleted.</strong>{{if .Lead}} HOPS has not changed its database, so nothing has changed since it stopped.{{end}}</p>
+<p class="ok"><strong>Nothing was deleted.</strong>{{if and .Lead (not .Restored)}} HOPS has not changed its database, so nothing has changed since it stopped.{{end}}</p>
 <h2>Files present</h2>
 <ul>{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
 <h2>To recover</h2>
@@ -246,7 +246,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "" && !e.NoSignIn, "Problem": problem, "CSRF": token,
 			"AdminName": auth.FreshAdminName, // for password managers only: the sign-in reads just the password
-			"Lead":      e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
+			"Lead":      e.Lead, "What": e.What, "Files": e.Files, "Restored": e.Restored, "Steps": steps}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
 		}
 	}

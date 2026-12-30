@@ -196,7 +196,7 @@ func run() bool {
 	// reason is the signed-in admin's alone).
 	settingsSvc, unreadable := openSettingsAtStart(cfg.DataDir, storeDB)
 	if unreadable != nil {
-		runSafeMode(cfg, unreadable)
+		runSafeMode(cfg, restored.onPage(unreadable))
 		return false
 	}
 	for _, v := range settingsSvc.Snapshot().Unusable() {
