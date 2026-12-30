@@ -241,7 +241,7 @@ describe('EntryEditModal: a tile with an ssh:// address keeps both its addresses
 // Task 9.31b: choosing SSH by hand on a tile whose away address the SSH fields can't hold says so before Save.
 describe("EntryEditModal: choosing SSH on a tile whose away address it can't keep", () => {
   const LOST =
-    "An SSH tile can't keep this tile's away address as it is, so Save removes it. To use another, fill in Away host and Away port. To keep it, choose Link under Tile type.";
+    "An SSH tile can't keep this tile's away address as it is. Save keeps only what Away host and Away port say, with the User above. To keep the address, choose Link under Tile type.";
   const note = () => screen.queryByTestId('ssh-away-lost')?.textContent ?? null;
   const pick = (value: string) => fireEvent.change(document.querySelector('#entry-type')!, { target: { value } });
 
@@ -256,6 +256,28 @@ describe("EntryEditModal: choosing SSH on a tile whose away address it can't kee
       expect(note(), away).toBeNull();
       await save();
       expect((onSave.mock.calls[0][0] as TileItem).link!.awayUrl).toBe(away);
+      cleanup();
+    }
+  });
+
+  // R31b-3: the note's words hold whatever the boxes hold: none, a host with another user or with a path, or one refused.
+  it('saved as SSH, it keeps only what Away host and Away port say, with the User above', async () => {
+    for (const [away, host, saved] of [
+      ['https://guac.example.com', '', undefined],
+      ['ssh://admin@nas.example.net', 'nas.example.net', 'ssh://pi@nas.example.net'],
+      ['ssh://pi@nas.example.net/x', 'nas.example.net', 'ssh://pi@nas.example.net'],
+      ['ssh://pi@my_nas.example.net', 'my_nas.example.net', null] // refused: nothing is saved
+    ] as const) {
+      const { onSave } = open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: away, statusCheck: false } });
+      await tick();
+      await pick('ssh');
+      expect((screen.getByLabelText(/^Away host/) as HTMLInputElement).value, away).toBe(host);
+      expect(note(), away).toBe(LOST);
+      await save();
+      if (saved === null) {
+        expect(onSave).not.toHaveBeenCalled();
+        expect(document.querySelector('#ssh-away-host-error')?.textContent).toMatch(/^Not a valid hostname/);
+      } else expect((onSave.mock.calls[0][0] as TileItem).link!.awayUrl, away).toBe(saved);
       cleanup();
     }
   });

@@ -405,7 +405,7 @@
   const sshAwayErrors = $derived(
     sshAwayHost.trim() ? validateSsh({ host: sshAwayHost, port: sshAwayPort, user: sshUser }) : {}
   );
-  // SSH chosen by hand: the away address the tile had, when the SSH fields can't hold it. Said before Save drops it.
+  // SSH chosen by hand: the away address the tile had, when the SSH fields can't hold it as it is. Said before Save.
   let awayBeforeSsh = $state('');
   const sshAwayLost = $derived(!sshAwayFieldsHold(awayBeforeSsh, sshUser));
   // A link tile's away address: optional, checked like any tile address.
@@ -961,7 +961,7 @@
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
           {#if sshAwayLost}
-            <p class="alert-warning" role="status" data-testid="ssh-away-lost">An SSH tile can't keep this tile's away address as it is, so Save removes it. To use another, fill in Away host and Away port. To keep it, choose Link under Tile type.</p>
+            <p class="alert-warning" role="status" data-testid="ssh-away-lost">An SSH tile can't keep this tile's away address as it is. Save keeps only what Away host and Away port say, with the User above. To keep the address, choose Link under Tile type.</p>
           {/if}
         </div>
       {:else if isScript}
