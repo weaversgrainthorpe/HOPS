@@ -19,7 +19,8 @@ func CheckValue(key, value string) (string, error) {
 }
 
 // CheckList is the one check of a list setting's entries, as they are kept (one row each): the trusted proxies, each
-// an address with a range, and Other names for HOPS, each a name. The refusal is in plain words; a setting that isn't a list of addresses is refused.
+// an address with a range, and Other names for HOPS, each a name. The refusal is in plain words; any other setting is refused (the
+// certificates for syslog are checked by syslogsend.ParseCerts).
 func CheckList(key string, list []string) error {
 	def, ok := defByKey[key]
 	if !ok {

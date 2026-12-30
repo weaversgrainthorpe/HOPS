@@ -40,7 +40,7 @@ type Definition struct {
 	// "bytes", "log_level", "enum", "cidr_list", "bool", "host" (a server
 	// name or address, may be empty), "pem" (pasted certificates, may be empty),
 	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty), "host_list" (host
-	// names, kept one row each: Other names for HOPS).
+	// names, kept one row each: Other names for HOPS), "time_zone" (a zone's name, such as Europe/London; may be empty).
 	Type string
 
 	// Default is the value HOPS uses while the admin hasn't saved one.
