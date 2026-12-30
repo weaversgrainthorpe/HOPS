@@ -33,7 +33,7 @@ const (
 	// keep the newest" couldn't be read. The first clean-up after it waits a day (OldConverted.BackupSettingsMoved).
 	ChangeBackupNumber = "backup-number"
 	// ChangeBuiltInKept: a built-in icon or category the admin had changed, kept with the changes (Field the
-	// old table, Old HOPS's name, New the name it has).
+	// old table, Old HOPS's name, New the name the admin gave it). A category is shown with HOPS's own name and icon.
 	ChangeBuiltInKept = "built-in-kept"
 	// ChangeCategoryRenamed: a category of yours renamed because a built-in category or another of yours has its
 	// name (Field the list, Old its name, New the name it has now; Reason: reasonNameBuiltIn, reasonNameTwice or, when only
@@ -337,11 +337,17 @@ func oldWords(c Change) (string, bool) {
 		if w == "" {
 			w = "a built-in "
 		}
-		w = area + ": " + w + name + " was one you had changed, so HOPS keeps your changed copy"
+		w = area + ": " + w + name + " was one you had changed"
+		named := ""
 		if n := textOf(c.New); n != "" && n != textOf(c.Old) {
-			w += " (you named it " + quotedText(n) + ")"
+			named = " (you named it " + quotedText(n) + ")"
 		}
-		return w + ". " + nothingToDo, true
+		if c.Field != "icons" {
+			// Its name and icon stay in the data, but every list shows a built-in category as HOPS has it (listCategories).
+			return w + named + ". HOPS 3.2.0 shows every built-in category with its own name and icon, so this one is " +
+				name + " again. Everything in it stays in it. " + nothingToDo, true
+		}
+		return w + ", so HOPS keeps your changed copy" + named + ". " + nothingToDo, true
 	case ChangeCategoryRenamed:
 		// The name it clashed with, named (review 3.6c list r2, N3: "that name" could be read as the new one).
 		what := categoryListWords[c.Field] + " category"

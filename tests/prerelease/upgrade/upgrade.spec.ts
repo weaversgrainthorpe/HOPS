@@ -2869,7 +2869,7 @@ const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 		none('Dashboard "V2 listing", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
 		none('Icons: Your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
 		none('Icons: HOPS\'s built-in icon "Media" was one you had changed, so HOPS keeps your changed copy (you named it "My Media")', 'the built-in icon renamed'),
-		none('Icons: HOPS\'s built-in icon category "Media & Streaming" was one you had changed, so HOPS keeps your changed copy (you named it "Films and TV")', 'the built-in category renamed')],
+		none('Icons: HOPS\'s built-in icon category "Media & Streaming" was one you had changed (you named it "Films and TV"). HOPS 3.2.0 shows every built-in category with its own name and icon, so this one is "Media & Streaming" again. Everything in it stays in it. Nothing to do.', 'the built-in category renamed')],
 	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 5),
 		look('Discovery: The results of your earlier scan were cleared', 'the Discovery scan'),
 		look('Dashboard "Listing groups", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),

@@ -418,6 +418,41 @@ func TestDataFolderUploadedCategoryIsUploadsWithNoRename(t *testing.T) {
 	}
 }
 
+// Task 9.06 (A01-6): a built-in category whose icon alone was changed is never said to have been named by you: the name
+// is the one every release gave it.
+func TestABuiltInCategoryWithOnlyItsIconChangedIsntSaidAsNamedByYou(t *testing.T) {
+	o := newOldFolder(t)
+	o.putJSON("backgrounds.json", map[string]any{"categories": []any{map[string]any{"id": "uploaded", "name": "Uploaded", "icon": "mdi:beach"}}})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	wantShownAsHOPSHasIt(t, run.db, BackgroundCategories, "uploaded")
+	if w := run.words(ChangeBuiltInKept); !strings.Contains(w, `category "Uploads" was one you had changed. HOPS 3.2.0 shows`) {
+		t.Fatalf("%q", w)
+	}
+}
+
+// wantShownAsHOPSHasIt: list's built-in category key, which the data had changed, is shown with HOPS's own name and icon.
+func wantShownAsHOPSHasIt(t *testing.T, db *sql.DB, list, key string) {
+	t.Helper()
+	table := "icons"
+	if list == BackgroundCategories {
+		table = "backgrounds"
+	}
+	cats, err := newPictures(t).ListCategories(context.Background(), db, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := BuiltInCategory(list, key)
+	for _, c := range cats {
+		if c.Ref == key {
+			if c.Name != b.Name || c.Icon.Ref != b.Icon {
+				t.Errorf("%s %s is shown as %q with the icon %+v, want HOPS's own %+v", list, key, c.Name, c.Icon, b)
+			}
+			return
+		}
+	}
+	t.Errorf("%s %s isn't shown", list, key)
+}
+
 // The released backgrounds list: your categories and built-in ones you changed; the files in the backgrounds
 // folder a release showed though the list didn't name them keep the names it showed; a file nothing used is
 // listed as not kept.
@@ -444,7 +479,8 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 		"Listed / Holidays / upload", "Lost category / uploaded / upload", "Uploaded Image 1 / uploaded / upload")
 	wantRows(t, run.db, `SELECT coalesce(builtin_key, '-') || ' ' || coalesce(name, '-') FROM background_categories ORDER BY id`,
 		"space Stars", "- Holidays", "uploaded -")
-	if w := run.words(ChangeBuiltInKept); !strings.Contains(w, `Backgrounds: HOPS's built-in background category "Space" was one you had changed, so HOPS keeps your changed copy (you named it "Stars")`) {
+	wantShownAsHOPSHasIt(t, run.db, BackgroundCategories, "space")
+	if w := run.words(ChangeBuiltInKept); !strings.Contains(w, `Backgrounds: HOPS's built-in background category "Space" was one you had changed (you named it "Stars"). HOPS 3.2.0 shows every built-in category with its own name and icon, so this one is "Space" again. Everything in it stays in it. Nothing to do`) {
 		t.Fatalf("%q", w)
 	}
 	if w := run.words(ChangeEntryFixed); !strings.Contains(w, `Backgrounds: your background "Lost category" was in a category that isn't there any more, so it is now in Uploads. To move it:`) {

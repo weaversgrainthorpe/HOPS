@@ -45,7 +45,11 @@ func (cc catConv) builtIn(list string, b BuiltInCat, name, icon string, seed rel
 			return err
 		}
 	}
-	cc.note(Change{Kind: ChangeBuiltInKept, Field: list, Old: b.Name, New: name})
+	ch := Change{Kind: ChangeBuiltInKept, Field: list, Old: b.Name}
+	if nameChanged {
+		ch.New = name
+	}
+	cc.note(ch)
 	return nil
 }
 

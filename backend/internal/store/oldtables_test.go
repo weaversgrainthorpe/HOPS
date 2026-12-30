@@ -623,6 +623,18 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 	if n := len(changesOf(out, ChangeBuiltInKept)); n != 4 { // media, robot, sonarr, and yours on mdi:home
 		t.Fatalf("%d kept: %+v", n, out.Changes)
 	}
+	// A built-in category is shown with HOPS's own name and icon, whatever a release let it be called, and the list
+	// says so (Task 9.06, A01-6); a built-in icon renamed shows your name.
+	wantShownAsHOPSHasIt(t, db, IconCategories, "media")
+	if w := changeFor(t, out, ChangeBuiltInKept, IconCategories).Words(); w != `Icons: HOPS's built-in icon category "Media & Streaming" `+
+		`was one you had changed (you named it "Films"). HOPS 3.2.0 shows every built-in category with its own name and icon, so `+
+		`this one is "Media & Streaming" again. Everything in it stays in it. Nothing to do` {
+		t.Fatalf("%q", w)
+	}
+	if l, err := newPictures(t).ListIcons(context.Background(), db, PictureListQuery{Search: "My robot", Size: 25, Page: 1}); err != nil ||
+		len(l.Rows) != 1 || l.Rows[0].Entry.Ref != "mdi:robot" {
+		t.Fatalf("the renamed built-in icon isn't shown by your name: %+v, %v", l, err)
+	}
 	// An app icon this HOPS no longer ships goes; only the one the admin had coloured is said.
 	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your changed copy of the built-in icon "Gone Red" is of one HOPS 3.2.0 no longer has, so it wasn't kept`) {
 		t.Fatalf("%+v", c)
