@@ -1083,6 +1083,7 @@ func TestDecide_Needs(t *testing.T) {
 		{"upgrade", facts(installed()), 2*24*mb + base, "/var/lib"},
 		{"move to a disk of its own", change(facts(sams()), fixed("/var/lib/hops", "/")), 2*24*mb + base, "/var/lib/hops"},
 		{"the same, other data there", change(facts(sams()), fixed("/var/lib/hops", "/"), other), 2*24*mb + base, "/var/lib/hops"},
+		{"a link to the same disk", change(facts(sams()), fixed("/", "/")), 3*24*mb + base, "/var/lib/hops"},
 		{"a link to the same disk, other data there", change(facts(sams()), fixed("/", "/"), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"which disk isn't known", change(facts(sams()), fixed("", ""), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"upgrade on a disk of its own", change(facts(installed()), fixed("/var/lib/hops", "/")), 2*24*mb + base, "/var/lib/hops"},
@@ -1110,10 +1111,23 @@ func TestDecide_Needs(t *testing.T) {
 	if p := Decide(change(facts(sams()), free("/opt/hops", mb)), Options{}); strings.Contains(p.Refusal, "copy of your data") || !strings.Contains(p.Refusal, "/opt/hops") {
 		t.Errorf("%s", shown(p))
 	}
-	// The folder beside such a disk needs room of its own.
-	f := change(facts(installed()), fixed("/var/lib/hops", "/"), free("/var/lib", 48*mb-1))
-	if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(p.Refusal, "48 MB") {
-		t.Errorf("%s", shown(p))
+	// The folder beside such a disk needs room of its own, as every copy is made there first.
+	for _, c := range []struct {
+		what string
+		f    Facts
+		need int64
+	}{
+		{"upgrade", facts(installed()), 48},
+		{"move", facts(sams()), 24},
+		{"move, other data there", change(facts(sams()), other), 24 + 9},
+	} {
+		f := change(c.f, fixed("/var/lib/hops", "/"), free("/var/lib", c.need*mb-1))
+		if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(flat(p.Refusal), "holds /var/lib. This needs "+strconv.FormatInt(c.need, 10)+" MB there") {
+			t.Errorf("%s: %s", c.what, shown(p))
+		}
+		if p := Decide(change(f, free("/var/lib", c.need*mb)), Options{}); p.Action == Refuse {
+			t.Errorf("%s, with just enough: %s", c.what, shown(p))
+		}
 	}
 }
 

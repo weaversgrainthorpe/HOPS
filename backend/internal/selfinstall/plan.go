@@ -751,6 +751,8 @@ func (d *decider) needs(a Action, target string, tree Tree) []need {
 		extra.bytes = 2 * size
 	case d.DataInPlace != nil:
 		extra.bytes = size + d.DataInPlace.Room
+	default:
+		extra.bytes = size
 	}
 	if extra.bytes == 0 {
 		return []need{data, program}
