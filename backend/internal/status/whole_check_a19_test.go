@@ -1,6 +1,9 @@
 package status
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,5 +46,25 @@ func TestShouldSkip_ARoundAFewMillisecondsEarlyIsNotSkipped(t *testing.T) {
 	}
 	if !c.shouldSkip("t1", now.Add(9*time.Minute+5*time.Millisecond)) {
 		t.Error("the round at 9 minutes wasn't skipped")
+	}
+}
+
+// A19-7: the tile dialog's Inside HOPS check of a site that sends visitors on to a place that doesn't answer names that place, as the
+// status dot does. The site itself answered.
+func TestCheckFrame_ARedirectToADownPlaceNamesIt(t *testing.T) {
+	down := closedAddress(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, down+"/login", http.StatusFound)
+	}))
+	defer srv.Close()
+	got := newBareChecker(t).CheckFrame(t.Context(), srv.URL, "http://192.168.1.5:8080")
+	want := "the site sends visitors to " + down + " (port " + down[strings.LastIndex(down, ":")+1:] + "), which didn't answer (nothing is " +
+		"listening at that address); check that the service at that address is running"
+	if got.State != FrameUnknown || got.Reason != want {
+		t.Errorf("got  %+v\nwant %s", got, want)
+	}
+	// Its own address that doesn't answer keeps its words.
+	if got := newBareChecker(t).CheckFrame(t.Context(), down, "http://192.168.1.5:8080"); got.Reason != shownRefused {
+		t.Errorf("no redirect: %+v", got)
 	}
 }

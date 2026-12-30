@@ -716,6 +716,8 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 				result.frame = frameUnknown(frameTooMany)
 			case errors.Is(err, errRedirectNotWeb):
 				result.frame = frameUnknown(frameRedirNotWeb)
+			case result.sentTo != "": // the place it sends visitors to didn't answer, not the site
+				result.frame = frameUnknown(factOf(result).adminCauseWords(store.CheckedTile{TimeoutSeconds: entry.TimeoutSeconds}))
 			default:
 				result.frame = frameFailed(result.shown)
 			}
