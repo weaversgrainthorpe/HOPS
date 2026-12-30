@@ -8,7 +8,7 @@
  * - Slideshow motion (interval, transition, duration, Ken Burns) only plays when the layer animates:
  *   BackgroundLayer with animate=false shows the current (first) image still, with no timer. That is
  *   the case under prefers-reduced-motion at every level (Dashboard.svelte), and for folders when the
- *   dashboard's "Animated folder backgrounds" is off (FolderSurface / backgroundAnimation).
+ *   dashboard's "Moving folder backgrounds" is off (FolderSurface / backgroundAnimation).
  *   Then the controls are replaced by a note, and their stored values are kept as they are.
  * - The canvas overlay comes from the topmost FULLY OPAQUE layer (Dashboard.svelte): a see-through
  *   tab (opacity below 1) uses the dashboard's darkness and blur, so its own are replaced by a note.
@@ -24,7 +24,7 @@ export interface BackgroundContext {
   /** This device asks for reduced motion (prefers-reduced-motion). Every level. */
   reducedMotion: boolean;
   /**
-   * FOLDER LEVEL ONLY: the dashboard's effective "Animated folder backgrounds" setting. The other
+   * FOLDER LEVEL ONLY: the dashboard's effective "Moving folder backgrounds" setting. The other
    * levels ignore it, and their hosts don't pass it. At folder level, missing means off — a folder
    * slideshow shows its first image still until the setting is known (as the folder surface does).
    */
@@ -61,8 +61,8 @@ export interface BackgroundCapabilities {
   /** This level's show-through opacity. */
   opacity: boolean;
   /**
-   * Its slider's name. A folder's is "Picture opacity": a folder background is pictures only, and the
-   * folder dialog's own "Background opacity" fades the folder colour.
+   * Its slider's name: "Background opacity" at every level. For a folder it fades the picture; the slider of the
+   * same name in Edit folder fades the folder's colour.
    */
   opacityLabel: string;
   /** "Lower lets what is behind this … show through." */
@@ -90,7 +90,7 @@ export interface BackgroundCase {
 }
 
 /**
- * Every case: each level x reduced motion x see-through, and for folders also x "Animated folder
+ * Every case: each level x reduced motion x see-through, and for folders also x "Moving folder
  * backgrounds" (the other levels' runtime never carries it).
  */
 export const BACKGROUND_CASES: readonly BackgroundCase[] = Object.freeze(

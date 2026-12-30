@@ -64,7 +64,7 @@ describe('backgroundCapabilities', () => {
     }
   });
 
-  it('folder: motion controls only with "Animated folder backgrounds" on and no reduced motion', () => {
+  it('folder: motion controls only with "Moving folder backgrounds" on and no reduced motion', () => {
     expect(motion('folder', { folderAnimationsOn: true, reducedMotion: false })).toEqual(ON);
     expect(backgroundCapabilities('folder', { folderAnimationsOn: true, reducedMotion: false }).motionNotes).toEqual([]);
     expect(motion('folder', { folderAnimationsOn: false, reducedMotion: false })).toEqual(OFF);
@@ -104,10 +104,10 @@ describe('backgroundCapabilities', () => {
   });
 });
 
-describe('the opacity slider is named for what it fades', () => {
-  it('a folder background: "Background opacity" (the folder dialog has its own Background opacity); dashboard and tab keep "Background opacity"', () => {
+describe("the opacity slider's name", () => {
+  it('is "Background opacity" at every level', () => {
     for (const c of BACKGROUND_CASES) {
-      expect(backgroundCapabilities(c.level, c.runtime).opacityLabel).toBe(c.level === 'folder' ? 'Background opacity' : 'Background opacity');
+      expect(backgroundCapabilities(c.level, c.runtime).opacityLabel).toBe('Background opacity');
     }
   });
 });
