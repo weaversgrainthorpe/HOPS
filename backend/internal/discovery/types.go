@@ -65,9 +65,10 @@ type Probe struct {
 	OpenPorts     []int
 	HTTPResponses map[int]*HTTPSnapshot
 	HTTP          func(ctx context.Context, port int, path string) (*HTTPSnapshot, error)
-	// plainHTTP marks TLS-expected ports whose root fetch only answered
-	// over plain HTTP (see tlsFor).
-	plainHTTP map[int]bool
+	// otherScheme marks ports that speak the other scheme than expected
+	// (fetchRoot): a TLS-expected one that only answered over plain HTTP, or
+	// a plain one that sent visitors to https on itself (see tlsFor).
+	otherScheme map[int]bool
 	// rootErr is why an open port's root fetch failed (no entry in
 	// HTTPResponses), so a port left out says why (rootFailReason).
 	rootErr map[int]error

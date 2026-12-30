@@ -110,6 +110,7 @@ var lightActivePorts = []int{
 // fall back.
 var tlsExpectedPorts = map[int]bool{
 	443:   true,
+	5001:  true, // Synology DSM
 	8006:  true, // Proxmox VE
 	8443:  true, // generic HTTPS alt (UniFi, Portainer HTTPS, …)
 	8971:  true, // Frigate HTTPS
@@ -124,11 +125,34 @@ var tlsExpectedPorts = map[int]bool{
 func isTLSExpectedPort(p int) bool { return tlsExpectedPorts[p] }
 
 // tlsFor reports whether this probe talks HTTPS to port: the port's TLS
-// expectation, unless the root fetch found that the port only speaks
-// plain HTTP. Real case: a fresh (unclaimed) Plex has no certificate yet
-// and only answers http:// on 32400, so HTTPS-only probing never saw it.
+// expectation, unless the root fetch found that the port speaks the other
+// scheme. Real cases: a fresh (unclaimed) Plex has no certificate yet and
+// only answers http:// on 32400, so HTTPS-only probing never saw it; Cockpit
+// on 9090 answers http:// only to send visitors to https:// on 9090.
 func (p *Probe) tlsFor(port int) bool {
-	return isTLSExpectedPort(port) && !p.plainHTTP[port]
+	return isTLSExpectedPort(port) != p.otherScheme[port]
+}
+
+// toHTTPSHere: snap, port's plain-HTTP answer, sends visitors to https on
+// this same machine and port.
+func (p *Probe) toHTTPSHere(snap *HTTPSnapshot, port int) bool {
+	if snap == nil || snap.Status < 300 || snap.Status >= 400 {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(snap.Headers["location"]))
+	return err == nil && u.Scheme == "https" && p.isThisHost(u.Hostname(), port) && originPort(u) == strconv.Itoa(port)
+}
+
+// isThisHost: h, a redirect's host, is this machine: its address, its name,
+// or the name port answered by.
+func (p *Probe) isThisHost(h string, port int) bool {
+	h = strings.TrimSuffix(h, ".")
+	for _, name := range []string{p.Host, p.Hostname, p.byName[port]} {
+		if name != "" && strings.EqualFold(h, strings.TrimSuffix(name, ".")) {
+			return true
+		}
+	}
+	return false
 }
 
 // fullActivePorts widens the sweep to catch services that no bundled
@@ -309,18 +333,30 @@ func captureCert(snap *HTTPSnapshot, resp *http.Response) {
 // fetchRoot does a port's GET / in the scheme the port is expected to
 // speak. On a TLS-expected port whose TLS handshake fails it retries in
 // plain HTTP (an unclaimed Plex has no certificate yet and only answers
-// http:// on 32400) and reports plain=true so the rest of the probe
+// http:// on 32400) and reports other=true so the rest of the probe
 // stays on http://. The plain answer only counts when it's a real page:
 // an HTTPS-only server that merely complains about plain HTTP (nginx's
-// "400 The plain HTTP request was sent to HTTPS port") keeps the TLS
-// failure — the port is open but there's nothing to show.
-func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error)) (snap *HTTPSnapshot, plain bool, err error) {
+// "400 The plain HTTP request was sent to HTTPS port", or a redirect to
+// https on this same port, toHTTPS) keeps the TLS failure — the port is open
+// but there's nothing to show.
+//
+// On any other port, a plain answer that only sends visitors to https on
+// this same port (toHTTPS) is asked again over https: that answer, or its
+// failure, is the port's. other: the port speaks the other scheme than expected.
+func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error), toHTTPS func(*HTTPSnapshot) bool) (snap *HTTPSnapshot, other bool, err error) {
 	snap, err = get(tlsExpected)
-	if err == nil || !tlsExpected {
-		return snap, false, err
+	if !tlsExpected {
+		if err != nil || !toHTTPS(snap) {
+			return snap, false, err
+		}
+		snap, err = get(true)
+		return snap, err == nil, err
+	}
+	if err == nil {
+		return snap, false, nil
 	}
 	p, perr := get(false)
-	if perr != nil || p == nil || (p.Status >= 400 && p.Status != 401 && p.Status != 403) {
+	if perr != nil || p == nil || (p.Status >= 400 && p.Status != 401 && p.Status != 403) || toHTTPS(p) {
 		return nil, false, err
 	}
 	return p, true, nil

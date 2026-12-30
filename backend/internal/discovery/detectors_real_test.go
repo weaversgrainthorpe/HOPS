@@ -117,7 +117,7 @@ func (c realCapture) snap(t *testing.T, path string) (*HTTPSnapshot, error) {
 
 func (c realCapture) probe(t *testing.T) *Probe {
 	p := &Probe{Host: fxHost, OpenPorts: []int{c.Port}, HTTPResponses: map[int]*HTTPSnapshot{},
-		plainHTTP: map[int]bool{c.Port: c.PlainHTTP}}
+		otherScheme: map[int]bool{c.Port: c.PlainHTTP}}
 	if root, err := c.snap(t, "/"); err == nil {
 		p.HTTPResponses[c.Port] = root
 	}

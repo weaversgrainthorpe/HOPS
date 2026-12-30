@@ -759,14 +759,7 @@ func (p *Probe) sameHostRedirect(loc string, port int) *scanfacts.LeftOut {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return nil
 	}
-	h := strings.TrimSuffix(u.Hostname(), ".")
-	same := strings.EqualFold(h, p.Host)
-	for _, name := range []string{p.Hostname, p.byName[port]} {
-		if name != "" && strings.EqualFold(h, strings.TrimSuffix(name, ".")) {
-			same = true
-		}
-	}
-	if !same {
+	if !p.isThisHost(u.Hostname(), port) {
 		return nil
 	}
 	to := 80

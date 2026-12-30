@@ -808,7 +808,7 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 	probe := &Probe{
 		Host:          host,
 		HTTPResponses: make(map[int]*HTTPSnapshot),
-		plainHTTP:     make(map[int]bool),
+		otherScheme:   make(map[int]bool),
 		rootErr:       make(map[int]error),
 		byName:        make(map[int]string),
 		timeouts:      make(map[int]int),
@@ -1068,7 +1068,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// map just won't have an entry for that port).
 	type portPage struct {
 		snap   *HTTPSnapshot
-		plain  bool   // TLS-expected port that only answered plain HTTP
+		other  bool   // it speaks the other scheme than expected (fetchRoot)
 		byName string // the gateway's name, when the page answered only by it
 		err    error
 	}
@@ -1079,10 +1079,11 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		go func(i, p int) {
 			defer pwg.Done()
 			defer func() { <-portSem }()
-			// Standard TLS ports get https://; everything else is http://.
+			// Ports that speak https by default get https://; everything else is http:// (fetchRoot).
 			get := func(tlsOn bool) (*HTTPSnapshot, error) {
 				return httpGetProbe(ctx, host, p, "/", tlsOn, timeout)
 			}
+			toHTTPS := func(snap *HTTPSnapshot) bool { return probe.toHTTPSHere(snap, p) }
 			if gw != nil && gw.name != "" && isTLSExpectedPort(p) {
 				// The gateway's https: by name first, then by address. The
 				// named answer is kept when it is a web page, or when the
@@ -1092,10 +1093,10 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 					pages[i] = portPage{snap: named, byName: gw.name}
 					return
 				}
-				snap, plain, err := fetchRoot(true, get)
+				snap, other, err := fetchRoot(true, get, toHTTPS)
 				switch {
 				case err == nil:
-					pages[i] = portPage{snap: snap, plain: plain}
+					pages[i] = portPage{snap: snap, other: other}
 				case nerr == nil:
 					pages[i] = portPage{snap: named, byName: gw.name}
 				default:
@@ -1103,12 +1104,12 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 				}
 				return
 			}
-			snap, plain, err := fetchRoot(isTLSExpectedPort(p), get)
+			snap, other, err := fetchRoot(isTLSExpectedPort(p), get, toHTTPS)
 			if err != nil {
 				pages[i] = portPage{err: err}
 				return
 			}
-			pages[i] = portPage{snap: snap, plain: plain}
+			pages[i] = portPage{snap: snap, other: other}
 		}(i, port)
 	}
 	pwg.Wait()
@@ -1122,8 +1123,8 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		} else if pg.err != nil {
 			probe.rootErr[port] = pg.err
 		}
-		if pg.plain {
-			probe.plainHTTP[port] = true
+		if pg.other {
+			probe.otherScheme[port] = true
 		}
 		if pg.byName != "" {
 			probe.byName[port] = pg.byName
