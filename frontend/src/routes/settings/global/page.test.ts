@@ -784,6 +784,23 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(get(pageUnsaved)).toBe(true);
 	});
 
+	it('a setting changed in another tab before the restart is said, with Reload settings, while something typed here stays (R32-3)', async () => {
+		const idle = { ...IDLE_HTTP, value: '300', pendingRestart: true };
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, idle] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: true });
+		render(Page);
+		await fireEvent.input(await screen.findByLabelText(/Port/), { target: { value: '9090' } });
+		listSettings.mockResolvedValue({ settings: [{ ...LOG, value: 'debug' }, { ...PORT, inUse: '8080' }, { ...idle, inUse: '300', pendingRestart: false }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS restarted. Everything you saved is now in use.'));
+		expect((await screen.findByTestId('settings-changed-elsewhere')).textContent).toContain('These settings were changed in another tab. Reload to see them.');
+		expect(screen.getByRole('button', { name: 'Reload settings' })).toBeTruthy();
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+	});
+
 	it("settings that can't be read after the restart: said as that, never as still not in use; Retry then says how it went (Task 9.32, A32-6)", async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });

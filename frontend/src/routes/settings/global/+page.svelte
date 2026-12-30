@@ -171,6 +171,11 @@
   // fresh without a word).
   let changedElsewhere = $state(false);
   let returnError = $state('');
+  /** Something is typed here, so it stays: a saved value that isn't the one this page holds is said. */
+  function noteChangedElsewhere(fresh: SettingsAnswer) {
+    const held = new Map(settings.map((s) => [s.key, s.value]));
+    if (fresh.settings.some((f) => held.get(f.key) !== f.value)) changedElsewhere = true;
+  }
   async function checkReturn() {
     if (loading) return;
     // A restart whose settings couldn't be read: this read says how it went.
@@ -186,8 +191,7 @@
         adopt(fresh);
         return;
       }
-      const held = new Map(settings.map((s) => [s.key, s.value]));
-      if (fresh.settings.some((f) => held.get(f.key) !== f.value)) changedElsewhere = true;
+      noteChangedElsewhere(fresh);
     } catch (e) {
       returnError = errorReason(e);
     }
@@ -1041,6 +1045,7 @@
     try {
       const answer = await listSettings();
       if (anyEdited) {
+        noteChangedElsewhere(answer);
         takeInUse(answer);
         savedNotes = {}; // what a row said about its save was from before the restart
         returnError = '';
