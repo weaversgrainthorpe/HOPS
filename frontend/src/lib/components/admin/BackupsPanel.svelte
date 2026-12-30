@@ -3,7 +3,7 @@
   import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { endSentence, errorReason } from '#lib/utils/errors.ts';
   import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '#lib/utils/backupRetention.ts';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '#lib/generated/lists.ts';
   import { globalSettingsPath } from '#lib/settings/globalGroups.ts';
@@ -577,7 +577,8 @@
         await loadBackups({ quiet: true });
         return;
       }
-      actionWarning = led(`Couldn't check which pictures the download of ${label} includes`, err);
+      // What stopped the check may have answered the download too (a proxy's sign-in page, saved under the backup's name).
+      actionWarning = `${endSentence(led(`Couldn't check which pictures the download of ${label} includes`, err))} Check the file your browser saved, as it may not be the backup: if it doesn't open as a .zip file, delete it and download the backup again.`;
     }
   }
 

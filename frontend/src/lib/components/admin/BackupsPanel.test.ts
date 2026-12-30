@@ -862,6 +862,18 @@ describe('BackupsPanel', () => {
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
 
+  // R29-3: a proxy's sign-in page answers both the picture check and the download, and the browser saves it as the backup.
+  it('the picture check got no answer HOPS could have sent: the saved file may not be the backup, and how to tell', async () => {
+    vi.mocked(checkBackupImages).mockRejectedValueOnce(new Error("HOPS sent an answer this page can't read. Reload the page, then try again."));
+    render(BackupsPanel);
+    const link = await screen.findByRole('link', { name: /^Download the backup from / });
+    link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
+    await fireEvent.click(link);
+    const warn = await screen.findByText(/^Couldn't check which pictures the download of /);
+    expect(warn.textContent).toBe(`Couldn't check which pictures the download of the backup from ${backupTime(backup.createdAt)} includes: HOPS sent an answer this page can't read. Reload the page, then try again. Check the file your browser saved, as it may not be the backup: if it doesn't open as a .zip file, delete it and download the backup again.`);
+    expect(warn.closest('[role="alert"]')).toBeTruthy();
+  });
+
   it('shows the warning for a legacy upload with no images', async () => {
     vi.mocked(uploadBackup).mockResolvedValue({ name: 'hops-backup-x_uploaded.db', message: 'ok', warning: 'This backup has no images; missing images will show as broken' });
     render(BackupsPanel);
