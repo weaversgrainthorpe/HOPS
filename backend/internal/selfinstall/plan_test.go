@@ -794,6 +794,44 @@ func TestDecide_StandardPlace(t *testing.T) {
 	}
 }
 
+// The service on Linux can't see into anybody's home folder (ProtectHome), so data that is there is moved out of it. A Mac and
+// Windows have no such rule.
+func TestDecide_DataInAHome(t *testing.T) {
+	inLondon(t)
+	for _, c := range []struct {
+		data, real string
+		want       Action
+	}{
+		{"/home/sam/hops-data", "", Move},
+		{"/root/hops-data", "", Move},
+		{"/srv/data", "/home/sam/hops-data", Move}, // a link into one
+		{"/home/sam/hops-data", "/mnt/disk", Move}, // and one out of one
+		{"/srv/data", "", UpgradeInPlace},
+		{"/srv/home/data", "", UpgradeInPlace},
+		{"/homes/data", "", UpgradeInPlace},
+	} {
+		in := with(installed(), func(in *hopsfind.Install) { in.DataDir = c.data })
+		f := facts(in)
+		if c.real != "" {
+			f.Real[c.data] = c.real
+		}
+		p := Decide(f, Options{})
+		if p.Action != c.want {
+			t.Errorf("%s, really %q: %q, want %q\n%s", c.data, c.real, p.Action, c.want, shown(p))
+		}
+		if text := flat(p.Screen); c.want == Move && !strings.Contains(text, "Copy your data to /var/lib/hops (24 MB)") {
+			t.Errorf("%s: it isn't moved to the standard folder:\n%s", c.data, p.Screen)
+		}
+		for _, other := range []System{Mac, Windows} {
+			f.Layout.On = other
+			f.Found.Installs = []hopsfind.Install{with(in, func(in *hopsfind.Install) { in.Program, in.Service = f.Layout.Program(), f.Layout.Service() })}
+			if p := Decide(f, Options{}); p.Action != UpgradeInPlace {
+				t.Errorf("%s, system %v: %q\n%s", c.data, other, p.Action, shown(p))
+			}
+		}
+	}
+}
+
 // Whatever another HOPS uses of what this install writes over, it is never called left alone.
 func TestDecide_InTheWay(t *testing.T) {
 	inLondon(t)
