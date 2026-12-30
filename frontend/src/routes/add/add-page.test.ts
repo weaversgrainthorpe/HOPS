@@ -322,6 +322,7 @@ describe('Add to HOPS, starting from a dashboard with no tabs', () => {
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
     const tree = within(screen.getByRole('tree', { name: 'Where it goes' }));
     expect(tree.queryByRole('treeitem', { selected: true })).toBeNull();
+    expect(document.querySelector('#add-where-hint')?.textContent?.trim()).toBe('Open a dashboard to see its tabs and folders.');
     screen.getByRole('button', { name: 'Add' }).click();
     await screen.findByText('Choose where it goes: open a dashboard and click a tab or folder.');
 
