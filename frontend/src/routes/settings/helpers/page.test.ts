@@ -177,7 +177,7 @@ describe('/settings/helpers: your computers', () => {
 		// Show how opens its Update panel: the update command keeps the pairing (the update key, no code).
 		await fireEvent.click(within(row('oldpi')).getByRole('button', { name: 'Show how' }));
 		expect(within(row('oldpi')).getByText(LINUX_UPDATE)).toBeTruthy();
-		expect(within(row('oldpi')).getByText('Works for 1 hour.')).toBeTruthy();
+		expect(within(row('oldpi')).getByText(/^Works for 1 hour \((about 1 hour|about 59 minutes) left\)\.$/)).toBeTruthy();
 
 		expect(row('strange').dataset.state).toBe('offline');
 		expect(within(row('strange')).queryByText('Online')).toBeNull();
@@ -308,6 +308,15 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('pgdev')).getByText(/There's no update command yet/).closest('[role="alert"]')).toBeTruthy();
 		expect(row('pgdev').querySelector('code[data-line="update"]')).toBeNull();
 		expect(within(row('pgdev')).getByLabelText('Address computers use for HOPS')).toBeTruthy();
+	});
+
+	// A33-6: the update command's hour starts when the page loads, not when Update the helper is opened.
+	it('the update command says how long is left, not only that it works for 1 hour', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() + 5.5 * 60_000) }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		expect(within(row('pgdev')).getByText('Works for 1 hour (about 5 minutes left).')).toBeTruthy();
 	});
 
 	it('an expired update command is struck through, its Copy off, with Get a new command', async () => {

@@ -928,7 +928,7 @@
                         <Button variant="primary" size="small" onclick={() => void loadInfo()}>Get a new command</Button>
                       </div>
                     {:else}
-                      <p class="muted small">Works for 1 hour.</p>
+                      <p class="muted small">Works for 1 hour ({timeLeftText(info.updateKeyExpiresAt, now)}).</p>
                     {/if}
                   {:else}
                     <p class="field-error">There's no update command: HOPS's helper downloads and address didn't load (see above).</p>
