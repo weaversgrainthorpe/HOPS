@@ -458,8 +458,7 @@ JOIN icons ic ON ic.id = c.icon_id WHERE i.name = 'Plex'`).Scan(&cat, &icon); er
 
 // Phase 3.9 b13b (3): a built-in's name from the file gets a save's checks: a name a save would refuse (too long,
 // control characters) makes the file damaged, and nothing is changed. A name with spaces round it is kept as a save
-// keeps it. A colour the file gives a built-in icon isn't kept, whatever it is (HOPS no longer has one: Task 5.A3c,
-// owner 2026-12-20), and is counted once for the result's one line.
+// keeps it.
 func TestImportChecksABuiltInsName(t *testing.T) {
 	f := newExportFixture(t)
 	file := f.export(t, ExportScope{DashboardID: "d"}).File
@@ -482,12 +481,9 @@ func TestImportChecksABuiltInsName(t *testing.T) {
 		refusedImport(t, db, p, fileBytes(t, &changed), "damaged")
 	}
 	e := file.Icons[home]
-	e.Name, e.Colour = "  House  ", "red"
+	e.Name = "  House  "
 	file.Icons[home] = e
-	out := importFile(t, db, p, fileBytes(t, file))
-	if out.IconColours != 1 {
-		t.Fatalf("%d icon colours said, want 1", out.IconColours)
-	}
+	importFile(t, db, p, fileBytes(t, file))
 	var name string
 	if err := db.QueryRow(`SELECT name FROM icons WHERE builtin_key = 'mdi:home'`).Scan(&name); err != nil || name != "House" {
 		t.Fatalf("mdi:home is %q (%v), want House", name, err)

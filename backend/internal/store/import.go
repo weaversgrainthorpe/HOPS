@@ -36,8 +36,7 @@ import (
 //     own icon; else it is added, last in the list, with the file's name and icon. Only the categories a new entry
 //     (or a built-in's change, below) needs are added or used.
 //   - A built-in comes by its key, never its picture. Its name and category from the file are given to it when this
-//     HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so. A colour the
-//     file gives a built-in icon isn't kept (HOPS no longer has one): the result says so once (IconColours).
+//     HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so.
 //   - An entry whose picture's bytes aren't in the file (an export lists those as missing) and isn't here either is
 //     never imported quietly: what used it shows the plain icon or loses that background, and the result names it.
 //   - The file's "yours:<id>" pointers are local to the file; each points at the row the import made or used.
@@ -58,9 +57,6 @@ type Imported struct {
 	Missing []ImportMissing
 	// KeptHere: built-ins the admin changed here differently from the file: kept as they are here.
 	KeptHere []ImportKept
-	// IconColours: how many of the file's icons that came in had a colour of their own, which isn't kept: an icon
-	// was only ever shown in its own colours on a tile (Task 5.A3c, owner 2026-12-20). Said once.
-	IconColours int
 	// Changes: what the conversion of an older file changed (as the upgrade lists it), in its order; none for an
 	// export of this HOPS.
 	Changes []Change
@@ -770,9 +766,6 @@ func (im *importer) entries(l *fileList) error {
 			continue
 		}
 		l.refs[e.Ref] = e.Ref
-		if e.Colour != "" && l.list.table == "icons" {
-			im.out.IconColours++
-		}
 		if ch != nil {
 			changes = append(changes, *ch)
 			if e.Category != "" {

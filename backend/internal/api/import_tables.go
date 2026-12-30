@@ -389,9 +389,6 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		nothing = append(nothing, fmt.Sprintf("The built-in %s %q kept the name and category you gave it here, "+
 			"instead of the file's. Nothing to do.", listThing(k.List), k.Name))
 	}
-	if im.IconColours > 0 {
-		nothing = append(nothing, iconColoursWords(im.IconColours))
-	}
 	if im.CopiesLeft != "" {
 		slog.Warn("import: HOPS's temporary copies of pictures were left in the data folder", "component", "import", "detail", im.CopiesLeft)
 		nothing = append(nothing, "HOPS couldn't remove some of its own temporary copies of the pictures it copied in; "+
@@ -738,15 +735,4 @@ func leftOutAddressLines(a store.ImportAddresses) []string {
 		away = append(away, addressLeftOut{l.Dashboard, l.Tile, why})
 	}
 	return addressLines(tiles, away, a.Dashboards)
-}
-
-// iconColoursWords is the one line for the file's icons that had a colour of their own, which isn't kept: HOPS showed
-// it only in its icon picker, never on a tile (Task 5.A3c, owner 2026-12-20).
-func iconColoursWords(n int) string {
-	the := "the colour wasn't kept"
-	if n != 1 {
-		the = "the colours weren't kept"
-	}
-	return "Icons: " + counted.Words(n, "icon in the file", "icons in the file") + " had a colour, which HOPS showed " +
-		"only in its icon picker, never on a tile, so " + the + ". Your tiles look the same. Nothing to do."
 }
