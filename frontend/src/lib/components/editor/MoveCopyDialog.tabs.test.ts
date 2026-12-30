@@ -16,6 +16,7 @@ import MoveCopyDialog from './MoveCopyDialog.svelte';
 import { apply, dirty, holdBusy, session, setOtherTabsEditing, undo } from '#lib/stores/editSession.ts';
 import { describeTabDelete, deleteTabs, duplicateTabs, transferTabs } from '#lib/editor/tabActions.ts';
 import { liveTabSelection, selectTabsOnly } from '#lib/stores/nodeSelection.ts';
+import { TRANSFER_TIMEOUT_MS } from '#lib/editor/editorActions.ts';
 import { updateNode } from '#lib/editor/treeOps.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { MAX_TABS } from '#lib/editor/bounds.ts';
@@ -323,6 +324,55 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     } finally {
       api.setEditLeaseRefusedHandler(null);
     }
+  });
+
+  // A26-3: whole tabs were sent, so it is the tabs HOPS isn't sure about, never "the tiles and folders".
+  describe('HOPS can\'t tell whether the tabs were moved or copied', () => {
+    /** t2 alone, or t2 and t3. */
+    const threeTabs = () => {
+      const h = home();
+      h.tabs.push({ id: 't3', name: 'Three', stopsStatusChecks: false, items: [] });
+      resetEditor();
+      setLayout([h, other(), lab()]);
+      startSession();
+    };
+
+    it.each([
+      ['one tab moved', ['t2'], 'move', 'the tab was moved, so the dashboards are being reloaded to show where it is now.'],
+      ['2 tabs moved', ['t2', 't3'], 'move', 'the tabs were moved, so the dashboards are being reloaded to show where they are now.'],
+      ['2 tabs copied', ['t2', 't3'], 'copy', 'the tabs were copied, so the dashboards are being reloaded to show where they are now.']
+    ] as const)('no answer: %s', async (_what, ids, mode, said) => {
+      threeTabs();
+      vi.mocked(api.transferNodes).mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(await transferTabs([...ids], mode, 'lab')).toBe(false);
+      expect(messages().at(-1)).toBe(`No clear answer came back from HOPS. HOPS couldn't tell whether ${said}`);
+    });
+
+    it.each([
+      ['done after all', true, ['t2', 't3'], 'The tabs were moved after all; the dashboards have been reloaded.'],
+      ['refused after all', false, ['t2', 't3'], 'The tabs were not moved after all.'],
+      ['one tab, refused after all', false, ['t2'], 'The tab was not moved after all.']
+    ] as const)('no answer in time, then a late one: %s', async (_what, done, ids, said) => {
+      vi.useFakeTimers();
+      try {
+        threeTabs();
+        let settle!: () => void;
+        vi.mocked(api.transferNodes).mockReturnValue(new Promise((yes, no) => {
+          settle = () => (done
+            ? yes({ sourceRevision: 6, targetRevision: 4, layout: afterTabMove('t2') } as never)
+            : no(api.withHttpStatus(new Error('refused'), 400)));
+        }));
+        const pending = transferTabs([...ids], 'move', 'lab');
+        await vi.advanceTimersByTimeAsync(TRANSFER_TIMEOUT_MS);
+        expect(await pending).toBe(false);
+        const info = vi.spyOn(toast, 'info');
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(info).toHaveBeenCalledWith(said);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('a refusal from the server is said with its reason; the draft is unchanged', async () => {

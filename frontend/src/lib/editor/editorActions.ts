@@ -977,6 +977,9 @@ async function transferWhileBusy(
   release: () => void
 ): Promise<boolean> {
   const verb = req.mode === 'copy' ? 'copied' : 'moved';
+  // What was sent, for the messages that can't say more: whole tabs, or tiles and folders.
+  const theyWere = req.tabIds?.length ? (req.tabIds.length === 1 ? 'the tab was' : 'the tabs were') : 'the tiles and folders were';
+  const TheyWere = theyWere.replace('t', 'T');
   // A clean session that follows its own dashboard after an unclear answer says why it was reloaded.
   const reloadNote = (): { revision: number; message: string } | null => {
     const s = get(session);
@@ -987,7 +990,7 @@ async function transferWhileBusy(
   };
   /** The result is unknown: say so plainly (no Undo is offered) and show what the server has. */
   const unknown = (why: string) => {
-    toast.error(`${why} HOPS couldn't tell whether the tiles and folders were ${verb}, so the dashboards are being reloaded to show where they are now.`);
+    toast.error(`${why} HOPS couldn't tell whether ${theyWere} ${verb}, so the dashboards are being reloaded to show where ${req.tabIds?.length === 1 ? 'it is' : 'they are'} now.`);
     reloadNoting(reloadNote());
   };
   // The two dashboards exactly as stored before the move (what an Undo puts back), copied now.
@@ -1020,12 +1023,12 @@ async function transferWhileBusy(
     // A late answer is never applied (a newer layout may already be held): it is said, and reloaded.
     sent.then(
       () => {
-        toast.info(`The tiles and folders were ${verb} after all; the dashboards have been reloaded.`);
+        toast.info(`${TheyWere} ${verb} after all; the dashboards have been reloaded.`);
         reloadNoting(reloadNote());
       },
       (e) => {
         logError(failure, e);
-        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`The tiles and folders were not ${verb} after all.`);
+        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`${TheyWere} not ${verb} after all.`);
       }
     );
     return false;
