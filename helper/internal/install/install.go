@@ -171,14 +171,14 @@ type Sys interface {
 	// the administrator owns, else ErrUntrusted), never changed.
 	// Linux: nothing, systemd makes it as the account.
 	PrepareState(dir string, a Account) (created bool, err error)
-	// AccountFolder makes folder (and the example scripts: all when the
-	// folder is new, else those named in retry) as the account: on Linux a child process (the
-	// installed program at binary) with the account's ids, in a session
-	// of its own. protect (Windows, a folder outside the account's
-	// profile): a folder made now is made with an ACL of its own (the
-	// account, SYSTEM and Administrators only) in the same step; one
-	// already there is left as it is.
-	AccountFolder(binary string, a Account, folder string, retry []string, protect bool) (FolderResult, error)
+	// AccountFolder makes folder (and, when it is new, the example scripts)
+	// as the account: on Linux and macOS a child process (the installed
+	// program at binary) with the account's ids, in a session of its own.
+	// protect (Windows, a folder outside the account's profile): a folder
+	// made now is made with an ACL of its own (the account, SYSTEM and
+	// Administrators only) in the same step; one already there is left as
+	// it is.
+	AccountFolder(binary string, a Account, folder string, protect bool) (FolderResult, error)
 	// LooseWhy (Windows) says which groups of other accounts may change
 	// folder p (self: the HOPS actions folder itself; else a folder above
 	// it), "" if none. It reads p by a handle that follows no link.
@@ -731,7 +731,7 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir, prevFolder: prev.Folder}
+		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
 		if in.fresh {
@@ -739,9 +739,7 @@ func install(o Options, sys Sys) (Result, error) {
 			msg += " Nothing was installed."
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
-				// The note to retry them went with the settings folder,
-				// so the next install won't: say which are missing.
-				if in.madeSettingsDir && len(in.exampleErrs) > 0 {
+				if len(in.exampleErrs) > 0 {
 					msg += " " + missingExamplesText(goos, folder, in.exampleErrs)
 				}
 			}
@@ -928,7 +926,6 @@ type installer struct {
 	madeGroup       bool
 	madeState       bool
 	settingsRaw     []byte // the settings file as it was before this install
-	prevFolder      string // the HOPS actions folder that file held ("": none)
 	wroteSettings   bool
 	wroteRecord     bool
 	folderMade      bool
@@ -1006,20 +1003,9 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 
 	// The HOPS actions folder, made as the account. A folder made now
 	// gets the starter examples; one that was already there is the
-	// person's (an example they deleted never comes back), except for
-	// those an earlier install failed to write there (the pending note,
-	// kept in the settings folder where only the administrator writes).
-	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
-	names, pending, perr := ex.pendingExample()
-	if perr != nil {
-		res.Warning = joinLines(res.Warning, perr.Error())
-	}
-	var retry []string
-	if pending && in.prevFolder != "" && in.prevFolder == folder {
-		retry = names
-	}
+	// person's (an example they deleted never comes back).
 	protect := in.goos == "windows" && !settings.PathWithin(in.goos, folder, in.acct.Home)
-	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, retry, protect)
+	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, protect)
 	if err != nil {
 		return fmt.Errorf("making the HOPS actions folder %s as %s: %w", folder, in.acct.Name, err)
 	}
@@ -1036,11 +1022,8 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	res.Examples = fr.Examples
 	in.exampleErrs = fr.ExampleErrs
-	switch {
-	case len(fr.ExampleErrs) > 0:
-		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErrs))
-	case pending:
-		ex.dropPending()
+	if len(fr.ExampleErrs) > 0 {
+		res.Warning = joinLines(res.Warning, missingExamplesText(in.goos, folder, fr.ExampleErrs))
 	}
 
 	// The settings, only now: a failure before this leaves the folder in use

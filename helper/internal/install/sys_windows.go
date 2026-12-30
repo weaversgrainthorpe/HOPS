@@ -297,7 +297,7 @@ func (osSys) PrepareState(dir string, a Account) (bool, error) {
 // folder and every missing parent are made one by one, each with its own
 // ACL in the same call and checked by a no-follow handle before the next
 // (walkCreate); a folder already there is left as the person made it.
-func (osSys) AccountFolder(_ string, a Account, folder string, retry []string, protect bool) (FolderResult, error) {
+func (osSys) AccountFolder(_ string, a Account, folder string, protect bool) (FolderResult, error) {
 	var makePath func(string) error
 	if protect {
 		ops := walkOps{
@@ -311,7 +311,7 @@ func (osSys) AccountFolder(_ string, a Account, folder string, retry []string, p
 		}
 		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder("windows", func(p string) string { return p }, folder, retry, makePath)
+	return prepareFolder("windows", func(p string) string { return p }, folder, makePath)
 }
 
 // realDir: whether p exists, looked at by a handle that follows no

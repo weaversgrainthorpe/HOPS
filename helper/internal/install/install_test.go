@@ -923,7 +923,7 @@ func TestFolderOption(t *testing.T) {
 // The examples: a first install puts the four starters in a new folder;
 // an update never puts back one the person deleted, nor overwrites one
 // they changed; a folder that was already there is the person's and gets
-// none; a failed write warns and the update line tries that one again.
+// none.
 func TestFirstInstallAddsTheExamplesOnce(t *testing.T) {
 	for _, goos := range []string{"linux", "darwin", "windows"} {
 		f := box(t, goos)
@@ -964,172 +964,53 @@ func TestExistingFolderGetsNoExample(t *testing.T) {
 
 }
 
-func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
-	f := linuxBox(t)
+// An example that couldn't be written is said in one sentence, and that it
+// isn't needed; nothing is kept to try it again, and no later install does.
+func TestExampleWriteFailureIsSaidOnce(t *testing.T) {
 	dir := "/home/jo/HOPS actions/"
 	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
 	t.Cleanup(func() { writeExample = old })
+	failing := func(names ...string) {
+		writeExample = func(d string, ex example) (string, error) {
+			for _, n := range names {
+				if ex.Name == n {
+					return "", errors.New("disk full")
+				}
+			}
+			return old(d, ex)
+		}
+	}
+	f := linuxBox(t)
+	failing("example-slow-count.sh")
 	res, err := Install(firstLine(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only that one failed: the install worked, the others are there, and
-	// the failure is told, naming the file.
-	want := "The example script " + dir + "example-slow-count.sh couldn't be written: disk full. Run the install command again to try again."
-	if !strings.Contains(res.Warning, want) || !strings.Contains(res.Text, want) || len(res.Examples) != 3 ||
+	want := "The example script " + dir + "example-slow-count.sh couldn't be written (disk full). You don't need it to use HOPS."
+	if res.Warning != want || !strings.HasSuffix(res.Text, "\n"+want) || len(res.Examples) != 3 ||
 		!strings.Contains(res.Text, "(3 example scripts are in it to try)") {
 		t.Errorf("warning %q, text %q, examples %q", res.Warning, res.Text, res.Examples)
 	}
-	if f.exists(dir + "example-slow-count.sh") {
-		t.Error("the failed example is there")
-	}
-	// The update line writes that one only: one the person deleted since
-	// stays deleted.
-	writeExample = old
-	os.Remove(f.Local(dir + "example-fails.sh"))
-	res, err = Install(Options{Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !f.exists(dir+"example-slow-count.sh") ||
-		f.exists(dir+"example-fails.sh") || len(f.asAccount) != 2 || res.Warning != "" ||
-		!strings.Contains(res.Text, "(an example script is in it to try)") {
-		t.Errorf("retry: %+v", res)
-	}
-	// Done: the next update writes nothing.
-	os.Remove(f.Local(dir + "example-slow-count.sh"))
-	if res, err := Install(Options{Version: "3.2.0"}, f); err != nil || res.Examples != nil || f.exists(dir+"example-slow-count.sh") {
-		t.Errorf("after the retry: %+v %v", res, err)
-	}
-}
-
-// A retry that fails again warns again, and the note keeps only those still
-// missing.
-func TestExampleRetryThatFailsAgain(t *testing.T) {
-	f := linuxBox(t)
-	dir := "/home/jo/HOPS actions/"
-	old := writeExample
-	failing := map[string]bool{"example-slow-count.sh": true, "example-fails.sh": true}
-	writeExample = func(d string, ex example) (string, error) {
-		if failing[ex.Name] {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	delete(failing, "example-slow-count.sh")
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "The example script " + dir + "example-fails.sh couldn't be written: disk full. Run the install command again to try again."
-	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !strings.Contains(res.Text, want) ||
-		strings.Contains(res.Warning, "slow-count") {
-		t.Errorf("retry: %+v", res)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	if names, ok, err := ex.pendingExample(); !ok || err != nil || !reflect.DeepEqual(names, []string{"example-fails.sh"}) {
-		t.Errorf("pending %q %v %v", names, ok, err)
-	}
-}
-
-// The note holds only names; the next install that keeps the folder
-// settings.json held retries just those, and says nothing more.
-func TestPendingNamesRetriedInTheKeptFolder(t *testing.T) {
-	f := linuxBox(t)
-	dir := "/home/jo/HOPS actions/"
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	os.Remove(f.Local(dir + "example-say-hello.sh"))
-	os.Remove(f.Local(dir + "example-fails.sh"))
-	os.WriteFile(ex.record(), []byte(`{"names":["example-say-hello.sh"]}`), 0o600)
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil || res.Warning != "" || !reflect.DeepEqual(res.Examples, []string{dir + "example-say-hello.sh"}) ||
-		f.exists(dir+"example-fails.sh") {
-		t.Errorf("%+v %v", res, err)
-	}
-	if _, err := os.Stat(ex.record()); err == nil {
-		t.Error("the note is kept after the retry")
-	}
-}
-
-// An install that names another folder drops the note: the new folder
-// gets every starter, the old one nothing more.
-func TestPendingNoteDroppedForAnotherFolder(t *testing.T) {
-	f := linuxBox(t)
-	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
+	if left, _ := filepath.Glob(f.Local("/etc/hops-helper/*")); len(left) != 2 {
+		t.Errorf("kept in the settings folder: %q", left)
 	}
 	writeExample = old
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	if _, ok, _ := ex.pendingExample(); !ok {
-		t.Fatal("no note after the failed write")
+	if res, err := Install(Options{Version: "3.2.0"}, f); err != nil || res.Examples != nil || res.Warning != "" || f.exists(dir+"example-slow-count.sh") {
+		t.Errorf("the update: %+v %v", res, err)
 	}
-	res, err := Install(Options{Folder: "/home/jo/elsewhere", Version: "3.2.0"}, f)
-	if err != nil || res.Warning != "" || len(res.Examples) != 4 || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
-		t.Errorf("%+v %v", res, err)
+	// More than one, each with its reason.
+	f = linuxBox(t)
+	failing("example-slow-count.sh", "example-fails.sh")
+	if res, err = Install(firstLine(), f); err != nil || res.Warning != "The example script "+dir+"example-slow-count.sh couldn't be written (disk full).\n"+
+		"The example script "+dir+"example-fails.sh couldn't be written (disk full). You don't need them to use HOPS." {
+		t.Errorf("2 failed: %q %v", res.Warning, err)
 	}
-	if _, err := os.Stat(ex.record()); err == nil {
-		t.Error("the note is kept for another folder")
-	}
-	// Back to the first folder later: nothing is retried there.
-	res, err = Install(Options{Folder: "/home/jo/HOPS actions", Version: "3.2.0"}, f)
-	if err != nil || res.Examples != nil || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
-		t.Errorf("back: %+v %v", res, err)
-	}
-}
-
-// A first install that fails after an example couldn't be written takes
-// the retry note away with the settings folder: the failure says which
-// example is missing, since no later install will write it.
-func TestFailedFirstInstallNamesMissingExamples(t *testing.T) {
-	f := linuxBox(t)
-	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
+	// An install that then fails keeps the folder it made: the same sentence.
+	f = linuxBox(t)
+	failing("example-slow-count.sh")
 	f.svc.installErr = errors.New("systemctl enable: access denied")
-	_, err := Install(firstLine(), f)
-	want := "The example script /home/jo/HOPS actions/example-slow-count.sh couldn't be written either: disk full."
-	if err == nil || !strings.Contains(err.Error(), "Nothing was installed.") || !strings.Contains(err.Error(), want) {
-		t.Errorf("err %v", err)
-	}
-}
-
-// An unreadable retry note is told by the next install, not ignored.
-func TestUnreadablePendingNoteWarns(t *testing.T) {
-	f := linuxBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	os.WriteFile(ex.record(), []byte("{trunc"), 0o600)
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil || !strings.Contains(res.Text, "can't be read") || !strings.Contains(res.Text, "none is retried") {
-		t.Errorf("%+v %v", res, err)
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), " was made and is kept.) "+want) {
+		t.Errorf("failed install: %v", err)
 	}
 }
 
@@ -1292,21 +1173,13 @@ func TestUntrustedSettingsFolderRefused(t *testing.T) {
 }
 
 // I1: the account can't steer what root writes. Its HOPS actions folder
-// replaced by a link to a system folder, with an example retry pending
-// (which only the install, in root's settings folder, can record): the
-// update makes and writes nothing there, because the folder step runs as
-// the account.
+// replaced by a link to a system folder: the update makes and writes nothing
+// there, because the folder step runs as the account.
 func TestPlantedLinkCannotMakeRootWrite(t *testing.T) {
 	f := linuxBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	ex.failed("/home/jo/HOPS actions", []ExampleErr{{Name: "example-say-hello.sh", Err: "disk full"}})
-	if !strings.HasPrefix(ex.record(), f.Local("/etc/hops-helper")+string(os.PathSeparator)) {
-		t.Fatalf("the pending note %s isn't in root's settings folder", ex.record())
-	}
-
 	os.MkdirAll(f.Local("/etc/profile.d"), 0o755)
 	os.RemoveAll(f.Local("/home/jo/HOPS actions"))
 	if err := os.Symlink(f.Local("/etc/profile.d"), f.Local("/home/jo/HOPS actions")); err != nil {

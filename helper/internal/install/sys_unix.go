@@ -396,16 +396,16 @@ func prepareAccountDir(dir string, a Account) (bool, error) {
 // AccountFolder runs "binary account-folder" as the account: its own user
 // and group ids and groups, HOME its home, from /. Root itself (an
 // --as-root install) does it here.
-func (osSys) AccountFolder(binary string, a Account, folder string, retry []string, _ bool) (FolderResult, error) {
+func (osSys) AccountFolder(binary string, a Account, folder string, _ bool) (FolderResult, error) {
 	if a.UID == 0 {
-		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, retry, nil)
+		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, nil)
 	}
 	var ids []string
 	if u, err := user.LookupId(strconv.Itoa(a.UID)); err == nil {
 		ids, _ = u.GroupIds()
 	}
 	groups, dropped := groupsFor(runtime.GOOS, a.GID, ids)
-	fr, err := runAccountFolder(accountCommand(binary, a, groups, folder, retry))
+	fr, err := runAccountFolder(accountCommand(binary, a, groups, folder))
 	if err != nil && len(dropped) > 0 {
 		var names []string
 		for _, g := range dropped {
@@ -449,8 +449,8 @@ func (osSys) LooseWhy(string, bool, string) (string, error) { return "", nil }
 // accountCommand is the child that makes the folder as the account, in a
 // new session with no controlling terminal (so nothing running as the
 // account can reach the administrator's terminal through it).
-func accountCommand(binary string, a Account, groups []uint32, folder string, retry []string) *exec.Cmd {
-	cmd := exec.Command(binary, accountFolderArgs(folder, retry)...)
+func accountCommand(binary string, a Account, groups []uint32, folder string) *exec.Cmd {
+	cmd := exec.Command(binary, accountFolderArgs(folder)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: &syscall.Credential{
 		Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}
 	cmd.Env = []string{"HOME=" + a.Home, "USER=" + a.Name, "LOGNAME=" + a.Name, "PATH=/usr/bin:/bin"}

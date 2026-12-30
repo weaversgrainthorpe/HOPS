@@ -1,7 +1,6 @@
 package install
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -175,96 +174,29 @@ var writeExample = func(dir string, ex example) (string, error) {
 	return p, nil
 }
 
-// pendingExampleFile, in the helper's own settings folder, records the
-// examples whose write failed, so the next install (the update line) tries
-// those again (only those: one the person deleted stays deleted), and only
-// when it keeps the HOPS actions folder settings.json held (an install
-// naming another folder drops it: a new folder gets every starter). It
-// goes with the helper's other files on uninstall, so after that a kept
-// folder is the person's and gets no example.
-const pendingExampleFile = "example.pending"
-
-// pendingRecord is the note: the file names only. The folder is the one
-// in settings.json, never a second copy here.
-type pendingRecord struct {
-	Names []string `json:"names"`
-}
-
-// examples keeps the pending-example note, in the helper's settings
-// folder (written only by the install, as the administrator). Paths are the
-// target's own; local turns one into where it is on this disk (itself,
-// except in tests).
-type examples struct {
-	goos      string
-	local     func(string) string
-	configDir string // the helper's own settings folder
-}
-
-func (x examples) record() string { return x.local(joinPath(x.goos, x.configDir, pendingExampleFile)) }
-
-// pendingExample is the file names of the examples still to be written. A
-// note that is there but can't be read, or names none, is an error (the
-// retry is lost, and the person is told); it is removed so it doesn't warn
-// on every update.
-func (x examples) pendingExample() ([]string, bool, error) {
-	b, err := os.ReadFile(x.record())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, nil
-	}
-	var r pendingRecord
-	if err == nil {
-		if err = json.Unmarshal(b, &r); err == nil && len(r.Names) == 0 {
-			err = errors.New("it names no example script")
-		}
-	}
-	if err != nil {
-		x.dropPending()
-		return nil, false, fmt.Errorf("The note of example scripts still to write, %s, can't be read (%v), so none is retried.", x.record(), err)
-	}
-	return r.Names, true, nil
-}
-
-// dropPending forgets a pending example.
-func (x examples) dropPending() { os.Remove(x.record()) }
-
-// missingExamplesText names the examples that couldn't be written and
-// won't be retried (a failed first install took the retry note away).
+// missingExamplesText names the examples that couldn't be written, and why.
+// Nothing is kept to try them again: they are only something to try.
 func missingExamplesText(goos, folder string, errs []ExampleErr) string {
 	var lines []string
 	for _, e := range errs {
-		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written either: %s.", joinPath(goos, folder, e.Name), e.Err))
+		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written (%s).", joinPath(goos, folder, e.Name), e.Err))
 	}
-	return strings.Join(lines, " ")
-}
-
-// failed is the warning for examples that couldn't be written; the
-// attempt is recorded so the next install (the update line) tries those
-// again.
-func (x examples) failed(folder string, errs []ExampleErr) string {
-	var lines, names []string
-	for _, e := range errs {
-		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written: %s.", joinPath(x.goos, folder, e.Name), e.Err))
-		names = append(names, e.Name)
+	them := "it"
+	if len(errs) > 1 {
+		them = "them"
 	}
-	w := strings.Join(lines, "\n") + " Run the install command again to try again."
-	b, _ := json.Marshal(pendingRecord{Names: names})
-	if err := writeFileAtomic(x.record(), b, 0o600); err != nil {
-		w += fmt.Sprintf(" (The retry couldn't be recorded either: %v.)", err)
-	}
-	return w
+	return strings.Join(lines, "\n") + " You don't need " + them + " to use HOPS."
 }
 
 // prepareFolder makes the HOPS actions folder (with any missing parents)
-// and, when the folder is new, puts the starter scripts in it; in a folder
-// already there, only those named in retry (an earlier failed write). It
-// never writes over a file of that name already there (the person's). It
-// runs as the account (see Sys.AccountFolder), so it can only make and
+// and, when the folder is new, puts the starter scripts in it (one
+// already there is the person's). It runs as the account (see Sys.AccountFolder), so it can only make and
 // write what the account itself may. Each failed example write is reported
 // in ExampleErrs; the folder and the other examples are still made.
 //
 // makePath makes the folder with any missing parents (nil: os.MkdirAll);
 // on Windows it can make each with an ACL of its own (see walkCreate).
-func prepareFolder(goos string, local func(string) string, folder string, retry []string, makePath func(string) error) (FolderResult, error) {
+func prepareFolder(goos string, local func(string) string, folder string, makePath func(string) error) (FolderResult, error) {
 	var fr FolderResult
 	lf := local(folder)
 	if makePath == nil {
@@ -283,23 +215,15 @@ func prepareFolder(goos string, local func(string) string, folder string, retry 
 	} else if !st.IsDir() {
 		return fr, errors.New("it isn't a folder")
 	}
-	want := map[string]bool{}
-	for _, n := range retry {
-		want[n] = true
+	if !fr.Made {
+		return fr, nil
 	}
 	for _, ex := range starterScripts(goos) {
-		if !fr.Made && !want[ex.Name] {
-			continue
-		}
-		p := joinPath(goos, folder, ex.Name)
-		if _, err := os.Lstat(local(p)); err == nil {
-			continue
-		}
 		if _, err := writeExample(lf, ex); err != nil {
 			fr.ExampleErrs = append(fr.ExampleErrs, ExampleErr{Name: ex.Name, Err: err.Error()})
 			continue
 		}
-		fr.Examples = append(fr.Examples, p)
+		fr.Examples = append(fr.Examples, joinPath(goos, folder, ex.Name))
 	}
 	return fr, nil
 }
