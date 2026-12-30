@@ -144,8 +144,8 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 // import's importCleanup line: TestImportTablesIconNameFromAnotherSet (a tile: "the tile's pencil, and pick an icon")
 // and store TestReaderLineBuiltInMissing's folder case ("the folder's pencil, and pick an icon") cover it.
 
-// R13-8: a picture held only where it doesn't show (a tile with No icon on, a folder whose title is hidden, a background
-// set to what's behind) is under Nothing to do; one held where it shows (a folder that shows its own icon) is under
+// R13-8: a picture held only where it doesn't show (a folder whose title is hidden, a background set to what's behind)
+// is under Nothing to do; one held where it shows (a folder that shows its own icon) is under
 // Check these.
 //
 // Phase 3.9 b12n: on the tables. A held picture that never shows isn't read at all: the conversion removes it as the
@@ -157,9 +157,9 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 // Task 5.B1b, W1: no HOPS 2 tidy-up line, for the file is a HOPS 3 export and holds nothing only HOPS 2 wrote.
 func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	damaged := map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
-	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
-		tile["iconUrl"] = "/icons/hidden-r14.png"
-		tile["noIcon"] = true
+	file := tablesV3FileOf(t, func(cfg, _ map[string]interface{}) {
+		folder := rootOf(cfg["dashboards"].([]interface{})[0].(map[string]interface{}))["children"].([]interface{})[0].(map[string]interface{})
+		folder["iconUrl"], folder["showTitle"] = "/icons/hidden-r14.png", false
 		cfg["assets"] = map[string]interface{}{"/icons/hidden-r14.png": damaged}
 	})
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
@@ -167,11 +167,11 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	want := []string{`Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" had its icon saved, though it never showed ` +
-		`("No icon" was on), so it was removed. The tile looks exactly as before. Nothing to do.`}
+	want := []string{`Dashboard "First", tab "Tab": the folder "Group" had its icon saved, though it never showed ` +
+		`(its title is hidden, and closed it shows what's inside), so it was removed. The folder looks exactly as before. Nothing to do.`}
 	nothing := stringsOf(res["changesNothingToDo"])
 	for _, l := range nothing {
-		t.Logf("IMPORT line (a picture only a No icon tile holds, under Nothing to do): %s", l)
+		t.Logf("IMPORT line (a picture only a folder with its title hidden holds, under Nothing to do): %s", l)
 	}
 	if strings.Join(nothing, "\n") != strings.Join(want, "\n") {
 		t.Errorf("Nothing to do:\n got %q\nwant %q", nothing, want)
@@ -180,7 +180,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 		t.Errorf("a picture that never shows is under Check these: %q", got)
 	}
 	msg := res["message"].(string)
-	t.Logf("IMPORT result (a picture only a No icon tile holds): %s", msg)
+	t.Logf("IMPORT result (a picture only a folder with its title hidden holds): %s", msg)
 	if msg != `From a HOPS 3.0.0, 3.0.1 or 3.1.0 export: added 1 dashboard, "First". 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.` {
 		t.Errorf("message: %q", msg)
 	}
