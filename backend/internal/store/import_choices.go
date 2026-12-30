@@ -455,11 +455,12 @@ func matchHere(index []IndexEntry, name string) *IndexEntry {
 	return nil
 }
 
-// pathTakenBy is the name of the dashboard here at the address path, "" when none.
+// pathTakenBy is the name of the dashboard here at the address path (exactly, capitals counting, as the clash rule
+// compares it), "" when none.
 func pathTakenBy(index []IndexEntry, path string) string {
-	p := strings.ToLower(configdoc.OneAddressForm(strings.TrimSpace(path)))
+	p := configdoc.OneAddressForm(strings.TrimSpace(path))
 	for _, e := range index {
-		if strings.ToLower(configdoc.OneAddressForm(e.Path)) == p {
+		if configdoc.OneAddressForm(e.Path) == p {
 			return e.Name
 		}
 	}

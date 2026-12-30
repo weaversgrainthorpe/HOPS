@@ -181,3 +181,18 @@ func TestImportRefusesAnEmptyTabOrTile(t *testing.T) {
 		})
 	}
 }
+
+// 2 dashboards here whose addresses differ only by a capital: a file's dashboard at /lab is moved because of the one at
+// /lab, and that is the one named, as capitals count in an address (A04-6).
+func TestImportNamesTheDashboardThatHasTheAddress(t *testing.T) {
+	db, p := created(t), newPictures(t)
+	for _, d := range [][2]string{{"Upper", "/Lab"}, {"Lower", "/lab"}} {
+		mustSave(t, db, &Dashboard{ID: d[0], Name: d[0], Path: d[1], Tabs: []*Tab{{ID: "t" + d[0], Name: "Main", Items: []*Item{}}}}, 0)
+	}
+	f := &exportFixture{db: db, p: p}
+	b := []byte(`{"dashboards": [{"id": "lab", "name": "New", "tabs": [{"id": "t1", "name": "T", "groups": []}]}]}`)
+	at := previewOf(t, f, b).Dashboards[0].AddsAs
+	if at == nil || !at.PathTaken || at.PathTakenBy != "Lower" {
+		t.Errorf("adds as %+v, want its address taken by Lower", at)
+	}
+}
