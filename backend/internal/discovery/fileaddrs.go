@@ -973,8 +973,8 @@ func accountFollows(b []byte) bool {
 }
 
 // rangeEnding is what stands at b[j:], just after a's own text, when it makes a a range of addresses: "/" and a whole
-// number 0 to 32, or a netmask, after an IP address with no port ("/8" in "10.0.0.0/8"). "" for any other: a page of
-// the site ("192.168.1.20/3dprint"), or nothing.
+// number 0 to 31, or a netmask, after an IP address with no port ("/8" in "10.0.0.0/8"). "" for any other: a page of
+// the site ("192.168.1.20/3dprint"), the whole of the one address ("/32", as WireGuard writes it), or nothing.
 func rangeEnding(b []byte, j int, a FileAddress) string {
 	if _, err := netip.ParseAddr(a.Host); err != nil || a.Port != 0 || j >= len(b) || b[j] != '/' {
 		return ""
@@ -984,11 +984,11 @@ func rangeEnding(b []byte, j int, a FileAddress) string {
 		end = len(b) - j
 	}
 	s := strings.TrimRight(string(b[j+1:j+min(end, 20)]), ".:!?")
-	if n, err := strconv.ParseUint(s, 10, 8); err == nil && n <= 32 {
+	if n, err := strconv.ParseUint(s, 10, 8); err == nil && n < 32 {
 		return "/" + s
 	}
 	if m, err := netip.ParseAddr(s); err == nil && m.Is4() {
-		if _, bits := net.IPMask(m.AsSlice()).Size(); bits != 0 {
+		if ones, bits := net.IPMask(m.AsSlice()).Size(); bits != 0 && ones < bits {
 			return "/" + s
 		}
 	}
