@@ -15,6 +15,7 @@
   import { visibleDashboards } from '#lib/stores/viewerVisible.ts';
   import Dashboard from '#lib/components/Dashboard.svelte';
   import DashboardLoadFailed from '#lib/components/DashboardLoadFailed.svelte';
+  import NotFound from '#lib/components/NotFound.svelte';
   import DashboardSkeleton from '#lib/components/DashboardSkeleton.svelte';
   import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
 
@@ -140,11 +141,7 @@
 {:else if viewer || hiddenHere}
   <main><ViewerNotice text="There's no dashboard at this address, or it's for the admin only." seeHref={firstHref} /></main>
 {:else}
-  <main class="not-found">
-    <h1>Dashboard not found</h1>
-    <p>The dashboard "/{page.params.dashboard}" doesn't exist.</p>
-    <a class="btn btn-primary" href="/">Go home</a>
-  </main>
+  <NotFound title="Dashboard not found" text={`The dashboard "/${page.params.dashboard}" doesn't exist.`} />
 {/if}
 
 <style>
@@ -155,19 +152,5 @@
 
   .load-failed-page {
     padding: 2rem 1rem;
-  }
-
-  .not-found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    text-align: center;
-    padding: 2rem;
-  }
-
-  .not-found a {
-    margin-top: 1rem;
   }
 </style>
