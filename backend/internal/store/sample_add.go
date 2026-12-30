@@ -138,7 +138,7 @@ func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]No
 	if err != nil {
 		return nil, nil, failure(sampleAddFailed, "reading the built-in Sample", err)
 	}
-	taken, position, err := sampleTaken(ctx, tx)
+	taken, err := sampleTaken(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,8 +166,7 @@ func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]No
 			len(conv.Changes), conv.Changes[0].Words()))
 	}
 	var items []NoticeItem
-	for i, d := range conv.Dashboards {
-		d.Position = position + 1 + i
+	for _, d := range conv.Dashboards { // each goes last (the save's rule)
 		d.Revision = max(d.Revision, floor+1)
 		if _, err := saveConverted(ctx, tx, d); err != nil {
 			return nil, nil, err
@@ -178,44 +177,41 @@ func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]No
 	return items, names, nil
 }
 
-// sampleTaken is what the stored dashboards hold that the Sample must not repeat, and their highest position.
-func sampleTaken(ctx context.Context, q querier) (*sampleplace.SampleTaken, int, error) {
+// sampleTaken is what the stored dashboards hold that the Sample must not repeat.
+func sampleTaken(ctx context.Context, q querier) (*sampleplace.SampleTaken, error) {
 	taken := sampleplace.NewSampleTaken()
-	position := -1
-	rows, err := q.QueryContext(ctx, `SELECT name, path, position FROM dashboards`)
+	rows, err := q.QueryContext(ctx, `SELECT name, path FROM dashboards`)
 	if err != nil {
-		return nil, 0, failure(sampleAddFailed, "reading your dashboards", err)
+		return nil, failure(sampleAddFailed, "reading your dashboards", err)
 	}
 	for rows.Next() {
 		var name, path string
-		var pos int
-		if err := rows.Scan(&name, &path, &pos); err != nil {
+		if err := rows.Scan(&name, &path); err != nil {
 			_ = rows.Close() // already failing; the error returned says why
-			return nil, 0, failure(sampleAddFailed, "reading your dashboards", err)
+			return nil, failure(sampleAddFailed, "reading your dashboards", err)
 		}
 		taken.AddDashboard(name, path)
-		position = max(position, pos)
 	}
 	_ = rows.Close() // read-only; an error reading is returned by rows.Err below
 	if err := rows.Err(); err != nil {
-		return nil, 0, failure(sampleAddFailed, "reading your dashboards", err)
+		return nil, failure(sampleAddFailed, "reading your dashboards", err)
 	}
 	ids, err := q.QueryContext(ctx, `SELECT id FROM dashboards UNION ALL SELECT id FROM tabs UNION ALL SELECT id FROM items`)
 	if err != nil {
-		return nil, 0, failure(sampleAddFailed, "reading your dashboards' ids", err)
+		return nil, failure(sampleAddFailed, "reading your dashboards' ids", err)
 	}
 	defer func() { _ = ids.Close() }() // read-only; an error reading is returned by ids.Err below
 	for ids.Next() {
 		var id string
 		if err := ids.Scan(&id); err != nil {
-			return nil, 0, failure(sampleAddFailed, "reading your dashboards' ids", err)
+			return nil, failure(sampleAddFailed, "reading your dashboards' ids", err)
 		}
 		taken.IDs[id] = true
 	}
 	if err := ids.Err(); err != nil {
-		return nil, 0, failure(sampleAddFailed, "reading your dashboards' ids", err)
+		return nil, failure(sampleAddFailed, "reading your dashboards' ids", err)
 	}
-	return taken, position, nil
+	return taken, nil
 }
 
 // noOldPictures: the Sample's pictures are all HOPS's own (built-in icons and backgrounds), so it has no old picture
