@@ -545,4 +545,42 @@ describe('ImportModal preview', () => {
     expect((await screen.findByTestId('import-copying')).textContent).toBe('Importing and copying 8 pictures into HOPS…');
     finish({ success: true, message: 'ok', notCarried: [], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });
   });
+
+  // A24-3: the import goes on whatever the dialog does, and its result (what was left out) is said only here.
+  it.each([
+    ['ends with something left out', true],
+    ['is refused', false]
+  ])('while it imports it cannot be closed (Cancel, ×, Escape, a click outside); it can once the import %s', async (_, works) => {
+    let finish: (v: unknown) => void = () => {};
+    let fail: (e: unknown) => void = () => {};
+    vi.mocked(api.importConfig).mockReturnValue(new Promise((res, rej) => { finish = res; fail = rej; }) as never);
+    vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards: [preview.dashboards[1]] } as never);
+    const onClose = vi.fn();
+    render(ImportModal, { props: { onClose, onImportSuccess: vi.fn() } });
+    await pickFile();
+    await screen.findByTestId('import-rows');
+    const cancel = () => screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    expect(cancel().disabled).toBe(false);
+    await fireEvent.click(screen.getByTestId('import-confirm'));
+
+    const tryToClose = async () => {
+      screen.getByRole('button', { name: /^Close/ }).click();
+      await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await fireEvent.click(document.querySelector('.modal-backdrop')!);
+    };
+    await tryToClose();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cancel().disabled).toBe(true);
+
+    if (works) {
+      finish({ success: true, message: 'From a HOPS 3.2.0 export: added 1 dashboard, "Garage".', notCarried: ['A picture was left out'], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });
+      expect(await screen.findByTestId('import-warning')).toHaveTextContent('A picture was left out');
+    } else {
+      fail(new Error("Not imported: HOPS couldn't be reached."));
+      expect(await screen.findByTestId('import-error')).toHaveTextContent("Not imported: HOPS couldn't be reached.");
+      expect(cancel().disabled).toBe(false);
+    }
+    await tryToClose();
+    expect(onClose).toHaveBeenCalled();
+  });
 });

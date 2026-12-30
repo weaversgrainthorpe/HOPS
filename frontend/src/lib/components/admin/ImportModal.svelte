@@ -176,16 +176,19 @@
     {#if importing && copyTotal > 0}
       <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(copyTotal)}</p>
     {/if}
-    <ActionButton action="cancel" onclick={onClose} />
+    <ActionButton action="cancel" onclick={onClose} disabled={importing} />
     <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready || checking || importing} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
   </div>
 {/snippet}
 
+<!-- While it imports it can't be closed (Cancel, ×, a click outside, Escape), as Edit dashboard while it saves: closing
+     wouldn't stop the import, and what it left out is said only here. -->
 <Modal
   id="import-config"
   title="Import dashboards"
   titleIcon="mdi:import"
   onClose={onClose}
+  onBeforeClose={() => !importing}
   size="medium"
   initialFocus=".upload-button"
   footer={done || partial ? undefined : importFooter}
