@@ -9,6 +9,7 @@ import { dirty, session, undo, redo } from '#lib/stores/editSession.ts';
 import { folderMinCells } from '#lib/layout/geometry.ts';
 import { selectedNodes, ticking } from '#lib/stores/nodeSelection.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, p, cells, home, other
 } from '#lib/components/editor/editorTestKit.ts';
@@ -114,8 +115,14 @@ describe('editorActions', () => {
     expect(at).toEqual([p(4, 0), p(6, 0)]);
   });
 
-  it('tiles need a name and an allowed URL (notes need no URL)', () => {
-    expect(tileProblem({ name: 'x', link: { url: 'javascript:alert(1)', statusCheck: false } })).toMatch(/URL/);
+  it('tiles need a name and an address HOPS can open (notes need none), refused in the tile dialog\'s own words (A26-10)', () => {
+    for (const url of ['javascript:alert(1)', 'not an address', 'http//nas.lan', '']) {
+      const why = tileProblem({ name: 'x', link: { url, statusCheck: false } });
+      expect(why).toBe(linkUrlProblem(url));
+      expect(why).not.toMatch(/URL/);
+    }
+    expect(tileProblem({ name: 'x', link: { url: 'javascript:alert(1)', statusCheck: false } }))
+      .toBe('Enter a valid address (http, https, ftp, ssh or mailto), e.g. http://192.168.1.1');
     expect(tileProblem({ name: 'x', link: { url: 'https://ok.test', statusCheck: false } })).toBeNull();
     expect(tileProblem({ name: 'x', kind: 'note' })).toBeNull();
     expect(tileProblem({ name: ' ', link: { url: 'https://ok.test', statusCheck: false } })).toMatch(/name/);

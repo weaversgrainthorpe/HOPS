@@ -35,7 +35,7 @@ import { folderNavFor, forgetFolderMemory, revealItemPage } from '#lib/stores/fo
 import { closeMovedOpen, inPlacePagesFor } from '#lib/stores/openInPlace.ts';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
-import { isValidUrl } from '#lib/utils/url.ts';
+import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
 import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
 import { newItemWords, showElsewhereAction, showNewCopies, showSafely } from './showCopies';
@@ -273,13 +273,10 @@ function freshId(kind: 'tile' | 'folder'): string {
   throw new TreeOpError("HOPS couldn't add that just now. Try again.");
 }
 
-/** A link tile needs a URL (a note and a remote script tile need none; the remote script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
+/** A link tile needs an address (a note and a remote script tile need none; the remote script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, in the tile dialog's words, or null. */
 export function tileProblem(t: Partial<TileItem>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
-  if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.link?.url ?? ''))) {
-    return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
-  }
-  return null;
+  return t.kind === 'note' || t.kind === 'script' ? null : linkUrlProblem(t.link?.url);
 }
 
 /**
