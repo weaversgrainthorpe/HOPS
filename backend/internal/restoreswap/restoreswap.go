@@ -284,10 +284,9 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 	return RestoreResult{Outcome: OutcomeApplied, JournalLeft: left}, nil
 }
 
-// finishApplied marks the journal applied, then removes the aside files and
-// the journal. If the journal can't be marked, HOPS must not start: opening
-// the restored DB would change it, and the next start could no longer prove
-// it is the restored file, leaving the originals unresolvable.
+// finishApplied marks the journal applied, then tidies up (tidyApplied). If the journal can't be marked, HOPS must not
+// start: opening the restored DB would change it, and the next start could no longer prove it is the restored file,
+// leaving the originals unresolvable.
 func finishApplied(dbPath, sum string) (string, error) {
 	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: StateApplied}); err != nil {
 		return "", unsafeStart(dbPath, "the restored data is in place, but HOPS couldn't note that the restore is finished", err,
@@ -296,6 +295,12 @@ func finishApplied(dbPath, sum string) (string, error) {
 	if crashed("mark-applied") {
 		return "", ErrSimulatedCrash
 	}
+	return tidyApplied(dbPath)
+}
+
+// tidyApplied removes the aside files, then the journal, of a restore whose journal says "applied"; left is why one of
+// them is still there.
+func tidyApplied(dbPath string) (left string, err error) {
 	for _, suf := range dbFileSuffixes {
 		if err := removeFile(dbPath + preApplySuffix + suf); err != nil && !os.IsNotExist(err) {
 			// Journal stays "applied": the next start removes them.
@@ -498,8 +503,9 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 			return RestoreResult{}, true, unsafeStart(dbPath, "the journal says it was applied but there is no database", nil)
 		}
 		// The restored database was in place at an earlier start; only its tidying up was left (a file that couldn't
-		// be removed then, say): no news.
-		left, err := finishApplied(dbPath, j.StageSHA256)
+		// be removed then, say): no news. The journal says so already, so it isn't written again (a full disk must not
+		// stop HOPS on sound data).
+		left, err := tidyApplied(dbPath)
 		return RestoreResult{JournalLeft: left}, true, err
 	}
 

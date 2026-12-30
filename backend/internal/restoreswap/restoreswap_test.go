@@ -828,6 +828,31 @@ func TestAFinishedRestoreWithAFileLeftIsntToldAsInterrupted(t *testing.T) {
 	}
 }
 
+// A finished restore's note isn't written again (R20-2): the journal already says "applied", so with a replaced file left
+// and a journal that can't be written (a full disk, say), HOPS starts on the restored data, which is sound.
+func TestAFinishedRestoreIsTidiedUpWithoutWritingItsNoteAgain(t *testing.T) {
+	dbPath := restoreFixture(t)
+	aside := dbPath + preApplySuffix + "-wal"
+	letGo := stuckFor(t, aside)
+	if res, err := recoverAndApply(dbPath); err != nil || res.Outcome != OutcomeApplied {
+		t.Fatalf("the start that applied it: %+v, %v", res, err)
+	}
+	if err := os.Mkdir(RestoreJournalTempPath(dbPath), 0o700); err != nil { // the journal can't be written
+		t.Fatal(err)
+	}
+	res, err := recoverAndApply(dbPath)
+	if err != nil || res.Outcome != OutcomeNone || !strings.Contains(res.JournalLeft, "held open") {
+		t.Fatalf("the next start: %+v, %v; want HOPS to run, and the file still left said", res, err)
+	}
+	letGo()
+	if res, err = recoverAndApply(dbPath); err != nil || res != (RestoreResult{}) || len(asideFiles(dbPath)) != 0 {
+		t.Fatalf("once it can be deleted: %+v, %v, left %v", res, err, asideFiles(dbPath))
+	}
+	if v := configValue(t, dbPath); !strings.Contains(v, "restored") {
+		t.Fatalf("data %s", v)
+	}
+}
+
 // The can't-start page says a refusal in plain words, with the raw errors in HOPS's log alone (A20-6; R4): What is what
 // the page shows, Msg is the log's.
 func TestARefusalShowsNoRawErrors(t *testing.T) {
