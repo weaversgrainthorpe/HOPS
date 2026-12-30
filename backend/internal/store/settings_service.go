@@ -56,7 +56,7 @@ type Settings struct {
 // All is every setting, in the definitions' order.
 func (s *Settings) All() []SettingValue { return append([]SettingValue(nil), s.list...) }
 
-// Get is one setting; false for a key with no column (a list, syslog's On/Off, or no such setting).
+// Get is one setting; false for a key with no column (a list, or no such setting).
 func (s *Settings) Get(key string) (SettingValue, bool) {
 	i, ok := s.byKey[key]
 	if !ok {
@@ -121,8 +121,6 @@ const (
 		"HOPS from Settings › Global settings"
 	settingFault = "couldn't save the setting, nothing was changed. " + plainerr.FaultInHOPS + ". If it keeps " +
 		"happening, reinstall this release"
-	syslogSwitchWords = "Syslog is On while a server is set: type your syslog server's name or address in Server " +
-		"to turn it on, or clear Server to turn it off."
 	duplicateProxy = "%s is in the list twice. Remove one of them."
 	duplicateName  = "The name %s is in the list twice. Remove one of them."
 	// sameNetwork: the second spelling, then the first.
@@ -271,10 +269,6 @@ func settingArg(d settings.Definition, v string) (any, error) {
 
 // settingFor is a key's column and definition, or why it can't be set as one.
 func settingFor(key string) (string, settings.Definition, error) {
-	if key == settings.KeySyslogEnabled {
-		return "", settings.Definition{}, &Refused{What: syslogSwitchWords,
-			Technical: key + ": decision 4, syslog is On exactly when syslog_server is set"}
-	}
 	col, ok := settingColumns[key]
 	d, known := definitionFor(key)
 	if !ok || !known {

@@ -6,19 +6,16 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The test reader refuses what the real settings refuse: a list or syslog's old On/Off read as a value,
+// The test reader refuses what the real settings refuse: a list read as a value,
 // and a subscription to anything that is neither a setting with a value nor a list.
 func TestReaderPanicsWhereTheRealSettingsDo(t *testing.T) {
 	r := New()
 	for name, call := range map[string]func(){
-		"Text of syslog's old On/Off":      func() { r.Text(settings.KeySyslogEnabled) },
-		"Bool of syslog's old On/Off":      func() { r.Bool(settings.KeySyslogEnabled) },
-		"Text of the trusted proxies":      func() { r.Text(settings.KeyProxyTrustedCIDRs) },
-		"Text of the certificates":         func() { r.Text(settings.KeySyslogCertificate) },
-		"Subscribe to syslog's old On/Off": func() { r.Subscribe(settings.KeySyslogEnabled, func() {}) },
-		"Text of no setting":               func() { r.Text("no.such_setting") },
-		"Subscribe to no setting":          func() { r.Subscribe("no.such_setting", func() {}) },
-		"Int of a choice":                  func() { r.Int(settings.KeyLogLevel) },
+		"Text of the trusted proxies": func() { r.Text(settings.KeyProxyTrustedCIDRs) },
+		"Text of the certificates":    func() { r.Text(settings.KeySyslogCertificate) },
+		"Text of no setting":          func() { r.Text("no.such_setting") },
+		"Subscribe to no setting":     func() { r.Subscribe("no.such_setting", func() {}) },
+		"Int of a choice":             func() { r.Int(settings.KeyLogLevel) },
 	} {
 		func() {
 			defer func() {

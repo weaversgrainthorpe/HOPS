@@ -55,7 +55,6 @@ var settingsElsewhere = map[string]string{
 	settings.KeyProxyTrustedCIDRs: "a list: one row each in trusted_proxies",
 	settings.KeyServerOtherNames:  "a list: one row each in host_names",
 	settings.KeySyslogCertificate: "a list: one row each in syslog_certificates",
-	settings.KeySyslogEnabled:     "decision 4: syslog is On exactly when syslog_server is set",
 }
 
 // helpersAddress is the settings table's one column with no definition: the address the HOPS

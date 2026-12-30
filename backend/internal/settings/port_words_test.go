@@ -18,15 +18,6 @@ func TestPortSaysWhichNumbersToPick(t *testing.T) {
 	}
 }
 
-// HOPS hides only the secrets it recognises (internal/logbuf), so this never says that none is sent (Task 8.24).
-// SECURITY.md, Logs, and Settings › Logs say the same.
-func TestSyslogSaysThatAPasswordCanSlipThrough(t *testing.T) {
-	const want = " HOPS hides the passwords and keys it recognises before it sends a line, but one in an unusual place can slip through. "
-	if d, ok := Lookup(KeySyslogEnabled); !ok || !strings.Contains(d.Description, want) || strings.Contains(d.Description, "never sent") {
-		t.Errorf("Send logs to a syslog server:\ngot  %s\nwant %s", d.Description, want)
-	}
-}
-
 // Over TCP or TLS a syslog server that is switched off, or loses its network, sends no goodbye, so HOPS can take many
 // minutes to notice, and what it sent until then is lost: the setting said only "a line sent just as the server stops"
 // could be (A19-4). Each line is in HOPS's own log whatever happens on the way.

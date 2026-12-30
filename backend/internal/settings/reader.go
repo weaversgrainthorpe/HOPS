@@ -32,9 +32,8 @@ func IsList(key string) bool {
 	return key == KeyProxyTrustedCIDRs || key == KeySyslogCertificate || key == KeyServerOtherNames
 }
 
-// HasValue: key is a setting a Reader answers with Text, Int or Bool: every setting except the three lists
-// and syslog's old On/Off (sending is On exactly while a server is saved, so it holds no value of its own).
+// HasValue: key is a setting a Reader answers with Text, Int or Bool: every setting except the three lists.
 func HasValue(key string) bool {
 	_, ok := defByKey[key]
-	return ok && !IsList(key) && key != KeySyslogEnabled
+	return ok && !IsList(key)
 }

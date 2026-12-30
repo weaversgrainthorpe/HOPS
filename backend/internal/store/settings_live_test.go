@@ -256,7 +256,6 @@ func TestLiveSettings_AKeyWithNoColumnPanics(t *testing.T) {
 	l := openLive(t)
 	for name, read := range map[string]func(){
 		"Int of a list":       func() { l.Int(settings.KeyProxyTrustedCIDRs) },
-		"Bool of the switch":  func() { l.Bool(settings.KeySyslogEnabled) },
 		"Text of no setting":  func() { l.Text("no.such_setting") },
 		"Int of a choice":     func() { l.Int(settings.KeyLogLevel) },
 		"Subscribe to no key": func() { l.Subscribe("no.such_setting", func() {}) },

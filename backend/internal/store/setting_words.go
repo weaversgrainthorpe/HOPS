@@ -1,6 +1,10 @@
 package store
 
-import "github.com/weaversgrainthorpe/HOPS/internal/settings"
+import (
+	"maps"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
 
 // The words for each setting and each choice: the ONE list. The Settings page's rows are named from it
 // (generated into the browser's lib/generated/settings.ts by twinsgen), and so is the upgrade's listing
@@ -38,7 +42,6 @@ var settingLabels = map[string]string{
 	"discovery.max_parallel_probes":      "Devices scanned at once",
 	"discovery.per_host_timeout_seconds": "Time per port",
 	"discovery.max_scan_minutes":         "Longest scan",
-	"syslog.enabled":                     "Send logs",
 	"syslog.server":                      "Server",
 	"syslog.port":                        "Port",
 	"syslog.protocol":                    "Protocol",
@@ -67,17 +70,8 @@ func SettingLabel(key string) string {
 }
 
 // PageSettingLabels is the label of every setting that has a row on Settings › Global settings (a
-// setting with a column, or one of the three lists), by key. Syslog's old On/Off has none: its label is
-// kept above only for the upgrade's listing.
-func PageSettingLabels() map[string]string {
-	out := map[string]string{}
-	for k, v := range settingLabels {
-		if subscribable(k) {
-			out[k] = v
-		}
-	}
-	return out
-}
+// setting with a column, or one of the three lists), by key.
+func PageSettingLabels() map[string]string { return maps.Clone(settingLabels) }
 
 // PageChoiceWords is the words of each choice of every setting with a list of choices, by key then
 // stored value. The date style has none here: the page shows each as the time now in that style.

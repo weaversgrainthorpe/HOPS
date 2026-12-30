@@ -136,7 +136,6 @@ const (
 	KeyDisplayDateStyle             = "display.date_style"
 	KeyTimeZone                     = "time.zone"
 	KeyBackupCount                  = "backup.count"
-	KeySyslogEnabled                = "syslog.enabled"
 	KeySyslogServer                 = "syslog.server"
 	KeySyslogPort                   = "syslog.port"
 	KeySyslogProtocol               = "syslog.protocol"
@@ -393,13 +392,6 @@ var Definitions = []Definition{
 	// Send logs to a syslog server (Task 128): off by default; HOPS sends only
 	// to the server typed here (internal/syslogsend). Every change applies at
 	// once (main subscribes to each key).
-	{
-		Key: KeySyslogEnabled, Type: "bool", Default: "false",
-		Description: "On: HOPS also sends each log line to your own syslog server (Server, below), as well as keeping it in " +
-			"Settings › Logs. Off: HOPS sends its log nowhere. HOPS hides the passwords and keys it recognises " +
-			"before it sends a line, but one in an unusual place can slip through. Settings › Logs shows whether sending works. " +
-			"Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone.",
-	},
 	{
 		Key: KeySyslogServer, Type: "host", Default: "",
 		Description: "Your syslog server's name or address, e.g. 192.168.1.5 or syslog.example.lan (OPNsense or pfSense: the " +

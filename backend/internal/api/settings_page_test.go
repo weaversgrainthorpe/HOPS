@@ -213,7 +213,6 @@ func TestSettingRefusalWords(t *testing.T) {
 		{settings.KeyBackupCount, "", ""},
 		{settings.KeyProxyTrustedCIDRs, "192.0.2.9 is in the list twice. Remove one of them.", "192.0.2.9 is in the list twice. Remove one of them."},
 		{settings.KeySyslogCertificate, "Certificate 2: That isn't a certificate.", "Certificate 2: That isn't a certificate."},
-		{settings.KeySyslogEnabled, "Syslog is On while a server is set.", "Syslog is On while a server is set."},
 	} {
 		if got := settingRefusalWords(tc.key, tc.plain); got != tc.want {
 			t.Errorf("%s %q:\n got %s\nwant %s", tc.key, tc.plain, got, tc.want)

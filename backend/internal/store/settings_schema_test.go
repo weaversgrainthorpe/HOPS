@@ -81,12 +81,12 @@ func TestSettingsLimitsEqualTheDefinitions(t *testing.T) {
 		n++
 		checkLimits(t, db, "settings", col, d)
 	}
-	// 37 definitions: 34 columns; the trusted proxies and the syslog certificates are lists in their own
-	// tables; syslog's On/Off is "a server is set" (decision 4).
+	// 37 definitions: 34 columns; the trusted proxies, the other names and the syslog certificates are lists in their
+	// own tables. (Syslog's On/Off is no setting: it is "a server is set", decision 4.)
 	if n != 34 {
 		t.Errorf("%d settings have a column, want 34 (the table's 35 less helpers_address)", n)
 	}
-	for _, k := range []string{settings.KeyProxyTrustedCIDRs, settings.KeySyslogCertificate, settings.KeySyslogEnabled} {
+	for _, k := range []string{settings.KeyProxyTrustedCIDRs, settings.KeySyslogCertificate, settings.KeyServerOtherNames} {
 		if settingsElsewhere[k] == "" {
 			t.Errorf("setting %s should say where it went instead of a column", k)
 		}

@@ -211,11 +211,6 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 		}
 	}
 	// Syslog has no On/Off of its own: it is On exactly while a server is saved, and the answer says which.
-	for _, s := range list {
-		if s.Key == settings.KeySyslogEnabled {
-			t.Error("the old On/Off switch is still listed")
-		}
-	}
 	syslogOn := func() bool {
 		t.Helper()
 		req := authedRequest("GET", "/api/settings", nil, session, csrf)
@@ -229,10 +224,6 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 	}
 	if syslogOn() {
 		t.Fatal("no server saved, yet syslog is On")
-	}
-	if w := putSetting(t, router, session, csrf, settings.KeySyslogEnabled, "true"); w.Code != http.StatusBadRequest ||
-		!strings.Contains(w.Body.String(), "Syslog is On while a server is set") {
-		t.Fatalf("the old switch: %d %s", w.Code, w.Body.String())
 	}
 	if w := putSetting(t, router, session, csrf, settings.KeySyslogServer, "logs.example.lan"); w.Code != http.StatusOK || !syslogOn() {
 		t.Fatalf("a server saved: %d %s, on %v", w.Code, w.Body.String(), syslogOn())
