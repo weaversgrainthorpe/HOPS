@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"slices"
@@ -154,5 +155,29 @@ func TestImportSecretsNameTheDashboardAsItIsHereNow(t *testing.T) {
 	}
 	if want := []string{"dashboard Home (2) on Home (2)", "tile Plex on Home (2)", "tile NAS on Lab"}; !slices.Equal(said, want) {
 		t.Errorf("said %q, want %q", said, want)
+	}
+}
+
+// A file with an empty tab, or an empty tile on a tab or in a folder (changed by hand, or damaged), is refused as a
+// damaged file at the preview and at the import, never a crash (A04-5).
+func TestImportRefusesAnEmptyTabOrTile(t *testing.T) {
+	f := newExportFixture(t)
+	for what, empty := range map[string]func(d *Dashboard){
+		"a tab":              func(d *Dashboard) { d.Tabs = append(d.Tabs, nil) },
+		"a tile on a tab":    func(d *Dashboard) { d.Tabs[0].Items = append(d.Tabs[0].Items, nil) },
+		"a tile in a folder": func(d *Dashboard) { d.Tabs[0].Items[2].Folder.Items = append(d.Tabs[0].Items[2].Folder.Items, nil) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			file := f.export(t, ExportScope{DashboardID: "d"}).File
+			empty(file.Dashboards[0])
+			b := fileBytes(t, file)
+			db, p := created(t), newPictures(t)
+			_, err := ImportFilePreview(context.Background(), db, b)
+			var r *Refused
+			if !errors.As(err, &r) || r.What != importDamaged {
+				t.Errorf("the preview said %v, want that the file is damaged", err)
+			}
+			refusedImport(t, db, p, b, importDamaged)
+		})
 	}
 }

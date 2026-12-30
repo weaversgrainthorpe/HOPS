@@ -678,9 +678,6 @@ func pictureRefs(d *Dashboard) []string {
 	}
 	bg(d.Background)
 	for _, t := range d.Tabs {
-		if t == nil {
-			continue
-		}
 		icon(t.Icon)
 		bg(t.Background)
 	}

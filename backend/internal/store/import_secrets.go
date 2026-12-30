@@ -70,9 +70,6 @@ func stripImportSecrets(file *Export, old *oldImport) ImportSecrets {
 		var items func([]*Item)
 		items = func(list []*Item) {
 			for _, it := range list {
-				if it == nil {
-					continue
-				}
 				if it.Link != nil {
 					p := SecretPlace{Dashboard: d.Name, Kind: "tile", Name: it.Name, index: i}
 					it.Link.URL, p.Address = stripNamed(it.Link.URL)
@@ -87,9 +84,7 @@ func stripImportSecrets(file *Export, old *oldImport) ImportSecrets {
 			}
 		}
 		for _, t := range d.Tabs {
-			if t != nil {
-				items(t.Items)
-			}
+			items(t.Items)
 		}
 	}
 	return s

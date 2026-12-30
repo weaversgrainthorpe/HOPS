@@ -524,8 +524,8 @@ func readExport(b []byte) (*Export, error) {
 		return nil, importRefused(importEmpty, "no dashboards")
 	}
 	for _, d := range file.Dashboards {
-		if d == nil {
-			return nil, importRefused(importDamaged, "an empty dashboard")
+		if d == nil || slices.ContainsFunc(d.Tabs, func(t *Tab) bool { return t == nil || holdsEmpty(t.Items) }) {
+			return nil, importRefused(importDamaged, "an empty dashboard, tab or item")
 		}
 		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
@@ -542,6 +542,11 @@ func readExport(b []byte) (*Export, error) {
 		}
 	}
 	return &file, nil
+}
+
+// holdsEmpty is whether one of items, at any depth, is empty (null in the file, which HOPS never writes).
+func holdsEmpty(items []*Item) bool {
+	return slices.ContainsFunc(items, func(it *Item) bool { return it == nil || it.Folder != nil && holdsEmpty(it.Folder.Items) })
 }
 
 // builtInFits gives a built-in's name from the file a save's checks (EditEntry's CleanName), cleaned as a save keeps
@@ -599,7 +604,7 @@ func namesTooLong(d *Dashboard) []Change {
 		out = append(out, Change{Kind: ChangeNameTooLong, Field: "name", Place: Place{Kind: PlaceDashboard, Dashboard: d.Name}})
 	}
 	for _, t := range d.Tabs {
-		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
+		if utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
 			out = append(out, Change{Kind: ChangeNameTooLong, Field: "name",
 				Place: Place{Kind: PlaceTab, Dashboard: d.Name, Tab: t.Name}})
 		}
@@ -1230,9 +1235,6 @@ func (im *importer) freshIDs(d *Dashboard) error {
 		return err
 	}
 	for _, t := range d.Tabs {
-		if t == nil {
-			return importRefused(importDamaged, "an empty tab")
-		}
 		if t.ID, err = newNodeID("tab"); err != nil {
 			return err
 		}
