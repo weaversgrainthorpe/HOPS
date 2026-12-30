@@ -27,12 +27,12 @@ type Replaced struct {
 // The refusals of Replace picture (in words for both kinds: a background is never a "picture" in its words, owner
 // 2026-11-21, Task 112).
 func replaceSamePicture(l pictureList, name string) string {
-	return fmt.Sprintf("that file is already what %q shows, so nothing was changed. Choose another file", trunc(name))
+	return "that file is already what " + quotedText(name) + " shows, so nothing was changed. Choose another file"
 }
 
 func replaceTakenPicture(l pictureList, other, name string) string {
-	return fmt.Sprintf("that file is already your %s %q, so %q can't show it too: nothing was changed. Use %q where you want "+
-		"it, or choose another file", singular(l), trunc(other), trunc(name), trunc(other))
+	return fmt.Sprintf("that file is already your %s %s, so %s can't show it too: nothing was changed. Use %[2]s where you want "+
+		"it, or choose another file", singular(l), quotedText(other), quotedText(name))
 }
 
 func singular(l pictureList) string { return strings.TrimSuffix(l.table, "s") }

@@ -612,7 +612,7 @@ func (dc DatabaseCheck) checkLayout(ctx context.Context, db *sql.DB, emit func(d
 			slog.Warn("database check: an item stored incomplete", "component", "backup", "detail",
 				fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind))
 			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: placeOf(names, it.ID, d), Text: "This " + kindWord(it.Kind) +
-				" is stored incomplete, so HOPS can't show the dashboard " + fmt.Sprintf("%q", nameOr(d.Name)) +
+				" is stored incomplete, so HOPS can't show the dashboard " + quotedText(nameOr(d.Name)) +
 				" or save a change to it. To put it right, " + restoreBefore + "."})
 		}
 		dc.dashboard(d, names, st, emit, counts, use)
@@ -911,7 +911,7 @@ func loopsWords(names *layoutNames, lost []string) string {
 		}
 		var ns []string
 		for _, id := range loop {
-			ns = append(ns, fmt.Sprintf("%q", nameOr(names.items[id].name)))
+			ns = append(ns, quotedText(nameOr(names.items[id].name)))
 		}
 		sort.Strings(ns)
 		if len(ns) == 1 {

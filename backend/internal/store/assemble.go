@@ -305,8 +305,8 @@ FROM tree JOIN items i ON i.id = tree.id
 			continue
 		}
 		if !whole {
-			return &Failure{What: fmt.Sprintf("couldn't show the dashboard %q: its %s %q is stored incomplete, so the dashboard "+
-				"is damaged. Restore a backup from Settings › Backups", nameOr(d.Name), kindWord(it.Kind), nameOr(it.Name)),
+			return &Failure{What: fmt.Sprintf("couldn't show the dashboard %s: its %s %s is stored incomplete, so the dashboard "+
+				"is damaged. Restore a backup from Settings › Backups", quotedText(nameOr(d.Name)), kindWord(it.Kind), quotedText(nameOr(it.Name))),
 				Technical: fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind)}
 		}
 		if !r.tab.Valid && (r.fW.Valid || r.nW.Valid) {

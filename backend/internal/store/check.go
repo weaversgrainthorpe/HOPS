@@ -267,7 +267,7 @@ func dashWhere(d *Dashboard) string {
 	if strings.TrimSpace(d.Name) == "" {
 		return "the dashboard"
 	}
-	return fmt.Sprintf("the dashboard %q", trunc(d.Name))
+	return "the dashboard " + quotedText(d.Name)
 }
 
 func (c *checker) dashboard(d *Dashboard) {
@@ -862,7 +862,7 @@ func schemaCol(table, column string) (Col, bool) {
 
 // Where words: a thing named by its name, never its id.
 
-func tabWhere(t *Tab) string { return fmt.Sprintf("the %q tab", nameOr(t.Name)) }
+func tabWhere(t *Tab) string { return "the " + quotedText(nameOr(t.Name)) + " tab" }
 
 // itemWhere names a tile or folder with its folder, when it is inside one (b4w B4: a tile in a folder was named by its
 // tab alone), and its tab: `the tile "A" in the folder "Media" on the "Main" tab`. folder is the one it is directly
@@ -870,9 +870,9 @@ func tabWhere(t *Tab) string { return fmt.Sprintf("the %q tab", nameOr(t.Name)) 
 func itemWhere(t *Tab, folder, it *Item) string {
 	in := ""
 	if folder != nil {
-		in = fmt.Sprintf(" in the folder %q", nameOr(folder.Name))
+		in = " in the folder " + quotedText(nameOr(folder.Name))
 	}
-	return fmt.Sprintf("the %s %q%s on the %q tab", kindWord(it.Kind), nameOr(it.Name), in, nameOr(t.Name))
+	return "the " + kindWord(it.Kind) + " " + quotedText(nameOr(it.Name)) + in + " on " + tabWhere(t)
 }
 
 // innermost is the folder an item is directly inside, from Walk's chain of folders; nil on the tab.

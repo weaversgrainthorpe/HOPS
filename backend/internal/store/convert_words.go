@@ -466,7 +466,7 @@ func whatField(field string) string {
 	if key, ok := dashboardOverrideKeys[field]; ok {
 		return "its " + quotedText(settingLabels[key]) + " setting"
 	}
-	return fmt.Sprintf("its setting %q", trunc(field))
+	return "its setting " + quotedText(field)
 }
 
 // pictureWhat names what a picture was to the thing: a background is a "background" (owner, 2026-11-21, Task 112).
@@ -495,7 +495,7 @@ func usedWhat(field string) string {
 // placeWords names a place: "the tile "Plex" in the folder "Media" on the "Home" tab of the dashboard
 // "Main"", "the background of …".
 func placeWords(p Place) string {
-	dash := fmt.Sprintf("the dashboard %q", nameOr(p.Dashboard))
+	dash := "the dashboard " + quotedText(nameOr(p.Dashboard))
 	var w string
 	switch p.Kind {
 	case "":
@@ -503,13 +503,13 @@ func placeWords(p Place) string {
 	case PlaceDashboard:
 		w = dash
 	case PlaceTab:
-		w = fmt.Sprintf("the %q tab of %s", nameOr(p.Tab), dash)
+		w = "the " + quotedText(nameOr(p.Tab)) + " tab of " + dash
 	default:
-		w = fmt.Sprintf("the %s %q", kindWord(p.Kind), nameOr(p.Name))
+		w = "the " + kindWord(p.Kind) + " " + quotedText(nameOr(p.Name))
 		if p.Folder != "" {
-			w += fmt.Sprintf(" in the folder %q", nameOr(p.Folder))
+			w += " in the folder " + quotedText(nameOr(p.Folder))
 		}
-		w += fmt.Sprintf(" on the %q tab of %s", nameOr(p.Tab), dash)
+		w += " on the " + quotedText(nameOr(p.Tab)) + " tab of " + dash
 	}
 	if p.Part == PartBackground || p.Part == PartColourBackground {
 		w = "the background of " + w
@@ -1396,7 +1396,8 @@ func upperFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-func quotedText(s string) string { return fmt.Sprintf("%q", trunc(s)) }
+// quotedText is a name or value in quotes in a message (plainerr.Quoted: as it was typed), cut short when it is long.
+func quotedText(s string) string { return plainerr.Quoted(trunc(s)) }
 
 func countOf(n int, what string) string { return counted.Words(n, what, what+"s") }
 

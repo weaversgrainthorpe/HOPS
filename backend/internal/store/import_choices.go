@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
@@ -517,30 +518,30 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 		switch c.Do {
 		case ImportAdd:
 			if m != nil {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("a dashboard called %q is already here. Choose "+
-					"Replace, Keep both or Skip for it, then import again", m.Name), "add with a match").conflict()
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("a dashboard called %s is already here. Choose "+
+					"Replace, Keep both or Skip for it, then import again", plainerr.Quoted(m.Name)), "add with a match").conflict()
 			}
 		case ImportReplace, ImportKeepBoth:
 			if m == nil {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("no dashboard here is called %q any more, so "+
-					"it can't be replaced or kept beside.", d.Name)+importCheckAgain, "no match").conflict()
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("no dashboard here is called %s any more, so "+
+					"it can't be replaced or kept beside.", plainerr.Quoted(d.Name))+importCheckAgain, "no match").conflict()
 			}
 			if m.ID != c.Target {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard called %q here isn't the one "+
-					"it was when the file was checked (it was changed or replaced since).", m.Name)+importCheckAgain,
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard called %s here isn't the one "+
+					"it was when the file was checked (it was changed or replaced since).", plainerr.Quoted(m.Name))+importCheckAgain,
 					"matched "+trunc(m.ID)+", not "+trunc(c.Target)).conflict()
 			}
 			if c.Do == ImportKeepBoth {
 				continue
 			}
 			if other, dup := replacing[m.ID]; dup {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("%q and %q in the file would both replace %q. "+
-					"Choose Replace for one only, then import again", other, d.Name, m.Name), "a dashboard replaced twice")
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("%s and %s in the file would both replace %s. "+
+					"Choose Replace for one only, then import again", plainerr.Quoted(other), plainerr.Quoted(d.Name), plainerr.Quoted(m.Name)), "a dashboard replaced twice")
 			}
 			replacing[m.ID] = d.Name
 			if m.Revision != c.Revision {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard %q was changed since the file "+
-					"was checked, so it wasn't replaced.", m.Name)+importCheckAgain,
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard %s was changed since the file "+
+					"was checked, so it wasn't replaced.", plainerr.Quoted(m.Name))+importCheckAgain,
 					fmt.Sprintf("checked at revision %d; the stored revision is %d", c.Revision, m.Revision)).conflict()
 			}
 			if im.opts.BeingEdited != nil {
@@ -552,8 +553,8 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 			// Its name is the file's from now on: a Keep both never takes it.
 			taken.AddDashboard(d.Name, m.Path)
 		default:
-			return nil, importRefused(importRefusedStart+fmt.Sprintf("%q isn't a choice HOPS knows for %q.", trunc(string(c.Do)),
-				d.Name)+importCheckAgain, "choice "+trunc(string(c.Do)))
+			return nil, importRefused(importRefusedStart+quotedText(string(c.Do))+" isn't a choice HOPS knows for "+
+				plainerr.Quoted(d.Name)+"."+importCheckAgain, "choice "+trunc(string(c.Do)))
 		}
 	}
 	// Add first, then Keep both, each in the file's order.

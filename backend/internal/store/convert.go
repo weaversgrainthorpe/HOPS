@@ -336,8 +336,8 @@ func unknownTextColour(v3 configdoc.Obj) *ConvertRefusal {
 		if node["kind"] == "folder" {
 			kind = "folder"
 		}
-		where := fmt.Sprintf("the %s %q on the %q tab of the dashboard %q", kind, nameOr(rawString(node, "name")),
-			nameOr(rawString(tab, "name")), nameOr(rawString(dash, "name")))
+		where := "the " + kind + " " + quotedText(nameOr(rawString(node, "name"))) + " on the " +
+			quotedText(nameOr(rawString(tab, "name"))) + " tab of " + rawDashWhere(dash)
 		r = convertRefusal(where, "its text colour isn't one HOPS 2 offered (Auto, Light or Dark), so HOPS can't tell "+
 			"how to show it", fmt.Sprintf("%q: textColor is %s", rawString(node, "id"), trunc(fmt.Sprintf("%q", fmt.Sprint(raw)))))
 		r.atImport = "To import it: in the HOPS the file came from, choose Auto, Light or Dark as that " + kind + "'s text " +
@@ -381,7 +381,7 @@ func layoutUpgradeRefusal(doc configdoc.Obj, le *configdoc.LayoutUpgradeError) *
 
 // rawDashWhere names a dashboard of the data, "Untitled" when it has no name.
 func rawDashWhere(d configdoc.Obj) string {
-	return fmt.Sprintf("the dashboard %q", nameOr(rawString(d, "name")))
+	return "the dashboard " + quotedText(nameOr(rawString(d, "name")))
 }
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2LayoutForTest replaces the HOPS

@@ -51,10 +51,11 @@ func itemUses(ctx context.Context, q querier, pick string, id any, place func(it
 			return nil, err
 		}
 		// Dashboard › tab › folder › tile (round 29): an item in a folder names the folder it is in.
-		item := fmt.Sprintf("the %s %q in the %q tab", kindWord(kind), nameOr(name), nameOr(tab))
+		item := "the " + kindWord(kind) + " " + quotedText(nameOr(name))
 		if inFolder {
-			item = fmt.Sprintf("the %s %q in the folder %q in the %q tab", kindWord(kind), nameOr(name), nameOr(folder), nameOr(tab))
+			item += " in the folder " + quotedText(nameOr(folder))
 		}
+		item += " in the " + quotedText(nameOr(tab)) + " tab"
 		out = append(out, use{Use{Dashboard: dash, Place: place(item, extra)}, dashID, showsPlainIcon(kind)})
 	}
 	return out, rows.Err()

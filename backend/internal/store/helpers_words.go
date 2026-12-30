@@ -55,12 +55,12 @@ func noHelper(id string) *HelperRefusal {
 }
 
 func noProtocolWords(computer string) string {
-	return fmt.Sprintf("HOPS didn't take the hello from %q, nothing was changed: it didn't say which link protocol "+
-		"it speaks. Update the HOPS helper on %q (Settings › HOPS helpers shows how)", nameOr(computer), nameOr(computer))
+	return fmt.Sprintf("HOPS didn't take the hello from %s, nothing was changed: it didn't say which link protocol "+
+		"it speaks. Update the HOPS helper on %[1]s (Settings › HOPS helpers shows how)", quotedText(nameOr(computer)))
 }
 
 func inUseWords(computer, uses string) string {
-	return fmt.Sprintf("couldn't remove the computer %q, nothing was changed: remote script tiles run on it: %s. On each "+
+	return fmt.Sprintf("couldn't remove the computer %s, nothing was changed: remote script tiles run on it: %s. On each "+
 		"dashboard, choose another computer for each of those tiles (in edit mode: the tile's Edit… › Computer), or "+
-		"delete them, then remove it", nameOr(computer), uses)
+		"delete them, then remove it", quotedText(nameOr(computer)), uses)
 }

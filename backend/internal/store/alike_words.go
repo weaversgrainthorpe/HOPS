@@ -53,9 +53,9 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 		if m, ok := countedWords(c, n); ok {
 			return m
 		}
-		if m := yourListNamedAlike.FindStringSubmatchIndex(w); m != nil {
-			what, quoted := w[m[2]:m[3]], w[m[4]:m[5]]
-			if m, ok := stepForSeveral(c, speakOfEach(c, w[:m[0]]+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+quoted+w[m[1]:])); ok {
+		if before, what, after, ok := yourListNamedAlike(c, w); ok {
+			if m, ok := stepForSeveral(c, speakOfEach(c, before+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+
+				quotedText(nameOr(textOf(c.Old)))+after)); ok {
 				return m
 			}
 		}
@@ -64,8 +64,16 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 }
 
 // yourListNamedAlike finds where a line names an entry of your lists ("your icon "router"", "your detector "Media
-// box"", "your background category "Trips""), so several named alike are named at once.
-var yourListNamedAlike = regexp.MustCompile(`your ((?:icon |background |Discovery )?category|icon|background|detector) ("[^"]*")`)
+// box"", "your background category "Trips""), so several named alike are named at once: what it is, and the words before
+// and after. The name is looked for as the line has it (c.Old), never by its quotes: a name can hold one.
+func yourListNamedAlike(c Change, w string) (before, what, after string, ok bool) {
+	m := regexp.MustCompile(`your ((?:icon |background |Discovery )?category|icon|background|detector) ` +
+		regexp.QuoteMeta(quotedText(nameOr(textOf(c.Old))))).FindStringSubmatchIndex(w)
+	if m == nil {
+		return "", "", "", false
+	}
+	return w[:m[0]], w[m[2]:m[3]], w[m[1]:], true
+}
 
 // lineSteps start the part of a line that says what to do, or that there is nothing to do.
 var lineSteps = []string{". Nothing", ". To ", ". If ", ". Once "}
