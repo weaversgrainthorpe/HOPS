@@ -76,7 +76,8 @@ function applyTheme(t: Theme) {
   applyThemePreset(savedPreset, getEffectiveMode(t));
 }
 
-function getEffectiveMode(t: Theme): 'light' | 'dark' {
+/** The light or dark a mode shows: its own, or for Auto the computer's setting. */
+export function getEffectiveMode(t: Theme): 'light' | 'dark' {
   if (t === 'auto') {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }

@@ -1,7 +1,7 @@
 // Theme settings previews as you click (owner, 2026-11-17): each mode or preset clicked is painted on the page
 // at once; Cancel, Escape, ×, a click outside and leaving the page put back exactly what was there; Save keeps
 // it; the stored theme changes only on Save.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -9,6 +9,7 @@ import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.t
 import { loadRecent, recordTileOpen, setRecentOn } from '#lib/utils/recentTiles.ts';
 import ThemePickerModal from './ThemePickerModal.svelte';
 import { theme, applyThemePreset, themeTokens } from '#lib/stores/theme.ts';
+import { themePresets } from '#lib/stores/themeColours.ts';
 
 const root = () => document.documentElement;
 const bg = () => root().style.getPropertyValue('--bg-primary');
@@ -98,6 +99,50 @@ describe('Theme settings: preview as you click', () => {
     expect(bg()).toBe(themeTokens('forest', 'dark')!['--bg-primary']);
     expect(localStorage.getItem('hops_theme_preset')).toBe('forest');
   });
+});
+
+// Each preset's strip is a picture of the theme: the colours the page gets, in the light or dark it will be shown in.
+describe('Theme settings: the colour strips', () => {
+  const strip = (name: string) => {
+    const card = [...document.querySelectorAll('.preset-card')].find((c) => c.querySelector('.preset-name')?.textContent?.trim() === name)!;
+    return [...card.querySelectorAll<HTMLElement>('.preview-color')].map((e) => e.style.background || e.style.backgroundColor);
+  };
+  const css = (colour: string) => {
+    const e = document.createElement('i');
+    e.style.background = colour;
+    return e.style.background;
+  };
+  const NAMES = { default: 'Default', metallic: 'Metallic', modern: 'Modern', subtle: 'Subtle', cyberpunk: 'Cyberpunk', sunset: 'Sunset', ocean: 'Ocean', forest: 'Forest' };
+  function expectStrips(mode: 'light' | 'dark') {
+    // Every preset HOPS has is offered, once.
+    expect(Object.keys(themePresets)).toEqual(Object.keys(NAMES));
+    expect(document.querySelectorAll('.preset-card')).toHaveLength(Object.keys(NAMES).length);
+    for (const [id, name] of Object.entries(NAMES)) {
+      const p = themePresets[id];
+      const c = p[mode];
+      expect(strip(name), `${name}, ${mode}`).toEqual((p.gradient ? [c.accent] : [c.primary, c.secondary, c.accent]).map(css));
+    }
+  }
+
+  for (const mode of ['dark', 'light'] as const) {
+    it(`${mode}: every strip shows the preset's own colours`, async () => {
+      open();
+      await fireEvent.click(screen.getByRole('radio', { name: mode === 'dark' ? /^Dark/ : /^Light/ }));
+      expectStrips(mode);
+    });
+  }
+
+  for (const computer of ['light', 'dark'] as const) {
+    it(`Auto on a computer set to ${computer}: the ${computer} colours`, async () => {
+      const real = window.matchMedia;
+      onTestFinished(() => void (window.matchMedia = real));
+      window.matchMedia = ((q: string) => ({ ...real(q), matches: computer === 'dark' && q === '(prefers-color-scheme: dark)' })) as typeof window.matchMedia;
+      open();
+      await fireEvent.click(screen.getByRole('radio', { name: /^Auto/ }));
+      expect(root().getAttribute('data-theme')).toBe(computer);
+      expectStrips(computer);
+    });
+  }
 });
 
 // As in every other set of choices in HOPS (the browser's own radio buttons): an arrow key moves the focus with the
