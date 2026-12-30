@@ -304,24 +304,6 @@ func run() bool {
 	apiRouter.SetVersionCheckClient(updatecheck.DefaultClient())
 	defer apiRouter.Stop()
 
-	// A restart from Settings › Global settings › Restart HOPS changes no data: no start-up backup,
-	// so clicking it never pushes older automatic backups out by rotation.
-	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
-	if fromSettings {
-		if restored.applied() {
-			// The waiting restore was applied by this restart (its safety backup was taken when it was staged).
-			slog.Info("restarted from Settings (Restart HOPS): applied the waiting restore; no start-up backup", "component", "backup")
-		} else {
-			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
-		}
-	}
-	// The start-up backup (chooseStartBackup), made in the background and shown on Settings › Backups if it fails.
-	backups := store.SharedBackups(storeDB, cfg.DataDir)
-	if chooseStartBackup(fromSettings, backups) == startBackupMake {
-		backups.MarkStartupPending()
-		go makeStartBackup(backups)
-	}
-
 	// Configure HTTP server. Port, Listen on and the timeouts come from
 	// settings — changing them in the GUI applies after a restart (the
 	// server has already bound by the time a setting change would arrive).
@@ -335,6 +317,27 @@ func run() bool {
 		os.Exit(1)
 	}
 	serviceListens()
+
+	// A restart from Settings › Global settings › Restart HOPS changes no data: no start-up backup,
+	// so clicking it never pushes older automatic backups out by rotation.
+	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
+	if fromSettings {
+		if restored.applied() {
+			// The waiting restore was applied by this restart (its safety backup was taken when it was staged).
+			slog.Info("restarted from Settings (Restart HOPS): applied the waiting restore; no start-up backup", "component", "backup")
+		} else {
+			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
+		}
+	}
+	// The start-up backup (chooseStartBackup), made in the background and shown on Settings › Backups if it fails. Only now
+	// that HOPS listens: a service whose HOPS can't is started again and again, and each start would add a copy of the same
+	// data and clean an older backup away.
+	backups := store.SharedBackups(storeDB, cfg.DataDir)
+	if chooseStartBackup(fromSettings, backups) == startBackupMake {
+		backups.MarkStartupPending()
+		go makeStartBackup(backups)
+	}
+
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
