@@ -78,7 +78,7 @@ func TestTheDetectorsListMergesYourChangesIntoTheBuiltIns(t *testing.T) {
 
 	// The changed one shows your copy, with HOPS's built-in as it is now beside it (Compare).
 	c := listedDetector(t, got, changed)
-	if !c.Changed || c.OutOfDate || c.Unknown || c.ID != copyID || c.Name != "Pi-hole mine" ||
+	if !c.Changed || c.OutOfDate || c.ID != copyID || c.Name != "Pi-hole mine" ||
 		!reflect.DeepEqual(c.Ports, []int{443, 8080, 9000}) || !reflect.DeepEqual(c.Rules["cert-name"], []string{"myapp.example.lan"}) {
 		t.Errorf("changed built-in = %+v", c)
 	}
@@ -173,25 +173,6 @@ VALUES (?, 'Mine', 'high', 1, ?, 1, 1)`, key, old[key])
 	}
 }
 
-// A changed built-in this HOPS doesn't have (stored by a later release) is listed, marked, never dropped.
-func TestTheDetectorsListShowsAChangedBuiltInThisHOPSDoesntHave(t *testing.T) {
-	ctx := context.Background()
-	db := created(t)
-	mustExec(t, db, `INSERT INTO detectors (builtin_key, name, confidence, changed, based_on_fingerprint, created_at, updated_at)
-VALUES ('core/from-the-future', 'Future', 'high', 1, '0123456789abcdef', 1, 1)`)
-	got, err := ReadDetectorList(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := listedDetector(t, got, "core/from-the-future")
-	if !f.BuiltIn || !f.Changed || !f.Unknown || !f.OutOfDate || f.BuiltInNow != nil || f.AnyPort || f.Name != "Future" {
-		t.Errorf("unknown built-in = %+v", f)
-	}
-	if last := got.Detectors[len(got.Detectors)-1]; last.Ref != "core/from-the-future" {
-		t.Errorf("last row %q, want the unknown built-in after HOPS's own", last.Ref)
-	}
-}
-
 // Lists are [] never null (the old TestListBundledHasEmptyArraysNotNull): every rule kind is sent.
 func TestTheDetectorsListSendsEmptyListsNotNull(t *testing.T) {
 	ctx := context.Background()
@@ -225,7 +206,7 @@ func TestTheDetectorsListSendsEmptyListsNotNull(t *testing.T) {
 	if !strings.Contains(string(raw), `"icons":[]`) {
 		t.Errorf("no detector points at an icon of yours, but icons isn't []: %.200s", raw)
 	}
-	for _, k := range []string{"ref", "builtIn", "changed", "outOfDate", "unknown", "name", "icon", "category", "ports",
+	for _, k := range []string{"ref", "builtIn", "changed", "outOfDate", "name", "icon", "category", "ports",
 		"rules", "confidence", "enabled", "nothingToMatch", "anyPort"} {
 		if _, ok := wire.Detectors[0][k]; !ok {
 			t.Errorf("the wire has no %q", k)

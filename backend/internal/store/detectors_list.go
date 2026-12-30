@@ -12,8 +12,7 @@ import (
 
 // The Detectors page's list (3.7b step b11): one read of every detector, so the route is a thin handler. HOPS's
 // built-ins are read from HOPS (each shown as your copy when you changed it, with the built-in as it is now
-// beside it for Compare, or Off when you switched it off without changing it), then the built-ins you changed that
-// this HOPS doesn't have, then yours by name. A read that fails is an error, never a shorter list: a list of the
+// beside it for Compare, or Off when you switched it off without changing it), then yours by name. A read that fails is an error, never a shorter list: a list of the
 // built-ins alone would read as "no detectors of yours".
 
 // DetectorsAnswer is the Detectors page's list.
@@ -37,9 +36,7 @@ type ListedDetector struct {
 	Changed bool `json:"changed"`
 	// OutOfDate: your copy of a built-in that has changed since you changed it, or whose origin isn't known (Keep
 	// mine or Reset clears it).
-	OutOfDate bool `json:"outOfDate"`
-	// Unknown: your copy of a built-in this HOPS doesn't have (kept by a later release): shown, never dropped.
-	Unknown     bool   `json:"unknown"`
+	OutOfDate   bool   `json:"outOfDate"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// Icon and Category are pointers (scanfacts.Detector). A category this HOPS doesn't have shows as Other with
@@ -74,15 +71,13 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 	}
 	copies := map[string]Detector{}
 	off := map[string]bool{} // built-ins switched off without being changed: HOPS's own, shown Off
-	var yours, unknown []Detector
+	var yours []Detector
 	for _, d := range stored {
 		switch {
 		case d.BuiltinKey != "" && !d.Changed:
 			off[d.BuiltinKey] = true
 		case d.BuiltinKey == "":
 			yours = append(yours, d)
-		case d.Unknown:
-			unknown = append(unknown, d)
 		default:
 			copies[d.BuiltinKey] = d
 		}
@@ -101,9 +96,6 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 			row.BuiltInNow = &now
 		}
 		out.Detectors = append(out.Detectors, row)
-	}
-	for _, d := range unknown {
-		out.Detectors = append(out.Detectors, listedOf(d))
 	}
 	sort.SliceStable(yours, func(i, j int) bool {
 		a, b := strings.ToLower(yours[i].Name), strings.ToLower(yours[j].Name)
@@ -153,7 +145,7 @@ WHERE ic.id IN (SELECT icon_id FROM detectors WHERE icon_id IS NOT NULL) ORDER B
 // listedOf is d as the page lists it: a built-in from HOPS (BuiltInDefinitions), or a definition the tables hold.
 func listedOf(d Detector) ListedDetector {
 	l := ListedDetector{ID: d.ID, BuiltIn: d.BuiltinKey != "", Changed: d.Changed, OutOfDate: d.OutOfDate,
-		Unknown: d.Unknown, Name: d.Name, Description: d.Description, Icon: d.Icon, Category: d.Category,
+		Name: d.Name, Description: d.Description, Icon: d.Icon, Category: d.Category,
 		CategoryNote: detectorCategoryNote(d.Category), URLPath: d.URLPath, Confidence: d.Confidence,
 		Enabled: d.Enabled, Ports: append([]int{}, d.Ports...), Rules: map[string][]string{}, NothingToMatch: true,
 		AnyPort: d.BuiltinKey != "" && discovery.BundledAnyPort(d.BuiltinKey)}

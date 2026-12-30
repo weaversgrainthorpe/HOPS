@@ -690,7 +690,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 	}
 
 	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium'),
-  ('core/not-in-310', 'Gone (mine)', '[1]', 'medium')`)
+  ('core/hops', 'HOPS (mine)', '[1]', 'medium')`)
 	out = mustUpgradeOld(t, old, OldHOPS3)
 	var base string
 	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base != legacy["core/pihole"] {
@@ -698,8 +698,9 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 	}
 	// NC3 (controller, 2026-11-29): no record of what it was changed from is NULL, "origin not known": out of
 	// date, and said; never a made-up fingerprint.
+	// (core/hops: a built-in 3.1.0 didn't have, so there is none for it.)
 	var unknown sql.NullString
-	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/not-in-310'`).Scan(&unknown); err != nil || unknown.Valid {
+	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/hops'`).Scan(&unknown); err != nil || unknown.Valid {
 		t.Fatalf("%v %v", unknown, err)
 	}
 	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To check it: Settings › Discovery › Detectors") {
@@ -710,7 +711,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 		t.Fatal(err)
 	}
 	for _, d := range ds {
-		if d.BuiltinKey == "core/not-in-310" && !d.OutOfDate {
+		if d.BuiltinKey == "core/hops" && !d.OutOfDate {
 			t.Fatalf("origin not known reads as up to date: %+v", d)
 		}
 	}

@@ -25,10 +25,8 @@ type Detector struct {
 	Ports      []int
 	Rules      map[string][]string // by DetectorRuleKinds, each list in its order; absent = none
 	BasedOn    string              // read: a changed built-in's fingerprint when it was changed
-	// OutOfDate (read): a changed built-in whose built-in has changed since, or that this HOPS doesn't have.
+	// OutOfDate (read): a changed built-in whose built-in has changed since, or whose origin isn't known.
 	OutOfDate bool
-	// Unknown (read): a changed built-in this HOPS doesn't have (from a newer release): shown, never dropped.
-	Unknown   bool
 	CreatedAt int64
 	UpdatedAt int64
 }
