@@ -30,7 +30,7 @@ const bgCopyWorkers = 4
 // whyOutOfTime is why a picture wasn't copied when the time allowed ran out first.
 const whyOutOfTime = "Ran out of time: HOPS stopped waiting before it could copy this picture"
 
-// copyReplyCap is the most an import's copying (or one Retry) may take; copyReplyMargin is left
+// copyReplyCap is the most the fetching for one of Discovery's Adds may take; copyReplyMargin is left
 // for the rest of the request inside the server's reply time (owner ruling, fix round 1 I2).
 const (
 	copyReplyCap    = 30 * time.Second

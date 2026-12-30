@@ -342,9 +342,8 @@ func takenOverError(id, name string, rv revokedLease, reader string) *apiError {
 // editLeaseRefusal returns the 409 when dashboard d (stored, with its name) is
 // being edited by another writer than w (another token and sign-in); nil otherwise.
 //
-// It runs inside the write's transaction, but a take is not serialised with
-// that transaction: a take landing between this check and the commit lets
-// the write through. That is safe: the new editor's base revision is then
+// It runs before the write's transaction, so a take landing between this check
+// and the commit lets the write through. That is safe: the new editor's base revision is then
 // behind, so its Save is refused by the revision check (its draft is kept).
 func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *apiError {
 	// A write from an edit whose lease another sign-in took over is refused:

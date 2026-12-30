@@ -41,6 +41,15 @@ func TestSuggestLocalCIDRNeverMadeUp(t *testing.T) {
 	if c, why := suggestLocalCIDR(); c != "192.168.7.0/24" || why != "" {
 		t.Errorf("home network: %q %q", c, why)
 	}
+	// A /32 (some VPNs and rented servers) is this computer alone: never the suggestion.
+	interfaceAddrs = nets("10.8.0.2/32", "192.168.7.20/24")
+	if c, why := suggestLocalCIDR(); c != "192.168.7.0/24" || why != "" {
+		t.Errorf("a VPN's address before the home network's: %q %q", c, why)
+	}
+	interfaceAddrs = nets("10.8.0.2/32")
+	if c, why := suggestLocalCIDR(); c != "" || why != cidrProblemNone {
+		t.Errorf("a VPN's address alone: %q %q", c, why)
+	}
 }
 
 // Task 5.A8e: New scan's warning names the address other computers see HOPS

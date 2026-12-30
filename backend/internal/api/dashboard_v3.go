@@ -171,8 +171,7 @@ type deleteDashboardsRequest struct {
 // freeCellBudget is the total number of box comparisons one request may spend
 // searching for free cells, across every node it places. Once spent, cells go
 // below everything already placed, so a crafted container plus a large
-// transfer cannot stall the server (the update function runs twice per
-// request, each run with its own budget).
+// transfer cannot stall the server.
 const freeCellBudget = 2_000_000
 
 type box struct{ x, y, w, h float64 }
