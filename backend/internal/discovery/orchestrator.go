@@ -1358,9 +1358,9 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	}
 
 	// DNS — PTR sweep + opportunistic AXFR. Both enrichment-only;
-	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
+	// never emit Results. Bounded (ptrSweepTime) so a stalled DNS
 	// server can't drag out the prelude.
-	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
+	dctx, dcancel := context.WithTimeout(ctx, ptrSweepTime(len(allow)))
 	defer dcancel()
 	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
 	if ctx.Err() != nil {
@@ -1422,11 +1422,6 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// and by snmpSweepTime across the whole sweep. The addresses are asked in
 	// order, so a sweep cut short leaves out the same ones every time.
 	allowedIPs := allowHostList(allow)
-	slices.SortFunc(allowedIPs, func(a, b string) int {
-		x, _ := netip.ParseAddr(a)
-		y, _ := netip.ParseAddr(b)
-		return x.Compare(y)
-	})
 	snctx, sncancel := context.WithTimeout(ctx, snmpSweepTime(len(allowedIPs)))
 	defer sncancel()
 	snmpResults, err := snmpSweep(snctx, allowedIPs)

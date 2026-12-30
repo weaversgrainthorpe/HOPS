@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,9 +33,14 @@ import (
 const (
 	ptrPerHostTimeout = 500 * time.Millisecond
 	ptrConcurrency    = 32
-	axfrTimeout       = 2 * time.Second
-	axfrMaxBytes      = 4 * 1024 * 1024
-	axfrMaxRecords    = 10_000
+	// ptrUnpaced: this many addresses' names are asked for at once; those of
+	// a scan of more, at the shared pace (HomeDNSPacer), as Pi-hole refuses a
+	// computer that asks over 1,000 questions a minute.
+	ptrUnpaced     = 512
+	ptrSweepMax    = 2 * time.Minute // the most the names of the largest ranges may take
+	axfrTimeout    = 2 * time.Second
+	axfrMaxBytes   = 4 * 1024 * 1024
+	axfrMaxRecords = 10_000
 )
 
 // axfrPort is the resolver's zone-transfer port (a var so tests can point it
@@ -130,6 +136,16 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	return namesWarning, warnings
 }
 
+// ptrSweepTime is how long the names of n addresses may take: time to ask for
+// every one of them at the pace used, and a little over, at most ptrSweepMax.
+// What wasn't asked then is said (WarnNamesMissing).
+func ptrSweepTime(n int) time.Duration {
+	if n <= ptrUnpaced {
+		return 4 * time.Second
+	}
+	return min(time.Duration(n)*time.Second/DNSQueriesPerSecond+4*time.Second, ptrSweepMax)
+}
+
 // bulkReverseDNS resolves every IP in hosts to a hostname via the
 // system resolver, capped at ptrConcurrency in-flight queries. Cheap;
 // runs through the OS so /etc/resolv.conf + systemd-resolved routing
@@ -151,6 +167,9 @@ func bulkReverseDNS(ctx context.Context, hosts []string, hints *PassiveHints) (f
 	sem := make(chan struct{}, ptrConcurrency)
 	var wg sync.WaitGroup
 	for i, h := range hosts {
+		if len(hosts) > ptrUnpaced {
+			_ = HomeDNSPacer.Wait(ctx) // its only error is ctx's, seen next
+		}
 		if ctx.Err() != nil {
 			// Out of time: the rest were never looked up.
 			for range hosts[i:] {
@@ -382,12 +401,17 @@ func axfrCandidateZone() string {
 	return ""
 }
 
-// allowHostList unwraps the hostAllowlist map into a slice for callers
-// that need to iterate (PTR sweep, mainly).
+// allowHostList is the scan's addresses in order, so a sweep cut short leaves
+// out the same ones every time.
 func allowHostList(allow hostAllowlist) []string {
 	out := make([]string, 0, len(allow))
 	for h := range allow {
 		out = append(out, h)
 	}
+	slices.SortFunc(out, func(a, b string) int {
+		x, _ := netip.ParseAddr(a)
+		y, _ := netip.ParseAddr(b)
+		return x.Compare(y)
+	})
 	return out
 }
