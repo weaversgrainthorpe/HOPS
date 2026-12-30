@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -20,7 +21,8 @@ import (
 // status checker's own guarded probe, checkEntryCtx, with one GET whose body
 // is never read) and reads those two headers of the final answer, the way a
 // browser does (the HTML standard's X-Frame-Options check; CSP 3's
-// frame-ancestors). Three answers, never collapsed: it opens (as far as HOPS
+// frame-ancestors). And no browser shows an http site inside an https page,
+// whatever its headers say (httpInHTTPS). Three answers, never collapsed: it opens (as far as HOPS
 // can tell), it refuses, or HOPS couldn't check (and why).
 
 // The three answers (FrameVerdict.State).
@@ -34,7 +36,8 @@ const (
 type FrameVerdict struct {
 	State string `json:"state"`
 	// Reason: for FrameUnknown, why HOPS couldn't tell, as a lower-case
-	// clause in plain words ("HOPS couldn't reach it: no answer in 10 s").
+	// clause in plain words ("HOPS couldn't reach it: no answer in 10 s"); for
+	// FrameRefuses, why when it isn't the site's own refusal (frameHTTPInHTTPS).
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -52,6 +55,10 @@ const (
 	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
 	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )
+
+// frameHTTPInHTTPS is why an http site won't open when HOPS is open over https: a clause the page joins with "because",
+// as the reasons above.
+const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page"
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
 
@@ -187,6 +194,26 @@ func judgeFrame(h http.Header, site *url.URL, hops string) FrameVerdict {
 		return v
 	}
 	return judgeXFO(h.Values("X-Frame-Options"), ho, so)
+}
+
+// httpInHTTPS: the page at hops was opened over https, and one of the addresses the window would load (the tile's own,
+// and the one a redirect ended at) is http: the browser blocks it as mixed content and the window stays blank. Not for the
+// browser's own computer (localhost, 127.x, ::1), which browsers allow.
+func httpInHTTPS(hops string, sites ...*url.URL) bool {
+	if hu, err := url.Parse(hops); err != nil || !strings.EqualFold(hu.Scheme, "https") {
+		return false
+	}
+	for _, u := range sites {
+		if u.Scheme != "http" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if a, ok := netguard.ParseIP(host); (ok && a.IsLoopback()) || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // judgeXFO is the HTML standard's X-Frame-Options check for a page whose only

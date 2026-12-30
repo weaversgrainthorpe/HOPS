@@ -2390,8 +2390,8 @@ export interface LinkCheckFailure {
 }
 
 /**
- * The tiles set to open Inside HOPS, from a check: those whose site doesn't let other pages show it, those whose
- * answer couldn't be read (`reason` says why), and how many didn't answer at all (listed with `failed`).
+ * The tiles set to open Inside HOPS, from a check: those whose site won't open there (`reason`: why, when it isn't that
+ * the site doesn't let other pages show it), those whose answer couldn't be read (`reason` says why), and how many didn't answer at all (listed with `failed`).
  */
 export interface LinkCheckInside {
   checked: number;
@@ -2460,8 +2460,8 @@ export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
 }
 
 /**
- * Whether a site lets HOPS show it Inside HOPS: opens (as far as HOPS can tell), refuses, or HOPS couldn't check
- * (`reason`, a lower-case clause in plain words).
+ * Whether a site opens Inside HOPS: opens (as far as HOPS can tell), refuses, or HOPS couldn't check. `reason`, a
+ * lower-case clause in plain words: why HOPS couldn't check, or why it won't open when it isn't the site's own refusal.
  */
 export interface FrameVerdict {
   state: 'opens' | 'refuses' | 'unknown';

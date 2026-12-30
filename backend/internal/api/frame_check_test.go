@@ -193,9 +193,10 @@ func TestCheckAll_InsideHOPSRowsFollowTheTiles(t *testing.T) {
 		return status.ScanTile{Entry: status.Entry{ID: id, URL: "http://" + id + ".example.lan/"}, Name: id, InsideHOPS: true}
 	}
 	refuses := &status.FrameVerdict{State: status.FrameRefuses}
+	overHTTPS := &status.FrameVerdict{State: status.FrameRefuses, Reason: "a reason"}
 	f := &fakeScanner{
 		plan:     status.ScanPlan{Probe: []status.ScanTile{tile("changed"), tile("gone"), tile("same")}},
-		outcomes: []status.ScanOutcome{{Up: true, Frame: refuses}, {Up: true, Frame: refuses}, {Up: true, Frame: refuses}},
+		outcomes: []status.ScanOutcome{{Up: true, Frame: refuses}, {Up: true, Frame: refuses}, {Up: true, Frame: overHTTPS}},
 		now: map[string]status.TileNow{
 			"changed": {ID: "changed", URL: "http://changed.example.lan/", InsideHOPS: false},
 			"same":    {ID: "same", URL: "http://same.example.lan/", InsideHOPS: true},
@@ -211,5 +212,9 @@ func TestCheckAll_InsideHOPSRowsFollowTheTiles(t *testing.T) {
 	}
 	if len(got) != 3 || !got["changed"].NotInside || got["same"].NotInside || !got["gone"].Gone || got["gone"].NotInside {
 		t.Fatalf("rows = %+v", v.InsideHOPS.Refused)
+	}
+	// The reason a site won't open, when it isn't the site's own refusal, goes with its row (A19-5).
+	if got["same"].Reason != "a reason" || got["changed"].Reason != "" {
+		t.Errorf("reasons = %q, %q; want the row's own, and none", got["same"].Reason, got["changed"].Reason)
 	}
 }

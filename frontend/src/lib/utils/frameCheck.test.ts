@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText
+  frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, insideRefusedRow, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText
 } from './frameCheck';
 
 // R3.6-IH: three answers, never collapsed, each saying what to do; one sentence joined with "because", never chained
@@ -45,6 +45,26 @@ describe('Inside HOPS check wording', () => {
     expect(frameNotice('', { state: 'unknown', reason: "the site's answer couldn't be read" })).toBe(
       'Couldn\'t check whether "Untitled" opens inside HOPS, because the site\'s answer couldn\'t be read. If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.'
     );
+  });
+
+  // A19-5: HOPS over https, the site over http: the reason isn't that the site doesn't let other pages show it.
+  it("a site that won't open for another reason than its own refusal says that reason, everywhere", () => {
+    const reason = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page";
+    expect(frameLine({ state: 'refuses', reason })).toEqual({
+      text: `This site won't open inside HOPS, because ${reason}, so its window stays blank. To open it, choose In a new tab or In this tab.`,
+      warn: true
+    });
+    expect(frameNotice('NAS', { state: 'refuses', reason })).toBe(
+      `"NAS" won't open inside HOPS, because ${reason}, so its window stays blank. To fix it, edit the tile and set "When clicked, open" to In a new tab or In this tab.`
+    );
+    expect(insideRefusedText(1, true)).toBe(
+      'This tile is set to open Inside HOPS, but its window stays blank (the reason is under it). Click Edit… and set "When clicked, open" to In a new tab or In this tab.'
+    );
+    expect(insideRefusedText(2, true)).toBe(
+      'These tiles are set to open Inside HOPS, but their windows stay blank (the reason is under each). Click Edit… and set "When clicked, open" to In a new tab or In this tab.'
+    );
+    expect(insideRefusedRow(reason)).toBe(`Won't open, because ${reason}.`);
+    expect(insideRefusedRow('')).toBe("Won't open, because the site doesn't let other pages show it.");
   });
 
   it("Check all links now's groups, rows and summary", () => {

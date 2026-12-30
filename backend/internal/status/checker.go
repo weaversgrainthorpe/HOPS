@@ -727,6 +727,9 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	if askFrame {
 		if result.status == "up" {
 			result.frame = judgeFrame(resp.Header, resp.Request.URL, entry.FrameOrigin)
+			if result.frame.State != FrameRefuses && httpInHTTPS(entry.FrameOrigin, parsed, resp.Request.URL) {
+				result.frame = FrameVerdict{State: FrameRefuses, Reason: frameHTTPInHTTPS}
+			}
 		} else {
 			// An error page (a proxy's 502, a 404) isn't the site's own answer.
 			result.frame = frameErrorPage(result.shown)

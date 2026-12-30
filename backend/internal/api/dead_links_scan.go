@@ -100,7 +100,8 @@ type scanFailure struct {
 }
 
 // insideHOPS is what the scan found about tiles set to open Inside HOPS: the
-// sites that refuse to be shown inside another page, the ones whose answer
+// sites that won't open there (each with its Reason when that isn't the site's
+// own refusal to be shown inside another page), the ones whose answer
 // couldn't be read, and how many Inside HOPS tiles didn't answer at all
 // (those are in Failed; whether they open inside HOPS couldn't be checked).
 type insideHOPS struct {
@@ -398,7 +399,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 				s.inside.Checked++
 				switch o.Frame.State {
 				case status.FrameRefuses:
-					s.inside.Refused = append(s.inside.Refused, row("", ""))
+					s.inside.Refused = append(s.inside.Refused, row(o.Frame.Reason, "")) // "": the site's own refusal
 				case status.FrameOpens:
 				default:
 					s.inside.Unknown = append(s.inside.Unknown, row(o.Frame.Then(status.FrameNoOriginInScan).Reason, ""))

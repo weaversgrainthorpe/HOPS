@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -169,6 +170,46 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 	for _, m := range methods() {
 		if !strings.HasPrefix(m, "GET ") {
 			t.Errorf("asked with %s", m)
+		}
+	}
+}
+
+// HOPS opened over https: a browser never shows an http site in its page (mixed content), whatever the site's headers
+// say, so the answer is that it won't open, and why (A19-5). A site on the browser's own computer is the exception
+// browsers make; a site that refuses by its headers keeps that reason.
+func TestCheckFrame_AnHTTPSiteNeverOpensInsideHOPSOverHTTPS(t *testing.T) {
+	const hops, why = "https://hops.example.lan", "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page"
+	srv, _ := frameServer(t)
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	toHTTP := httptest.NewTLSServer(http.RedirectHandler("http://nas.example.lan:"+port+"/fine", http.StatusFound))
+	defer toHTTP.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer secure.Close()
+	toHTTPS := httptest.NewServer(http.RedirectHandler(secure.URL+"/", http.StatusFound))
+	defer toHTTPS.Close()
+	c := newBareChecker(t)
+	c.lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	at := func(server, path string) string { // the server by a name: not "this computer" to a browser
+		return strings.Replace(server, "127.0.0.1", "nas.example.lan", 1) + path
+	}
+	refused := FrameVerdict{State: FrameRefuses, Reason: why}
+	for _, tc := range []struct {
+		name, url, hops string
+		want            FrameVerdict
+	}{
+		{"an http site", at(srv.URL, "/fine"), hops, refused},
+		{"with an answer HOPS can't read", at(srv.URL, "/garbled"), hops, refused},
+		{"that refuses anyway", at(srv.URL, "/deny"), hops, FrameVerdict{State: FrameRefuses}},
+		{"an https site that sends visitors to an http one", at(toHTTP.URL, "/"), hops, refused},
+		{"an http address that sends visitors to an https one", at(toHTTPS.URL, "/"), hops, refused},
+		{"an https site", at(secure.URL, "/"), hops, FrameVerdict{State: FrameOpens}},
+		{"an http site on this computer", srv.URL + "/fine", hops, FrameVerdict{State: FrameOpens}},
+		{"an http site, HOPS opened over http", at(srv.URL, "/fine"), testHOPS, FrameVerdict{State: FrameOpens}},
+	} {
+		if got := c.CheckFrame(context.Background(), tc.url, tc.hops); got != tc.want {
+			t.Errorf("%s (%s): got %+v, want %+v", tc.name, tc.url, got, tc.want)
 		}
 	}
 }

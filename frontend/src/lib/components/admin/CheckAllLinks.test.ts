@@ -474,6 +474,18 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
     );
   });
 
+  it("a tile that won't open for another reason (HOPS over https, its site over http) says so, and so does each row beside it", async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({
+      insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '' }, { ...failure('b'), reason: 'you opened HOPS with https://' }] })
+    }));
+    render(CheckAllLinks);
+    const group = (await screen.findByText('Won’t open inside HOPS')).closest('[data-inside-group]') as HTMLElement;
+    expect(group.textContent).toContain('their windows stay blank (the reason is under each)');
+    expect([...group.querySelectorAll('[data-reason]')].map((r) => r.textContent)).toEqual([
+      "Won't open, because the site doesn't let other pages show it.", "Won't open, because you opened HOPS with https://."
+    ]);
+  });
+
   it('no Inside HOPS tiles: no group and no line', async () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ insideHops: inside({}) }));
     render(CheckAllLinks);
