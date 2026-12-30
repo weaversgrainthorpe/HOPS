@@ -404,14 +404,7 @@ func stagePassword(ctx context.Context, q querier, form, username, hash string) 
 	if err != nil {
 		return stageFailed("reading the backup's admin account", err)
 	}
-	_, err = q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id)
-	if err == nil {
-		// A HOPS 2 users table may have no must-change column: only set where it is there.
-		var n int
-		if err = q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('users') WHERE name = 'must_change_password'`).Scan(&n); err == nil && n == 1 {
-			_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id)
-		}
-	}
+	_, err = q.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, hash, id)
 	return wrapStage("setting the new admin password", err)
 }
 
