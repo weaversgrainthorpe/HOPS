@@ -119,10 +119,10 @@ type pairCollector struct {
 	// offUps (at most maxFileOverflowTracked), so none of them is read, unless a site that is on uses them too.
 	turnedOff []string
 	offUps    map[string]bool
-	// notHosts: the one-word names the settings forward to with http:// that are no site of their own, taken out of
+	// notHosts: the one-word names (and ports) the settings forward to with http:// that are no site of their own, taken out of
 	// the addresses (dropNotHosts): true for a block of the same file ("http://grafana_up"), false for a container
 	// ("http://sonarr:8989"), which only the count of its names says (noAddress), so only when there are any.
-	notHosts map[string]bool
+	notHosts map[FileAddress]bool // by Host and Port
 }
 
 // notHost records tok, a forwarded-to address HOPS can't use, when it is a one-word name with http:// (notHosts).
@@ -132,9 +132,10 @@ func (c *pairCollector) notHost(tok string, block bool) {
 		return
 	}
 	if c.notHosts == nil {
-		c.notHosts = map[string]bool{}
+		c.notHosts = map[FileAddress]bool{}
 	}
-	c.notHosts[a.Host] = c.notHosts[a.Host] || block
+	at := FileAddress{Host: a.Host, Port: a.Port}
+	c.notHosts[at] = c.notHosts[at] || block
 }
 
 // dropNotHosts takes the names in notHosts out of addrs, in place: the list can be as big as the file.
@@ -143,7 +144,7 @@ func (c *pairCollector) dropNotHosts(addrs []FileAddress) []FileAddress {
 		return addrs
 	}
 	return slices.DeleteFunc(addrs, func(a FileAddress) bool {
-		block, ok := c.notHosts[a.Host]
+		block, ok := c.notHosts[FileAddress{Host: a.Host, Port: a.Port}]
 		return ok && a.Scheme != "" && (block || c.sites() > 0)
 	})
 }
@@ -1370,8 +1371,12 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		u, ok := parseUpstream(target)
 		if !ok {
-			c.notHost(target, false)
-			continue // a container name ("http://sonarr:8989"): the names are counted (noAddress)
+			// A container name ("http://sonarr:8989"): the names are counted (noAddress). A block with no name
+			// has none to count: its address stays and is checked.
+			if slices.ContainsFunc(names, func(n string) bool { return n != "_" }) {
+				c.notHost(target, false)
+			}
+			continue
 		}
 		if target != raw && !loopbackHost(u.Host) {
 			c.assemble(u)

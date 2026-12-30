@@ -57,6 +57,11 @@ func TestExtractProxyTargetsThatArentSites(t *testing.T) {
 			"|192.0.2.5|3000| |grafana.example.com|0| |tv.example.com|0|", 1},
 		{"tv.example.com {\n\treverse_proxy http://sonarr:8989\n}\n", "|tv.example.com|0|", 1},
 		{"<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://sonarr:8989/\n</VirtualHost>\n", "|tv.example.com|0|", 1},
+		// Beside a named site, one forwarded to from a block with no name, and an address of the same machine written
+		// elsewhere: no count says either, so both are checked (Task 9.10, R11-4).
+		{"server {\n server_name tv.example.com;\n location / { proxy_pass http://plex:32400; }\n}\n" +
+			"server {\n server_name _;\n location / { proxy_pass http://sonarr:8989; }\n}\n# admin page: http://plex:8080/\n",
+			"http|sonarr|8989| http|plex|8080| |tv.example.com|0|", 1},
 		// Forwarded to under no name: nothing else says it, so it is checked.
 		{"server {\n server_name _;\n location / { proxy_pass http://sonarr:8989; }\n}\n", "http|sonarr|8989|", 0},
 	} {
