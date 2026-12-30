@@ -288,6 +288,8 @@ func serve(args []string) int {
 		// On macOS nothing else ends the scripts (each has its own process
 		// group, and launchd ends only the helper's).
 		stopAll(rn)
+	} else {
+		warnActive(rn, runtime.GOOS)
 	}
 	if errors.Is(err, link.ErrRemoved) {
 		// Logged by the link. Exit 0: a service manager restarting it
@@ -297,9 +299,6 @@ func serve(args []string) int {
 	}
 	if ctx.Err() == nil && err != nil {
 		return fail("The HOPS helper stopped: %v", err)
-	}
-	if !stopsScripts {
-		warnActive(rn, runtime.GOOS)
 	}
 	return 0
 }

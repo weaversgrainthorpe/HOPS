@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -329,5 +331,55 @@ func TestQuitSaysWhatEndsTheScripts(t *testing.T) {
 		if buf.String() != want {
 			t.Errorf("%s: %q, want %q", goos, buf.String(), want)
 		}
+	}
+}
+
+// Removing the computer in HOPS while a script runs there cuts the script
+// off: helper.log names it (A22-4).
+func TestRemovedDuringARunNamesTheScript(t *testing.T) {
+	var removed atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/helpers/link", func(w http.ResponseWriter, r *http.Request) {
+		if removed.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"helper-removed"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		io.WriteString(w, `{"type":"run","runId":"r-1","action":"backup"}`+"\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("POST /api/helpers/report", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), `"started"`) { // the script's first line: it runs
+			removed.Store(true)
+		}
+		if removed.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"helper-removed"}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "settings.json")
+	st, err := settings.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(st.SetLink(srv.URL, "h-1", "sec"), st.SetFolder(waitingScript(t))); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := capture(t, "run", "--settings", file); code != 0 {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	want := "HOPS helper quitting; systemd ends the 1 script(s) still running: backup\n"
+	if stopsScripts {
+		want = "HOPS helper quitting; it stopped the 1 script(s) still running: backup\n"
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "helper.log")); !removed.Load() || !strings.Contains(string(b), want) {
+		t.Errorf("removed %v, helper.log %q", removed.Load(), b)
 	}
 }
