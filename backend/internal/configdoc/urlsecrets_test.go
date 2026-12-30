@@ -37,6 +37,10 @@ func TestStripURLSecrets(t *testing.T) {
 		{"https://plex.example.com/web?X-Plex-Token=SECRET&page=1", "https://plex.example.com/web?page=1", true},
 		{"https://example.com/a?api_token=1&auth_token=2&private_token=3&apitoken=4&passwd=5&jwt=6&access_key=7&credential=8&refresh_token=9&license_key=10&accessKey=11&view=list", "https://example.com/a?view=list", true},
 		{"mailto:someone@example.com?subject=Hi", "mailto:someone@example.com?subject=Hi", false},
+		// So have a phone and a chat address: the name before the @ is who is called.
+		{"sip:bob@example.com", "sip:bob@example.com", false},
+		{"SIPS:bob@example.com", "SIPS:bob@example.com", false},
+		{"xmpp:me@chat.example.com", "xmpp:me@chat.example.com", false},
 		{"https://example.com/p%20q?x=%2F", "https://example.com/p%20q?x=%2F", false},
 		{"", "", false},
 		{"/icons/a.png", "/icons/a.png", false},
