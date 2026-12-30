@@ -63,6 +63,8 @@
 
   const when = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
   let running = $derived(status?.running === true);
+  /** A check runs, as far as HOPS's last answer says: not said while that answer can't be renewed (loadError). */
+  let runningShown = $derived(running && !loadError);
   let last = $derived(status?.last ?? null);
   /** The damage HOPS has on record, whatever the latest check said (review I3). */
   let damaged = $derived(status?.damaged ?? null);
@@ -88,7 +90,7 @@
     };
   });
 
-  /** Read the check's state; while one runs, read it again until it has finished. */
+  /** Read the check's state; while one runs, read it again until it has finished (a missed answer is said, and doesn't stop it). */
   async function load() {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -98,6 +100,7 @@
       loadError = '';
     } catch (e) {
       loadError = errorReason(e);
+      if (running && !stopped) timer = setTimeout(() => void load(), POLL_MS);
       return;
     }
     if (status.running && !stopped) {
@@ -140,7 +143,7 @@
 <div class="db-check" data-testid="database-check">
   <div class="retention check-row">
     <span data-testid="database-check-last">
-      {#if running && status}
+      {#if runningShown && status}
         {runningText(status)}
       {:else if last}
         Last checked {when(last.checkedAt)} ({checkKindWords(last)}).
@@ -157,7 +160,7 @@
     >
   </div>
 
-  {#if running && status && progressText}
+  {#if runningShown && status && progressText}
     <ProgressBar value={(status.runningPart ?? 1) - 1} max={status.runningParts ?? 1} label="Progress of the database check" text={progressText} />
   {/if}
 
@@ -168,7 +171,7 @@
     </div>
   {/if}
 
-  {#if alreadyRunning && running}
+  {#if alreadyRunning && runningShown}
     <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-already">
       <Icon icon="mdi:information-outline" width="18" />
       <span>A check is already running, so no second one was started. Its result shows here when it is done.</span>
@@ -180,7 +183,8 @@
   {/if}
 
   {#if loadError}
-    <LoadError what="the database check" error={loadError} retryLabel="Retry the database check" onretry={load} />
+    <LoadError what="the database check" error={loadError} retryLabel="Retry the database check" onretry={load}
+      note={running ? 'This page keeps trying by itself, and shows the result here when the check is done.' : undefined} />
   {:else if view && !running}
     {#if view === 'damaged'}
       <div class="alert-error" role="alert" data-testid="database-check-damaged">
