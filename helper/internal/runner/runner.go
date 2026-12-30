@@ -377,9 +377,17 @@ func (r *Runner) cantStartWords(file string) string {
 }
 
 // noFirstLineWords: an executable file the system can't start, as it has no
-// #! line and isn't a program for this computer. (A .sh runs with sh.)
+// #! line and isn't a program for this computer. (A .sh, and a Mac's
+// .command, run with sh.)
 func noFirstLineWords(file string) string {
-	return fmt.Sprintf("The HOPS helper couldn't start %s: that computer can't tell which program runs it. If it is a script, add #!/bin/sh as its first line, then run it again. If it is a program, use the one made for that computer.", file)
+	what := "If it is a script, its first line must say which program runs it (#!/bin/sh for a shell script). If it is a program, use the one made for that computer."
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".py":
+		what = "Add #!/usr/bin/env python3 as its first line, then run it again."
+	case ".command": // on Linux
+		what = "Add #!/bin/sh as its first line, then run it again."
+	}
+	return fmt.Sprintf("The HOPS helper couldn't start %s: that computer can't tell which program runs it. %s", file, what)
 }
 
 // leftProgramWords: the script ended, but a program it started still held its

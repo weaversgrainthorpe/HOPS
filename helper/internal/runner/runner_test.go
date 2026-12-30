@@ -841,12 +841,25 @@ func TestExecutableScriptWithNoFirstLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "The HOPS helper couldn't start restart-plex: that computer can't tell which program runs it. If it is a script, add #!/bin/sh as its first line, then run it again. If it is a program, use the one made for that computer."
+	want := "The HOPS helper couldn't start restart-plex: that computer can't tell which program runs it. If it is a script, its first line must say which program runs it (#!/bin/sh for a shell script). If it is a program, use the one made for that computer."
 	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusCouldNotStart || end.Reason != want {
 		t.Errorf("restart-plex: end %+v, want reason %q", end, want)
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "exec format error") {
 		t.Errorf("log = %q, want one line with the OS error", logs)
+	}
+
+	// The file's ending says it is Python: a shell's first line would be wrong (R21-4).
+	if err := os.WriteFile(filepath.Join(dir, "report.py"), []byte("print('hello')\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, err = r.Start(actions.Action{Name: "report", File: "report.py"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = "The HOPS helper couldn't start report.py: that computer can't tell which program runs it. Add #!/usr/bin/env python3 as its first line, then run it again."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("report.py: end %+v, want reason %q", end, want)
 	}
 }
 
