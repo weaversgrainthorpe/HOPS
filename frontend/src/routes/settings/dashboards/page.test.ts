@@ -27,7 +27,7 @@ describe('/settings/dashboards', () => {
 		config.set(null);
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeTruthy();
-		expect(screen.getByText(/can't be shown until you restore a backup/)).toBeTruthy();
+		expect(screen.getByText(/can't be shown until the problem at the top of this page is put right\. What to do is said there\.$/)).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /New dashboard/ })).toBeNull();
 	});
 

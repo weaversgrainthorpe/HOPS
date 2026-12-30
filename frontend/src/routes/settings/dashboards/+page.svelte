@@ -8,7 +8,7 @@
 {#if $migrationFailure}
   <h2 class="section-title">Dashboards</h2>
   <!-- Never an empty list as if there were no dashboards: they can't be read right now. -->
-  <p class="error">Your dashboards can't be shown until you restore a backup (Backups, above).</p>
+  <p class="error">Your dashboards can't be shown until the problem at the top of this page is put right. What to do is said there.</p>
 {:else}
   <DashboardList />
 {/if}
