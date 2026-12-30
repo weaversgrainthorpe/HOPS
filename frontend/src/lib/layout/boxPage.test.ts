@@ -70,7 +70,7 @@ describe('boxPage: the note never makes a tile smaller, nor leaves one out (A38-
     return wireFixture(it, 'item', true);
   }
   /** Every page as it is drawn at a window `win` px wide (its gutters, and a scrollbar or none), against the same folder with no strip. */
-  function check(f: FolderItem, win: number, scrollbar: number) {
+  function check(f: FolderItem, win: number, scrollbar: number, openOf: (f: FolderItem) => string | null = none) {
     const cell = (win - 64 - scrollbar) / 48;
     const p = f.placement as { w: number; h: number };
     const content = openFolderContentBox({ widthPx: p.w * cell, heightPx: p.h * cell }, f.folder.shape, 'left');
@@ -79,14 +79,14 @@ describe('boxPage: the note never makes a tile smaller, nor leaves one out (A38-
     const px = (s: { w: number; fitPx?: number }) => s.fitPx ?? s.w * cell;
     const without = new Map<string, number>();
     for (let i = 0, n = 1; i < n; i++) {
-      const fp = pagedFolder(f, content, cell, none, i, undefined, { belowMin: !!belowMin });
+      const fp = pagedFolder(f, content, cell, openOf, i, undefined, { belowMin: !!belowMin });
       n = fp.pages;
       for (const s of fp.slots) without.set(s.node.id, px(s));
     }
     const smaller: string[] = [];
     const reached = new Set<string>();
     for (let i = 0, n = 1; i < n; i++) {
-      const m = boxPage({ folder: f, content, cellPx: cell, openOf: none, page: i, storedBelowMin: !!belowMin, belowMin, editing: false, phone: false });
+      const m = boxPage({ folder: f, content, cellPx: cell, openOf, page: i, storedBelowMin: !!belowMin, belowMin, editing: false, phone: false });
       n = m.fp.pages;
       for (const s of m.fp.slots) {
         reached.add(s.node.id);
@@ -116,6 +116,20 @@ describe('boxPage: the note never makes a tile smaller, nor leaves one out (A38-
     for (const sizing of ['own', 'one'] as const) for (const shape of ['folder-flat', 'rounded'] as const)
       for (const win of [900, 1100, 1280, 1440]) for (let w = 6; w <= 24; w += 3) for (let h = 6; h <= 15; h += 3) {
         const r = check(newFolder(mixed, { sizing, shape, w, h }), win, 15);
+        if (r.smaller.length || r.missing.length) bad.push(`${sizing} ${shape} ${w} x ${h} at ${win}: ${JSON.stringify(r)}`);
+      }
+    expect(bad).toEqual([]);
+  });
+  // R38-3: the old rule failed most often here.
+  it('the same folders with a folder open inside: none smaller, none on no page', () => {
+    const bad: string[] = [];
+    for (const sizing of ['own', 'one'] as const) for (const shape of ['folder-flat', 'rounded'] as const)
+      for (const win of [900, 1100, 1280, 1440]) for (let w = 6; w <= 24; w += 3) for (let h = 6; h <= 15; h += 3) {
+        const f = newFolder(['medium', 'small', 'large', 'medium'], { sizing, shape, w, h });
+        const { placement: _on, ...inner } = newFolder(three, { sizing });
+        const items = inner.folder.items.map((k) => ({ ...k, id: `in-${k.id}` }));
+        f.folder.items.splice(1, 0, wireFixture({ ...inner, id: 'in', folder: { ...inner.folder, items } }, 'item', false));
+        const r = check(f, win, 15, (x) => (x.id === 'f' ? 'in' : null));
         if (r.smaller.length || r.missing.length) bad.push(`${sizing} ${shape} ${w} x ${h} at ${win}: ${JSON.stringify(r)}`);
       }
     expect(bad).toEqual([]);
