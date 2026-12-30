@@ -7,7 +7,7 @@ import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } f
 import { countWords, formatCount } from './formatCount';
 import { named } from './untitled';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 /** "1 tile", "3 tiles": THE counted noun (formatCount.ts). */
 const count = countWords;

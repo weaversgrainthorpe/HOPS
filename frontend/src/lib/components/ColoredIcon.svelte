@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { getIconColor } from '$lib/utils/iconColors';
-  import { failedIcons } from '$lib/icons/hopsIcons';
-  import { iconSetIncluded } from '$lib/icons/iconSets';
+  import { getIconColor } from '#lib/utils/iconColors.ts';
+  import { failedIcons } from '#lib/icons/hopsIcons.ts';
+  import { iconSetIncluded } from '#lib/icons/iconSets.ts';
 
   interface Props {
     icon: string;

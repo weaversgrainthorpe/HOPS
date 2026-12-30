@@ -7,7 +7,7 @@
    * Beside it, the number found (owner ruling, rulebook 47): whenever the search, a category or a filter
    * chip narrows the list, "Found n of m", read out politely as it changes. Give `found` and `total`.
    */
-  import { formatCount } from '$lib/utils/formatCount';
+  import { formatCount } from '#lib/utils/formatCount.ts';
 
   interface Props {
     value?: string;

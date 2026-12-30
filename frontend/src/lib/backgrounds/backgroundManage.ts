@@ -4,7 +4,7 @@
  * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
  */
 
-import { countWords } from '$lib/utils/formatCount';
+import { countWords } from '#lib/utils/formatCount.ts';
 
 const KINDS = ['dashboard', 'tab', 'folder'] as const;
 

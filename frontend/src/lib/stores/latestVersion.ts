@@ -8,10 +8,10 @@
  * failed check never shows an older answer as fresh (the server marks it stale).
  */
 import { writable } from 'svelte/store';
-import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
-import { NO_REASON } from '$lib/utils/errors';
-import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-import { formatDate, formatTimeOrDateTime, type DateStyle, hopsNow } from '$lib/utils/dateTime';
+import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '#lib/utils/api.ts';
+import { NO_REASON } from '#lib/utils/errors.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+import { formatDate, formatTimeOrDateTime, type DateStyle, hopsNow } from '#lib/utils/dateTime.ts';
 
 export type LatestView =
 	| { kind: 'loading' }
@@ -81,7 +81,7 @@ export function showsNewerDot(view: LatestView, admin: boolean): boolean {
 
 // Defined beside the report wording that is built on it (utils/reportWhere.ts, which imports nothing, so the error
 // words can use it without an import cycle).
-export { ABOUT_LABEL } from '$lib/utils/reportWhere';
+export { ABOUT_LABEL } from '#lib/utils/reportWhere.ts';
 export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
 
 /**

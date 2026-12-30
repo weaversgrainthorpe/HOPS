@@ -35,12 +35,12 @@
 </script>
 
 <script lang="ts">
-  import { config } from '$lib/stores/config';
-  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '$lib/icons/iconPointer';
-  import { clamp01 } from '$lib/utils/opacity';
-  import { iconSrc, chosenIconOnError, showChosenIcon } from '$lib/utils/packagedIcon';
-  import { iconBackdrop } from '$lib/icons/iconVariant';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import { config } from '#lib/stores/config.ts';
+  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '#lib/icons/iconPointer.ts';
+  import { clamp01 } from '#lib/utils/opacity.ts';
+  import { iconSrc, chosenIconOnError, showChosenIcon } from '#lib/utils/packagedIcon.ts';
+  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
    * mode, on the tab and on a phone.
@@ -70,58 +70,58 @@
    * page (data-node-id) with its own bar and body.
    */
   import { getContext, tick, untrack } from 'svelte';
-  import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '$lib/types/layout';
-  import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
+  import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '#lib/types/layout.ts';
+  import type { CanvasPlan, ContainerMetrics } from '#lib/layout/geometry.ts';
   import {
     folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
-  } from '$lib/layout/geometry';
-  import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
-  import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
-  import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
-  import { miniTabLabel, shapeParts, tabIconPx, tabWantPx, type TabWantOptions } from '$lib/layout/folderShapePaths';
-  import { inPlaceTab } from '$lib/layout/inPlaceTab';
+  } from '#lib/layout/geometry.ts';
+  import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '#lib/layout/inPlace.ts';
+  import { setInnerLimits, type InnerResize } from '#lib/editor/resize.ts';
+  import { deriveFolderColours, outlineText } from '#lib/layout/folderColours.ts';
+  import { miniTabLabel, shapeParts, tabIconPx, tabWantPx, type TabWantOptions } from '#lib/layout/folderShapePaths.ts';
+  import { inPlaceTab } from '#lib/layout/inPlaceTab.ts';
   import TileContent from './TileContent.svelte';
   import FolderShape from './FolderShape.svelte';
   import PreviewMini from './PreviewMini.svelte';
-  import { FOLDER_ICON, minimisedShowsOwnIcon } from '$lib/layout/folderIcon';
+  import { FOLDER_ICON, minimisedShowsOwnIcon } from '#lib/layout/folderIcon.ts';
   import Icon from '@iconify/svelte';
-  import { drawnIconName } from '$lib/icons/iconSets';
+  import { drawnIconName } from '#lib/icons/iconSets.ts';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
-  import { toast } from '$lib/stores/toast';
-  import { failedBackgroundPictures, failedFor } from '$lib/stores/backgroundErrors';
-  import { NOTE_TEXT, backgroundNote } from '$lib/layout/barNoteTexts';
+  import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '#lib/layout/pageNav.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { failedBackgroundPictures, failedFor } from '#lib/stores/backgroundErrors.ts';
+  import { NOTE_TEXT, backgroundNote } from '#lib/layout/barNoteTexts.ts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type DrawnFolder, type FolderViewContext
-  } from '$lib/stores/folderView';
+  } from '#lib/stores/folderView.ts';
   import {
     closeInPlace, dragLayerOn, dragOpenLayer as dragLayer, inPlacePagesFor, openInPlace, openInPlaceFor, setDragPage, setInPlacePage
-  } from '$lib/stores/openInPlace';
-  import { coveredNodes, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-  import { cutIds } from '$lib/stores/nodeClipboard';
-  import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
+  } from '#lib/stores/openInPlace.ts';
+  import { coveredNodes, selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
+  import { cutIds } from '#lib/stores/nodeClipboard.ts';
+  import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '#lib/editor/editorUi.ts';
   import { get } from 'svelte/store';
-  import { displaySize, makeFolderBigEnough, setOpen } from '$lib/editor/editorActions';
-  import { counted } from '$lib/editor/selection';
-  import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
-  import { drag, dragSource } from '$lib/editor/drag/dragController';
-  import { pageDwellKey } from '$lib/editor/drag/targets';
-  import { NOTE_STRIP, type BoxNote } from '$lib/layout/folderNotes';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
-  import { boxPage } from '$lib/layout/boxPage';
-  import { COLLAPSED_HINT } from '$lib/editor/resize';
-  import { hoverCard, folderHoverContent } from '$lib/utils/hoverCard';
-  import { focusFolderControl } from '$lib/utils/overlayActions';
+  import { displaySize, makeFolderBigEnough, setOpen } from '#lib/editor/editorActions.ts';
+  import { counted } from '#lib/editor/selection.ts';
+  import { playDrill, playFolderToggle, playPageSlide } from '#lib/editor/drag/flourishes.ts';
+  import { drag, dragSource } from '#lib/editor/drag/dragController.ts';
+  import { pageDwellKey } from '#lib/editor/drag/targets.ts';
+  import { NOTE_STRIP, type BoxNote } from '#lib/layout/folderNotes.ts';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
+  import { boxPage } from '#lib/layout/boxPage.ts';
+  import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
+  import { hoverCard, folderHoverContent } from '#lib/utils/hoverCard.ts';
+  import { focusFolderControl } from '#lib/utils/overlayActions.ts';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
-  import { revealNote } from '$lib/utils/revealNote';
-  import { named } from '$lib/utils/untitled';
+  import { revealNote } from '#lib/utils/revealNote.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     folder: FolderItem;

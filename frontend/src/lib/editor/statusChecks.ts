@@ -10,10 +10,10 @@
  * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
  * gate is its settings.statusChecksEnabled false.
  */
-import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
+import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
-import { UNTITLED } from '$lib/utils/untitled';
+import { UNTITLED } from '#lib/utils/untitled.ts';
 
 export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TextColorMode } from '$lib/generated/lists';
+  import type { TextColorMode } from '#lib/generated/lists.ts';
   /**
    * One note look's preview in the tile dialog's picker (Task 108), as the folder dialog's LookPreview: the
    * shape in the note's colour on the same light neutral card (PREVIEW_CARD), so every look reads whatever
@@ -9,9 +9,9 @@
    */
   import NoteShapeView from '../layout/NoteShape.svelte';
   import { PREVIEW_CARD, PREVIEW_EDGE, previewNeedsEdge } from './LookPreview.svelte';
-  import { noteDroop, notePaperColour } from '$lib/layout/noteShapePaths';
-  import { textColourOn } from '$lib/utils/colorContrast';
-  import type { NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';
+  import { noteDroop, notePaperColour } from '#lib/layout/noteShapePaths.ts';
+  import { textColourOn } from '#lib/utils/colorContrast.ts';
+  import type { NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '#lib/types/layout.ts';
 
   interface Props {
     shape: NoteShape;

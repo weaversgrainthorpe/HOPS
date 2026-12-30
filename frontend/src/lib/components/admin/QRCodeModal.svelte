@@ -1,13 +1,13 @@
 <script lang="ts">
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { downloadBlob, downloadName } from '$lib/utils/download';
-  import { buildQrSvg, withNameLabel } from '$lib/utils/qrLogo';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import { downloadBlob, downloadName } from '#lib/utils/download.ts';
+  import { buildQrSvg, withNameLabel } from '#lib/utils/qrLogo.ts';
   import Icon from '@iconify/svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { dashboardHref } from '$lib/stores/config';
-  import { opensOnlyOnThisComputer } from '$lib/utils/thisComputer';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { dashboardHref } from '#lib/stores/config.ts';
+  import { opensOnlyOnThisComputer } from '#lib/utils/thisComputer.ts';
 
   interface Props {
     /** The dashboard to generate a QR code for */

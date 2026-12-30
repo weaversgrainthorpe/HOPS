@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { parkedDraft, discardParked } from '$lib/stores/editSession';
-  import { isAuthenticated } from '$lib/stores/auth';
-  import { layoutDoc, findLayoutDashboard } from '$lib/stores/config';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { parkedDraft, discardParked } from '#lib/stores/editSession.ts';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
+  import { layoutDoc, findLayoutDashboard } from '#lib/stores/config.ts';
   import Icon from '@iconify/svelte';
 
   const name = $derived(

@@ -6,23 +6,23 @@
   // The tab dialog ({kind:'tab'}) is rendered by Dashboard, next to the tab
   // bar it edits; this component only closes it when its tab is gone.
   import EntryEditModal from '../admin/EntryEditModal.svelte';
-  import { NOT_EDITING } from '$lib/editor/editWords';
+  import { NOT_EDITING } from '#lib/editor/editWords.ts';
   import FolderEditModal, { type FolderFields } from './FolderEditModal.svelte';
   import MoveCopyDialog from './MoveCopyDialog.svelte';
   import TabOrderDialog from '../admin/TabOrderDialog.svelte';
   import NodeContextMenu from './NodeContextMenu.svelte';
-  import { canvasStacked, editorDialog, editorMenu, openDialog } from '$lib/editor/editorUi';
-  import { fitReason, fitToContents } from '$lib/editor/resize';
+  import { canvasStacked, editorDialog, editorMenu, openDialog } from '#lib/editor/editorUi.ts';
+  import { fitReason, fitToContents } from '#lib/editor/resize.ts';
   import {
     addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, duplicate, editFolder, editNode, findIn,
     sizeTarget, type TileSize
-  } from '$lib/editor/editorActions';
-  import { session } from '$lib/stores/editSession';
-  import { deleteSelection } from '$lib/editor/selectionActions';
-  import { toast } from '$lib/stores/toast';
+  } from '#lib/editor/editorActions.ts';
+  import { session } from '#lib/stores/editSession.ts';
+  import { deleteSelection } from '#lib/editor/selectionActions.ts';
+  import { toast } from '#lib/stores/toast.ts';
 
-  import { contextForContainer, contextForNode } from '$lib/editor/statusChecks';
-  import type { FolderItem, TreeItem, TileItem } from '$lib/types/layout';
+  import { contextForContainer, contextForNode } from '#lib/editor/statusChecks.ts';
+  import type { FolderItem, TreeItem, TileItem } from '#lib/types/layout.ts';
 
   interface Props {
     /** The active tab (for context only; targets come with each request). */

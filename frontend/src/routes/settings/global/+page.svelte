@@ -1,37 +1,37 @@
 <script lang="ts">
-  import AmountField from '$lib/components/shared/AmountField.svelte';
-  import { formatCount } from '$lib/utils/formatCount';
-  import SettingRow from '$lib/components/shared/SettingRow.svelte';
-  import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
-  import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '$lib/utils/dateTime';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonInline, errorReasonShort } from '$lib/utils/errors';
+  import AmountField from '#lib/components/shared/AmountField.svelte';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import SettingRow from '#lib/components/shared/SettingRow.svelte';
+  import { globalAnimations, animationsValue } from '#lib/settings/globalAnimations.ts';
+  import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '#lib/utils/dateTime.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReason, errorReasonInline, errorReasonShort } from '#lib/utils/errors.ts';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { checkHostName, listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '$lib/utils/api';
-  import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
-  import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
-  import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
+  import { pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { checkHostName, listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '#lib/utils/api.ts';
+  import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '#lib/stores/config.ts';
+  import { bytesToMBText, formatMB, parseMBInput } from '#lib/utils/uploadLimits.ts';
+  import { splitHours, parseHoursDays, formatHours, type HourUnit } from '#lib/utils/hoursDays.ts';
   import {
     groupSettings,
     settingLabel,
     RESTART_BADGE,
     RESTART_TOOLTIP,
     OPTION_LABELS
-  } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, isCountUnit, withUnit } from '$lib/settings/units';
-  import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, START_REFUSED_AT_NEW_TOAST, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
-  import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
-  import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { bandIndexOf, chooseHour, loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneRowValue, zoneTimeNow, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
-  import { browserKnowsZone } from '$lib/utils/dateTime';
+  } from '#lib/settings/globalGroups.ts';
+  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, isCountUnit, withUnit } from '#lib/settings/units.ts';
+  import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '#lib/settings/globalNav.ts';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, START_REFUSED_AT_NEW_TOAST, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '#lib/settings/restartHops.ts';
+  import RestartPanel from '#lib/components/shared/RestartPanel.svelte';
+  import { confirmWithAlsoAffected } from '#lib/settings/alsoAffected.ts';
+  import ZoneMap from '#lib/components/settings/ZoneMap.svelte';
+  import { bandIndexOf, chooseHour, loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneRowValue, zoneTimeNow, zoneHoursWords, type ZoneMapData } from '#lib/settings/zoneMap.ts';
+  import { browserKnowsZone } from '#lib/utils/dateTime.ts';
   import { get } from 'svelte/store';
 
   // Settings › Global settings. The settings shell shows this page only once signed in

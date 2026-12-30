@@ -13,11 +13,11 @@
 // calls use fetch directly.
 
 import { SSEParser, type SSEMessage } from './sse';
-import { withCSRFHeader } from '$lib/utils/api';
-import { REFUSED_AS_INVALID } from '$lib/utils/answerText';
-import { HOPS_UNREACHABLE, UNREACHABLE_SHORT } from '$lib/utils/errors';
-import { formatDuration } from '$lib/utils/dateTime';
-import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+import { withCSRFHeader } from '#lib/utils/api.ts';
+import { REFUSED_AS_INVALID } from '#lib/utils/answerText.ts';
+import { HOPS_UNREACHABLE, UNREACHABLE_SHORT } from '#lib/utils/errors.ts';
+import { formatDuration } from '#lib/utils/dateTime.ts';
+import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 
 
 /**

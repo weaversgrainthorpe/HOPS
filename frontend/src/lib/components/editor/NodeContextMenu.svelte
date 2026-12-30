@@ -1,34 +1,34 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { visibleView } from '$lib/utils/hoverCard';
-  import { countWords } from '$lib/utils/formatCount';
+  import { visibleView } from '#lib/utils/hoverCard.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
   import Icon from '@iconify/svelte';
-  import type { MenuRequest } from '$lib/editor/editorUi';
-  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-  import { openDialog } from '$lib/editor/editorUi';
-  import { childLevel, locate } from '$lib/editor/treeOps';
-  import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setOpen } from '$lib/editor/editorActions';
-  import { folderMinCells } from '$lib/layout/geometry';
-  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
-  import { refusedWhileBusy, session } from '$lib/stores/editSession';
+  import type { MenuRequest } from '#lib/editor/editorUi.ts';
+  import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+  import { openDialog } from '#lib/editor/editorUi.ts';
+  import { childLevel, locate } from '#lib/editor/treeOps.ts';
+  import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setOpen } from '#lib/editor/editorActions.ts';
+  import { folderMinCells } from '#lib/layout/geometry.ts';
+  import { NOTE_TEXT } from '#lib/layout/barNoteTexts.ts';
+  import { refusedWhileBusy, session } from '#lib/stores/editSession.ts';
   import {
     clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes,
     tabTicking, ticking, toggleNode
-  } from '$lib/stores/nodeSelection';
-  import { selectionTargets, tabsTickedParts, theTickedTabs, tickedParts } from '$lib/editor/selection';
+  } from '#lib/stores/nodeSelection.ts';
+  import { selectionTargets, tabsTickedParts, theTickedTabs, tickedParts } from '#lib/editor/selection.ts';
   import {
     actionTitle, deleteSelection, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
-  } from '$lib/editor/selectionActions';
-  import { nodeClipboard, pasteInto } from '$lib/stores/nodeClipboard';
-  import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
-  import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
+  } from '#lib/editor/selectionActions.ts';
+  import { nodeClipboard, pasteInto } from '#lib/stores/nodeClipboard.ts';
+  import { closeInPlace, openChildOf, openInPlace } from '#lib/stores/openInPlace.ts';
+  import { playDrill, playFolderToggle } from '#lib/editor/drag/flourishes.ts';
   import { get } from 'svelte/store';
-  import { portal } from '$lib/utils/portal';
-  import { toast } from '$lib/stores/toast';
-  import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
-  import { UNTICK_ALL } from '$lib/editor/editWords';
-  import { deleteTabs } from '$lib/editor/tabActions';
-  import { named } from '$lib/utils/untitled';
+  import { portal } from '#lib/utils/portal.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { MAX_NESTING_DEPTH, tooDeepMessage } from '#lib/editor/bounds.ts';
+  import { UNTICK_ALL } from '#lib/editor/editWords.ts';
+  import { deleteTabs } from '#lib/editor/tabActions.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     request: MenuRequest;

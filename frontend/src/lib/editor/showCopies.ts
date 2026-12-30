@@ -10,17 +10,17 @@
  * - On another tab of this dashboard: the tab stays; a message says where, with Show (the same reveal).
  * - On another dashboard: the same message, and Show opens that dashboard first (showOnDashboard).
  */
-import type { FolderItem, TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import { locate } from './treeOps';
-import { openChildOf } from '$lib/stores/openInPlace';
-import { requestReveal, type RevealRequest } from '$lib/stores/reveal';
-import { keepSelectionOnSwitchTo, viewedTabId } from '$lib/stores/nodeSelection';
-import { toast, type Toast } from '$lib/stores/toast';
+import { openChildOf } from '#lib/stores/openInPlace.ts';
+import { requestReveal, type RevealRequest } from '#lib/stores/reveal.ts';
+import { keepSelectionOnSwitchTo, viewedTabId } from '#lib/stores/nodeSelection.ts';
+import { toast, type Toast } from '#lib/stores/toast.ts';
 import { showTabRequest } from './editorUi';
-import { logError } from '$lib/utils/errors';
-import type { ShowTarget } from '$lib/utils/showIt';
-import { formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { logError } from '#lib/utils/errors.ts';
+import type { ShowTarget } from '#lib/utils/showIt.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /** Where a new copy can be seen. `targetId` is the copy itself, or the first closed folder holding it. */
 export interface CopyPlace {
@@ -142,7 +142,7 @@ export function showNewOnArrival(d: TreeDashboard, ids: string[], called?: strin
  */
 /** showOnDashboard, loaded when Show is clicked (it needs the app's router; the editor's modules don't). */
 function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): void {
-  import('$lib/utils/showIt').then(
+  import('#lib/utils/showIt.ts').then(
     (m) => m.showOnDashboard(r, false, extra),
     (e) => {
       console.error('Show copies: load failed', e);

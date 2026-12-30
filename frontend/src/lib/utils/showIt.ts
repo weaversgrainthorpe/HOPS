@@ -1,11 +1,12 @@
+import { untrack } from 'svelte';
 import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
-import { page } from '$app/stores';
-import { config, resolveDashboardRoute, dashboardHref } from '$lib/stores/config';
-import { requestReveal, revealRequest, type RevealRequest } from '$lib/stores/reveal';
-import { toast } from '$lib/stores/toast';
-import { toldWhy } from '$lib/stores/auth';
-import { errorReason } from '$lib/utils/errors';
+import { page } from '$app/state';
+import { config, resolveDashboardRoute, dashboardHref } from '#lib/stores/config.ts';
+import { requestReveal, revealRequest, type RevealRequest } from '#lib/stores/reveal.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { toldWhy } from '#lib/stores/auth.ts';
+import { errorReason } from '#lib/utils/errors.ts';
 
 /** Where a tile or folder lives: enough to open its dashboard and reveal it there. */
 export interface ShowTarget {
@@ -37,7 +38,7 @@ export function showOnDashboard(r: ShowTarget, activate = false, extra: Pick<Rev
     ...extra
   });
   const cfg = get(config);
-  const seg = get(page).params?.dashboard;
+  const seg = untrack(() => page.params?.dashboard);
   const here = cfg && seg ? resolveDashboardRoute(seg, cfg) : undefined;
   if (here?.id !== r.dashboardId) {
     goto(dashboardHref(r.dashboardPath)).catch((e) => {

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { TileItem } from '$lib/types/layout';
+  import type { TileItem } from '#lib/types/layout.ts';
   /** What a row action changed, so the report updates the row (or drops it) without being run again. */
   export type RowChange =
     | { kind: 'deleted'; id: string }
@@ -18,17 +18,17 @@
   // uses (reportActions). Every failure is said on the row (and a lease refusal also with Take over
   // editing, from fetchAPI); success is a toast, and the report updates the row through `onchanged`.
   import EntryEditModal from './EntryEditModal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import { toast } from '$lib/stores/toast';
-  import { tileProblem, sizeTarget, type TileSize } from '$lib/editor/editorActions';
-  import { contextForNode } from '$lib/editor/statusChecks';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { showOnDashboard } from '#lib/utils/showIt.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { tileProblem, sizeTarget, type TileSize } from '#lib/editor/editorActions.ts';
+  import { contextForNode } from '#lib/editor/statusChecks.ts';
   import {
     storedTile, goneText, deleteReportTiles, saveReportTileEdit, openReportAddress, rebaseEdit, EDIT_CONFLICT_CLOSED,
     type ReportTile
-  } from '$lib/editor/reportActions';
+  } from '#lib/editor/reportActions.ts';
 
-  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+  import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
   interface Props {
     tile: ReportTile;

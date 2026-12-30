@@ -2,25 +2,25 @@
   // Settings › Discovery › Diagnostics (phase 3.7b): worked out from the latest scan, the only one HOPS keeps, in one
   // read (GET /api/discovery/scan/diagnostics). A read that fails is the page's can't-load with Retry, never an empty
   // list; no scan is said as no scan.
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
   import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import NoScanYet from '$lib/components/settings/NoScanYet.svelte';
-  import { errorReason, withLead, endSentence } from '$lib/utils/errors';
-  import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
-  import { toast } from '$lib/stores/toast';
-  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
-  import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { detectorSeedFor, detectorCreatedText } from '$lib/settings/discoveryRowTile';
-  import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
-  import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
-  import type { DetectorSave } from '$lib/generated/wire';
-  import type { DetectorSeed } from '$lib/settings/detectorPatterns';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import NoScanYet from '#lib/components/settings/NoScanYet.svelte';
+  import { errorReason, withLead, endSentence } from '#lib/utils/errors.ts';
+  import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '#lib/utils/api.ts';
+  import DetectorEditModal from '#lib/components/admin/DetectorEditModal.svelte';
+  import { detectorSeedFor, detectorCreatedText } from '#lib/settings/discoveryRowTile.ts';
+  import DiscoveryRowIcon from '#lib/components/admin/DiscoveryRowIcon.svelte';
+  import { LATEST_SCAN_PAGE } from '#lib/settings/fileSites.ts';
+  import type { DetectorSave } from '#lib/generated/wire.ts';
+  import type { DetectorSeed } from '#lib/settings/detectorPatterns.ts';
 
   let answer = $state<DiagnosticsAnswer | null>(null);
   const scan = $derived(answer?.scan ?? null);
@@ -49,7 +49,7 @@
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
+      goto('/settings', { replace: true }); // logged out: Settings asks for the password in place
       return;
     }
     await refresh();

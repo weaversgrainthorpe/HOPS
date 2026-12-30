@@ -1,22 +1,22 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, TreeTab } from '$lib/types/layout';
-  import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
-  import { layoutDoc, layoutStale } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
-  import { editMode } from '$lib/stores/editMode';
-  import { canvasStacked } from '$lib/editor/editorUi';
+  import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, TreeTab } from '#lib/types/layout.ts';
+  import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '#lib/layout/geometry.ts';
+  import { layoutDoc, layoutStale } from '#lib/stores/config.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { editMode } from '#lib/stores/editMode.ts';
+  import { canvasStacked } from '#lib/editor/editorUi.ts';
   import {
     FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext
-  } from '$lib/stores/folderView';
-  import { dragOpenLayer, pruneOpen } from '$lib/stores/openInPlace';
-  import { drag } from '$lib/editor/drag/dragController';
+  } from '#lib/stores/folderView.ts';
+  import { dragOpenLayer, pruneOpen } from '#lib/stores/openInPlace.ts';
+  import { drag } from '#lib/editor/drag/dragController.ts';
   import ContainerView from './ContainerView.svelte';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
-  import { initialCanvasWidth, noteCanvasWidth } from '$lib/layout/canvasWidth';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
+  import { initialCanvasWidth, noteCanvasWidth } from '#lib/layout/canvasWidth.ts';
   import EmptyState from '../shared/EmptyState.svelte';
-  import { isAuthenticated } from '$lib/stores/auth';
-  import { editTooNarrow } from '$lib/stores/phoneScreen';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
+  import { editTooNarrow } from '#lib/stores/phoneScreen.ts';
 
   interface Props {
     dashboard: TreeDashboard;

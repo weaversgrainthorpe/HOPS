@@ -3,11 +3,11 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
-import { formatDate, formatTimeOrDateTime, isoStamp, hopsNow, type DateStyle } from '$lib/utils/dateTime';
-import { downloadName } from '$lib/utils/download';
-import { formatCount, countWords } from '$lib/utils/formatCount';
-import { NO_REASON_SHORT } from '$lib/utils/errors';
-import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '$lib/generated/settings';
+import { formatDate, formatTimeOrDateTime, isoStamp, hopsNow, type DateStyle } from '#lib/utils/dateTime.ts';
+import { downloadName } from '#lib/utils/download.ts';
+import { formatCount, countWords } from '#lib/utils/formatCount.ts';
+import { NO_REASON_SHORT } from '#lib/utils/errors.ts';
+import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '#lib/generated/settings.ts';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 export type LineLimit = 100 | 500 | 1000 | 'all';

@@ -10,7 +10,7 @@
   import ColorPicker from '../admin/ColorPicker.svelte';
   import OpacitySlider from '../admin/OpacitySlider.svelte';
   import TextColourSetting from './TextColourSetting.svelte';
-  import type { TextColorMode } from '$lib/utils/colorContrast';
+  import type { TextColorMode } from '#lib/utils/colorContrast.ts';
 
   interface Props {
     /** 'entry', 'folder' or 'tab': the ids of its controls (entry-bg-opacity, folder-text-color…). */

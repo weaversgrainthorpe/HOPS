@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { clamp01 } from '$lib/utils/opacity';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { iconBackdrop } from '$lib/icons/iconVariant';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import { clamp01 } from '#lib/utils/opacity.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
-  import type { TileItem } from '$lib/types';
+  import type { TileItem } from '#lib/types/index.ts';
   import ColoredIcon from './ColoredIcon.svelte';
   import IframeModal from './IframeModal.svelte';
   import PopupModal from './PopupModal.svelte';
@@ -13,28 +13,28 @@
   import ScriptComputerDot from './ScriptComputerDot.svelte';
   import TileContent from './layout/TileContent.svelte';
   import NoteShapeView from './layout/NoteShape.svelte';
-  import { noteShapeOf, sizeOf } from '$lib/layout/geometry';
-  import { noteDroop, noteShapeParts, notePaperColour, noteReachesAbove } from '$lib/layout/noteShapePaths';
-  import { NOTE_TEXT, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
-  import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
-  import { toast } from '$lib/stores/toast';
-  import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-  import { tileMayBeChecked } from '$lib/editor/statusChecks';
-  import { tileOpenUrl, hasAwayUrl } from '$lib/utils/tileUrl';
-  import { awayMode } from '$lib/stores/awayMode';
-  import { RECENT_CONTEXT, type RecentContext } from '$lib/utils/recentTiles';
-  import { textColourOn } from '$lib/utils/colorContrast';
-  import { hoverCard, tileHoverContent } from '$lib/utils/hoverCard';
-  import { runOutcome, runSshScript, scriptRuns, tileInfo } from '$lib/helper/runs';
-  import { config } from '$lib/stores/config';
-  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '$lib/icons/iconPointer';
-  import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
-  import { playScriptEnd, type ScriptOutcome } from '$lib/editor/drag/flourishes';
+  import { noteShapeOf, sizeOf } from '#lib/layout/geometry.ts';
+  import { noteDroop, noteShapeParts, notePaperColour, noteReachesAbove } from '#lib/layout/noteShapePaths.ts';
+  import { NOTE_TEXT, NOTE_WIDE_PAD } from '#lib/layout/noteFit.ts';
+  import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '#lib/utils/url.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { isSshUrl, openSshInPlace } from '#lib/utils/ssh.ts';
+  import { tileMayBeChecked } from '#lib/editor/statusChecks.ts';
+  import { tileOpenUrl, hasAwayUrl } from '#lib/utils/tileUrl.ts';
+  import { awayMode } from '#lib/stores/awayMode.ts';
+  import { RECENT_CONTEXT, type RecentContext } from '#lib/utils/recentTiles.ts';
+  import { textColourOn } from '#lib/utils/colorContrast.ts';
+  import { hoverCard, tileHoverContent } from '#lib/utils/hoverCard.ts';
+  import { runOutcome, runSshScript, scriptRuns, tileInfo } from '#lib/helper/runs.ts';
+  import { config } from '#lib/stores/config.ts';
+  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '#lib/icons/iconPointer.ts';
+  import { animationsAllowed } from '#lib/editor/drag/dropAnimation.ts';
+  import { playScriptEnd, type ScriptOutcome } from '#lib/editor/drag/flourishes.ts';
   import { getContext, tick } from 'svelte';
   import Button from './shared/Button.svelte';
   import Modal from './shared/Modal.svelte';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
-  import { textSize } from '$lib/stores/textSize';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
+  import { textSize } from '#lib/stores/textSize.ts';
   import Icon from '@iconify/svelte';
 
   interface Props {

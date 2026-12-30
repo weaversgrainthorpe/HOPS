@@ -1,12 +1,12 @@
 // Discovery's results (the latest scan's rows, the wire's ShownResult): the tile each row becomes. The icon a row
 // shows is the icon its tile gets, by the server's rule (api resultTile): the one chosen in Edit…, else the one HOPS
 // found, else the site's own page icon.
-import { getHeldPageIcon, heldPageIconAddress, type ShownResult, type Edits } from '$lib/utils/api';
-import type { Link, PictureEntry } from '$lib/generated/wire';
-import type { TileItem } from '$lib/types';
-import type { DetectorSeed } from '$lib/settings/detectorPatterns';
-import { errorReasonShort } from '$lib/utils/errors';
-import { NO_ICON, PAGE_ICON, type PageIconChoice } from '$lib/icons/iconPointer';
+import { getHeldPageIcon, heldPageIconAddress, type ShownResult, type Edits } from '#lib/utils/api.ts';
+import type { Link, PictureEntry } from '#lib/generated/wire.ts';
+import type { TileItem } from '#lib/types/index.ts';
+import type { DetectorSeed } from '#lib/settings/detectorPatterns.ts';
+import { errorReasonShort } from '#lib/utils/errors.ts';
+import { NO_ICON, PAGE_ICON, type PageIconChoice } from '#lib/icons/iconPointer.ts';
 
 /**
  * The hover and screen-reader text of a scan row's blank placeholder icon (a scan's results,

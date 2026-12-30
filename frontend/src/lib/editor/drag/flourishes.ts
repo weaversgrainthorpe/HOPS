@@ -51,10 +51,10 @@
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
  * and inert, with no node ids; removed however the flourish ends).
  */
-import { config } from '$lib/stores/config';
-import { globalAnimations } from '$lib/settings/globalAnimations';
-import { session, type EditSession } from '$lib/stores/editSession';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import { config } from '#lib/stores/config.ts';
+import { globalAnimations } from '#lib/settings/globalAnimations.ts';
+import { session, type EditSession } from '#lib/stores/editSession.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 import {
   GLOBAL_ANIMATIONS, animationEnv, animationsAllowed, claimFlourish, claimedIds, onAnimationReset, safetyNet, sayAnimationFailure, trackAnimation,
   type Box, type Ended

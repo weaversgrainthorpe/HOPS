@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { isOffline, offlineSinceLabel, checkConnectionNow } from '$lib/stores/network';
-  import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
-  import { backendStatus } from '$lib/stores/backendStatus';
-  import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
-  import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '$lib/utils/dateTime';
-  import { pageUnsaved, session } from '$lib/stores/editSession';
-  import { toldWhy } from '$lib/stores/auth';
+  import { isOffline, offlineSinceLabel, checkConnectionNow } from '#lib/stores/network.ts';
+  import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
+  import { backendStatus } from '#lib/stores/backendStatus.ts';
+  import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '#lib/stores/config.ts';
+  import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '#lib/utils/dateTime.ts';
+  import { pageUnsaved, session } from '#lib/stores/editSession.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
 
   async function retry() {
     if (configReadRunning()) return;

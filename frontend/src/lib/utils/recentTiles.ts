@@ -9,7 +9,7 @@
 // Storage can be missing or throw (private windows, blocked site data): every access is wrapped,
 // and the row then simply has nothing to show (the on/off choice still lasts for this page load).
 import { writable } from 'svelte/store';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
 
 export interface RecentEntry {
 	id: string;

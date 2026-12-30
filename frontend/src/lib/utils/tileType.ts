@@ -1,5 +1,5 @@
 import { formatDuration } from './dateTime';
-import type { TileItem } from '$lib/types';
+import type { TileItem } from '#lib/types/index.ts';
 
 /** The tile fields only an SSH script tile carries: its script part (the server refuses it on any other kind). */
 export const SSH_ONLY_FIELDS = ['script'] as const;
@@ -28,7 +28,7 @@ export function fieldsForType<T extends Partial<TileItem>>(entry: T, kind: TileI
 }
 
 /** Limits of an SSH script tile: the server's (verify.go), generated. */
-import { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX } from '$lib/generated/limits';
+import { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX } from '#lib/generated/limits.ts';
 import { formatCount } from './formatCount';
 export { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX };
 

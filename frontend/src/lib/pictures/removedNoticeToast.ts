@@ -6,9 +6,9 @@
  * seconds as that one is when it has more to say. Once per list of removed pictures, per sign-in: a
  * sign-out forgets, so the next sign-in tells again until the notice is dismissed in Settings.
  */
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { REMOVED_PICTURES_HREF } from './removedPictures';
-import type { Notice } from '$lib/generated/wire';
+import type { Notice } from '#lib/generated/wire.ts';
 
 /** What this needs of a notice, as GET /api/config sends it (the generated Notice). */
 type ToldNotice = Partial<Notice>;

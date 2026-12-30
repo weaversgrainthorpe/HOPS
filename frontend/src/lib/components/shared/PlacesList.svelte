@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { ShowTarget } from '$lib/utils/showIt';
+  import type { ShowTarget } from '#lib/utils/showIt.ts';
   /** One place that uses something: its path, and (when it can be shown) where Locate goes. */
   export interface Place {
     key: string;
@@ -11,12 +11,12 @@
 </script>
 
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   /**
    * THE list of places that use something about to be removed (an icon in use, a helper computer's
    * SSH script tiles): one line per place, with the one Locate button where the place can be shown.
    */
-  import { showOnDashboard } from '$lib/utils/showIt';
+  import { showOnDashboard } from '#lib/utils/showIt.ts';
 
   /** After Locate has revealed a place (the dialog holding the list closes then, as Search's Locate does). */
   let { places, label, onlocate }: { places: Place[]; label: string; onlocate?: () => void } = $props();

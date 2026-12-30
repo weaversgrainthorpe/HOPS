@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE "delete something that is in use" question, shared by icons and background
    * pictures (PictureList) and helper computers (Settings › HOPS helpers' Remove from HOPS,
@@ -17,14 +17,14 @@
    * The question that comes before it (unused, or where it is used couldn't be checked) is
    * `unusedDeleteText` / `uncheckedDeleteText` in lib/utils/deleteQuestions.
    */
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import PlacesList, { type Place } from '$lib/components/shared/PlacesList.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import PlacesList, { type Place } from '#lib/components/shared/PlacesList.svelte';
   import { goto } from '$app/navigation';
-  import { toast } from '$lib/stores/toast';
-  import { dashboardHref } from '$lib/stores/config';
-  import { countWords } from '$lib/utils/formatCount';
-  import type { UsagePlace } from '$lib/usage/places';
+  import { toast } from '#lib/stores/toast.ts';
+  import { dashboardHref } from '#lib/stores/config.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import type { UsagePlace } from '#lib/usage/places.ts';
 
   interface Props {
     id: string;

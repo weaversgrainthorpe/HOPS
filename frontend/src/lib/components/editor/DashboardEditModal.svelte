@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonInline, notSaved } from '$lib/utils/errors';
+  import { errorReasonInline, notSaved } from '#lib/utils/errors.ts';
   /**
    * The one dashboard dialog: Name (name and address), Header, Background and Settings, with one
    * Save and one Cancel. It opens from edit mode (the toolbar's Dashboard button) and from Settings ›
@@ -17,29 +17,29 @@
    *
    * Cancel (or Escape) discards everything.
    */
-  import ManageLink from '$lib/components/shared/ManageLink.svelte';
+  import ManageLink from '#lib/components/shared/ManageLink.svelte';
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';
   import { get } from 'svelte/store';
-  import type { Background } from '$lib/types';
-  import type { Header } from '$lib/generated/wire';
-  import type { ItemSize } from '$lib/types/layout';
-  import { sizeOf } from '$lib/layout/geometry';
-  import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
+  import type { Background } from '#lib/types/index.ts';
+  import type { Header } from '#lib/generated/wire.ts';
+  import type { ItemSize } from '#lib/types/layout.ts';
+  import { sizeOf } from '#lib/layout/geometry.ts';
+  import SizeSlider from '#lib/components/shared/SizeSlider.svelte';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import HeaderSection from '../admin/HeaderSection.svelte';
   import BackgroundSection from '../admin/BackgroundSection.svelte';
   import DashboardSettingsSection from '../admin/DashboardSettingsSection.svelte';
   import SettingRow from '../shared/SettingRow.svelte';
-  import { setLook } from '$lib/editor/editorActions';
-  import { reducedMotion } from '$lib/stores/backgroundAnimation';
-  import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '$lib/stores/config';
-  import { session, beingEditedRefusal, addPictureEntry } from '$lib/stores/editSession';
-  import { toast } from '$lib/stores/toast';
-  import { ConflictError } from '$lib/utils/api';
-  import { dashboardNameProblem, dashboardPathProblem } from '$lib/utils/dashboardPath';
-  import { editTitle } from '$lib/utils/editTitle';
+  import { setLook } from '#lib/editor/editorActions.ts';
+  import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
+  import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '#lib/stores/config.ts';
+  import { session, beingEditedRefusal, addPictureEntry } from '#lib/stores/editSession.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { ConflictError } from '#lib/utils/api.ts';
+  import { dashboardNameProblem, dashboardPathProblem } from '#lib/utils/dashboardPath.ts';
+  import { editTitle } from '#lib/utils/editTitle.ts';
 
   type SectionId = 'name' | 'header' | 'background' | 'settings';
 

@@ -41,11 +41,11 @@
  * resize.ts) and the phone (stacked) layout, where a drop goes at a place in the reading order
  * (resolveStacked + stacked.ts) shown by an insertion marker; merge, into-folder and tabs as above.
  */
-import { closeRevealNotes } from '$lib/utils/revealNote';
+import { closeRevealNotes } from '#lib/utils/revealNote.ts';
 import { get, writable, type Readable } from 'svelte/store';
-import type { TreeDashboard, TreeItem, PlacedItem, GridBox } from '$lib/types/layout';
-import type { ContainerMetrics } from '$lib/layout/geometry';
-import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '$lib/layout/geometry';
+import type { TreeDashboard, TreeItem, PlacedItem, GridBox } from '#lib/types/layout.ts';
+import type { ContainerMetrics } from '#lib/layout/geometry.ts';
+import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '#lib/layout/geometry.ts';
 import {
   TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
   pushAside, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
@@ -56,27 +56,27 @@ import {
 import { canvasStacked, editorDialog, editorMenu, openDialog, ownsTarget } from '../editorUi';
 import { NARROW_HINT, commitResize, innerResizeTarget, resizeBlocked, resizeTarget, type InnerResize, type ResizeEdge, type ResizeTarget } from '../resize';
 import { readingIds, stackPlans } from './stacked';
-import { apply, session, undoToast } from '$lib/stores/editSession';
+import { apply, session, undoToast } from '#lib/stores/editSession.ts';
 import { landingProblem } from '../bounds';
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import { sayGrownCopies } from '../grownCopies';
 import type { GrownCopy } from '../treeOps';
-import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '$lib/stores/nodeSelection';
+import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '#lib/stores/nodeSelection.ts';
 import { countedIds, selectionTargets } from '../selection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
-import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
-import { folderNavFor, setFolderPage } from '$lib/stores/folderView';
+import { railState, type RailMetrics } from '#lib/components/tabbar/tabRail.ts';
+import { folderNavFor, setFolderPage } from '#lib/stores/folderView.ts';
 import {
   clearDragOpens, dragOpenLayer, openInPlace, openInPlaceFor, setDragOpens, setDragPage, setInPlacePage, type DragOpenLayer
-} from '$lib/stores/openInPlace';
+} from '#lib/stores/openInPlace.ts';
 import { playHoverOpen } from './flourishes';
 import {
   cancelDropAnimations, claimFlourish, outStarts, playDropAnimation, playOutOfFolders, sayAnimationFailure,
   type Box as AnimBox, type OutStart
 } from './dropAnimation';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { named } from '$lib/utils/untitled';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 // ---------------------------------------------------------------- types
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { MAX_NAME_CHARS } from '$lib/generated/limits';
-  import { errorReason } from '$lib/utils/errors';
+  import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE add-a-category form (one rule for every category, owner rulings Task 74, AI3, Task 82 and Task 85):
    * a heading "Add a category", then ONE row: the Name box on the left, filling the space, and Add category
@@ -16,9 +16,9 @@
    * ruling Task 90, 2026-11-19: an upload from a picker always goes into Uploads; you sort pictures in
    * Settings).
    */
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { nameProblem } from '$lib/icons/iconManage';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { nameProblem } from '#lib/icons/iconManage.ts';
 
   interface Props {
     /** Every category's name, built-in ones too: a new name must not be one of them (any case). */

@@ -1,6 +1,6 @@
-import { formatCount } from '$lib/utils/formatCount';
-import { settingDefinition } from '$lib/generated/settings';
-import type { DomainCheck } from '$lib/generated/wire';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { settingDefinition } from '#lib/generated/settings.ts';
+import type { DomainCheck } from '#lib/generated/wire.ts';
 /**
  * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box, the results page's switch between
  * a row's two links, and its summary of what a network scan found when it tried each named machine's link. The server
@@ -19,7 +19,7 @@ export const DOMAIN_PLACEHOLDER = 'e.g. example.com';
 
 /**
  * The box's help text: the server registry's description of discovery.domain, generated from it
- * ($lib/generated/settings.ts). A missing key is a build mistake, so it fails loudly here.
+ * (#lib/generated/settings.ts). A missing key is a build mistake, so it fails loudly here.
  */
 export const DOMAIN_HELP: string = (() => {
   const d = settingDefinition(DOMAIN_KEY);

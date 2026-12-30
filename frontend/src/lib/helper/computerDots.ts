@@ -11,9 +11,9 @@
 //   again at once (the answer for the other side is dropped first).
 
 import { writable, get, type Readable } from 'svelte/store';
-import { formatDuration, hopsNow } from '$lib/utils/dateTime';
+import { formatDuration, hopsNow } from '#lib/utils/dateTime.ts';
 import { RunError, runApi, visitorCantRun, type ComputerState } from './runApi';
-import { isAuthenticated } from '$lib/stores/auth';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 
 export interface DashboardComputers {
 	/** The last answer, by tile id. Absent until HOPS answers, and after a failed ask. */

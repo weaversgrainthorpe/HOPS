@@ -1,5 +1,5 @@
-import { formatDuration } from '$lib/utils/dateTime';
-import { formatCount } from '$lib/utils/formatCount';
+import { formatDuration } from '#lib/utils/dateTime.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
 
 /**
  * Fixed units of the global settings: the unit is shown as static text after the box (like the byte

@@ -12,7 +12,7 @@
   import { goto } from '$app/navigation';
   import Button from './shared/Button.svelte';
   import LoginDialog from './LoginDialog.svelte';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen } from '#lib/stores/phoneScreen.ts';
 
   interface Props {
     text: string;

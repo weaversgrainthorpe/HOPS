@@ -4,12 +4,12 @@
  * tile row (a picture, the name in bold, where it is in small text) with its own buttons. Every name is
  * plain text; nothing is HTML.
  */
-import type { ShowTarget } from '$lib/utils/showIt';
-import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
-import { DISCOVERY_PLACE, SCAN_RESULTS_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
-import { manageCategoriesHref } from '$lib/icons/categoryIcon';
-import type { UsePlace } from '$lib/generated/wire';
-import { named } from '$lib/utils/untitled';
+import type { ShowTarget } from '#lib/utils/showIt.ts';
+import type { ReportTile, BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
+import { DISCOVERY_PLACE, SCAN_RESULTS_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '#lib/icons/iconManage.ts';
+import { manageCategoriesHref } from '#lib/icons/categoryIcon.ts';
+import type { UsePlace } from '#lib/generated/wire.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */

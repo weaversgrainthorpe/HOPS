@@ -1,7 +1,7 @@
 import { writable, readable, get } from 'svelte/store';
-import { STATUS_BATCH_MAX, getStatuses as apiGetStatuses } from '$lib/utils/api';
-import { logError, errorReason } from '$lib/utils/errors';
-import { formatTimeOrDateTime, hopsNow, toMoment } from '$lib/utils/dateTime';
+import { STATUS_BATCH_MAX, getStatuses as apiGetStatuses } from '#lib/utils/api.ts';
+import { logError, errorReason } from '#lib/utils/errors.ts';
+import { formatTimeOrDateTime, hopsNow, toMoment } from '#lib/utils/dateTime.ts';
 
 export interface StatusInfo {
   status: 'up' | 'down' | 'error' | 'unknown' | 'loading' | 'disabled';

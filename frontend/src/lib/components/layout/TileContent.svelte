@@ -18,8 +18,8 @@
    * with no such boundary breaks mid-word.
    */
   import type { Snippet } from 'svelte';
-  import { camelParts, longestWordEm, widestSegmentEm } from '$lib/layout/nameFit';
-  import type { ItemSize } from '$lib/types/layout';
+  import { camelParts, longestWordEm, widestSegmentEm } from '#lib/layout/nameFit.ts';
+  import type { ItemSize } from '#lib/types/layout.ts';
 
   interface Props {
     name: string;

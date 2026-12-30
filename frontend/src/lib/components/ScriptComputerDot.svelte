@@ -4,13 +4,13 @@
   // old. Grey: not known yet, or HOPS couldn't say (never green). Nothing at all for a signed-in-only
   // tile while this page isn't signed in. It comes from the helper's live link, not a status check.
   import Icon from '@iconify/svelte';
-  import { computerDots, dotFor, type Dot } from '$lib/helper/computerDots';
-  import { knownComputerNames } from '$lib/helper/runs';
-  import { isAuthenticated } from '$lib/stores/auth';
-  import { isOffline } from '$lib/stores/network';
-  import { config } from '$lib/stores/config';
-  import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
-  import { playStatusPulse, statusChanged } from '$lib/editor/drag/flourishes';
+  import { computerDots, dotFor, type Dot } from '#lib/helper/computerDots.ts';
+  import { knownComputerNames } from '#lib/helper/runs.ts';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
+  import { isOffline } from '#lib/stores/network.ts';
+  import { config } from '#lib/stores/config.ts';
+  import { animationsAllowed } from '#lib/editor/drag/dropAnimation.ts';
+  import { playStatusPulse, statusChanged } from '#lib/editor/drag/flourishes.ts';
 
   interface Props {
     tile: { id: string; script?: { signedInOnly?: boolean; computer?: string } };

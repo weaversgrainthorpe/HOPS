@@ -2,7 +2,7 @@ import { derived, type Readable } from 'svelte/store';
 import { dashboards, layoutDoc } from './config';
 import { isAuthenticated } from './auth';
 import { phoneScreen } from './phoneScreen';
-import type { ConfigDashboard, TreeDashboard, TreeConfig } from '$lib/types/layout';
+import type { ConfigDashboard, TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
 
 /**
  * Admin only dashboards (Task 93) are for a signed-in admin on a wider screen. HOPS never sends them to

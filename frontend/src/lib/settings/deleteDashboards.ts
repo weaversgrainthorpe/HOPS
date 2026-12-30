@@ -3,10 +3,10 @@
 // confirms): "Delete" for one, "Delete 3 dashboards" for several; the confirm names them (up to
 // NAMES_SHOWN, then "and N more"), and the one rule the single Delete has (a dashboard with unsaved
 // changes in this browser can't be deleted) turns the button off with its reason.
-import { NAMES_SHOWN } from '$lib/editor/selectionActions';
-import { beingEditedMessage } from '$lib/stores/editSession';
-import { countWords, formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { NAMES_SHOWN } from '#lib/editor/selectionActions.ts';
+import { beingEditedMessage } from '#lib/stores/editSession.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 export interface NamedDashboard {
   id: string;

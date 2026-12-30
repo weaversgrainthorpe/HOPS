@@ -6,9 +6,9 @@
   import { onDestroy, tick } from 'svelte';
   import Button from './Button.svelte';
   import { ACTIONS } from './actions';
-  import { toast } from '$lib/stores/toast';
-  import { copyText, copyFailText } from '$lib/utils/clipboard';
-  import { COPIED_SHOW_MS, globalAnimationScope, playCopied } from '$lib/editor/drag/flourishes';
+  import { toast } from '#lib/stores/toast.ts';
+  import { copyText, copyFailText } from '#lib/utils/clipboard.ts';
+  import { COPIED_SHOW_MS, globalAnimationScope, playCopied } from '#lib/editor/drag/flourishes.ts';
 
   interface Props {
     /** What is copied (or a function that makes it when clicked). */

@@ -2,7 +2,7 @@
 // phase 3.2b step 13). View mode stays quiet (console only, once per picture); edit mode reads this store to show
 // the user which background pictures are broken.
 import { writable, get } from 'svelte/store';
-import type { Background } from '$lib/types';
+import type { Background } from '#lib/types/index.ts';
 
 export const failedBackgroundPictures = writable<string[]>([]);
 

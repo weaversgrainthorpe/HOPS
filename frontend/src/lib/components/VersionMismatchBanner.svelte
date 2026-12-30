@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { uiVersionMismatch } from '$lib/stores/network';
+  import { uiVersionMismatch } from '#lib/stores/network.ts';
   import Icon from '@iconify/svelte';
 
   const uiVersion = __APP_VERSION__;

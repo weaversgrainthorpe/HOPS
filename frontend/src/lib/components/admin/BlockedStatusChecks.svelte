@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
-  import { formatCount } from '$lib/utils/formatCount';
-  import { named } from '$lib/utils/untitled';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { named } from '#lib/utils/untitled.ts';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
   // wrong-typed value). Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open
@@ -10,15 +10,15 @@
   // follows at once (Edit… turning its check Off removes it). When the global
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
-  import { config, configError, dashboardHref } from '$lib/stores/config';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { listSettings } from '$lib/utils/api';
-  import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
-  import type { TreeDashboard } from '$lib/types/layout';
-  import { isWholeDashboard } from '$lib/types/layout';
-  import { findIn } from '$lib/editor/editorActions';
-  import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { reportPath, type ReportTile } from '$lib/editor/reportActions';
+  import { config, configError, dashboardHref } from '#lib/stores/config.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { listSettings } from '#lib/utils/api.ts';
+  import { findBlocked, type BlockedRow } from '#lib/editor/blockedStatusChecks.ts';
+  import type { TreeDashboard } from '#lib/types/layout.ts';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
+  import { findIn } from '#lib/editor/editorActions.ts';
+  import ReportRow from '#lib/components/shared/ReportRow.svelte';
+  import { reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
 
   const dashboards = $derived<TreeDashboard[]>(($config?.dashboards ?? []).filter(isWholeDashboard));
 

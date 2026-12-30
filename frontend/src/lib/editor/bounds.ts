@@ -1,9 +1,9 @@
 // The limits a save enforces on one dashboard, checked while editing so a change that could never
 // be saved is refused when it is made, not hours later at Save. The limits are generated from
 // configdoc's MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
-import { formatCount } from '$lib/utils/formatCount';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-import { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS } from '$lib/generated/layout';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+import { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS } from '#lib/generated/layout.ts';
 
 export { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS };
 

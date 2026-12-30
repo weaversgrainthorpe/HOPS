@@ -11,7 +11,7 @@
    * `heading` is the summary line, bindable, for a page that moves the focus to the report.
    */
   import ActionButton from './ActionButton.svelte';
-  import { uploadSummary, type UploadNoun, type UploadOutcome } from '$lib/utils/uploadResults';
+  import { uploadSummary, type UploadNoun, type UploadOutcome } from '#lib/utils/uploadResults.ts';
 
   interface Props {
     results?: readonly UploadOutcome[];

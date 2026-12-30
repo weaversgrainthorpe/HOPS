@@ -1,7 +1,7 @@
 // Parses a tile's "counts as up" text ("200-299, 404"). The messages match the server's.
 // Twin of configdoc.ParseUpCodes (backend/internal/configdoc/statusrules.go); shared cases:
 // backend/internal/configdoc/testdata/up_codes_cases.json.
-import type { CodeRange } from '$lib/generated/wire';
+import type { CodeRange } from '#lib/generated/wire.ts';
 
 export type UpCodesResult = { ok: true; ranges: [number, number][] } | { ok: false; error: string };
 

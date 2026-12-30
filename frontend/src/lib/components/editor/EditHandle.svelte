@@ -7,8 +7,8 @@
    * only its click (and double-click) stop here, so editing never also selects or switches.
    */
   import Icon from '@iconify/svelte';
-  import { cornerHandleFit } from '$lib/editor/handleFit';
-  import { named } from '$lib/utils/untitled';
+  import { cornerHandleFit } from '#lib/editor/handleFit.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     /** The item's name, for the accessible label "Edit <name>". */

@@ -1,25 +1,25 @@
 <script lang="ts">
-  import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
-  import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { boxOf as boxOnTab, clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
-  import { noteFitRows } from '$lib/layout/noteFit';
-  import { textSize, textSizeConfigs } from '$lib/stores/textSize';
+  import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
+  import type { CanvasPlan, ContainerMetrics } from '#lib/layout/geometry.ts';
+  import { boxOf as boxOnTab, clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '#lib/layout/geometry.ts';
+  import { noteFitRows } from '#lib/layout/noteFit.ts';
+  import { textSize, textSizeConfigs } from '#lib/stores/textSize.ts';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
-  import type { PlacedItem, GridBox } from '$lib/types/layout';
+  import type { PlacedItem, GridBox } from '#lib/types/layout.ts';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
   import NodePlaceholder from './NodePlaceholder.svelte';
-  import { pointToCell } from '$lib/layout/geometry';
-  import { coveredNodes, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-  import { cutIds } from '$lib/stores/nodeClipboard';
-  import { openDialog, openMenu, menuPointFor, ownsTarget } from '$lib/editor/editorUi';
-  import type { ContainerRef } from '$lib/editor/treeOps';
-  import { drag, dragSource, pressMenu } from '$lib/editor/drag/dragController';
-  import { displaySize } from '$lib/editor/editorActions';
-  import { dropContainer } from '$lib/editor/drag/hitTest';
+  import { pointToCell } from '#lib/layout/geometry.ts';
+  import { coveredNodes, selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
+  import { cutIds } from '#lib/stores/nodeClipboard.ts';
+  import { openDialog, openMenu, menuPointFor, ownsTarget } from '#lib/editor/editorUi.ts';
+  import type { ContainerRef } from '#lib/editor/treeOps.ts';
+  import { drag, dragSource, pressMenu } from '#lib/editor/drag/dragController.ts';
+  import { displaySize } from '#lib/editor/editorActions.ts';
+  import { dropContainer } from '#lib/editor/drag/hitTest.ts';
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
-  import { phoneTabFlow, type Slot } from '$lib/layout/inPlace';
+  import { phoneTabFlow, type Slot } from '#lib/layout/inPlace.ts';
 
   interface Props {
     /** The tiles and folders drawn here, in order: a tab's items, or the folder page's. */

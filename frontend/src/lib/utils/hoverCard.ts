@@ -13,7 +13,7 @@
 // view keeps its popup (placed again) through that scroll only (FOCUS_SCROLL_MS), so Tab onto a tile below
 // the fold still shows it; any later scroll hides it as usual.
 import { get, writable, type Readable } from 'svelte/store';
-import { named } from '$lib/utils/untitled';
+import { named } from '#lib/utils/untitled.ts';
 
 export interface HoverCardContent {
   /** Line 1: the item's name. */

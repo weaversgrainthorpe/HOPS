@@ -1,8 +1,8 @@
 // Saying that a copy was made big enough for what's in it (treeOps.growNewFolders, Task 41): a copy of a
 // folder stored below its minimum is grown to it when it is made, never silently.
-import { toast } from '$lib/stores/toast';
+import { toast } from '#lib/stores/toast.ts';
 import type { GrownCopy } from './treeOps';
-import { named } from '$lib/utils/untitled';
+import { named } from '#lib/utils/untitled.ts';
 
 /** The words for one grown copy. */
 export function grownCopyText(g: GrownCopy): string {

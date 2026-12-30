@@ -19,12 +19,12 @@
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
   import Icon from '@iconify/svelte';
-  import { config } from '$lib/stores/config';
-  import { named } from '$lib/utils/untitled';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { tileIconIn, type ReportTile } from '$lib/editor/reportActions';
-  import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
+  import { config } from '#lib/stores/config.ts';
+  import { named } from '#lib/utils/untitled.ts';
+  import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { tileIconIn, type ReportTile } from '#lib/editor/reportActions.ts';
+  import ReportRowActions, { type RowChange } from '#lib/components/admin/ReportRowActions.svelte';
 
   interface Props extends Omit<HTMLLiAttributes, 'children'> {
     /** The name shown in bold ('' is said as "Untitled", named). */

@@ -27,8 +27,8 @@
   // decides which rows can be chosen (`annotate`); a chosen row that vanishes
   // from the data (a refresh underneath) is dropped and `gone` says so.
   import Icon from '@iconify/svelte';
-  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-  import { named } from '$lib/utils/untitled';
+  import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     dashboards: TreeDashboard[];

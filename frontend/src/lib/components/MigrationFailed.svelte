@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
-  import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { migrationFailureKind, migrationFailureHint, migrationFailureReport } from '#lib/stores/config.ts';
+  import { isAuthenticated, mustChangePassword } from '#lib/stores/auth.ts';
+  import { phoneScreen } from '#lib/stores/phoneScreen.ts';
   import Icon from '@iconify/svelte';
   import Button from './shared/Button.svelte';
   import LoginDialog from './LoginDialog.svelte';
-  import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+  import { REPORT_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 
   interface Props {
     /** Signed in on Settings: link straight to the Backups page. */

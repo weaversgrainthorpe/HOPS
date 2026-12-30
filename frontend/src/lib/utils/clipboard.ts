@@ -1,4 +1,4 @@
-import { detectPlatform } from '$lib/helper/computers';
+import { detectPlatform } from '#lib/helper/computers.ts';
 
 /**
  * Copies text to the clipboard: the Clipboard API where the browser has it and allows it, else

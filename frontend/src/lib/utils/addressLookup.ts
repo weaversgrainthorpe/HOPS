@@ -1,5 +1,5 @@
-import { errorReasonShort } from '$lib/utils/errors';
-import { DISCOVERED_PLACE } from '$lib/icons/iconManage';
+import { errorReasonShort } from '#lib/utils/errors.ts';
+import { DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
  * up (POST /api/lookup); this module decides what the dialog does with the answer:

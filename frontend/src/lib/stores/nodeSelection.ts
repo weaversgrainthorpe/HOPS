@@ -1,11 +1,11 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import { session, setCrossMoveRestoredHook } from './editSession';
-import { locate } from '$lib/editor/treeOps';
-import { showTabRequest } from '$lib/editor/editorUi';
-import { countedIds } from '$lib/editor/selection';
+import { locate } from '#lib/editor/treeOps.ts';
+import { showTabRequest } from '#lib/editor/editorUi.ts';
+import { countedIds } from '#lib/editor/selection.ts';
 import { toast } from './toast';
-import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-import { named } from '$lib/utils/untitled';
+import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
 // click selects one item; Ctrl/Cmd-click or a tick box adds or removes; Escape clears.

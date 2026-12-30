@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { dateStyle } from '$lib/utils/dateTime';
-  import { LOG_FILE_WHERE } from '$lib/utils/reportWhere';
-  import { countWords } from '$lib/utils/formatCount';
+  import { dateStyle } from '#lib/utils/dateTime.ts';
+  import { LOG_FILE_WHERE } from '#lib/utils/reportWhere.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
   import Icon from '@iconify/svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { downloadBlob } from '$lib/utils/download';
-  import { errorReason } from '$lib/utils/errors';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import CopyButton from '#lib/components/shared/CopyButton.svelte';
+  import { downloadBlob } from '#lib/utils/download.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
   import { onMount, tick } from 'svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { getLogs } from '$lib/utils/api';
+  import Button from '#lib/components/shared/Button.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { getLogs } from '#lib/utils/api.ts';
   import {
     LEVEL_OPTIONS,
     LIMIT_OPTIONS,
@@ -29,7 +29,7 @@
     type LineLimit,
     type LogLevel,
     type LogsResponse
-  } from '$lib/logs/logView';
+  } from '#lib/logs/logView.ts';
 
   // Settings › Logs: the most recent log lines this HOPS process has recorded (a small in-memory
   // buffer; the full log is in the system journal). Every gap is said in words: lines from before

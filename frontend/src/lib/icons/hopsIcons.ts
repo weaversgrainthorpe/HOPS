@@ -6,7 +6,7 @@
  * bundle); every other built-in icon is asked of HOPS when it is first shown
  * (GET /api/icons/iconify/<prefix>.json?icons=a,b), so the first load is no bigger. Registered once,
  * by the root layout, as the icon component's loader for each of these sets; any other set is never
- * asked for at all ($lib/icons/iconSets: the icon component's own fetch answers "not found" in the
+ * asked for at all (#lib/icons/iconSets: the icon component's own fetch answers "not found" in the
  * page).
  */
 import { setCustomIconsLoader } from '@iconify/svelte';

@@ -1,5 +1,5 @@
 import { derived, writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
 
 /**
  * The drag's own layer (Task 6): folders a drag has opened by holding over them, drawn open for that

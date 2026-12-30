@@ -2,7 +2,7 @@
  * What a batch of uploads came to (Settings › Icons, Settings › Backgrounds): one line per file and
  * one summary, the same words on both pages (shared/UploadResults.svelte shows them).
  */
-import { countWords, formatCount } from '$lib/utils/formatCount';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
 export interface UploadOutcome {
 	file: string;

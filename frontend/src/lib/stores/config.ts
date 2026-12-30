@@ -1,9 +1,10 @@
-import { isKept, keptTime, dropKeptConfigReads } from '$lib/utils/swCache';
-import { notePortAtLoad } from '$lib/settings/restartHops';
-import { writable, derived, get, type Readable } from 'svelte/store';
-import type { Config } from '$lib/types';
-import type { ConfigDashboard, TreeConfig, TreeDashboard } from '$lib/types/layout';
-import type { FreshLayout } from '$lib/utils/api';
+import { isKept, keptTime, dropKeptConfigReads } from '#lib/utils/swCache.ts';
+import { notePortAtLoad } from '#lib/settings/restartHops.ts';
+import { untrack } from 'svelte';
+import { writable, derived, get, toStore, type Readable } from 'svelte/store';
+import type { Config } from '#lib/types/index.ts';
+import type { ConfigDashboard, TreeConfig, TreeDashboard } from '#lib/types/layout.ts';
+import type { FreshLayout } from '#lib/utils/api.ts';
 import {
   getConfig,
   getConfigFor,
@@ -25,22 +26,22 @@ import {
   httpStatusOf,
   outcomeUnknown,
   PAGE_OUT_OF_DATE,
-} from '$lib/utils/api';
-import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
-import { page } from '$app/stores';
+} from '#lib/utils/api.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/answerText.ts';
+import { page } from '$app/state';
 import { toast } from './toast';
 import { dropStoredLeftovers } from './folderView';
 import { isBackendOffline } from './backendStatus';
 import { isOffline } from './network';
-import { logError, errorReason, errorReasonShort, writeFailed } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonShort, writeFailed } from '#lib/utils/errors.ts';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
-import { READ_FORMAT } from '$lib/generated/wire';
-import { withLook, sameSettings, type DashboardLook } from '$lib/editor/dashboardLook';
-import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
-import { countWords, formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
-import { onePathForm } from '$lib/utils/dashboardPath';
+import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { withLook, sameSettings, type DashboardLook } from '#lib/editor/dashboardLook.ts';
+import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '#lib/utils/dateTime.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
+import { onePathForm } from '#lib/utils/dashboardPath.ts';
 
 /**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
@@ -126,12 +127,18 @@ export const dashboards = derived(config, ($config) => sortedDashboards($config?
 // HOPS's answer about the dashboards (the config itself, in the wire form), for the renderer and editor.
 export const layoutDoc = derived(config, ($config): TreeConfig | null => $config ?? null);
 
+// The page's address as a store, for the store below: read afresh at each subscribe, and sent on at each
+// navigation. Only read while a page is drawn (SvelteKit refuses it anywhere else on a server).
+const pageAddress: Readable<{ url: typeof page.url; params: typeof page.params }> = {
+  subscribe: (run, invalidate) => untrack(() => toStore(() => ({ url: page.url, params: page.params })).subscribe(run, invalidate))
+};
+
 // The current page's dashboard, resolved exactly as the [dashboard] route
 // resolves it (path first, then id). Uses the route's DECODED param (as the
 // route does), never the encoded pathname, so "/my%20dash" resolves the
 // dashboard at "/my dash".
-export const currentRoute = derived([config, page], ([$config, $page]) => {
-  const seg = ($page.params as Record<string, string | undefined> | undefined)?.dashboard;
+export const currentRoute = derived([config, pageAddress], ([$config, $page]) => {
+  const seg = $page.params?.dashboard;
   return $config && seg ? resolveDashboardRoute(seg, $config) : undefined;
 });
 
@@ -400,7 +407,7 @@ export function resetPartialLoadingForTests(): void {
 
 /** The route's dashboard segment ("" on "/"): what a reload of the index asks for. */
 function viewerKey(): string {
-  return ((get(page)?.params ?? {}) as Record<string, string | undefined>).dashboard ?? '';
+  return untrack(() => page.params?.dashboard) ?? '';
 }
 
 // Load configuration from API. A reload of a held-but-stale layout runs in the
@@ -497,7 +504,7 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
  * background), any other page the whole config.
  */
 export function retryLoadForPage(): Promise<void> {
-  const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
+  const id = untrack(() => page.route?.id);
   const viewer = id === '/' || id === '/[dashboard]';
   return loadConfig(viewer ? { quiet: true, background: true, dashboard: viewerKey() } : { quiet: true, background: true });
 }
@@ -657,7 +664,7 @@ export async function forgetSignedInView(): Promise<void> {
     logError('Dropping the offline copies of the dashboards', error);
     toast.error(`Couldn't clear this browser's offline copy of the dashboards: ${errorReason(error)}`);
   }
-  const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
+  const id = untrack(() => page.route?.id);
   const viewer = id === '/' || id === '/[dashboard]';
   await loadConfig(viewer ? { dashboard: viewerKey() } : {});
 }
@@ -920,7 +927,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       const held = get(config);
       const freshIds = new Set((fresh.dashboards ?? []).map((d) => d.id));
       if (held?.signedOutView && fresh.signedOutView && held.dashboards.some((d) => !freshIds.has(d.id))) {
-        const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
+        const id = untrack(() => page.route?.id);
         const viewer = id === '/' || id === '/[dashboard]';
         noticesStale.set(null);
         settingsStale.set(null);

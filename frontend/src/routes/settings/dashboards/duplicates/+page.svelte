@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { migrationFailure } from '$lib/stores/config';
-  import Duplicates from '$lib/components/admin/Duplicates.svelte';
+  import { migrationFailure } from '#lib/stores/config.ts';
+  import Duplicates from '#lib/components/admin/Duplicates.svelte';
 
   // Settings → Dashboards → Duplicates: its own page under the Dashboards sub-menu.
 </script>

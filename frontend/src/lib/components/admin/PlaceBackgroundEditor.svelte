@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonShort } from '$lib/utils/errors';
+  import { errorReasonShort } from '#lib/utils/errors.ts';
   // Edit… on a dashboard's, tab's or folder's row on Settings › Backgrounds: that place's background
   // picker (the dialog the tab and folder editors use, the same Background section as the dashboard's),
   // saved straight to its dashboard through the reports' revision-checked save
@@ -18,13 +18,13 @@
   import { get } from 'svelte/store';
   import { onMount } from 'svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
-  import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { config, ensureFullConfig, hasPartialDashboards, animatedFolderBackgroundsFor } from '$lib/stores/config';
-  import { reducedMotion } from '$lib/stores/backgroundAnimation';
-  import { backgroundSummary } from '$lib/components/background/backgroundSummary';
-  import { storedBackground, saveReportBackgroundEdit, placeGoneText, type BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import type { Background } from '$lib/types';
+  import DashboardEditModal from '#lib/components/editor/DashboardEditModal.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { config, ensureFullConfig, hasPartialDashboards, animatedFolderBackgroundsFor } from '#lib/stores/config.ts';
+  import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
+  import { backgroundSummary } from '#lib/components/background/backgroundSummary.ts';
+  import { storedBackground, saveReportBackgroundEdit, placeGoneText, type BackgroundPlaceRef } from '#lib/editor/reportActions.ts';
+  import type { Background } from '#lib/types/index.ts';
 
   interface Props {
     place: BackgroundPlaceRef;

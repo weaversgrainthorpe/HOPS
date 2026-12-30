@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 import { editMode } from './editMode';
 import { config } from './config';
-import { PARTY_THEMES, type PartyTheme } from '$lib/components/partyThemes';
+import { PARTY_THEMES, type PartyTheme } from '#lib/components/partyThemes.ts';
 
 /**
  * The party (PartyTime.svelte): triple-click the HOPS logo while editing. It runs until it is

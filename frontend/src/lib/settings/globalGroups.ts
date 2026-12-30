@@ -7,8 +7,8 @@
  * at the end. globalGroups.test.ts fails when the server's list of settings has a key this table lacks,
  * unless SET_ELSEWHERE names the one place it is set instead.
  */
-import { DATE_STYLES, formatDate } from '$lib/utils/dateTime';
-import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '$lib/generated/settings';
+import { DATE_STYLES, formatDate } from '#lib/utils/dateTime.ts';
+import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '#lib/generated/settings.ts';
 
 export interface SettingGroupDef {
 	/** The section's id, which is also its URL hash (#look-motion). */

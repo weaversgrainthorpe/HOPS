@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { CATEGORY_PAGES, MANAGE_CATEGORIES, manageCategoriesHref, type CategoryKind } from '$lib/icons/categoryIcon';
+  import { CATEGORY_PAGES, MANAGE_CATEGORIES, manageCategoriesHref, type CategoryKind } from '#lib/icons/categoryIcon.ts';
 
   /**
    * Where each kind of category is managed: THE Manage categories dialog of its Settings page (Task 96),

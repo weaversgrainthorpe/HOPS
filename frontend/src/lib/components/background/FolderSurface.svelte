@@ -19,11 +19,11 @@
   // failure indicator is placed by the parent (BackgroundFailedBadge), off the
   // content. No backdrop-filter here (Tenet 4): the canvas overlay is the only blur.
   import { readable, type Readable } from 'svelte/store';
-  import type { Background } from '$lib/types';
+  import type { Background } from '#lib/types/index.ts';
   import BackgroundLayer from './BackgroundLayer.svelte';
-  import { registerFolderBackground } from '$lib/stores/backgroundAnimation';
-  import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
-  import { reportBackgroundError, markBackgroundLoaded, backgroundPicturesOf } from '$lib/stores/backgroundErrors';
+  import { registerFolderBackground } from '#lib/stores/backgroundAnimation.ts';
+  import { editedAnimatedFolderBackgrounds } from '#lib/stores/editSession.ts';
+  import { reportBackgroundError, markBackgroundLoaded, backgroundPicturesOf } from '#lib/stores/backgroundErrors.ts';
 
   interface Props {
     background?: Background;

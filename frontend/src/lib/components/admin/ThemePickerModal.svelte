@@ -1,15 +1,15 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
-  import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset } from '$lib/stores/theme';
+  import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset } from '#lib/stores/theme.ts';
   import { beforeNavigate } from '$app/navigation';
   import { onDestroy } from 'svelte';
-  import { browser } from '$app/environment';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import { createGridKeyboardHandler } from '$lib/utils/gridKeyboardNav';
-  import { recentOn, setRecentOn } from '$lib/utils/recentTiles';
-  import { askClearRecent } from '$lib/stores/clearRecent';
+  import { browser } from '$app/env';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import { createGridKeyboardHandler } from '#lib/utils/gridKeyboardNav.ts';
+  import { recentOn, setRecentOn } from '#lib/utils/recentTiles.ts';
+  import { askClearRecent } from '#lib/stores/clearRecent.ts';
 
   interface Props {
     onClose: () => void;

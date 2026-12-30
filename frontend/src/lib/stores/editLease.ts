@@ -19,11 +19,11 @@
 // server's 409 is the authority.
 import { get } from 'svelte/store';
 import { session, leaseLost, setEditLeaseHooks, endSessionForLease, isDirtySession, type EditLeaseRefusal } from './editSession';
-import { takeEditLease, releaseEditLease, EditLeaseError, httpStatusOf, setEditLeaseRefusedHandler } from '$lib/utils/api';
+import { takeEditLease, releaseEditLease, EditLeaseError, httpStatusOf, setEditLeaseRefusedHandler } from '#lib/utils/api.ts';
 import { toast } from './toast';
 import { confirm } from './confirmModal';
-import { takeOverQuestion } from '$lib/utils/editLeaseText';
-import { errorReasonShort, logError } from '$lib/utils/errors';
+import { takeOverQuestion } from '#lib/utils/editLeaseText.ts';
+import { errorReasonShort, logError } from '#lib/utils/errors.ts';
 
 /** How often an open session renews its lease (the server lets one go after two minutes without). */
 export const LEASE_RENEW_MS = 60_000;

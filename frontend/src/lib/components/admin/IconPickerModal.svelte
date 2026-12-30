@@ -13,10 +13,10 @@
    * deleting categories happen only on Settings › Icons, through the manage link under the Category
    * drop-down.
    */
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import ManageLink from '$lib/components/shared/ManageLink.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import ManageLink from '#lib/components/shared/ManageLink.svelte';
   import PictureList from './PictureList.svelte';
-  import type { PictureRow } from '$lib/generated/wire';
+  import type { PictureRow } from '#lib/generated/wire.ts';
 
   interface Props {
     /** The pointer the open dialog holds now (marked Chosen). */

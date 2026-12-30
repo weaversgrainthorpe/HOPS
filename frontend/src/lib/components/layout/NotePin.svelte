@@ -5,8 +5,8 @@
    * needle and a soft shadow on the note. Its shading comes from its colour (pinShades) or, for a
    * thumbtack, its metal. Gradients only: no images, no filters, no animation.
    */
-  import type { NotePin, PinMetal } from '$lib/types/layout';
-  import { metalShades, pinPieces, pinShades } from '$lib/layout/notePins';
+  import type { NotePin, PinMetal } from '#lib/types/layout.ts';
+  import { metalShades, pinPieces, pinShades } from '#lib/layout/notePins.ts';
 
   interface Props {
     kind: NotePin;

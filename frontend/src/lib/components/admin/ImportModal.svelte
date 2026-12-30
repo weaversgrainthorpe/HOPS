@@ -1,21 +1,21 @@
 <script lang="ts">
-  import RemovableChip from '$lib/components/shared/RemovableChip.svelte';
-  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import { countWords } from '$lib/utils/formatCount';
-  import { errorReason } from '$lib/utils/errors';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import RemovableChip from '#lib/components/shared/RemovableChip.svelte';
+  import TickOnOff from '#lib/components/shared/TickOnOff.svelte';
+  import UploadButton from '#lib/components/shared/UploadButton.svelte';
+  import { countWords } from '#lib/utils/formatCount.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
+  import Button from '#lib/components/shared/Button.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import { importConfig, previewImport, httpStatusOf } from '#lib/utils/api.ts';
   import {
     importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription, importTargets, importRevisions, importNames,
     type ImportChoice, type ImportPreview
-  } from '$lib/utils/importResult';
-  import { sizeText } from '$lib/backgrounds/backgroundManage';
-  import { toast } from '$lib/stores/toast';
-  import { beingEditedRefusal } from '$lib/stores/editSession';
+  } from '#lib/utils/importResult.ts';
+  import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { beingEditedRefusal } from '#lib/stores/editSession.ts';
 
   interface Props {
     onClose: () => void;

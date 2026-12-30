@@ -1,17 +1,17 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { formatCount } from '$lib/utils/formatCount';
+  import { formatCount } from '#lib/utils/formatCount.ts';
   import { tick, untrack } from 'svelte';
-  import { visibleView } from '$lib/utils/hoverCard';
-  import { refusedWhileBusy, session } from '$lib/stores/editSession';
-  import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
-  import { selectionTargets, tabsTickedParts, tickedParts } from '$lib/editor/selection';
+  import { visibleView } from '#lib/utils/hoverCard.ts';
+  import { refusedWhileBusy, session } from '#lib/stores/editSession.ts';
+  import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '#lib/stores/nodeSelection.ts';
+  import { selectionTargets, tabsTickedParts, tickedParts } from '#lib/editor/selection.ts';
   import {
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
-  } from '$lib/editor/selectionActions';
-  import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
-  import { portal } from '$lib/utils/portal';
-  import { UNTICK_ALL } from '$lib/editor/editWords';
+  } from '#lib/editor/selectionActions.ts';
+  import { cancelCut, cutWhat, nodeClipboard } from '#lib/stores/nodeClipboard.ts';
+  import { portal } from '#lib/utils/portal.ts';
+  import { UNTICK_ALL } from '#lib/editor/editWords.ts';
 
   // The ticked row: the actions for the ticked items. It shows while multi-select is on ($ticking), as
   // the top row of the one floating editing bar at the bottom of the screen (EditToolbar draws it above

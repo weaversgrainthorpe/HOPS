@@ -16,32 +16,32 @@ import {
 } from './treeOps';
 import type {
   FolderItem, FolderPart, ItemSize, ConfigDashboard, TreeDashboard, TreeConfig, TreeItem, TreeTab, GridBox, TileItem
-} from '$lib/types/layout';
-import type { Background } from '$lib/types';
-import type { Header } from '$lib/generated/wire';
-import { SHAPE_CREATED, boxOf, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
-import { itemSizingOf } from '$lib/layout/inPlace';
-import { noteFitRows } from '$lib/layout/noteFit';
-import { lastCellPx } from '$lib/layout/canvasWidth';
+} from '#lib/types/layout.ts';
+import type { Background } from '#lib/types/index.ts';
+import type { Header } from '#lib/generated/wire.ts';
+import { SHAPE_CREATED, boxOf, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '#lib/layout/geometry.ts';
+import { itemSizingOf } from '#lib/layout/inPlace.ts';
+import { noteFitRows } from '#lib/layout/noteFit.ts';
+import { lastCellPx } from '#lib/layout/canvasWidth.ts';
 import { withLook } from './dashboardLook';
-import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
-import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '$lib/stores/editSession';
+import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '#lib/stores/config.ts';
+import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
 import { countedIds, theseItems } from './selection';
-import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
-import { logError } from '$lib/utils/errors';
-import { toast } from '$lib/stores/toast';
-import { clearSelection, selectOnly, toggleNode } from '$lib/stores/nodeSelection';
-import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
-import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
+import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
+import { logError } from '#lib/utils/errors.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { clearSelection, selectOnly, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { folderNavFor, forgetFolderMemory, revealItemPage } from '#lib/stores/folderView.ts';
+import { closeMovedOpen, inPlacePagesFor } from '#lib/stores/openInPlace.ts';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
-import { isValidUrl } from '$lib/utils/url';
+import { isValidUrl } from '#lib/utils/url.ts';
 import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
 import { newItemWords, showElsewhereAction, showNewCopies, showSafely } from './showCopies';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 export type Cell = { x: number; y: number };
 

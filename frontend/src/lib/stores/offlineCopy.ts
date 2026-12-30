@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import { toast } from './toast';
 
 // Whether this browser holds a copy of HOPS to open while the server is down. Registered here, not
@@ -108,7 +108,8 @@ export async function startOfflineCopy(): Promise<void> {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.register('/service-worker.js');
+    // A module: the form SvelteKit builds it in.
+    const registration = await navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
     if (registration) follow(registration);
     else offlineCopy.set('unavailable');
   } catch (e) {

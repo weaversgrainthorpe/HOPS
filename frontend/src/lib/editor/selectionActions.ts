@@ -3,16 +3,16 @@
  * so one Undo restores everything it changed. A ticked folder carries its contents: an item inside
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
-import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
-import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
-import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-import { errorReasonShort } from '$lib/utils/errors';
+import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem } from '#lib/types/layout.ts';
+import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
+import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
+import { errorReasonShort } from '#lib/utils/errors.ts';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
-import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '$lib/stores/nodeSelection';
-import { openChildOf } from '$lib/stores/openInPlace';
-import { confirm } from '$lib/stores/confirmModal';
-import { toast } from '$lib/stores/toast';
+import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '#lib/stores/nodeSelection.ts';
+import { openChildOf } from '#lib/stores/openInPlace.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { tick } from 'svelte';
 import {
   TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, resolveContainer, updateNode,
@@ -21,19 +21,19 @@ import {
 import {
   containerOfNode, currentDraft, documentIds, findIn, moveOrCopyTo, placeName, sizeTarget, transferAndRebase
 } from './editorActions';
-import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '$lib/stores/nodeClipboard';
+import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '#lib/stores/nodeClipboard.ts';
 import { canvasStacked, openDialog } from './editorUi';
 import { fitReason, fitToContents } from './resize';
-import { ITEM_SIZES, SIZE_LABELS, boxOf, isPlaced, isRenderable } from '$lib/layout/geometry';
+import { ITEM_SIZES, SIZE_LABELS, boxOf, isPlaced, isRenderable } from '#lib/layout/geometry.ts';
 import { isCheckableTile, tileSetting } from './statusChecks';
-import { itemSizingOf } from '$lib/layout/inPlace';
-import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
+import { itemSizingOf } from '#lib/layout/inPlace.ts';
+import { freshStatusBaseFor, settledStatusBase } from '#lib/stores/statusCheckBase.ts';
 import { findBlocked } from './blockedStatusChecks';
 import { counted, countedIds, heldBy, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
-import { NOT_EDITING } from '$lib/editor/editWords';
-import { countWords, formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { NOT_EDITING } from '#lib/editor/editWords.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;

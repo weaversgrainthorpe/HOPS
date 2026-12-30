@@ -7,10 +7,10 @@
   import type { Snippet } from 'svelte';
   import Icon from '@iconify/svelte';
   import ActionButton from './shared/ActionButton.svelte';
-  import { backendStatus, isBackendOffline } from '$lib/stores/backendStatus';
-  import { toldWhy } from '$lib/stores/auth';
-  import { HOPS_UNREACHABLE, endSentence } from '$lib/utils/errors';
-  import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+  import { backendStatus, isBackendOffline } from '#lib/stores/backendStatus.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
+  import { HOPS_UNREACHABLE, endSentence } from '#lib/utils/errors.ts';
+  import { REPORT_WITH_LOG_FILE } from '#lib/utils/reportWhere.ts';
 
   interface Props {
     /** What didn't load, as it finishes "Couldn't load …": "your dashboards", "this dashboard", its name. */

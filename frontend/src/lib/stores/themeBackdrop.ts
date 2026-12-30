@@ -5,8 +5,8 @@
  * ones, so the mode is the surface's light or dark.
  */
 import { readable } from 'svelte/store';
-import { browser } from '$app/environment';
-import type { Backdrop } from '$lib/icons/iconVariant';
+import { browser } from '$app/env';
+import type { Backdrop } from '#lib/icons/iconVariant.ts';
 
 const read = (): Backdrop => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 

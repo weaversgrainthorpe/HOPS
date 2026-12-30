@@ -1,7 +1,7 @@
 /**
  * Type-level views of the generated wire types (phase 3.2b step 15a; controller ruling, 2026-12-01).
  *
- * This module holds ONLY types derived from $lib/generated/wire and pure type predicates. It adds no field,
+ * This module holds ONLY types derived from #lib/generated/wire and pure type predicates. It adds no field,
  * renames no field and changes nothing at run time: every value it describes is the server's own, as sent. The
  * views narrow what the wire types leave open so the editor can tell a folder from a tile:
  *  - TileItem: an Item whose kind is a tile's (link, note or script);
@@ -10,8 +10,8 @@
  *  - TreeItem: either one, so `n.kind === 'folder'` narrows.
  * A reviewer can check this header against the code below: nothing here builds, copies or changes a value.
  */
-import type { Folder, Item, Placement, Tab, WireConfig, WireDashboard, WireIndexEntry } from '$lib/generated/wire';
-import type { ItemKind } from '$lib/generated/lists';
+import type { Folder, Item, Placement, Tab, WireConfig, WireDashboard, WireIndexEntry } from '#lib/generated/wire.ts';
+import type { ItemKind } from '#lib/generated/lists.ts';
 
 /** A tile's kind: a link, a note or a script tile. */
 export type TileKind = Exclude<ItemKind, 'folder'>;

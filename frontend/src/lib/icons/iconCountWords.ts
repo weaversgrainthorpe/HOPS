@@ -3,7 +3,7 @@
  * iconCountWords.test.ts checks), from the one count the icon generator makes of the sets
  * themselves (builtInCounts.ts), so a sentence's parts always add up to its total (Ruling R20).
  */
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 import { BUILT_IN_COUNTS } from './builtInCounts';
 
 /** A count rounded to the nearest ten, for "about n": 15,271 → "15,270". */

@@ -1,14 +1,15 @@
+import { untrack } from 'svelte';
 import { writable, get } from 'svelte/store';
 import { isAuthenticated } from './auth';
 import { config, currentRoute, ensureFullConfig, hasPartialDashboards, layoutDoc } from './config';
 import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage, acquireEditLease, dropEditLease, takeOverEditLease } from './editSession';
 import { confirm } from './confirmModal';
-import { takeOverQuestion } from '$lib/utils/editLeaseText';
-import type { EditLeaseError } from '$lib/utils/api';
-import { page } from '$app/stores';
+import { takeOverQuestion } from '#lib/utils/editLeaseText.ts';
+import type { EditLeaseError } from '#lib/utils/api.ts';
+import { page } from '$app/state';
 import { toast } from './toast';
 import { forgetTemporaryFolderViews } from './folderView';
-import { logWarn, errorReason } from '$lib/utils/errors';
+import { logWarn, errorReason } from '#lib/utils/errors.ts';
 import { editTooNarrow } from './phoneScreen';
 
 // Global edit mode state. Edit mode = an edit session (editSession.ts):
@@ -149,7 +150,7 @@ export function followRoute(): void {
   const s = get(session);
   if (s && s.dashboardId === id) return;
   // On "Add to HOPS" the session waits: the tile may go into this draft, then you come back.
-  if (!id && isAddPage(get(page).url)) return;
+  if (!id && isAddPage(untrack(() => page.url))) return;
   // The dashboard was deleted somewhere else (it is gone from the layout, so the route no longer
   // resolves): the draft is kept and the banner says so, with what to do (sessionGone).
   const doc = get(layoutDoc);

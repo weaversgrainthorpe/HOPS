@@ -1,9 +1,9 @@
 import type { BackupRetention } from './api';
 import { formatCount } from './formatCount';
-import type { BackupReason } from '$lib/generated/lists';
-import type { BackupNotDeleted, BackupNamed } from '$lib/generated/wire';
+import type { BackupReason } from '#lib/generated/lists.ts';
+import type { BackupNotDeleted, BackupNamed } from '#lib/generated/wire.ts';
 import { backupTime, type DateStyle } from './dateTime';
-import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
+import { LOGS_HAVE_REASON } from '#lib/utils/reportWhere.ts';
 
 /**
  * THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The button shows only
@@ -59,7 +59,7 @@ export function addedBackupMessage(fileName: string): string {
 
 /**
  * What made a backup, in plain words (Task 187, the owner-approved page): one for every reason HOPS stores and
- * sends (generated: $lib/generated/lists.ts BACKUP_REASONS), with the release a safety backup before an upgrade
+ * sends (generated: #lib/generated/lists.ts BACKUP_REASONS), with the release a safety backup before an upgrade
  * was for when HOPS knows it, the change an automatic backup came before when it has one, and "Other" for a reason this page doesn't know (never the raw word).
  */
 export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: string, beforeChange?: string): string {

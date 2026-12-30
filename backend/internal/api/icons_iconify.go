@@ -19,7 +19,7 @@ var iconifyIconName = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 // serveIconifySet: GET /api/icons/iconify/<prefix>.json?icons=a,b,c (public). The named icons of a
 // built-in set (Material Design, Simple Icons, Font Awesome or Iconoir: iconsets.Subset), in the Iconify API's
 // form, so the page's icon component draws every built-in icon with no internet
-// ($lib/icons/hopsIcons.ts). Any other set is a 404: HOPS includes no other, and never fetches one.
+// (#lib/icons/hopsIcons.ts). Any other set is a 404: HOPS includes no other, and never fetches one.
 // At most iconsets.MaxIcons names a request.
 func (r *Router) serveIconifySet(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {

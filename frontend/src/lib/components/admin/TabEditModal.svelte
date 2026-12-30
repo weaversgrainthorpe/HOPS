@@ -1,22 +1,22 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
   import TileIconField from './TileIconField.svelte';
-  import { hasIcon } from '$lib/icons/iconPointer';
+  import { hasIcon } from '#lib/icons/iconPointer.ts';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
-  import type { Background } from '$lib/types';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import { addPictureEntry } from '$lib/stores/editSession';
-  import { editMode } from '$lib/stores/editMode';
+  import type { Background } from '#lib/types/index.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import { addPictureEntry } from '#lib/stores/editSession.ts';
+  import { editMode } from '#lib/stores/editMode.ts';
   import { backgroundSummary } from '../background/backgroundSummary';
-  import { reducedMotion } from '$lib/stores/backgroundAnimation';
+  import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
-  import { type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { type GateSetting, type StatusContext } from '#lib/editor/statusChecks.ts';
   import ColourBlock from '../editor/ColourBlock.svelte';
-  import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
-  import { editTitle } from '$lib/utils/editTitle';
+  import { textColourOn, type TextColorMode } from '#lib/utils/colorContrast.ts';
+  import { editTitle } from '#lib/utils/editTitle.ts';
 
   // Close modal when edit mode is turned off
   $effect(() => {

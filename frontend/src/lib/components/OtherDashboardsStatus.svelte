@@ -2,9 +2,9 @@
   // Where the background load of the other dashboards stands, for anything that needs every
   // dashboard (search across them, Settings): "Loading…", or "Couldn't load…" with Retry. Shows
   // nothing once they have arrived. Used only while the store holds index entries.
-  import { otherDashboards, retryOtherDashboards } from '$lib/stores/config';
-  import { toldWhy } from '$lib/stores/auth';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { otherDashboards, retryOtherDashboards } from '#lib/stores/config.ts';
+  import { toldWhy } from '#lib/stores/auth.ts';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
 
   let { onRetry = retryOtherDashboards }: { onRetry?: () => unknown } = $props();
 </script>

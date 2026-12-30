@@ -1,65 +1,67 @@
 <script lang="ts">
 	// Register the icons HOPS's own screens use before anything renders, so they draw at once.
 	// See scripts/generate-icon-bundle.mjs and TENETS.md tenets 3 and 10.
-	import '$lib/icons/offline-bundle';
+	import '#lib/icons/offline-bundle.ts';
 	// Every other built-in icon (Material Design, Simple Icons, Font Awesome, Iconoir) is sent by HOPS on demand
 	// (never in the page's own JS, never from the internet: Task 171).
-	import { registerHopsIcons } from '$lib/icons/hopsIcons';
+	import { registerHopsIcons } from '#lib/icons/hopsIcons.ts';
 	import { onMount } from 'svelte';
 	registerHopsIcons();
 	// The icon component never fetches anything itself (Tasks 166 and 171): any other set is answered
 	// "not found" in the page, never asked for.
-	import { installIconifyGuard } from '$lib/icons/iconSets';
+	import { installIconifyGuard } from '#lib/icons/iconSets.ts';
 	installIconifyGuard();
-	import { reloadAnimationsOnReturn } from '$lib/settings/globalAnimations';
-	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '$lib/stores/config';
+	import { reloadAnimationsOnReturn } from '#lib/settings/globalAnimations.ts';
+	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '#lib/stores/config.ts';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { cancelDropAnimations } from '$lib/editor/drag/dropAnimation';
+	import { cancelDropAnimations } from '#lib/editor/drag/dropAnimation.ts';
 	import { get } from 'svelte/store';
 	import { untrack } from 'svelte';
-	import { guardNavigation, guardUnload } from '$lib/stores/editSession';
-	import { revealNavigation } from '$lib/stores/reveal';
-	import { page } from '$app/stores';
-	import { authChecked, initAuth, isAuthenticated, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
-	import { tellRemovedPictures } from '$lib/pictures/removedNoticeToast';
-	import { isBackendOffline } from '$lib/stores/backendStatus';
-	import { initEditModeIdleWatcher } from '$lib/stores/editModeIdleWatcher';
-	import { initNarrowScreenWatcher } from '$lib/stores/narrowScreen';
-	import { initNetworkWatcher } from '$lib/stores/network';
-	import { recoverFromOutage } from '$lib/stores/outageRecovery';
-	import { startOfflineCopy } from '$lib/stores/offlineCopy';
-	import Navbar from '$lib/components/Navbar.svelte';
-	import OfflineBanner from '$lib/components/OfflineBanner.svelte';
-	import VersionMismatchBanner from '$lib/components/VersionMismatchBanner.svelte';
-	import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-	import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
-	import MigrationFailed from '$lib/components/MigrationFailed.svelte';
-	import Toast from '$lib/components/Toast.svelte';
-	import HoverCard from '$lib/components/shared/HoverCard.svelte';
-	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import ScriptRunPopup from '$lib/components/ScriptRunPopup.svelte';
-	import ForcedPasswordModal from '$lib/components/admin/ForcedPasswordModal.svelte';
-	import { navigateTiles } from '$lib/utils/tileNav';
-	import { safeOpenUrl } from '$lib/utils/url';
-	import { inPlaceAdd } from '$lib/utils/addToHops';
-	import SearchModal from '$lib/components/SearchModal.svelte';
-	import { editMode, editEntry, enableEditMode, followRoute } from '$lib/stores/editMode';
-	import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-	import { initEditPresence } from '$lib/utils/editPresence';
-	import { initEditLease } from '$lib/stores/editLease';
-	import { APP_TITLE } from '$lib/settings/settingsPages';
-	import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
+	import { guardNavigation, guardUnload } from '#lib/stores/editSession.ts';
+	import { revealNavigation } from '#lib/stores/reveal.ts';
+	import { page } from '$app/state';
+	import { authChecked, initAuth, isAuthenticated, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '#lib/stores/auth.ts';
+	import { tellRemovedPictures } from '#lib/pictures/removedNoticeToast.ts';
+	import { isBackendOffline } from '#lib/stores/backendStatus.ts';
+	import { initEditModeIdleWatcher } from '#lib/stores/editModeIdleWatcher.ts';
+	import { initNarrowScreenWatcher } from '#lib/stores/narrowScreen.ts';
+	import { initNetworkWatcher } from '#lib/stores/network.ts';
+	import { recoverFromOutage } from '#lib/stores/outageRecovery.ts';
+	import { startOfflineCopy } from '#lib/stores/offlineCopy.ts';
+	import Navbar from '#lib/components/Navbar.svelte';
+	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
+	import VersionMismatchBanner from '#lib/components/VersionMismatchBanner.svelte';
+	import ConflictBanner from '#lib/components/ConflictBanner.svelte';
+	import ParkedDraftBanner from '#lib/components/ParkedDraftBanner.svelte';
+	import MigrationFailed from '#lib/components/MigrationFailed.svelte';
+	import Toast from '#lib/components/Toast.svelte';
+	import HoverCard from '#lib/components/shared/HoverCard.svelte';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
+	import ScriptRunPopup from '#lib/components/ScriptRunPopup.svelte';
+	import ForcedPasswordModal from '#lib/components/admin/ForcedPasswordModal.svelte';
+	import { navigateTiles } from '#lib/utils/tileNav.ts';
+	import { safeOpenUrl } from '#lib/utils/url.ts';
+	import { inPlaceAdd } from '#lib/utils/addToHops.ts';
+	import SearchModal from '#lib/components/SearchModal.svelte';
+	import { editMode, editEntry, enableEditMode, followRoute } from '#lib/stores/editMode.ts';
+	import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
+	import { initEditPresence } from '#lib/utils/editPresence.ts';
+	import { initEditLease } from '#lib/stores/editLease.ts';
+	import { APP_TITLE } from '#lib/settings/settingsPages.ts';
+	import { globalAnimations, animationsValue } from '#lib/settings/globalAnimations.ts';
 	import '../app.css';
 
 	let { children } = $props();
 
 	let showSearch = $state(false);
 	// Settings and Add to HOPS say it themselves when the server can't be reached: one notice, not two.
-	let pageHasNotice = $derived(pageHasOutageNotice($page.url.pathname, $isBackendOffline, $sessionUnsettled));
+	let pageHasNotice = $derived(pageHasOutageNotice(page.url.pathname, $isBackendOffline, $sessionUnsettled));
 
 	// Unsaved edit-session changes: ask before leaving (leaving anyway discards
 	// them). The reveal bookkeeping below only runs for a navigation that goes ahead.
 	beforeNavigate((nav) => {
+		// Only the address changes (a Global settings group link): the page stays, so nothing is left.
+		if (nav.shallow && nav.type === 'goto') return;
 		const { to } = nav;
 		const seg = to?.params?.dashboard;
 		const cfg = get(config);
@@ -106,9 +108,8 @@
 		initAuth();
 		// A viewer page ("/" or a dashboard) loads only the dashboard it opens, plus the index of
 		// the rest; the rest follow in the background. Every other page loads the whole config.
-		const here = get(page);
-		if (here.route.id === '/') loadConfig({ dashboard: '' });
-		else if (here.route.id === '/[dashboard]') loadConfig({ dashboard: here.params.dashboard ?? '' });
+		if (page.route.id === '/') loadConfig({ dashboard: '' });
+		else if (page.route.id === '/[dashboard]') loadConfig({ dashboard: page.params.dashboard ?? '' });
 		else loadConfig();
 		initNetworkWatcher(recoverFromOutage);
 		void startOfflineCopy();
@@ -177,7 +178,7 @@
 		const notices = $config?.notices ?? [];
 		const signedIn = $isAuthenticated;
 		const checked = $authChecked;
-		const path = $page.url.pathname;
+		const path = page.url.pathname;
 		untrack(() => tellRemovedPictures(notices, signedIn, checked, path, (href) => goto(href)));
 	});
 </script>
@@ -205,11 +206,11 @@
 
 <!-- dashboard-route: the same column layout as :has() below, for browsers without :has()
      (Firefox < 121, older kiosk WebViews), where the panel would otherwise stop short. -->
-<div class="app-page" class:dashboard-route={$page.route.id === '/[dashboard]' && !showMigrationFailedPage($page.url.pathname, $migrationFailure)}>
+<div class="app-page" class:dashboard-route={page.route.id === '/[dashboard]' && !showMigrationFailedPage(page.url.pathname, $migrationFailure)}>
 <!-- While the config migration has failed, only "/" (which shows the notice
      itself) and Settings (sign-in + Backups, the remedy) stay reachable;
      everything else shows the notice. -->
-{#if showMigrationFailedPage($page.url.pathname, $migrationFailure)}
+{#if showMigrationFailedPage(page.url.pathname, $migrationFailure)}
 	<MigrationFailed />
 {:else}
 	{@render children()}

@@ -6,9 +6,9 @@
  * "Checking…"; a failure is a visible error with Retry, never a guess.
  */
 import { get, writable, type Readable, type Writable } from 'svelte/store';
-import { getDashboardSettings, listSettings, MigrationFailedError } from '$lib/utils/api';
-import { dashboardBase, type DashboardBase } from '$lib/editor/statusChecks';
-import { logError, errorReason } from '$lib/utils/errors';
+import { getDashboardSettings, listSettings, MigrationFailedError } from '#lib/utils/api.ts';
+import { dashboardBase, type DashboardBase } from '#lib/editor/statusChecks.ts';
+import { logError, errorReason } from '#lib/utils/errors.ts';
 
 export type BaseState =
   | { state: 'loading' }

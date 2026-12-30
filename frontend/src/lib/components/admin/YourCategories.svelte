@@ -14,18 +14,18 @@
    */
   import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
-  import { drawnIconName } from '$lib/icons/iconSets';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import CategoryEditDialog from '$lib/components/admin/CategoryEditDialog.svelte';
-  import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { markRow } from '$lib/utils/revealRow';
-  import type { CategoryKind } from '$lib/icons/categoryIcon';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import { drawnIcon } from '$lib/icons/iconPointer';
-  import { countWords } from '$lib/utils/formatCount';
+  import { drawnIconName } from '#lib/icons/iconSets.ts';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import CategoryEditDialog from '#lib/components/admin/CategoryEditDialog.svelte';
+  import CategoryAddForm from '#lib/components/admin/CategoryAddForm.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import { iconSrc, showChosenIcon } from '#lib/utils/packagedIcon.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
+  import { markRow } from '#lib/utils/revealRow.ts';
+  import type { CategoryKind } from '#lib/icons/categoryIcon.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import { drawnIcon } from '#lib/icons/iconPointer.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
 
   /**
    * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages since phase

@@ -1,39 +1,39 @@
 <script lang="ts">
-  import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import { iconSrc, showChosenIcon } from '#lib/utils/packagedIcon.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
   import { onMount, tick } from 'svelte';
-  import { markRow, pageHolding } from '$lib/utils/revealRow';
+  import { markRow, pageHolding } from '#lib/utils/revealRow.ts';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import { drawnIconName } from '$lib/icons/iconSets';
-  import { drawnIcon, provideIconEntries } from '$lib/icons/iconPointer';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason } from '$lib/utils/errors';
-  import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
-  import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
+  import { drawnIconName } from '#lib/icons/iconSets.ts';
+  import { drawnIcon, provideIconEntries } from '#lib/icons/iconPointer.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
+  import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
   import {
     listDetectors, createDetector, saveDetector, switchDetector, deleteDetector, resetDetector,
     keepChangedDetector, resetAllDetectors,
-  } from '$lib/utils/api';
-  import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
-  import type { DetectorRuleKind } from '$lib/generated/lists';
-  import DiscoveryCategoryManager from '$lib/components/admin/DiscoveryCategoryManager.svelte';
-  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
-  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
-  import { discoveryCategories, loadDiscoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
-  import Pager from '$lib/components/shared/Pager.svelte';
-  import SearchField from '$lib/components/shared/SearchField.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import SortBy from '$lib/components/shared/SortBy.svelte';
-  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
-  import { paginate, readPageSize } from '$lib/utils/pager';
+  } from '#lib/utils/api.ts';
+  import type { DetectorSave, ListedDetector, PictureEntry } from '#lib/generated/wire.ts';
+  import type { DetectorRuleKind } from '#lib/generated/lists.ts';
+  import DiscoveryCategoryManager from '#lib/components/admin/DiscoveryCategoryManager.svelte';
+  import ManageCategoriesButton from '#lib/components/admin/ManageCategoriesButton.svelte';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '#lib/icons/manageCategoriesAddress.ts';
+  import { discoveryCategories, loadDiscoveryCategories, categoryShown } from '#lib/settings/discoveryCategories.ts';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import DetectorEditModal from '#lib/components/admin/DetectorEditModal.svelte';
+  import DetectorHonestyNote from '#lib/components/settings/DetectorHonestyNote.svelte';
+  import Pager from '#lib/components/shared/Pager.svelte';
+  import SearchField from '#lib/components/shared/SearchField.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import SortBy from '#lib/components/shared/SortBy.svelte';
+  import { clearLabel, nothingMatches } from '#lib/utils/noMatch.ts';
+  import { paginate, readPageSize } from '#lib/utils/pager.ts';
 
   // The list as the server sent it (from the tables since phase 3.7b b12): a detector that can't be read fails the
   // whole list, said by its LoadError with Retry, never the built-ins alone as if there were none of yours.
@@ -139,7 +139,7 @@
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
+      goto('/settings', { replace: true }); // logged out: Settings asks for the password in place
       return;
     }
     // The categories every detector's category is named from (the Manage categories dialog reads them too).
@@ -304,7 +304,7 @@
 
   /**
    * A detector was just created or changed: switch the Show buttons to All if they hide it, show the
-   * page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
+   * page that holds it and mark it briefly (#lib/utils/revealRow), so it never lands unseen.
    */
   async function revealDetector(ref: string) {
     const it = (d: ListedDetector) => d.ref === ref;

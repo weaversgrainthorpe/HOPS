@@ -5,11 +5,11 @@
   // row with no picture to show draws HOPS's placeholder, muted, with the words saying why (rowIconWords) in its hover
   // card and for a screen reader. The page keeps which held pictures didn't load (notLoaded), as a new read resets it.
   import Icon from '@iconify/svelte';
-  import OneIcon from '$lib/components/shared/OneIcon.svelte';
-  import { hoverCard } from '$lib/utils/hoverCard';
-  import { heldPageIconAddress, type ShownResult } from '$lib/utils/api';
-  import type { PictureEntry } from '$lib/generated/wire';
-  import { rowIcon, rowIconWords, ROW_PLACEHOLDER_ICON } from '$lib/settings/discoveryRowTile';
+  import OneIcon from '#lib/components/shared/OneIcon.svelte';
+  import { hoverCard } from '#lib/utils/hoverCard.ts';
+  import { heldPageIconAddress, type ShownResult } from '#lib/utils/api.ts';
+  import type { PictureEntry } from '#lib/generated/wire.ts';
+  import { rowIcon, rowIconWords, ROW_PLACEHOLDER_ICON } from '#lib/settings/discoveryRowTile.ts';
 
   /** The size of every row's icon, in pixels. */
   const SIZE = 24;

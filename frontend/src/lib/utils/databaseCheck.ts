@@ -4,18 +4,18 @@
  * (the full check). "Couldn't check" is never "no problems": a check that couldn't run says so.
  * Times come from HOPS in UTC (ending Z) and are shown only through the shared dateTime formatter.
  */
-import { isIconUse, type IconUse } from '$lib/icons/iconManage';
-import { sizeText } from '$lib/backgrounds/backgroundManage';
+import { isIconUse, type IconUse } from '#lib/icons/iconManage.ts';
+import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
 import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
 import { backupTime, type DateStyle } from './dateTime';
 import { backupKindWords } from './backupRetention';
-import type { BackupReason } from '$lib/generated/lists';
+import type { BackupReason } from '#lib/generated/lists.ts';
 import {
 	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, PART_STATE, PART_STATES,
 	PHYSICAL_STATE, type CheckOutcome, type CheckPartName, type FindingKind, type PhysicalState
-} from '$lib/generated/lists';
+} from '#lib/generated/lists.ts';
 
 export interface CheckFinding {
 	kind: FindingKind | string;

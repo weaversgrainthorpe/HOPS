@@ -1,4 +1,4 @@
-import type { OpenMode } from '$lib/generated/lists';
+import type { OpenMode } from '#lib/generated/lists.ts';
 
 /** The tile dialog's "When clicked, open" choices, in its order: the one place their words are. */
 export const OPEN_MODE_WORDS: Record<OpenMode, string> = {

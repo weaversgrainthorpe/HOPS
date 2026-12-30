@@ -8,10 +8,10 @@
    * folder or the phone (stacked) layout.
    * Keyboard: select the item and press Shift+Arrow keys (EditToolbar).
    */
-  import type { ContainerMetrics } from '$lib/layout/geometry';
-  import { resizeSource } from '$lib/editor/drag/dragController';
-  import type { InnerResize, ResizeEdge } from '$lib/editor/resize';
-  import { named } from '$lib/utils/untitled';
+  import type { ContainerMetrics } from '#lib/layout/geometry.ts';
+  import { resizeSource } from '#lib/editor/drag/dragController.ts';
+  import type { InnerResize, ResizeEdge } from '#lib/editor/resize.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     id: string;

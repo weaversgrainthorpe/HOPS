@@ -1,11 +1,11 @@
 <script lang="ts">
-  import CloseButton from '$lib/components/shared/CloseButton.svelte';
+  import CloseButton from '#lib/components/shared/CloseButton.svelte';
   import Icon from '@iconify/svelte';
-  import { focusTrap } from '$lib/utils/focusTrap';
-  import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
-  import { safeFrameUrl, safeOpenUrl } from '$lib/utils/url';
-  import { portal } from '$lib/utils/portal';
-  import { backdropClose } from '$lib/utils/backdropClose';
+  import { focusTrap } from '#lib/utils/focusTrap.ts';
+  import { dialogContentKeydown, dialogWindowEscape } from '#lib/utils/dialogKeys.ts';
+  import { safeFrameUrl, safeOpenUrl } from '#lib/utils/url.ts';
+  import { portal } from '#lib/utils/portal.ts';
+  import { backdropClose } from '#lib/utils/backdropClose.ts';
 
   interface Props {
     url: string;

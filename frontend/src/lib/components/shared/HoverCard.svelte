@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The one hover popup for tiles and folders, and by the pointer on the time zone map (see $lib/utils/hoverCard): mounted once, in the root
+  // The one hover popup for tiles and folders, and by the pointer on the time zone map (see #lib/utils/hoverCard): mounted once, in the root
   // layout. Line 1 the name (larger, semibold), line 2 the description (smaller, muted), then any
   // notes. Hidden from screen readers: the item's own label and aria-describedby already say it.
-  import { hoverCardState, hideHoverCard, placeCard, pointerAnchorBox, setHoverCardSuppressed, visibleView } from '$lib/utils/hoverCard';
+  import { hoverCardState, hideHoverCard, placeCard, pointerAnchorBox, setHoverCardSuppressed, visibleView } from '#lib/utils/hoverCard.ts';
   import { tick } from 'svelte';
-  import { drag } from '$lib/editor/drag/dragController';
+  import { drag } from '#lib/editor/drag/dragController.ts';
 
   let el = $state<HTMLElement | undefined>();
   let pos = $state<{ left: number; top: number; side: 'below' | 'above' } | null>(null);

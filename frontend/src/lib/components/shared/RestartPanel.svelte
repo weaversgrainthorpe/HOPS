@@ -13,7 +13,7 @@
   import type { Snippet } from 'svelte';
   import Button from './Button.svelte';
   import OtherRestartWays from './OtherRestartWays.svelte';
-  import type { RestartRuntime } from '$lib/settings/restartHops';
+  import type { RestartRuntime } from '#lib/settings/restartHops.ts';
 
   interface Props {
     /** Something waits for the restart (saved settings, a restore): the warning look, a warning button. */

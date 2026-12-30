@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { isWholeDashboard } from '$lib/types/layout';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import { isWholeDashboard } from '#lib/types/layout.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
   // THE one Move or copy dialog ("Move or copy to…" in the ticked row, the item menu, and the
   // tile and folder dialogs), with a tree picker: every dashboard > tab > folder (any depth). The
   // current dashboard is read from the session draft (so unsaved folders appear); the others come
@@ -18,16 +18,16 @@
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
-  import { isDescendant, type ContainerRef } from '$lib/editor/treeOps';
-  import { containerOfNode, findIn } from '$lib/editor/editorActions';
-  import { countedIds, selectionTargets } from '$lib/editor/selection';
-  import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '$lib/editor/selectionActions';
-  import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '$lib/editor/tabActions';
-  import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
-  import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
-  import { named } from '$lib/utils/untitled';
+  import { isDescendant, type ContainerRef } from '#lib/editor/treeOps.ts';
+  import { containerOfNode, findIn } from '#lib/editor/editorActions.ts';
+  import { countedIds, selectionTargets } from '#lib/editor/selection.ts';
+  import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '#lib/editor/selectionActions.ts';
+  import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '#lib/editor/tabActions.ts';
+  import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '#lib/stores/editSession.ts';
+  import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
+  import type { TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+  import { named } from '#lib/utils/untitled.ts';
 
   interface Props {
     ids: string[];

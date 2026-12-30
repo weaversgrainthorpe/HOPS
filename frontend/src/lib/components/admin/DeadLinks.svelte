@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { formatDate, dateStyle, durationSince, isKnownTime } from '$lib/utils/dateTime';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { formatDate, dateStyle, durationSince, isKnownTime } from '#lib/utils/dateTime.ts';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
+  import { errorReason } from '#lib/utils/errors.ts';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
   // actions (ReportRowActions): Locate, Edit… (fix the address), Open address and Delete. A deleted
@@ -10,16 +10,16 @@
   // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back the failure history goes. "Check all links now"
   // (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
-  import { formatHours } from '$lib/utils/hoursDays';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
+  import { getDeadLinks, type DeadLinksReport } from '#lib/utils/api.ts';
+  import { formatHours } from '#lib/utils/hoursDays.ts';
   import CheckAllLinks from './CheckAllLinks.svelte';
   import type { RowChange } from './ReportRowActions.svelte';
-  import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { reportPath } from '$lib/editor/reportActions';
-  import { config } from '$lib/stores/config';
-  import { findBlocked } from '$lib/editor/blockedStatusChecks';
-  import { formatCount } from '$lib/utils/formatCount';
+  import ReportRow from '#lib/components/shared/ReportRow.svelte';
+  import { reportPath } from '#lib/editor/reportActions.ts';
+  import { config } from '#lib/stores/config.ts';
+  import { findBlocked } from '#lib/editor/blockedStatusChecks.ts';
+  import { formatCount } from '#lib/utils/formatCount.ts';
 
   /** Tiles set to On that a dashboard, tab or folder set to Off stops: "nothing is checked" is then not for want of a tile that is On. */
   const blocked = $derived(findBlocked(($config?.dashboards ?? []).filter((d) => d.partial !== true)).length);

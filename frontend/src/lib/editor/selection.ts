@@ -1,8 +1,8 @@
-import type { FolderPart, TreeDashboard, TreeItem } from '$lib/types/layout';
-import { readingOrder } from '$lib/layout/geometry';
+import type { FolderPart, TreeDashboard, TreeItem } from '#lib/types/layout.ts';
+import { readingOrder } from '#lib/layout/geometry.ts';
 import { locate } from './treeOps';
-import { countWords, formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 // Pure helpers every multi-select action shares: the order a group is acted on in (reading order),
 // and the items it acts on (a ticked folder carries its contents, so an item inside it counts once).

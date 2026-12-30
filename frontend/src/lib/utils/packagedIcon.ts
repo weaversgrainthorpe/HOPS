@@ -3,14 +3,14 @@
 // ?v=<hash of the packaged icon set, from this build>: when a release changes an icon's bytes (as
 // 3.2 does the HOPS icon), its URL changes too and no browser keeps the old picture.
 import { DASHBOARD_ICON_PREFIX } from './iconSuggest';
-import { variantUrl, type Backdrop } from '$lib/icons/iconVariant';
+import { variantUrl, type Backdrop } from '#lib/icons/iconVariant.ts';
 import { GENERIC_ICON_PICTURE, isHopsPicture } from './hopsPicture';
 
 /** This build's packaged-icon version (vite.config.ts: a hash of backend/…/dashboard-icons). */
 export const PACKAGED_ICONS_VERSION: string = __PACKAGED_ICONS_VERSION__;
 
 /** The URL to show an icon image from: a packaged icon gets this build's version and, given what is
- *  behind it (`on`), the light or dark version of it that shows up there ($lib/icons/iconVariant);
+ *  behind it (`on`), the light or dark version of it that shows up there (#lib/icons/iconVariant);
  *  an uploaded icon or a data: picture is returned unchanged. Anything that isn't HOPS's own picture
  *  (a web address HOPS couldn't copy, Task 166) is HOPS's plain icon instead: never loaded from the
  *  other site. "" and nothing stay as they are (no icon). */

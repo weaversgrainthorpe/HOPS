@@ -3,13 +3,13 @@
   import Icon from '@iconify/svelte';
   import {
     config, configLoading, configError, migrationFailure, dashboards, dashboardHref, loadConfig
-  } from '$lib/stores/config';
-  import MigrationFailed from '$lib/components/MigrationFailed.svelte';
-  import DashboardLoadFailed from '$lib/components/DashboardLoadFailed.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
-  import ViewerNotice from '$lib/components/ViewerNotice.svelte';
-  import { visibleDashboards } from '$lib/stores/viewerVisible';
+  } from '#lib/stores/config.ts';
+  import MigrationFailed from '#lib/components/MigrationFailed.svelte';
+  import DashboardLoadFailed from '#lib/components/DashboardLoadFailed.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '#lib/stores/phoneScreen.ts';
+  import ViewerNotice from '#lib/components/ViewerNotice.svelte';
+  import { visibleDashboards } from '#lib/stores/viewerVisible.ts';
 
   // "/" shows a dashboard: it forwards to the first one, in display order (for someone not signed in, or on a
   // narrow screen, the first that isn't Admin only: viewerVisible, Task 93). The admin
@@ -27,7 +27,7 @@
   $effect(() => {
     if (first && !redirected) {
       redirected = true;
-      goto(dashboardHref(first.path), { replaceState: true }).catch((e: unknown) => {
+      goto(dashboardHref(first.path), { replace: true }).catch((e: unknown) => {
         console.error('The first dashboard could not be opened', e);
         redirectFailed = true;
       });

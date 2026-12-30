@@ -1,6 +1,6 @@
 <script lang="ts">
-  import DatabaseCheck from '$lib/components/admin/DatabaseCheck.svelte';
-  import { refreshServerNotices } from '$lib/stores/config';
+  import DatabaseCheck from '#lib/components/admin/DatabaseCheck.svelte';
+  import { refreshServerNotices } from '#lib/stores/config.ts';
 
   // Settings → Database (Task 172, owner NF7: "its own setting page rather than backup"): Check database,
   // the last checks and the problem list, the same component it was on Settings › Backups. The layout is

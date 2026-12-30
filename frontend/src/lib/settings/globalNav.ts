@@ -10,7 +10,7 @@
  *   the top of the window, and the link you chose should not then point somewhere else.
  */
 import { get, writable } from 'svelte/store';
-import { replaceState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { jumpBehaviour } from './globalGroups';
 
 export interface GroupLink {
@@ -62,7 +62,7 @@ export function jumpToGroup(id: string, opts: { updateHash?: boolean; behaviour?
 	section.scrollIntoView?.({ behavior, block: 'start' });
 	const heading = section.querySelector<HTMLElement>('[data-group-heading]') ?? section;
 	heading.focus({ preventScroll: true });
-	if (opts.updateHash !== false && location.hash !== `#${id}`) replaceState(`#${id}`, {});
+	if (opts.updateHash !== false && location.hash !== `#${id}`) void goto(`#${id}`, { shallow: true, replace: true });
 	return true;
 }
 

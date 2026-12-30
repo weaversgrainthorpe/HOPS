@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
+  import { ICON_TOTAL_ABOUT } from '#lib/icons/iconCountWords.ts';
   import Icon from '@iconify/svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import { ABOUT_BUTTON_WHERE } from '$lib/utils/reportWhere';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import { ABOUT_BUTTON_WHERE } from '#lib/utils/reportWhere.ts';
 
   interface Props {
     onClose: () => void;

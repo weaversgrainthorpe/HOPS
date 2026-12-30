@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
   // The one reorder control: to the top, up, down, to the bottom. Used by Settings › Dashboards and
   // Settings › Tab order, so both look and read the same. The parent does the move and any focus
   // handling; this only draws the four buttons (each has a data-ctl so a parent can refocus one)

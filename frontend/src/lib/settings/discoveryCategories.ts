@@ -9,10 +9,10 @@
  * as Other with a note on its row (`categoryShown`); the stored value is never changed until someone chooses.
  */
 import { writable } from 'svelte/store';
-import { getDiscoveryCategories, type ListedDiscoveryCategory } from '$lib/utils/api';
-import type { PictureEntry } from '$lib/generated/wire';
-import { errorReason } from '$lib/utils/errors';
-import { countWords } from '$lib/utils/formatCount';
+import { getDiscoveryCategories, type ListedDiscoveryCategory } from '#lib/utils/api.ts';
+import type { PictureEntry } from '#lib/generated/wire.ts';
+import { errorReason } from '#lib/utils/errors.ts';
+import { countWords } from '#lib/utils/formatCount.ts';
 
 /** Other comes first in every discovery Category drop-down, then a separator, then A–Z. */
 export const OTHER_CATEGORY = 'other';

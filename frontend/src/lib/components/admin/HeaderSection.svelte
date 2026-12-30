@@ -1,12 +1,12 @@
 <script lang="ts">
-  import TickOnOff from '$lib/components/shared/TickOnOff.svelte';
+  import TickOnOff from '#lib/components/shared/TickOnOff.svelte';
   /**
    * The dashboard header's form (the dashboard dialog's Header section).
    * The parent reads the result with `value()` on Save.
    */
   import Icon from '@iconify/svelte';
-  import { globalSettingsPath, SETTING_LABELS } from '$lib/settings/globalGroups';
-  import type { Header } from '$lib/generated/wire';
+  import { globalSettingsPath, SETTING_LABELS } from '#lib/settings/globalGroups.ts';
+  import type { Header } from '#lib/generated/wire.ts';
 
   interface Props {
     header?: Header;

@@ -9,27 +9,27 @@
 // the server's words with Take over editing (editLease.ts), as every other write from outside an
 // edit session. A dashboard changed elsewhere is a conflict: nothing more is saved and the
 // dashboards are reloaded. Every refusal comes back as words for the row (never silent).
-import { drawnIcon, entryLists } from '$lib/icons/iconPointer';
+import { drawnIcon, entryLists } from '#lib/icons/iconPointer.ts';
 import { get } from 'svelte/store';
 import {
   config, configError, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem,
   hasPartialDashboards, ensureFullConfig
-} from '$lib/stores/config';
-import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-import { saveDashboard, ConflictError, EditLeaseError } from '$lib/utils/api';
-import { confirm } from '$lib/stores/confirmModal';
-import { removeTiles } from '$lib/utils/duplicates';
-import { formatDate } from '$lib/utils/dateTime';
-import { named } from '$lib/utils/untitled';
-import { countWords, formatCount } from '$lib/utils/formatCount';
+} from '#lib/stores/config.ts';
+import { dashboardsBeingEdited, beingEditedMessage } from '#lib/stores/editSession.ts';
+import { saveDashboard, ConflictError, EditLeaseError } from '#lib/utils/api.ts';
+import { confirm } from '#lib/stores/confirmModal.ts';
+import { removeTiles } from '#lib/utils/duplicates.ts';
+import { formatDate } from '#lib/utils/dateTime.ts';
+import { named } from '#lib/utils/untitled.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
-import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
-import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-import type { TreeDashboard, TreeConfig, TreeItem, TileItem } from '$lib/types/layout';
-import type { Background } from '$lib/types';
-import { errorReason, errorReasonInline, errorReasonShort, writeFailed } from '$lib/utils/errors';
+import { safeOpenUrl, isValidUrl } from '#lib/utils/url.ts';
+import { isSshUrl, openSshInPlace } from '#lib/utils/ssh.ts';
+import type { TreeDashboard, TreeConfig, TreeItem, TileItem } from '#lib/types/layout.ts';
+import type { Background } from '#lib/types/index.ts';
+import { errorReason, errorReasonInline, errorReasonShort, writeFailed } from '#lib/utils/errors.ts';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
 export interface ReportTile {

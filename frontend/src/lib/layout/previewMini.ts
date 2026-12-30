@@ -10,15 +10,15 @@
  *    folder's own colour; PreviewMini draws that glyph too when the cell is too small for the rest.
  * Pure: the component (PreviewMini.svelte) draws exactly this.
  */
-import { drawnIcon, hasIcon, type DrawnIcon, type IconEntryLists } from '$lib/icons/iconPointer';
-import type { FolderItem, FolderShape, TreeItem, TabPosition, TileItem } from '$lib/types/layout';
-import { clamp01 } from '$lib/utils/opacity';
-import { textColourOn } from '$lib/utils/colorContrast';
+import { drawnIcon, hasIcon, type DrawnIcon, type IconEntryLists } from '#lib/icons/iconPointer.ts';
+import type { FolderItem, FolderShape, TreeItem, TabPosition, TileItem } from '#lib/types/layout.ts';
+import { clamp01 } from '#lib/utils/opacity.ts';
+import { textColourOn } from '#lib/utils/colorContrast.ts';
 import { deriveFolderColours } from './folderColours';
 import { FOLDER_ICON, minimisedShowsOwnIcon } from './folderIcon';
 import { previewChildren } from './geometry';
-import { tileMayBeChecked } from '$lib/editor/statusChecks';
-import { named } from '$lib/utils/untitled';
+import { tileMayBeChecked } from '#lib/editor/statusChecks.ts';
+import { named } from '#lib/utils/untitled.ts';
 
 /** The most items' icons a mini folder shows inside it (2 × 2), so they stay legible at any size. */
 export const MINI_FOLDER_ITEMS = 4;

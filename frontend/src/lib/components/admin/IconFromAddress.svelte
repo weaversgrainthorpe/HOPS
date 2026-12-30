@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { MAX_NAME_CHARS } from '$lib/generated/limits';
-  import { pictureAddressProblem } from '$lib/utils/tileUrl';
-  import { errorReason } from '$lib/utils/errors';
+  import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
+  import { pictureAddressProblem } from '#lib/utils/tileUrl.ts';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE "From address" form for pictures, shared by Settings › Icons and the icon picker (`kind`
    * 'icon') and by Settings › Backgrounds and the background picker ('background'): paste a picture's
@@ -17,13 +17,13 @@
    * its own proportions; a picture that can't be shown has the unavailable mark, in both.
    */
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { previewIconFromAddress, previewBackgroundFromAddress, addPictureFromAddress } from '$lib/utils/api';
-  import type { PictureAdded } from '$lib/generated/wire';
-  import { nameFromAddress, nameProblem } from '$lib/icons/iconManage';
-  import { BACKGROUND_PREVIEW_SIZE } from '$lib/backgrounds/backgroundManage';
-  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import { previewIconFromAddress, previewBackgroundFromAddress, addPictureFromAddress } from '#lib/utils/api.ts';
+  import type { PictureAdded } from '#lib/generated/wire.ts';
+  import { nameFromAddress, nameProblem } from '#lib/icons/iconManage.ts';
+  import { BACKGROUND_PREVIEW_SIZE } from '#lib/backgrounds/backgroundManage.ts';
+  import PreviewThumb from '#lib/components/shared/PreviewThumb.svelte';
 
   interface Props {
     /** The picture is one of yours now (or was already: `reused`, and `notice` names the one HOPS used). */

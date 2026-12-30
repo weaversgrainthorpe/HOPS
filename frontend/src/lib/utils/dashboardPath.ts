@@ -1,6 +1,6 @@
 // A new dashboard's address, suggested from its name ("Media Room" → /media-room) by the same rule the server uses
 // when it makes one. The server still checks every address it is given.
-import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS, RESERVED_DASHBOARD_SEGMENTS } from '$lib/generated/addresses';
+import { ADDRESS_LETTER_FOLDS, ADDRESS_FROM_NAME_MAX_CHARS, RESERVED_DASHBOARD_SEGMENTS } from '#lib/generated/addresses.ts';
 
 /** First path segments HOPS serves itself (generated from configdoc.ReservedDashboardSegments). */
 export const RESERVED = new Set(RESERVED_DASHBOARD_SEGMENTS);
@@ -59,7 +59,7 @@ export function suggestDashboardPath(name: string, taken: Iterable<string>): str
 }
 
 /** The longest dashboard name the server keeps (generated from api.MaxDashboardNameRunes). */
-import { MAX_DASHBOARD_NAME } from '$lib/generated/limits';
+import { MAX_DASHBOARD_NAME } from '#lib/generated/limits.ts';
 export { MAX_DASHBOARD_NAME };
 
 /**

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone } from '$lib/utils/errors';
-  import { countWords } from '$lib/utils/formatCount';
+  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone } from '#lib/utils/errors.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
   // a long way, or rearranging many), in THE order list (OrderList, with its own Undo, Discard and
   // Save). It looks and works the same from both places it opens; only Save differs:
@@ -16,14 +16,14 @@
   // (OrderList pageGuard={false}): ×, Escape or Cancel just closes it and the unsaved order is dropped,
   // as every HOPS dialog does.
   import { get } from 'svelte/store';
-  import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '$lib/stores/config';
-  import { apply, beingEditedRefusal, session } from '$lib/stores/editSession';
-  import { saveDashboard, ConflictError, MigrationFailedError } from '$lib/utils/api';
-  import { reorderTabs } from '$lib/editor/treeOps';
-  import { mergeAfterConflict, sameOrder } from '$lib/editor/tabOrder';
-  import { toast } from '$lib/stores/toast';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '#lib/stores/config.ts';
+  import { apply, beingEditedRefusal, session } from '#lib/stores/editSession.ts';
+  import { saveDashboard, ConflictError, MigrationFailedError } from '#lib/utils/api.ts';
+  import { reorderTabs } from '#lib/editor/treeOps.ts';
+  import { mergeAfterConflict, sameOrder } from '#lib/editor/tabOrder.ts';
+  import { toast } from '#lib/stores/toast.ts';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import LoadError from '#lib/components/shared/LoadError.svelte';
   import OrderList from './OrderList.svelte';
 
   interface Props {

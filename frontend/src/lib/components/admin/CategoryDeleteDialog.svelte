@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason } from '#lib/utils/errors.ts';
   /**
    * THE "delete a category" flow, shared by Settings › Icons and Settings › Backgrounds
    * (PictureCategoryManager) and Settings › Discovery:
@@ -10,12 +10,12 @@
    * dialog opens with the server's count. Every failure is shown: in the open dialog, or as an error
    * toast when no dialog is open.
    */
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { CategoryNotEmptyError } from '$lib/utils/api';
+  import ActionButton from '#lib/components/shared/ActionButton.svelte';
+  import Modal from '#lib/components/shared/Modal.svelte';
+  import CategorySelect from '#lib/components/shared/CategorySelect.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { confirm } from '#lib/stores/confirmModal.ts';
+  import { CategoryNotEmptyError } from '#lib/utils/api.ts';
 
   type Category = { id: string; name: string };
 

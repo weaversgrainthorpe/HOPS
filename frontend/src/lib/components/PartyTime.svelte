@@ -17,7 +17,7 @@
 </script>
 
 <script lang="ts">
-  import { partyActive, partyTheme, endParty } from '$lib/stores/easterEggs';
+  import { partyActive, partyTheme, endParty } from '#lib/stores/easterEggs.ts';
   import { besideArea, CROSSING_MOVES, type PartyMove, type PartyPicture, type PartyPlacement } from './partyThemes';
 
   // The themes are data (partyThemes.ts): this one component draws whichever the party picked.

@@ -1,10 +1,10 @@
 // Settings › Discovery › Sites from a file (Task 142: only this file): the words for what HOPS found in
 // a file, and where every address of it went. Every number says what it counts; nothing is left out
 // because it is 0 when 0 is itself the news (an upload that found nothing).
-import { formatCount } from '$lib/utils/formatCount';
-import type { FileCheckAnswer, LatestScan, ShownResult, FileEntry } from '$lib/utils/api';
-import type { FileFacts } from '$lib/generated/wire';
-import type { DiscoveryFileGroup } from '$lib/generated/lists';
+import { formatCount } from '#lib/utils/formatCount.ts';
+import type { FileCheckAnswer, LatestScan, ShownResult, FileEntry } from '#lib/utils/api.ts';
+import type { FileFacts } from '#lib/generated/wire.ts';
+import type { DiscoveryFileGroup } from '#lib/generated/lists.ts';
 
 /** "1 address" / "12 addresses". */
 export function addresses(n: number): string {

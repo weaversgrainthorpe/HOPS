@@ -1,6 +1,6 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
-import { minimisedPlacement } from '$lib/layout/geometry';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
+import { minimisedPlacement } from '#lib/layout/geometry.ts';
 import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
 /**

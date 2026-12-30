@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { BACKGROUND_FITS, type BackgroundFit } from '$lib/generated/lists';
+  import { BACKGROUND_FITS, type BackgroundFit } from '#lib/generated/lists.ts';
   /** Each picture fit's button, in the server's order (store.BackgroundFits). */
   const FIT_LOOKS: Record<BackgroundFit, { icon: string; label: string }> = {
     cover: { icon: 'mdi:arrow-expand-all', label: 'Cover' },
@@ -15,32 +15,32 @@
 </script>
 
 <script lang="ts">
-  import { countWords, formatCount } from '$lib/utils/formatCount';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
   /**
    * The background picker's form: own or not, type, fit, opacity, overlay, slideshow and
    * the image gallery. It holds the background as the server sends it (phase 3.2b step 13): absent = use what's
    * behind; a picture is a pointer (backgroundPointer.ts), drawn from its address. Hosted by BackgroundConfigModal (tab and folder levels) and by the dashboard
    * dialog's Background section; the host reads the result with `build()`.
    */
-  import type { Background } from '$lib/types';
-  import ManageLink from '$lib/components/shared/ManageLink.svelte';
-  import { presetUrl } from '$lib/utils/presetUrl';
+  import type { Background } from '#lib/types/index.ts';
+  import ManageLink from '#lib/components/shared/ManageLink.svelte';
+  import { presetUrl } from '#lib/utils/presetUrl.ts';
   import PictureList from './PictureList.svelte';
-  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
-  import Button from '$lib/components/shared/Button.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import type { PictureEntry, PictureRow } from '#lib/generated/wire.ts';
+  import Button from '#lib/components/shared/Button.svelte';
+  import EmptyState from '#lib/components/shared/EmptyState.svelte';
   import Icon from '@iconify/svelte';
-  import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
+  import { BACKGROUND_PRESETS } from '#lib/generated/backgrounds.ts';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
-  import { BACKGROUND_HINTS } from '$lib/components/background/backgroundCapabilities';
-  import AmountField from '$lib/components/shared/AmountField.svelte';
-  import { amountProblem, unitText } from '$lib/settings/units';
+  import { BACKGROUND_HINTS } from '#lib/components/background/backgroundCapabilities.ts';
+  import AmountField from '#lib/components/shared/AmountField.svelte';
+  import { amountProblem, unitText } from '#lib/settings/units.ts';
   import { untrack } from 'svelte';
-  import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
-  import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
-  import { config } from '$lib/stores/config';
-  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
+  import { isSafeBackgroundUrl, cssUrl } from '#lib/components/background/backgroundUrl.ts';
+  import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '#lib/components/background/backgroundTransitions.ts';
+  import { config } from '#lib/stores/config.ts';
+  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '#lib/backgrounds/backgroundPointer.ts';
   import {
     slideshowInterval as clampInterval,
     slideshowTransitionDuration as clampDuration,
@@ -49,12 +49,12 @@
     DURATION_MIN,
     DURATION_MAX,
     DURATION_DEFAULT
-  } from '$lib/components/background/backgroundTiming';
+  } from '#lib/components/background/backgroundTiming.ts';
   import {
     backgroundCapabilities,
     type BackgroundContext,
     type PictureType
-  } from '$lib/components/background/backgroundCapabilities';
+  } from '#lib/components/background/backgroundCapabilities.ts';
 
   interface Props {
     background?: Background;

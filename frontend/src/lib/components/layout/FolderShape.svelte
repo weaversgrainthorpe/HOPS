@@ -12,13 +12,13 @@
    *  - The silhouette is also the focus ring: shown while the folder's tile has keyboard focus, so the
    *    focus outline follows the shape.
    */
-  import type { FolderItem } from '$lib/types/layout';
-  import { deriveFolderColours } from '$lib/layout/folderColours';
-  import { shapeParts, type ShapeState } from '$lib/layout/folderShapePaths';
-  import type { InsetRect } from '$lib/layout/geometry';
+  import type { FolderItem } from '#lib/types/layout.ts';
+  import { deriveFolderColours } from '#lib/layout/folderColours.ts';
+  import { shapeParts, type ShapeState } from '#lib/layout/folderShapePaths.ts';
+  import type { InsetRect } from '#lib/layout/geometry.ts';
   import FolderSurface from '../background/FolderSurface.svelte';
   import { getContext } from 'svelte';
-  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
 
   /** What the shape draws: the folder's colour and opacity, and its part's shape, tab position and background. */
   type Look = Partial<Pick<FolderItem, 'color' | 'textColor' | 'opacity'> & Pick<FolderItem['folder'], 'shape' | 'tabPosition' | 'background'>>;

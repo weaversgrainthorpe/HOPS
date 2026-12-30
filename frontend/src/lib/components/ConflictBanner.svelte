@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { errorReasonInline } from '$lib/utils/errors';
-  import { saveConflict, loadConfig } from '$lib/stores/config';
+  import { errorReasonInline } from '#lib/utils/errors.ts';
+  import { saveConflict, loadConfig } from '#lib/stores/config.ts';
   import {
     sessionConflict, sessionGone, leaseLost, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
-  } from '$lib/stores/editSession';
-  import { dashboardHref } from '$lib/stores/config';
+  } from '#lib/stores/editSession.ts';
+  import { dashboardHref } from '#lib/stores/config.ts';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
+  import Button from '#lib/components/shared/Button.svelte';
 
   let reloading = $state(false);
   let savingNew = $state(false);

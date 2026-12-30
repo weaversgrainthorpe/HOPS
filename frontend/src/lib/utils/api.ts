@@ -5,27 +5,27 @@ import {
   type PictureChanged, type PictureReplaced, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
   type DetectorsReset, type DiscoveryCategoriesAnswer, type ScanAnswer, type ScanStartAnswer, type ScanCancelAnswer,
   type ScanCleared, type ResultAnswer, type Edits, type DiagnosticsAnswer, type FileCheckAnswer
-} from '$lib/generated/wire';
+} from '#lib/generated/wire.ts';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
-import type { Config, DashboardSettings } from '$lib/types';
-import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
+import type { Config, DashboardSettings } from '#lib/types/index.ts';
+import type { TreeConfig, TreeDashboard } from '#lib/types/layout.ts';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
-import type { BackupReason } from '$lib/generated/lists';
-import { LINE_GROUPS, type LineGroup } from '$lib/generated/lists';
-import { STATUS_BATCH_MAX } from '$lib/generated/limits';
+import type { BackupReason } from '#lib/generated/lists.ts';
+import { LINE_GROUPS, type LineGroup } from '#lib/generated/lists.ts';
+import { STATUS_BATCH_MAX } from '#lib/generated/limits.ts';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
-import { toast } from '$lib/stores/toast';
-import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
-import { isIconUse, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
+import { toast } from '#lib/stores/toast.ts';
+import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '#lib/logs/logView.ts';
+import { isIconUse, ICON_UPLOAD_TYPES } from '#lib/icons/iconManage.ts';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
-import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
+import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '#lib/helper/computers.ts';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
 import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, MAYBE_CREATED, MAYBE_SAVED, noAnswer } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, momentStamp, noteServerDateHeader } from './dateTime';
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount } from '#lib/utils/formatCount.ts';
 import { downloadName } from './download';
 import { notDeletedWords, BackupAlreadyHadError } from './backupRetention';
 
@@ -1655,12 +1655,12 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 import type {
   BackupsAnswer, BackupMade, BackupPicturesPlan,
   BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad, OldFile
-} from '$lib/generated/wire';
-import { LEFTOVER_KINDS } from '$lib/generated/wire';
+} from '#lib/generated/wire.ts';
+import { LEFTOVER_KINDS } from '#lib/generated/wire.ts';
 export type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, DamagedCopy, BackupLeftovers, BackupLeftover,
   BackupCleanupPlan, BackupDeletion, BackupCleanupDone, LeftoversDeleted, OldFile
-} from '$lib/generated/wire';
+} from '#lib/generated/wire.ts';
 
 /** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
 export async function getDatabaseCheck(): Promise<CheckStatus> {
@@ -1889,8 +1889,8 @@ export async function deleteBackup(backupName: string): Promise<{ warning?: stri
 // The Settings pages. HOPS answers every setting as it is saved now (GET /api/settings); the shapes
 // are the server's own (generated), sent and received as they are.
 
-import type { SettingsAnswer, SettingSave, SettingSaved } from '$lib/generated/wire';
-export type { SettingRow, SettingListEntry, SettingsAnswer, SettingsRuntime, SettingSaved } from '$lib/generated/wire';
+import type { SettingsAnswer, SettingSave, SettingSaved } from '#lib/generated/wire.ts';
+export type { SettingRow, SettingListEntry, SettingsAnswer, SettingsRuntime, SettingSaved } from '#lib/generated/wire.ts';
 
 export async function listSettings(): Promise<SettingsAnswer> {
   return fetchAPI('/settings');
@@ -1960,7 +1960,7 @@ export async function resetSetting(key: string): Promise<SettingSaved> {
 // icon is a pointer, sent with its entry as the Icons and Backgrounds categories' are. Every change takes HOPS's backup
 // first; a backup it couldn't make is said as a warning (sayPictureWarning's toast).
 
-export type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer, DiscoveryCategoryUses } from '$lib/generated/wire';
+export type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer, DiscoveryCategoryUses } from '#lib/generated/wire.ts';
 
 const discoveryCategoryAddress = (ref: string) => `/discovery/categories/${encodeURIComponent(ref)}`;
 
@@ -2009,14 +2009,14 @@ export interface PromoteTarget {
 }
 
 // ---- The latest scan (phase 3.7b): HOPS keeps one scan, the latest, at /api/discovery/scan ----
-// Every answer is the wire form (generated from the server's types, $lib/generated/wire): times are UTC with a Z, and
+// Every answer is the wire form (generated from the server's types, #lib/generated/wire): times are UTC with a Z, and
 // every sentence the page shows comes from the server. An answer HOPS can't read is said as a failure, never shown as
 // "no scan" or an empty list.
 
 export type {
   ScanAnswer, LatestScan, ShownResult, Edits, ScanStartAnswer, ScanCancelAnswer, DiagnosticsAnswer, FileCheckAnswer,
   LeftOut, SlowHostLines, DetectorCount, FileEntry, DomainCheck, ResultPath
-} from '$lib/generated/wire';
+} from '#lib/generated/wire.ts';
 
 /** Said when an answer about the latest scan isn't one HOPS sends (cut short, or from something else). */
 export const SCAN_ANSWER_UNREADABLE = "HOPS sent an answer this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.";
@@ -2193,7 +2193,7 @@ export async function suggestDiscoveryCIDR(): Promise<{
   gateway?: string;
   gatewayKind?: 'router' | 'docker-host';
   gatewayUnknown?: boolean;
-  ownAddresses?: import('$lib/settings/discoveryTargets').OwnAddress[];
+  ownAddresses?: import('#lib/settings/discoveryTargets.ts').OwnAddress[];
   inDocker?: boolean;
   ownNetworks?: string[];
 }> {

@@ -1,26 +1,26 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
     hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress, dashboardHref
-  } from '$lib/stores/config';
-  import type { ConfigDashboard } from '$lib/types/layout';
-  import ViewerNotice from '$lib/components/ViewerNotice.svelte';
+  } from '#lib/stores/config.ts';
+  import type { ConfigDashboard } from '#lib/types/layout.ts';
+  import ViewerNotice from '#lib/components/ViewerNotice.svelte';
   import { goto } from '$app/navigation';
-  import { toast } from '$lib/stores/toast';
-  import { editEntry } from '$lib/stores/editMode';
-  import { isAuthenticated, authChecked } from '$lib/stores/auth';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
-  import { visibleDashboards } from '$lib/stores/viewerVisible';
-  import Dashboard from '$lib/components/Dashboard.svelte';
-  import DashboardLoadFailed from '$lib/components/DashboardLoadFailed.svelte';
-  import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
-  import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
+  import { toast } from '#lib/stores/toast.ts';
+  import { editEntry } from '#lib/stores/editMode.ts';
+  import { isAuthenticated, authChecked } from '#lib/stores/auth.ts';
+  import { phoneScreen } from '#lib/stores/phoneScreen.ts';
+  import { visibleDashboards } from '#lib/stores/viewerVisible.ts';
+  import Dashboard from '#lib/components/Dashboard.svelte';
+  import DashboardLoadFailed from '#lib/components/DashboardLoadFailed.svelte';
+  import DashboardSkeleton from '#lib/components/DashboardSkeleton.svelte';
+  import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
 
   // Path first, then id.
   let resolved = $derived(
-    $config && $page.params.dashboard ? resolveDashboardRoute($page.params.dashboard, $config) : undefined
+    $config && page.params.dashboard ? resolveDashboardRoute(page.params.dashboard, $config) : undefined
   );
   // Held only as an index entry (opened before the other dashboards arrived): fetch it on its own.
   // Never rendered meanwhile; a failure shows here, with Retry.
@@ -33,12 +33,12 @@
   // the new address in place of the old one, so nothing is left on an address that no longer exists.
   $effect(() => {
     const d = resolved;
-    const seg = $page.params.dashboard;
+    const seg = page.params.dashboard;
     if (!d || !seg || d.partial === true) return;
     const href = movedDashboardHref(seg, d);
     if (!href) return;
     // One use: once the browser is at the new address, the old one is forgotten.
-    void goto(href + $page.url.search + $page.url.hash, { replaceState: true, keepFocus: true, noScroll: true })
+    void goto(href + page.url.search + page.url.hash, { replace: true, reset: false })
       .then(() => forgetMovedAddress(seg))
       .catch((e) => {
         console.error('Moved dashboard: navigation failed', e);
@@ -64,7 +64,7 @@
   // signing out there never jumps away.
   let lastSeg: string | undefined;
   $effect(() => {
-    const seg = $page.params.dashboard;
+    const seg = page.params.dashboard;
     if (seg !== lastSeg) {
       lastSeg = seg;
       lastShown = undefined;
@@ -92,7 +92,7 @@
     }
     lastShown = undefined;
     leaving = true;
-    void goto(firstHref, { replaceState: true }).catch((e) => {
+    void goto(firstHref, { replace: true }).catch((e) => {
       leaving = false;
       console.error('Admin only dashboard after signing out: navigation failed', e);
       toast.error("This dashboard is for the admin only, and the page couldn't open another one. Open HOPS's address again.");
@@ -117,7 +117,7 @@
     <DashboardLoadFailed
       what="this dashboard"
       reason={$configError}
-      onretry={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })}
+      onretry={() => loadConfig({ dashboard: page.params.dashboard ?? '' })}
     />
   </main>
 {:else if leaving}
@@ -129,7 +129,7 @@
       <DashboardLoadFailed
         what={shown.name}
         reason={fetchFailed.error}
-        onretry={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })}
+        onretry={() => loadConfig({ background: true, dashboard: page.params.dashboard ?? '' })}
       />
     </main>
   {:else}
@@ -142,7 +142,7 @@
 {:else}
   <main class="not-found">
     <h1>Dashboard not found</h1>
-    <p>The dashboard "/{$page.params.dashboard}" doesn't exist.</p>
+    <p>The dashboard "/{page.params.dashboard}" doesn't exist.</p>
     <a class="btn btn-primary" href="/">Go home</a>
   </main>
 {/if}

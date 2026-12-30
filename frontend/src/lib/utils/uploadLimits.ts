@@ -11,8 +11,8 @@ import { formatCount } from './formatCount';
 const API_BASE = '/api';
 
 /** One megabyte as HOPS shows it: 1,048,576 bytes (the server's settings.MB, generated). */
-export { MB } from '$lib/generated/settings';
-import { MB } from '$lib/generated/settings';
+export { MB } from '#lib/generated/settings.ts';
+import { MB } from '#lib/generated/settings.ts';
 
 export type UploadKind = 'import' | 'background' | 'icon' | 'backup' | 'fileSites';
 

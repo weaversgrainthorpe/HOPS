@@ -1,6 +1,6 @@
 // URL validation and safe opening utilities
-import { logWarn } from '$lib/utils/errors';
-import { TILE_SAFE_SCHEMES } from '$lib/generated/lists';
+import { logWarn } from '#lib/utils/errors.ts';
+import { TILE_SAFE_SCHEMES } from '#lib/generated/lists.ts';
 
 /**
  * Validates a URL string and returns whether it's safe to open.
