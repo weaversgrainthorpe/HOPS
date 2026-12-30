@@ -324,6 +324,13 @@ const textColourWords = "HOPS picks each tile's text colour itself, so it reads 
 // opensAdvice ends the note of tiles that opened another way in the old dashboard.
 const opensAdvice = "To change how one opens: " + tilePencil + "."
 
+// openingAdvice and backgroundAdvice end the note that lists Dashy's own settings for how tiles open and for the page's
+// background: HOPS has both, so each says where to set it (R16-2).
+const (
+	openingAdvice    = "Tiles that followed Dashy's setting for how they open now open in a new tab. To change one: " + tilePencil + ", and use When clicked, open."
+	backgroundAdvice = "To give the dashboard a background: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, then Background, and choose a background."
+)
+
 // addTileAdvice ends a note of links left out: the HOPS-file import's words (shared.go; review 3.6c list r14, R14-1).
 const addTileAdvice = "To add one, make a tile in edit mode and give it an address HOPS can open."
 
@@ -982,6 +989,12 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	}
 	if app["theme"] != nil || app["cssThemes"] != nil || app["colorPalette"] != nil {
 		pageAdvice = append(pageAdvice, themeAdvice)
+	}
+	if m := asString(app["defaultOpeningMethod"]); m != "" && m != "newtab" { // HOPS opens a tile in a new tab too
+		pageAdvice = append(pageAdvice, openingAdvice)
+	}
+	if app["backgroundImg"] != nil {
+		pageAdvice = append(pageAdvice, backgroundAdvice)
 	}
 	notes = append(notes, pageNote(pageLine, pageAdvice...)...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
