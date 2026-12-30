@@ -64,10 +64,8 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
       expect(box.width, label).toBeGreaterThanOrEqual(44);
       expect(box.height, label).toBeGreaterThanOrEqual(44);
     }
-    // The Settings › Dashboards list (the same list) has the same four on its own rows. Its old
-    // Dashboard order page goes there.
-    await page.goto('/settings/dashboards/order');
-    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    // The Settings › Dashboards list (the same list) has the same four on its own rows.
+    await page.goto('/settings/dashboards');
     for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
       const box = (await page.getByRole('button', { name: `Move ${d.name} ${move}` }).boundingBox())!;
       expect(box.width, move).toBeGreaterThanOrEqual(44);

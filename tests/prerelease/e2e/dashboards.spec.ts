@@ -345,9 +345,8 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
     expect(r.status(), await r.text()).toBe(200);
   };
   try {
-    // The old Dashboard order page goes to the list, which orders the dashboards itself.
-    await page.goto('/settings/dashboards/order');
-    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    // The list orders the dashboards itself: there is no Dashboard order page.
+    await page.goto('/settings/dashboards');
     await expect(page.getByRole('list', { name: 'Dashboards pages' }).getByRole('link', { name: 'Dashboard order' })).toHaveCount(0);
     // A row's title is the name, then the "Admin only" mark when the dashboard has it (Task 93): the order is
     // read from the names, and each Admin only dashboard's row carries the mark.
