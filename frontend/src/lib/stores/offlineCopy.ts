@@ -13,11 +13,13 @@ import { toast } from './toast';
 
 /**
  * 'ready': the dashboards are kept too, not only HOPS's own files (confirmKept); signed in, that the worker runs.
+ * 'signed-in': HOPS answers this browser as the admin, whose dashboards are never kept, though this tab may not know
+ *   it (signed in in another one).
  * 'needs-https': browsers run a service worker only on https:// or localhost.
  * 'unavailable': this browser can't, or it is blocked here; nothing went wrong.
  * 'update-failed': a newer copy couldn't be saved; the previous one is still kept and works.
  */
-export type OfflineCopyState = 'checking' | 'ready' | 'needs-https' | 'unavailable' | 'failed' | 'update-failed';
+export type OfflineCopyState = 'checking' | 'ready' | 'signed-in' | 'needs-https' | 'unavailable' | 'failed' | 'update-failed';
 
 export const offlineCopy = writable<OfflineCopyState>('checking');
 
@@ -51,6 +53,7 @@ export const OFFLINE_COPY_OFF_SIGNED_IN =
 const OFFLINE_COPY_LINES: Record<OfflineCopyState, OfflineCopyLine> = {
   checking: { text: 'being set up in this browser…', tone: 'normal' },
   ready: { text: 'ready. If the HOPS server is down, this browser can still open your dashboards.', tone: 'normal' },
+  'signed-in': { text: OFFLINE_COPY_OFF_SIGNED_IN, tone: 'normal' },
   'needs-https': {
     text: 'off. Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.',
     tone: 'normal',
@@ -99,7 +102,12 @@ function confirmKept(): void {
   };
   const look = async () => {
     if (await dashboardsKept()) return say('ready');
-    if (asked || !live) return;
+    if (!live) return;
+    if (asked) {
+      // Ready before, and a later read couldn't be kept (storage full): there is no copy any more.
+      if (get(offlineCopy) === 'ready') failed();
+      return;
+    }
     asked = true;
     let read: Config;
     try {
@@ -109,7 +117,11 @@ function confirmKept(): void {
       logError('Reading the dashboards for the offline copy', e);
       return say('failed');
     }
-    if (!read.signedOutView || (await dashboardsKept())) say('ready');
+    if (!read.signedOutView) {
+      asked = false;
+      return say('signed-in');
+    }
+    if (await dashboardsKept()) say('ready');
     else if (live) failed();
   };
   say('checking');
@@ -119,7 +131,7 @@ function confirmKept(): void {
     config.subscribe((held) => {
       if (held?.signedOutView) return void look();
       asked = false;
-      if (held) say('ready');
+      if (held) say('signed-in');
       else noneHeld();
     }),
     configError.subscribe(() => {

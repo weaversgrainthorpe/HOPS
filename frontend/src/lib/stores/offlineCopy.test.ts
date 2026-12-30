@@ -13,7 +13,7 @@ vi.mock('#lib/utils/api.ts', async (original) => ({
   }
 }));
 
-import { offlineCopy, offlineCopyLine, HTTPS_GUIDE_URL, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
+import { offlineCopy, offlineCopyLine, HTTPS_GUIDE_URL, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_OFF_SIGNED_IN, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
 import { config, configError } from './config';
 import { toast } from './toast';
 import type { Config } from '#lib/types/index.ts';
@@ -202,15 +202,36 @@ describe('offline copy', () => {
     expect(reads.n).toBe(1);
   });
 
-  it('signed in while the read was on its way: no copy to expect, so no failure is said', async () => {
+  it("signed in in another tab: the answer is the admin's, never kept, so it says the copy is off, not ready", async () => {
     kept.clear();
     answer.of = async () => ADMINS;
     stubRegister(async () => registration({ active: new FakeWorker() }));
     await startOfflineCopy();
     await vi.waitFor(() => expect(reads.n).toBe(1));
     await new Promise((r) => setTimeout(r, 0));
-    expect(get(offlineCopy)).not.toBe('failed');
+    // This tab doesn't know of the sign-in (false): its line must hold all the same.
+    expect(offlineCopyLine(get(offlineCopy), false).text).toBe(OFFLINE_COPY_OFF_SIGNED_IN);
+    // Nor when the page's own later read gets the admin's answer.
+    config.set(ADMINS);
+    expect(offlineCopyLine(get(offlineCopy), false).text).toBe(OFFLINE_COPY_OFF_SIGNED_IN);
     expect(toasts()).toEqual([]);
+    // Signed out there: this tab reads the visitors' dashboards again, and they are kept.
+    answer.of = readAndKept;
+    config.set(VISITORS);
+    await settled('ready');
+  });
+
+  it('ready, then a later read that could not be kept, with the one extra read used: said on screen, no longer ready', async () => {
+    kept.clear();
+    stubRegister(async () => registration({ active: new FakeWorker() }));
+    await startOfflineCopy();
+    await settled('ready');
+    expect(reads.n).toBe(1);
+    kept.clear(); // storage full: the worker drops the older copy too
+    config.set({ ...VISITORS });
+    await settled('failed');
+    expect(reads.n).toBe(1);
+    expect(toasts()).toEqual([OFFLINE_COPY_FAILED]);
   });
 
   it('an install that fails is said on screen, once', async () => {
@@ -310,7 +331,7 @@ describe('offline copy wording in About HOPS', () => {
     expect(offlineCopyLine('checking', true).text).toBe('being set up in this browser…');
   });
   it('every state says what the copy does for the user (no bare one-word state)', () => {
-    for (const s of ['checking', 'ready', 'needs-https', 'unavailable', 'failed', 'update-failed'] as const) {
+    for (const s of ['checking', 'ready', 'needs-https', 'unavailable', 'signed-in', 'failed', 'update-failed'] as const) {
       expect(offlineCopyLine(s, false).text.length).toBeGreaterThan(20);
     }
   });
