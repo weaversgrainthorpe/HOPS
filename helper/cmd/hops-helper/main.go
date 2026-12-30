@@ -101,13 +101,6 @@ func run(args []string) int {
 			return fail("Couldn't print all of the licences: %v", err)
 		}
 		return 0
-	case "--default-folder", "-default-folder":
-		dir, err := settings.DefaultFolder()
-		if err != nil {
-			return fail("%v", err)
-		}
-		fmt.Println(dir)
-		return 0
 	case "run":
 		return serve(args[1:])
 	case "install":

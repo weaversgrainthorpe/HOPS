@@ -68,13 +68,6 @@ func TestNoArgumentsShowsUsage(t *testing.T) {
 	}
 }
 
-func TestDefaultFolderFlag(t *testing.T) {
-	t.Setenv("HOME", "/home/jo")
-	if code, out, _ := capture(t, "--default-folder"); code != 0 || out != "/home/jo/HOPS actions\n" {
-		t.Errorf("exit %d, printed %q", code, out)
-	}
-}
-
 // "hops-helper run" typed by hand is refused, pointing at the service and its
 // log, and leaves nothing behind (A22-2).
 func TestRunByHandRefused(t *testing.T) {
