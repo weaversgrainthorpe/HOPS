@@ -376,7 +376,11 @@ INSIDE="^HOPS was installed in the new container 105, which is still there\\.$"
 if STUB_FAIL="pct exec 105 -- hostname" runit no_ip 1 --yes --url $U; then
   says no_ip "$INSIDE" "^The address of container 105 couldn't be read\\.$" '^  pct exec 105 -- hostname -I$' "$REMOVE"; fi
 if STUB_NO_ANSWER=1 RUN_SCRIPT="$work/quick.sh" runit no_answer 1 --yes --url $U; then
-  says no_answer "$INSIDE" '^This server gets no answer from HOPS at http://10\.0\.0\.42:8080\.$' 'Firewall' "$REMOVE"; fi
+  says no_answer "$INSIDE" '^This server gets no answer from HOPS at http://10\.0\.0\.42:8080\.$' "$REMOVE" \
+    "^Type that address in a web browser on your own computer\\. If it opens, HOPS works, and only this server can't reach it\\.$" \
+    "^If it doesn't, check that the network bridge \"vmbr0\" is on the same network as your computer\\.$"
+  hasnt no_answer out '[Ff]irewall' || true # the card that this script gives the container has none
+fi
 
 echo "== a password in --url is used, and never shown"
 kept() { # kept <name> : nothing that this run showed has it

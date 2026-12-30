@@ -516,8 +516,8 @@ install_ct() {
         "To see what HOPS says about itself, type:" "  pct exec $id -- journalctl -u hops --no-pager"
     fi
     fail "This server gets no answer from HOPS at http://$ip:$HOPS_PORT." \
-      "Type that address in a web browser on your own computer: it may open there." \
-      "If it doesn't, a firewall may be in between. In the Proxmox web page, click container $id on the left, then Firewall: if that is on, it has to let in port $HOPS_PORT."
+      "Type that address in a web browser on your own computer. If it opens, HOPS works, and only this server can't reach it." \
+      "If it doesn't, check that the network bridge \"$bridge\" is on the same network as your computer."
   fi
   done_banner "$ip"
 }
