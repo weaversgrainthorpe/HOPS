@@ -31,6 +31,10 @@ const (
 // one success alone proves nothing.
 const UDPQuiet = 10 * time.Second
 
+// UDPRenew is how old a UDP socket gets before HOPS makes a new one, and so looks the server's name up again. A server that got
+// another address leaves no trace in UDP: every line to the old one would seem to go.
+const UDPRenew = 10 * time.Minute
+
 // DrainTimeout is how long Stop keeps sending what is queued before HOPS
 // stops; what is still queued then is logged on this computer as not sent.
 const DrainTimeout = 2 * time.Second
@@ -378,10 +382,21 @@ func alive(conn net.Conn) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
+// refusal is the server's refusal of an earlier line that waits in a UDP socket, or nil.
+func refusal(conn net.Conn) error {
+	_ = conn.SetReadDeadline(time.Now().Add(probeWait))
+	var b [1]byte
+	if _, err := conn.Read(b[:]); plainerr.ConnRefused(err) {
+		return err
+	}
+	return nil
+}
+
 func (s *Sender) run() {
 	defer close(s.done)
 	var conn net.Conn
 	var connGen uint64
+	var connMade time.Time
 	closeConn := func() {
 		if conn != nil {
 			_ = conn.Close()
@@ -436,6 +451,18 @@ func (s *Sender) run() {
 			// The server closed the connection: connect again, keep the line.
 			closeConn()
 		}
+		if conn != nil && cfg.Protocol == ProtoUDP && s.now().Sub(connMade) >= UDPRenew {
+			// The refusal of the last line may still wait in the old socket: it is said, not lost with it.
+			err := refusal(conn)
+			closeConn()
+			if err != nil {
+				s.fail(gen, cfg, &writeError{err: err})
+				if !wait() {
+					return
+				}
+				continue
+			}
+		}
 		if conn == nil {
 			c, err := s.dial(cfg, s.ctx)
 			if err != nil {
@@ -445,7 +472,7 @@ func (s *Sender) run() {
 				}
 				continue
 			}
-			conn, connGen = c, gen
+			conn, connGen, connMade = c, gen, s.now()
 		}
 		payload := it.line
 		if cfg.Protocol == ProtoUDP {

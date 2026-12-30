@@ -162,6 +162,93 @@ func TestUDPKeepsItsSocketAfterARefusal(t *testing.T) {
 	})
 }
 
+// udpLines is a UDP server at addr, and the lines that reach it.
+func udpLines(t *testing.T, addr string) (port int, lines chan string) {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	lines = make(chan string, 10)
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, _, err := pc.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			lines <- string(b[:n])
+		}
+	}()
+	return portOf(pc.LocalAddr()), lines
+}
+
+// The syslog server's name gets another address (its router gave it one): UDP says nothing, so HOPS looks the name up again
+// once its socket is 10 minutes old, and its lines go to the new one (R19-4).
+func TestUDPFollowsTheServersNameToItsNewAddress(t *testing.T) {
+	localLog(t)
+	port, before := udpLines(t, "127.0.0.1:0")
+	_, after := udpLines(t, net.JoinHostPort("127.0.0.2", strconv.Itoa(port)))
+	var addr, now atomic.Value
+	addr.Store("127.0.0.1")
+	now.Store(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
+	testLookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr(addr.Load().(string))}, nil
+	}
+	defer func() { testLookup = nil }()
+	s := fastSender("box")
+	s.now = func() time.Time { return now.Load().(time.Time) }
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	s.Apply(Config{Enabled: true, Host: "syslog.example.lan", Port: port, Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "at its first address"))
+	expectLine(t, before, "at its first address")
+	addr.Store("127.0.0.2")
+	now.Store(now.Load().(time.Time).Add(UDPRenew - time.Second))
+	s.Enqueue(record(t, slog.LevelInfo, "socket not old yet"))
+	expectLine(t, before, "socket not old yet")
+	now.Store(now.Load().(time.Time).Add(time.Second))
+	s.Enqueue(record(t, slog.LevelInfo, "at its new address"))
+	expectLine(t, after, "at its new address")
+	if st := s.Status(); st.Failing() {
+		t.Errorf("status %+v", st)
+	}
+}
+
+// refusedSocket is a UDP socket in which the refusal of the last line waits to be read.
+type refusedSocket struct{ net.Conn }
+
+func (refusedSocket) Read([]byte) (int, error) {
+	return 0, &net.OpError{Op: "read", Net: "udp", Err: syscall.ECONNREFUSED}
+}
+
+// A line logged less often than every 10 minutes: the refusal of the last one waits in the old socket, and is still said when
+// that socket is replaced.
+func TestUDPRefusalIsSaidBeforeTheSocketIsReplaced(t *testing.T) {
+	localLog(t)
+	var now atomic.Value
+	now.Store(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
+	s := fastSender("box")
+	s.now = func() time.Time { return now.Load().(time.Time) }
+	s.dial = func(c Config, ctx context.Context) (net.Conn, error) {
+		conn, err := c.dial(ctx)
+		return refusedSocket{conn}, err
+	}
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	port, _ := udpLines(t, "127.0.0.1:0")
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: port, Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "refused"))
+	eventually(t, "sent", func() bool { return !s.Status().LastSent.IsZero() })
+	now.Store(now.Load().(time.Time).Add(UDPRenew))
+	s.Enqueue(record(t, slog.LevelInfo, "10 minutes later"))
+	eventually(t, "failing", func() bool { return s.Status().Failing() })
+	if st := s.Status(); st.Reason != "nothing is listening at that address" {
+		t.Errorf("status %+v", st)
+	}
+}
+
 func TestUDPRecoversOnlyAfterAQuietTime(t *testing.T) {
 	buf := localLog(t)
 	port := closedUDPPort(t)
