@@ -9,6 +9,7 @@ package discovery
 // path and never a user:password@ part, a query or a fragment.
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -105,8 +106,9 @@ type Extracted struct {
 	// Favourites: the favourites of a favourites file (a browser's bookmarks export, a .url) that aren't a
 	// website, each once, in the file's order (bookmarkAddresses; phase 3.7c d2). They share maxFileAddresses
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
-	// In any other text, each address written in full that HOPS can't read (unreadAddress), once: Name is its host
-	// and port as written, Why FileFavouriteUnreadable.
+	// In any other text, each address written in full that HOPS can't read (unreadAddress) and each range of
+	// addresses (rangeEnding, "10.0.0.0/8"), once: Name is its host and port, or the range, Why
+	// FileFavouriteUnreadable.
 	Favourites []Favourite
 	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
 	// false), each once by its names (", " between them), in the file's order. Nothing of theirs
@@ -412,7 +414,7 @@ func (s *addrSet) add(a FileAddress) {
 	s.list = append(s.list, a)
 }
 
-// couldntRead lists an address HOPS can't read (as, its host and port as written), once, within the file's limit.
+// couldntRead lists an address HOPS can't read, or a range (as, its host and port, or the range, as written), once, within the file's limit.
 func (s *addrSet) couldntRead(as string) {
 	a := FileAddress{Scheme: "unread", Host: as}
 	switch {
@@ -701,7 +703,10 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		}
 	}
 	for _, loc := range fileHostRe.FindAllIndex(rest, -1) {
-		if a, ok := hostToken(rest, loc[0], loc[1]); ok {
+		a, ok := hostToken(rest, loc[0], loc[1])
+		if r := rangeEnding(rest, loc[1], a); ok && r != "" {
+			set.couldntRead(a.Host + r)
+		} else if ok {
 			set.addText(a)
 		}
 	}
@@ -859,9 +864,6 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)
 			return FileAddress{}, false
-		case c == '/' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
-			// CIDR range (10.0.0.0/8)
-			return FileAddress{}, false
 		}
 	}
 	tok := string(b[i:j])
@@ -891,6 +893,29 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
+}
+
+// rangeEnding is what stands at b[j:], just after a's own text, when it makes a a range of addresses: "/" and a whole
+// number 0 to 32, or a netmask, after an IP address with no port ("/8" in "10.0.0.0/8"). "" for any other: a page of
+// the site ("192.168.1.20/3dprint"), or nothing.
+func rangeEnding(b []byte, j int, a FileAddress) string {
+	if _, err := netip.ParseAddr(a.Host); err != nil || a.Port != 0 || j >= len(b) || b[j] != '/' {
+		return ""
+	}
+	end := bytes.IndexAny(b[j:], " \t\r\n\"'`<>(){}[],;|#")
+	if end < 0 {
+		end = len(b) - j
+	}
+	s := strings.TrimRight(string(b[j+1:j+min(end, 20)]), ".:!?")
+	if n, err := strconv.ParseUint(s, 10, 8); err == nil && n <= 32 {
+		return "/" + s
+	}
+	if m, err := netip.ParseAddr(s); err == nil && m.Is4() {
+		if _, bits := net.IPMask(m.AsSlice()).Size(); bits != 0 {
+			return "/" + s
+		}
+	}
+	return ""
 }
 
 // dnsOwnName: a name only a DNS server uses, never a site's (phase 3.7c d5): a reverse-lookup name

@@ -95,3 +95,28 @@ func TestBookmarkAddressWithHTMLCodes(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.11, A11-d3: an address written with no http:// and a path that starts with a digit is one site's address. Only
+// "/" and a whole number 0 to 32 (or a netmask) after an IP address makes it a range, and that is listed, with why.
+func TestExtractAPathThatStartsWithADigitIsNoRange(t *testing.T) {
+	const unread = scanfacts.FileFavouriteUnreadable
+	for _, c := range []struct {
+		text, want string
+		ranges     []Favourite
+	}{
+		{"192.168.1.20/3dprint 192.168.1.21/33 192.168.1.22/24/x 192.168.1.23/3.html\n",
+			"|192.168.1.20|0| |192.168.1.21|0| |192.168.1.22|0| |192.168.1.23|0|", nil},
+		{"192.168.1.20:8080/2 nas.lan/24\n", "|192.168.1.20|8080| |nas.lan|0|", nil},
+		{"allow 10.0.0.0/8, 192.168.1.0/255.255.255.0; and 10.0.0.0/8. Also 192.0.2.4/32\n", "",
+			[]Favourite{{Name: "10.0.0.0/8", Why: unread}, {Name: "192.168.1.0/255.255.255.0", Why: unread}, {Name: "192.0.2.4/32", Why: unread}}},
+		{"0.0.0.0/0 224.0.0.0/4\n", "", nil}, // no machine's address, with or without the "/"
+	} {
+		ex := ExtractAddresses(c.text)
+		if got, want := fmt.Sprint(hostPorts(ex)), "["+c.want+"]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+		if !slices.Equal(ex.Favourites, c.ranges) {
+			t.Errorf("%q: listed %+v, want %+v", c.text, ex.Favourites, c.ranges)
+		}
+	}
+}

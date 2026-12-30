@@ -22,7 +22,7 @@ type sampleWant struct {
 	addrs []string // scheme|host|port|path, in the order found
 	pairs []string // name>scheme|host|port, in order; nil: none
 	paths []string // the path words tried on an address whose main page is no use; nil: none
-	favs  int      // favourites that aren't a website
+	favs  int      // listed, not checked: favourites that aren't a website, and ranges of addresses (192.168.50.0/24)
 	off   []string // a proxy's sites that are turned off (Extracted.TurnedOff)
 	// The counts the check says (Extracted's fields of the same names).
 	nmapOther, proxySites, patterns, noAddress int
@@ -99,7 +99,7 @@ func TestSampleProxies(t *testing.T) {
 		"hops.home.example.com>|192.168.50.2|8080", "jellyfin.home.example.com>|192.168.50.20|8096",
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.lan>|192.168.50.21|3000",
 		"grafana.home.arpa>|192.168.50.21|3000", "printer.lan>|192.168.50.50|631",
-	}, paths: []string{"/api/health"}, proxySites: 7, noAddress: 1})
+	}, paths: []string{"/api/health"}, favs: 1, proxySites: 7, noAddress: 1})
 	checkSample(t, sampleWant{file: "caddy.json", addrs: []string{
 		"|home.example.com|0|", "|grafana.home.example.com|0|", "http|192.168.50.21|3000|", "|nas.home.example.com|0|",
 		"https|192.168.50.10|5001|", "|ha.home.example.com|0|",
@@ -121,7 +121,7 @@ func TestSampleProxies(t *testing.T) {
 	}, pairs: []string{
 		"grafana.home.example.com>http|192.168.50.21|3000", "grafana.lan>http|192.168.50.21|3000",
 		"nas.home.example.com>https|192.168.50.10|5001",
-	}, paths: []string{"/api/health"}, proxySites: 4, noAddress: 1})
+	}, paths: []string{"/api/health"}, favs: 1, proxySites: 4, noAddress: 1})
 	checkSample(t, sampleWant{file: "haproxy.cfg", addrs: []string{
 		"|fd00:50::21|3000|", "|nas.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
 		"|192.168.50.10|5001|", "|192.168.50.21|3000|", "|homeassistant.lan|8123|", "|127.0.0.1|48080|",
@@ -133,7 +133,7 @@ func TestSampleProxies(t *testing.T) {
 		"https|wiki.home.example.com|0|", "http|192.168.50.30|3000|", "http|192.168.50.10|5000|",
 		"|wiki.home.example.com|0|", "|wiki.lan|0|", "|files.home.example.com|0|",
 	}, pairs: []string{"wiki.home.example.com>http|192.168.50.30|3000", "files.home.example.com>http|192.168.50.10|5000"},
-		proxySites: 2})
+		favs: 1, proxySites: 2})
 }
 
 // nmap results: the web ports of each machine; the other open ports are counted. A printer's raw printing port
@@ -180,7 +180,7 @@ func TestSampleSettingNamesArentSites(t *testing.T) {
 	checkSample(t, sampleWant{file: "homeassistant-configuration.yaml", addrs: []string{
 		"http|homeassistant.local|8123|", "https|ha.home.example.com|0|", "https|grafana.home.arpa|0|/d/home",
 		"|192.168.50.2|0|",
-	}})
+	}, favs: 1})
 	// Pi-hole's settings (pihole.toml) are read only for its local DNS records (dns.hosts, dns.cnameRecords) and its
 	// DHCP hosts (dhcp.hosts): never its comments (the docs link, the example's addresses), its
 	// upstream DNS servers, its DHCP pool's bounds, its router or its own name (pi.hole).
@@ -269,7 +269,7 @@ func TestSampleDNSServerNamesArentSites(t *testing.T) {
 	checkSample(t, sampleWant{file: "unbound.conf", addrs: []string{
 		"|127.0.0.1|0|", "|nas.home.arpa|0|", "|192.168.50.10|0|", "|pve01.home.arpa|0|", "|192.168.50.11|0|",
 		"|nas6.home.arpa|0|",
-	}})
+	}, favs: 2})
 }
 
 func TestExtractDNSServerNamesArentSites(t *testing.T) {
@@ -354,7 +354,7 @@ func TestSampleNonWebPortsArentSites(t *testing.T) {
 		"|homeassistant.local|8123|", "|printer.lan|0|", "|192.168.50.1|0|", "|pool.ntp.org|0|", "|time.cloudflare.com|0|",
 		"|1.1.1.1|0|", "|9.9.9.9|0|", "|172.18.0.1|0|", "|window.location.hostname|0|", "|app.kubernetes.io|0|",
 		"|http.server|0|",
-	}, nmapOther: 2})
+	}, favs: 1, nmapOther: 2})
 	// The DNS resolvers 1.1.1.1:53 and 9.9.9.9:53 are counted, not checked; the ACME server is a web address.
 	checkSample(t, sampleWant{file: "traefik.yml", addrs: []string{
 		"https|acme-staging-v02.api.letsencrypt.org|0|/directory",

@@ -55,3 +55,15 @@ func TestFileEntryWordsAnAddressThatIsntAFavourite(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.11, A11-d3: a range of addresses in a file is said as one, naming the part that makes it so.
+func TestFileEntryWordsARange(t *testing.T) {
+	w := fileEntryWords(FileEntry{Group: discovery.FileGroupNotChecked, Address: "192.168.1.0/24", Reason: scanfacts.FileFavouriteUnreadable})
+	if !strings.HasPrefix(w, "The /24 at its end makes this a range of addresses, not one site") || strings.Contains(w, "couldn't read") {
+		t.Errorf("%q", w)
+	}
+	// A favourite's title may hold a "/".
+	if w := fileEntryWords(FileEntry{Group: discovery.FileGroupNotChecked, Address: `"TV/Radio"`, Reason: scanfacts.FileFavouriteUnreadable}); !strings.Contains(w, "this favourite's address") {
+		t.Errorf("%q", w)
+	}
+}

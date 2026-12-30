@@ -94,11 +94,15 @@ func ThisComputerWords(address string) string {
 }
 
 // UnreadWords is why an address wasn't read, for scanfacts.FileFavouriteUnreadable: address is a favourite's title
-// (favouriteName), or an address as the file writes it (unreadAddress).
+// (favouriteName), an address as the file writes it (unreadAddress) or a range of addresses (rangeEnding).
 func UnreadWords(address string) string {
 	if address == unnamedFavourite || strings.HasPrefix(address, `"`) {
 		return "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
 			"its address there, then add its tile yourself while editing a dashboard."
+	}
+	if _, end, isRange := strings.Cut(address, "/"); isRange {
+		return "The /" + end + " at its end makes this a range of addresses, not one site, so HOPS didn't check it. If it's one " +
+			"of your sites, add its tile yourself while editing a dashboard."
 	}
 	return "HOPS couldn't read this address. If it's one of your sites, check it's written right in your file, or add its " +
 		"tile yourself while editing a dashboard."
