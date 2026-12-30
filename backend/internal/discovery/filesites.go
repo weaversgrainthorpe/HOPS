@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -72,11 +73,26 @@ const (
 	// host.docker.internal), never opened by a file check.
 	ThisComputerText = "This address means the computer the file was written on, so a tile for it wouldn't open the " +
 		"same thing for everyone. If it's a service on that computer, use that computer's network address in your file instead."
+	// NameLeadsHereText: a name that leads only to HOPS's own computer (127.x, ::1), so HOPS doesn't open it.
+	NameLeadsHereText = "Its name leads back to the computer HOPS runs on, so HOPS didn't open it. If it's a service on that " +
+		"computer, use that computer's network address in your file instead."
 	// TurnedOffText: a site the proxy's settings turn off (an Nginx Proxy Manager host with "enabled": false).
 	TurnedOffText = "Turned off in your proxy settings, so HOPS didn't check it."
 	// FileCopyText: the same address again in the file: listed with what happened to its first time.
 	FileCopyText = "Your file has this address more than once. HOPS treated them as one."
 )
+
+// ThisComputerWords is why address (as FileAddressText writes it) wasn't checked, for scanfacts.FileThisComputer: written
+// as the computer the file was written on, or a name that leads back to HOPS's own.
+func ThisComputerWords(address string) string {
+	if _, rest, ok := strings.Cut(address, "://"); ok {
+		address = rest
+	}
+	if u, err := url.Parse("http://" + address); err == nil && u.Hostname() != "" && !thisComputerAddress(u.Hostname()) {
+		return NameLeadsHereText
+	}
+	return ThisComputerText
+}
 
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
 // for a copy of an address the file has twice, that address).

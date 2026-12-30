@@ -911,6 +911,10 @@ const (
 	causeOwnNetworks    = "own-networks"
 )
 
+// causeThisComputer is the file check's own cause: a name with a home ending that leads only to HOPS's own computer
+// (errThisComputer). Never stored: checkSite lists its address as not checked, with why (scanfacts.FileThisComputer).
+const causeThisComputer = "this-computer"
+
 // noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses): what a scan writes into
 // the tables, and what Look up words at once (lookupErrorText).
 func noAnswerCause(err error) string {
@@ -926,6 +930,8 @@ func noAnswerCause(err error) string {
 		return causeCertNotValid
 	case errors.Is(err, errOutsideHome):
 		return scanfacts.NoAnswerNameOutside
+	case errors.Is(err, errThisComputer):
+		return causeThisComputer
 	case errors.Is(err, errBadPort):
 		return scanfacts.NoAnswerBadPort
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):

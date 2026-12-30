@@ -292,7 +292,7 @@ func fileEntryWords(e FileEntry) string {
 	case scanfacts.FileTestBuildOnly:
 		w = discovery.TestBuildOnlyText
 	case scanfacts.FileThisComputer:
-		w = discovery.ThisComputerText
+		w = discovery.ThisComputerWords(e.Address)
 	case scanfacts.FileTurnedOff:
 		w = discovery.TurnedOffText
 	case scanfacts.FileCopy:

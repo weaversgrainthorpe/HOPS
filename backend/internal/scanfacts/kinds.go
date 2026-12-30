@@ -161,7 +161,7 @@ const (
 	FileNotChecked          = "not-checked"            // the check stopped first
 	FileAddressLimit        = "address-limit"          // past the most addresses HOPS checks from one file
 	FileTestBuildOnly       = "test-build"             // a dev test build opens only addresses on this computer
-	FileThisComputer        = "this-computer"          // means the computer the file was written on (127.x, ::1, localhost, host.docker.internal)
+	FileThisComputer        = "this-computer"          // means the computer the file was written on (127.x, ::1, localhost, host.docker.internal), or its name leads only to HOPS's own computer
 	FileTurnedOff           = "turned-off"             // a site the proxy's settings turn off
 	FileCopy                = "copy"                   // the same address again in the file: in the group of its first time
 	FileSamePage            = "same-page"              // opens the same page as the row with link Link (or a copy of the address Link)

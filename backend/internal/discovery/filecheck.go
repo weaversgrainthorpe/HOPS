@@ -152,6 +152,10 @@ func checkingPhase(addresses, admitted, all int) string {
 // is not on the home network.
 var errOutsideHome = errors.New("not on your home network")
 
+// errThisComputer: a connection the file check refused because the name leads only to HOPS's own computer
+// (onlyThisComputer).
+var errThisComputer = errors.New("a name that leads to this computer")
+
 // errNotInternet: a connection to an internet site's name or address that the
 // file check refused because it leads into your home network (or to an address
 // HOPS never opens).
@@ -434,6 +438,12 @@ func thisComputerAddress(host string) bool {
 	return thisComputerName(host)
 }
 
+// onlyThisComputer: every address a name looked up to is HOPS's own computer's (127.x, ::1), as when that computer's own
+// list of names has its name at 127.0.1.1 (Debian's installer writes it so).
+func onlyThisComputer(ips []netip.Addr) bool {
+	return len(ips) > 0 && !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Normalize(a).IsLoopback() })
+}
+
 // fileBadPorts are ports a browser never opens (the WHATWG "bad ports" list):
 // they belong to mail, databases, caches and the like, not web pages, so the
 // file check doesn't send them a request either.
@@ -455,8 +465,9 @@ var errBadPort = errors.New("discovery: a port that isn't for web pages")
 // dialIn is the dial of zone's sites: it opens only addresses of zone. An IP
 // literal must be one, and a name is resolved here (paced, once per check) and
 // dialled only at its IPs of zone, pinned (netguard's Dialer and Control check
-// each again). Anything else is refused: errOutsideHome for a home site,
-// errNotInternet for an internet one; a site HOPS never opens has no dial.
+// each again). Anything else is refused: errOutsideHome for a home site
+// (errThisComputer when it leads only to HOPS's own computer), errNotInternet
+// for an internet one; a site HOPS never opens has no dial.
 func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
@@ -490,6 +501,8 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 				return nil, &net.DNSError{Err: "no address", Name: host, IsNotFound: true}
 			case zone == FileZoneInternet:
 				return nil, errNotInternet
+			case onlyThisComputer(ips):
+				return nil, errThisComputer
 			}
 			return nil, errOutsideHome
 		}
@@ -577,7 +590,7 @@ type fileAnswer struct {
 	// so itself (outside the home network, or a redirect it didn't follow), as
 	// a not-page entry's reason and values (its address unset); nil otherwise.
 	why *scanfacts.FileEntry
-	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses).
+	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses, or causeThisComputer).
 	cause string
 	// cut: the check was stopped before this address had an answer (it is
 	// "not checked", never "didn't answer").
@@ -1087,6 +1100,10 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 			case nameAnswered:
 				ips, _ := r.fr.kept(a.Host)
 				if zone = r.fr.zoneOfName(ips); zone == FileZoneNever {
+					if onlyThisComputer(ips) {
+						r.thisComputer(a)
+						continue
+					}
 					why = scanfacts.FileNameBlocked
 				}
 			default:
@@ -1099,8 +1116,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: why})
 		case zone == FileZoneNever && thisComputerAddress(a.Host):
 			// The computer the file was written on (127.x, ::1): never opened.
-			r.sum.NotChecked++
-			r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileThisComputer})
+			r.thisComputer(a)
 		case zone == FileZoneNever:
 			// Written as an address HOPS never opens (link-local, cloud metadata): refused, never dialled.
 			r.sum.NoAnswer++
@@ -1334,6 +1350,10 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			break // the check stopped: "not checked", not "didn't answer"
 		}
 		t := &fileTried{a: a, scheme: scheme, ans: ans}
+		if ans.cause == causeThisComputer {
+			r.thisComputer(a)
+			continue
+		}
 		if ans.state == FileCheckNoAnswer {
 			r.mu.Lock()
 			r.sum.NoAnswer++
@@ -1498,6 +1518,12 @@ func (r *fileCheckRun) settlePending() {
 			r.samePage(p.a, link)
 		}
 	}
+}
+
+// thisComputer lists a as not checked: it means the computer the file was written on (127.x, ::1), or its name leads
+// only to HOPS's own computer (onlyThisComputer). ThisComputerWords says which.
+func (r *fileCheckRun) thisComputer(a FileAddress) {
+	r.notChecked([]FileAddress{a}, scanfacts.FileThisComputer)
 }
 
 // notPage puts an address that answered without a page a person can open in
