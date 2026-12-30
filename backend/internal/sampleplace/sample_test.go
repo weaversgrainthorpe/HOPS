@@ -129,7 +129,7 @@ func TestSample_HomeIsCalm(t *testing.T) {
 
 // The other tabs show what HOPS can do: every folder shape, small/medium/large folder contents,
 // nesting (inner folders closed), a folder that starts closed, folder pictures and pages, every
-// tile size, every way to open, Home/Away addresses, an SSH tile and a script tile, and a tab
+// tile size, every way to open, Home/Away addresses, an SSH tile and a remote script tile, and a tab
 // with its own picture.
 func TestSample_ShowsFeatures(t *testing.T) {
 	doc, err := SampleDoc()
@@ -205,7 +205,7 @@ var wellKnownSites = map[string]bool{
 }
 
 // Nothing private and nothing real but well-known sites: every address in the sample (home and
-// away) is a made-up name under .lan, or one of wellKnownSites. A note and a script tile have
+// away) is a made-up name under .lan, or one of wellKnownSites. A note and a remote script tile have
 // none; every other tile has one.
 func TestSample_AddressesAreMadeUpOrWellKnown(t *testing.T) {
 	internal, public := 0, 0
@@ -444,10 +444,10 @@ func TestSample_NoPrivateTextAnywhere(t *testing.T) {
 		}
 	}
 	walk("sample", doc)
-	// No script tile, so no computer name (owner, 2026-11-30: "Drop the script tile").
+	// No remote script tile, so no computer name (owner, 2026-11-30: "Drop the script tile").
 	for _, n := range sampleNodes(t) {
 		if n["type"] == "sshScript" {
-			t.Errorf("script tile %v: the Sample has none, as a fresh install has no computer paired for one", n["id"])
+			t.Errorf("remote script tile %v: the Sample has none, as a fresh install has no computer paired for one", n["id"])
 		}
 	}
 }
