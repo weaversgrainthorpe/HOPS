@@ -112,7 +112,7 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 {{if .Admin}}
 <h1>HOPS can't start safely</h1>
 {{if .Lead}}<p>{{.Lead}}</p>{{else}}<p>A restore was interrupted and {{.What}}.</p>{{end}}
-<p class="ok"><strong>Nothing was deleted.</strong> HOPS has not changed its database, so nothing has changed since it stopped.</p>
+<p class="ok"><strong>Nothing was deleted.</strong>{{if .Lead}} HOPS has not changed its database, so nothing has changed since it stopped.{{end}}</p>
 <h2>Files present</h2>
 <ul>{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
 <h2>To recover</h2>

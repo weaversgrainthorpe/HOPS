@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
@@ -189,7 +190,7 @@ func TestRestoreCrashAfterEachStep(t *testing.T) {
 		{"aside-shm", OutcomeUndone, "current-in-wal"},
 		{"rename-in", OutcomeRecoveredApplied, "restored"},
 		{"mark-applied", OutcomeNone, "restored"}, // the restored data was in place: only its tidying up was left (A20-7)
-		{"cleanup", OutcomeNone, "restored"}, // only the journal was left: the restore had finished
+		{"cleanup", OutcomeNone, "restored"},      // only the journal was left: the restore had finished
 	}
 	for _, tc := range steps {
 		t.Run(tc.step, func(t *testing.T) {
@@ -747,6 +748,70 @@ func TestAFinishedRestoreWithAFileLeftIsntToldAsInterrupted(t *testing.T) {
 	}
 	if v := configValue(t, dbPath); !strings.Contains(v, "restored") {
 		t.Fatalf("data %s", v)
+	}
+}
+
+// The can't-start page says a refusal in plain words, with the raw errors in HOPS's log alone (A20-6; R4): What is what
+// the page shows, Msg is the log's.
+func TestARefusalShowsNoRawErrors(t *testing.T) {
+	stuckBack := func(dbPath string) {
+		renameFile = func(from, to string) error {
+			if from == PendingRestorePath(dbPath) || from == dbPath+preApplySuffix {
+				return errors.New("rename " + from + " " + to + ": injected")
+			}
+			return os.Rename(from, to)
+		}
+	}
+	const putBack = "HOPS couldn't put back the data you had before the restore: "
+	const finishFirst = "1. Restart HOPS the way you installed it: it tries to finish the restore. If this page comes back, go on with the steps below"
+	for name, c := range map[string]struct {
+		refused     func(dbPath string) // leaves what recoverAndApply then refuses
+		what, first string
+	}{
+		"the restore failed and so did going back": {stuckBack, putBack, "1. Stop HOPS"},
+		"an interrupted restore couldn't be undone": {func(dbPath string) {
+			crashAfter = func(step string) bool { return step == "aside" }
+			recoverAndApply(dbPath)
+			crashAfter = nil
+			stuckBack(dbPath)
+		}, putBack, "1. Stop HOPS"},
+		"the restored data is in place but not noted": {func(dbPath string) {
+			crashAfter = func(step string) bool {
+				if step == "rename-in" {
+					os.Mkdir(RestoreJournalTempPath(dbPath), 0o700)
+				}
+				return false
+			}
+		}, "the restored data is in place, but HOPS couldn't note that the restore is finished: ", finishFirst},
+		"the journal can't be read": {func(dbPath string) {
+			os.Mkdir(RestoreJournalPath(dbPath), 0o700)
+		}, "HOPS couldn't read its own note of how far the restore got: ", "1. Stop HOPS"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			c.refused(dbPath)
+			_, err := recoverAndApply(dbPath)
+			var u *safemode.UnsafeStartError
+			if !errors.As(err, &u) {
+				t.Fatalf("want a refusal to start, got %v", err)
+			}
+			if u.What != c.what+plainerr.LogHasReasonAtStart {
+				t.Errorf("the page says %q, want %q", u.What, c.what+plainerr.LogHasReasonAtStart)
+			}
+			if !strings.Contains(u.Msg, "injected") && !strings.Contains(u.Msg, "is a directory") {
+				t.Errorf("the log has no technical reason: %q", u.Msg)
+			}
+			if u.Steps[0] != c.first {
+				t.Errorf("first step %q, want %q", u.Steps[0], c.first)
+			}
+			if c.first == finishFirst { // and that is what the next start does
+				crashAfter = nil
+				os.Remove(RestoreJournalTempPath(dbPath))
+				if res, err := recoverAndApply(dbPath); err != nil || res.Outcome != OutcomeRecoveredApplied {
+					t.Errorf("the next start: %+v, %v", res, err)
+				}
+			}
+		})
 	}
 }
 

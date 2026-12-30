@@ -5,9 +5,9 @@ package safemode
 // (opening the database would create an empty one and serve it as real
 // data); the message names the files and what to do.
 type UnsafeStartError struct {
-	Msg   string
+	Msg   string   // for HOPS's log alone, with the technical reason
 	Lead  string   // the recovery page's opening sentence; empty means an interrupted restore (What)
-	What  string   // what went wrong
+	What  string   // what went wrong, in plain words: the page shows it
 	Files []string // the files present (full paths)
 	Steps []string // numbered recovery steps for exactly those files
 	// DB is the database safe mode checks the admin's password in, read-only (savedSignIn); empty:
