@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 4.1, items 6 and 7: Check database's backups part also finds what Settings › Backups lists for the admin to
@@ -54,12 +55,23 @@ func TestCheckDatabaseBackupsPartOnAHealthyHOPSFindsNoFilesToDelete(t *testing.T
 	}
 }
 
-// Task 9.01 (A01-1): a backup there was no room to unpack is said so, on Windows too (whose own words differ).
+// Task 9.01 (A01-1): a backup there was no room to unpack is said so, on Windows too (whose own words differ), and for
+// a used-up quota; any other error while unpacking may be of the reading or the writing, and is said so (its review,
+// finding 2).
 func TestABackupWithNoRoomToUnpackItSaysSo(t *testing.T) {
-	for _, why := range []error{syscall.ENOSPC, errors.New("There is not enough space on the disk.")} {
-		err := unpackFailed(&fs.PathError{Op: "write", Path: "backup.db", Err: why})
-		if got := backupCheckWhy(err); got != "there wasn't room on the disk to unpack it" {
-			t.Errorf("%v: %q", why, got)
+	const noRoom = "there wasn't room on the disk to unpack it"
+	for _, c := range []struct {
+		why  error
+		want string
+	}{
+		{syscall.ENOSPC, noRoom},
+		{errors.New("There is not enough space on the disk."), noRoom},
+		{errors.New("disk quota exceeded"), noRoom},
+		{errors.New("input/output error"), "HOPS couldn't read or unpack its file (" + plainerr.LogsHaveReason + ")"},
+	} {
+		err := unpackFailed(&fs.PathError{Op: "write", Path: "backup.db", Err: c.why})
+		if got := backupCheckWhy(err); got != c.want {
+			t.Errorf("%v: %q", c.why, got)
 		}
 	}
 }
