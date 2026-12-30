@@ -117,7 +117,7 @@ describe('the other edit dialogs name what they edit too', () => {
     render(EditPictureDialog, { id: 'pic', noun, name, category: 'c1', categories: [{ id: 'c1', name: 'Servers' }], preview, facts: '', save: vi.fn(), onclose: vi.fn() });
 
   it('a category: "Edit category: Servers", the full name in the title attribute', () => {
-    render(CategoryEditDialog, { category: { id: 'c1', name: 'Servers' }, takenNames: [], kind: 'icon', save: vi.fn(), onclose: vi.fn() });
+    render(CategoryEditDialog, { category: { id: 'c1', name: 'Servers' }, takenNames: [], kind: 'icon', save: vi.fn(), reload: vi.fn(), onclose: vi.fn() });
     const h = heading('Edit category: Servers');
     expect(h.text).toBe('Edit category: Servers');
     expect(h.name!.getAttribute('title')).toBe('Servers');

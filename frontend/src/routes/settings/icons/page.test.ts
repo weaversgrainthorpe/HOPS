@@ -1,7 +1,7 @@
 import { PICTURE_RIGHTS_HINT, uploadsHint } from '#lib/icons/iconManage.ts';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import type { ListCategory, ListSource, PictureList, PictureRow } from '#lib/generated/wire.ts';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -67,6 +67,8 @@ vi.mock('$app/navigation', () => ({
 
 import Page from './+page.svelte';
 import { PictureInUseError, CategoryNotEmptyError } from '#lib/utils/api.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { showOnDashboard } from '#lib/utils/showIt.ts';
 import { goto } from '$app/navigation';
 import { setPage } from '../../../test/mocks/app/page.svelte';
@@ -592,6 +594,42 @@ describe('/settings/icons', () => {
 		const err = await within(form).findByTestId('category-reload-error');
 		expect(err.textContent).toBe(`Added "Pets", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
 		expect(form.textContent).not.toContain("Couldn't add");
+		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
+	});
+
+	// A delete or a save HOPS did is never called one it didn't when only the list's re-read failed (as Add, above).
+	/** Every toast shown from here on, in order. */
+	function toastsSaid(): string[] {
+		const said: string[] = [];
+		toast.clear();
+		onTestFinished(toast.subscribe((l) => l.forEach((t) => { if (!said.includes(t.message)) said.push(t.message); })));
+		return said;
+	}
+	const NOT_RELOADED = "but the list couldn't be reloaded: HOPS couldn't be reached. Reload the page to see the list as it is now.";
+
+	it('deleted, but the category list couldn’t be reloaded: one message, never "Couldn’t delete"', async () => {
+		api.deletePictureCategory.mockResolvedValue({ moved: 0 });
+		render(Page);
+		await openManager();
+		const said = toastsSaid();
+		api.getPictureCategories.mockRejectedValue(new HopsUnreachableError());
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+		await waitFor(() => expect(said).toEqual([`Deleted "Spare", ${NOT_RELOADED}`]));
+	});
+
+	it('saved, but the category list couldn’t be reloaded: the dialog closes and says so, never "Couldn’t save"', async () => {
+		api.editPictureCategory.mockResolvedValue(undefined);
+		render(Page);
+		await openManager();
+		const said = toastsSaid();
+		api.getPictureCategories.mockRejectedValue(new HopsUnreachableError());
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
+		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(said.join(' ') + document.body.textContent).toMatch(/list couldn't be reloaded|Couldn't save/));
+		expect(document.body.textContent).not.toContain("Couldn't save");
+		expect(said).toEqual([`Saved "Extra", ${NOT_RELOADED}`]);
 		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 	});
 

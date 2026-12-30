@@ -56,9 +56,9 @@
     busy?: boolean;
     /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
     create: (name: string) => Promise<string>;
-    /** Reads what lists the categories again, after an add; a failed read throws. */
+    /** Reads what lists the categories again, after an add or an edit; a failed read throws. */
     reload: () => Promise<void>;
-    /** Saves Edit…'s changes (the name, the icon or both; icon "" is No icon) and reloads what lists it; a failure throws. */
+    /** Saves Edit…'s changes (the name, the icon or both; icon "" is No icon); a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
@@ -171,6 +171,7 @@
     takenNames={takenNames}
     {kind}
     {save}
+    {reload}
     onclose={() => (editing = null)}
   />
 {/if}

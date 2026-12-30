@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonShort } from '#lib/utils/errors.ts';
   /**
    * THE "delete a category" flow, shared by Settings › Icons and Settings › Backgrounds
    * (PictureCategoryManager) and Settings › Discovery:
@@ -32,7 +32,7 @@
     defaultTarget: string;
     /** Deletes it (moving its contents to `moveTo` when given); a failure throws. */
     deleteCategory: (id: string, moveTo: string) => Promise<void>;
-    /** Reads what lists the categories again, after a delete. */
+    /** Reads what lists the categories again, after a delete; a failed read may throw (the category was deleted: the toast says so). */
     reload: () => Promise<void>;
     /** True while a category is being deleted. */
     busy?: boolean;
@@ -98,9 +98,6 @@
     busy = true;
     try {
       await deleteCategory(c.id, moveTo);
-      open = null;
-      toast.success(moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
-      await reload();
     } catch (err) {
       if (err instanceof CategoryNotEmptyError) {
         // It gained some since the list was read: ask where they go.
@@ -112,6 +109,17 @@
       } else {
         toast.error(`Couldn't delete "${c.name}": ${errorReason(err)}`);
       }
+      busy = false;
+      return;
+    }
+    // It was deleted: from here on, never "Couldn't delete" (as CategoryAddForm).
+    open = null;
+    const done = moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`;
+    try {
+      await reload();
+      toast.success(done);
+    } catch (err) {
+      toast.warning(`${done}, but the list couldn't be reloaded: ${errorReasonShort(errorReason(err))}. Reload the page to see the list as it is now.`);
     } finally {
       busy = false;
     }
