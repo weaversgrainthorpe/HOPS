@@ -17,8 +17,8 @@ import (
 
 // The "HOPS is updating" page in the start sequence (owner, 2026-12-05: "Yes, show an 'updating' page"). Before a
 // start-up step that can take noticeable time (slowStepAhead: an upgrade, or applying a restore staged on
-// Settings › Backups), HOPS serves the page on the address it last listened on, as the "can't start safely" page
-// does. When the step is done, the next server takes the page's listener over (listenTakingOver): HOPS itself
+// Settings › Backups), HOPS serves the page where it will listen itself (startListenAddr: the address saved in the data, or the last
+// one it used when the data can't be read), as the "can't start safely" page does. When the step is done, the next server takes the page's listener over (listenTakingOver): HOPS itself
 // (openListener), or the "can't start safely" page when the step failed (serveSafeMode). A start that stops
 // (os.Exit) ends the page with the process: it never stays up over a failure.
 

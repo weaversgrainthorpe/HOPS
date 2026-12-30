@@ -397,9 +397,9 @@ func run() bool {
 	return restartRequested
 }
 
-// runSafeMode serves the "HOPS can't start safely" page on the last port
-// HOPS used until SIGINT/SIGTERM. The database is never opened. If the port
-// can't be bound, it logs that and still waits (no restart loop).
+// runSafeMode serves the "HOPS can't start safely" page until SIGINT/SIGTERM, on the port saved in the data, or the last one
+// HOPS used when the data can't be read (startListenAddr). HOPS's own database is never opened for it, only a private copy. If
+// the port can't be bound, it logs that and still waits (no restart loop).
 func runSafeMode(cfg *config.Config, unsafe *safemode.UnsafeStartError) {
 	ctx, cancel := stopContext()
 	defer cancel()
