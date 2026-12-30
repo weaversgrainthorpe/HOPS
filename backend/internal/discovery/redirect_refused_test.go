@@ -81,19 +81,6 @@ func TestRedirectsToARefusedAddressAreRefusedAtTheHop(t *testing.T) {
 	}
 }
 
-// Task 5.A4b §1: the zone transfer (AXFR) dials its resolver through the same guard: a resolver address HOPS
-// never connects to (read from the computer's own resolver list, so not typed by anyone) is refused before any
-// connection, in every spelling.
-func TestAXFRNeverDialsARefusedResolver(t *testing.T) {
-	for _, h := range []string{"169.254.169.254", "::ffff:169.254.169.254", "0xa9fea9fe", "fd00:ec2::254", "0.0.0.0", "224.0.0.251"} {
-		err := attemptAXFR(context.Background(), h, "home.example.lan", hostAllowlist{}, &PassiveHints{})
-		var de *axfrDialError
-		if !errors.As(err, &de) || !errors.Is(err, netguard.ErrBlocked) {
-			t.Errorf("AXFR to %s: %v, want a dial refused by the guard", h, err)
-		}
-	}
-}
-
 // Task 5.A4c: the words of a refusal on the way (a redirect from an allowed address to a refused one), the status
 // check's idea (status shownRedirectBlock, "it sent HOPS on to ..."): the address the admin typed was fine.
 const (

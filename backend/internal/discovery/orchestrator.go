@@ -547,7 +547,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 	for _, w := range detWarnings {
 		o.addWarning(scanID, w)
 	}
-	// Passive prelude — mDNS + DNS (PTR + AXFR) + SSDP + SNMP, runs once per
+	// Passive prelude — mDNS + DNS (PTR) + SSDP + SNMP, runs once per
 	// scan regardless of intensity. Cheap and produces hostname hints
 	// + (for hosts not in the active port list) standalone Results for
 	// broadcast-only services. One that fails never stops the scan: it is
@@ -1357,20 +1357,17 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		}
 	}
 
-	// DNS — PTR sweep + opportunistic AXFR. Both enrichment-only;
-	// never emit Results. Bounded (ptrSweepTime) so a stalled DNS
+	// DNS — PTR sweep. Enrichment only;
+	// never emits Results. Bounded (ptrSweepTime) so a stalled DNS
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, ptrSweepTime(len(allow)))
 	defer dcancel()
-	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
+	namesWarning := enrichDNSForHosts(dctx, allow, hints)
 	if ctx.Err() != nil {
 		return hints
 	}
 	if namesWarning != nil {
 		o.addWarning(scanID, *namesWarning)
-	}
-	for _, w := range dnsWarnings {
-		o.addWarning(scanID, w)
 	}
 
 	// SSDP / UPnP — multicast M-SEARCH plus a follow-up XML fetch

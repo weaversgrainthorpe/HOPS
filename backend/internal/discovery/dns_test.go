@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -32,5 +33,29 @@ func TestReverseNamesAreAskedAtThePaceOfABigScan(t *testing.T) {
 	}
 	if ptrSweepTime(254) != 4*time.Second || ptrSweepTime(65534) != ptrSweepMax {
 		t.Errorf("a /24 may take %v, a /16 %v", ptrSweepTime(254), ptrSweepTime(65534))
+	}
+}
+
+// Task 9.11, A11-11: a scan learns its addresses' names from the reverse questions alone (it never asks the name server for
+// its whole list), and a site whose page names nothing is listed under that name.
+func TestAScanNamesAnAddressFromTheReverseLookup(t *testing.T) {
+	old := lookupAddr
+	t.Cleanup(func() { lookupAddr = old })
+	lookupAddr = func(_ context.Context, ip string) ([]string, error) {
+		if ip != "127.0.0.1" {
+			t.Errorf("asked the name of %s, not in the scan", ip)
+		}
+		return []string{"workshop.example.lan."}, nil
+	}
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html><body>x</body></html>"))
+	}))
+	o, _ := newLimitsOrchestrator(t)
+	scanID := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1/32", Intensity: IntensityLight})
+	hints := o.runPassivePrelude(context.Background(), scanID, newHostAllowlist([]string{"127.0.0.1"}))
+	o.probeHost(context.Background(), scanID, "127.0.0.1", []int{port}, hints, nil)
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].HostName != "workshop.example.lan" || rows[0].Port != port {
+		t.Errorf("rows = %+v, want one named workshop.example.lan", rows)
 	}
 }

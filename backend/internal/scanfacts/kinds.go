@@ -22,9 +22,6 @@ const (
 // when shown (store's warningKinds); a kind added here needs its words there (the store's tests check that).
 const (
 	WarnNamesMissing           = "names-missing"             // names couldn't be looked up: Count of Total addresses
-	WarnDNSSettingsUnreadable  = "dns-settings-unreadable"   // this computer's name server settings couldn't be read (Detail)
-	WarnZonePartial            = "zone-partial"              // the name server of zone Subject stopped partway through its list
-	WarnZoneRefused            = "zone-refused"              // the name server of zone Subject wouldn't list its names (Detail)
 	WarnMDNSFailed             = "mdns-failed"               // HOPS couldn't listen for devices that announce themselves (Detail)
 	WarnMDNSPartial            = "mdns-partial"              // Count of Total questions for them couldn't be sent (Detail)
 	WarnSSDPCapped             = "ssdp-capped"               // more media devices answered than HOPS asks (Count, the most it asks)
@@ -49,7 +46,7 @@ const (
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (

@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -21,8 +20,8 @@ import (
 // The tests never ask the LAN anything (controller decision 5, Task R3.7b). A scan these tests start runs the
 // discovery engine, whose LAN senders are package variables there (its own tests swap them the same way,
 // discovery/lan_off_test.go). They are reached here by name (go:linkname), so nothing is added to HOPS for
-// it: each refuses, so a test scan's mDNS and SSDP multicast, SNMP sweep (UDP 161), reverse-name questions,
-// zone transfer and check of the real router never leave this computer. The scan says each refusal as it
+// it: each refuses, so a test scan's mDNS and SSDP multicast, SNMP sweep (UDP 161), reverse-name questions
+// and check of the real router never leave this computer. The scan says each refusal as it
 // says any failed source (never silent). Test-only.
 
 //go:linkname lanSendMDNS github.com/weaversgrainthorpe/HOPS/internal/discovery.sendMDNS
@@ -39,9 +38,6 @@ var lanLookupAddr func(context.Context, string) ([]string, error)
 
 //go:linkname lanReverseLookup github.com/weaversgrainthorpe/HOPS/internal/discovery.reverseLookup
 var lanReverseLookup func(context.Context, string) ([]string, error)
-
-//go:linkname lanResolvConfPath github.com/weaversgrainthorpe/HOPS/internal/discovery.resolvConfPath
-var lanResolvConfPath string
 
 //go:linkname lanFindGateway github.com/weaversgrainthorpe/HOPS/internal/discovery.findGateway
 var lanFindGateway func() (string, error)
@@ -123,8 +119,6 @@ func keepOffTheLAN() {
 		return nil, noName // a real answer (no name), so a scan's words don't change
 	}
 	lanReverseLookup = lanLookupAddr
-	// No name server settings: no zone transfer is tried.
-	lanResolvConfPath = filepath.Join(os.TempDir(), "hops-tests-have-no-resolv.conf", "absent")
 	lanFindGateway = discovery.NoGateway // tests never check the real router
 	fileZoneOf = testsOpenNoInternet
 	ownNetworksOf = testsOwnNetworks

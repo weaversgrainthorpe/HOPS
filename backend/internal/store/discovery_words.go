@@ -479,15 +479,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Some device names may be missing: " + counted.Text(w.Count) + " of " + counted.Words(w.Total, "address", "addresses") +
 			" couldn't be looked up."
 	},
-	scanfacts.WarnDNSSettingsUnreadable: func(w Warning, _ warningContext) string {
-		return "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings" + reasonIn(w.Detail) + "."
-	},
-	scanfacts.WarnZonePartial: func(w Warning, _ warningContext) string {
-		return "Names on " + w.Subject + " may be missing: its name server stopped partway through the list, so only some arrived."
-	},
-	scanfacts.WarnZoneRefused: func(w Warning, _ warningContext) string {
-		return "Names on " + w.Subject + " may be missing: its name server wouldn't list them" + reasonIn(w.Detail) + "."
-	},
 	scanfacts.WarnMDNSFailed: func(w Warning, _ warningContext) string {
 		return "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here" + reasonIn(w.Detail) + "."
 	},

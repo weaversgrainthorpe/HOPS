@@ -1,7 +1,7 @@
 // Package netguard is HOPS's single SSRF policy for outbound connections
 // to user-supplied or network-supplied targets: tile status checks (HTTP and
 // TCP), discovery probes, detector fetches, favicon fetches, SSDP
-// description fetches, AXFR and SNMP.
+// description fetches and SNMP.
 //
 // Policy. HOPS is a homelab dashboard: tiles legitimately point at LAN
 // services on private (RFC 1918, ULA, CGNAT/Tailscale) addresses and at the
