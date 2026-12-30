@@ -33,7 +33,7 @@ import { toast } from './toast';
 import { dropStoredLeftovers } from './folderView';
 import { isBackendOffline } from './backendStatus';
 import { isOffline } from './network';
-import { logError, errorReason, errorReasonShort, writeFailed } from '#lib/utils/errors.ts';
+import { logError, errorReason, errorReasonShort, notSaved, writeFailed } from '#lib/utils/errors.ts';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
@@ -325,7 +325,8 @@ function toastWriteFailure(what: string, error: unknown, note = '') {
     // Being edited in another browser: already said, in the server's words, with Take over editing
     // (editLease.ts, through api.ts), in a message that stays.
   } else {
-    const msg = error instanceof Error && error.message ? writeFailed(what, error.message) : `${what}.`;
+    const why = error instanceof Error ? error.message : '';
+    const msg = !why ? `${what}.` : what === 'Not saved' ? notSaved(why) : writeFailed(what, why);
     toast.error(tail ? `${msg.replace(/\.*$/, '')}.${tail}` : msg);
   }
 }
@@ -1209,21 +1210,11 @@ export async function reorderDashboards(ids: string[]): Promise<void> {
  * Same-origin href for a dashboard path. Built from the path's segments, each
  * percent-encoded, so no stored character (backslash, tab, newline, "//",
  * a scheme) can make a browser resolve it off-origin; the route receives the
- * decoded segment back and resolves the same dashboard. If the result would
- * still leave this origin, falls back to the whole path as ONE encoded segment.
+ * decoded segment back and resolves the same dashboard.
  */
 export function dashboardHref(path: string): string {
   const bare = String(path ?? '').replace(/^\/+/, '');
-  const href = '/' + bare.split('/').map(encodeURIComponent).join('/');
-  const origin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
-    ? location.origin
-    : 'http://localhost';
-  try {
-    if (new URL(href, origin).origin === origin) return href;
-  } catch {
-    // nsf: allow An address that isn't a URL falls through to the single-segment form.
-  }
-  return '/' + encodeURIComponent(bare);
+  return '/' + bare.split('/').map(encodeURIComponent).join('/');
 }
 
 /**
