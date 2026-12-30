@@ -129,7 +129,7 @@ export function counted(tiles: number, folders: number): string {
 
 /**
  * These items, as a move's messages name them: "the tile", "the folder", "the 4 tiles", "the 3 tiles
- * and 1 folder" (nothing: "the items").
+ * and 1 folder" (nothing: "the tiles and folders").
  */
 export function theseItems(nodes: TreeItem[]): string {
   const folders = nodes.filter((n) => n?.kind === 'folder').length;

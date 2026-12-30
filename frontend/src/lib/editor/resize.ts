@@ -2,10 +2,11 @@
  * Resizing : the one resolver and commit shared by the resize handles
  * (a pointer drag through the drag engine) and the keyboard (Shift+Arrow on the selection).
  *
- * - Only open folders on a tab resize. A tile's span is set by its Size in the tile dialog
- *   (Small 2 x 2 up to Large 8 x 8); a minimised folder renders as a tile of its size,
- *   so it has no handles — it is opened first; items inside a folder take its contents
- *   size and order.
+ * - On a tab, open folders resize, and notes in width only (their height follows their text). A
+ *   tile's span is set by its Size in the tile dialog (Small 2 x 2 up to Large 8 x 8); a minimised
+ *   folder renders as a tile of its size, so it has no handles — it is opened first.
+ * - Inside a folder, only a folder open in place resizes: its handles set the most of its tiles it
+ *   shows (InnerResize). Tiles and notes there take the folder's contents size and order.
  * - The phone (stacked) layout has no resizing.
  * - A resize that would overlap pushes the neighbours aside; the push is part of the
  *   target and trial-run here, so what the preview shows is exactly what the commit stores.

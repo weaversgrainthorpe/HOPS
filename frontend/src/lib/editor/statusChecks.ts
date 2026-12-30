@@ -49,8 +49,7 @@ export function tileSetting(tile: { link?: { statusCheck?: boolean } }): TileSet
 
 /**
  * The two top gates from GET /api/dashboards/{id}/settings (the dashboard's stored override) and
- * the global setting. Only a stored false disables the dashboard; a wrong type there is ignored,
- * as the backend's Resolve ignores it.
+ * the global setting. Only a stored false disables the dashboard; true and nothing stored leave it Enabled.
  */
 export function dashboardBase(dashboardId: string, override: unknown, global: boolean): DashboardBase {
   return { dashboardId, global, dashboard: override !== false };
