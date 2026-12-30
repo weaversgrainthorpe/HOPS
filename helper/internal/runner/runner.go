@@ -327,10 +327,23 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	}
 	outW = newLineWriter(func(s string) { r.emit(ru, "out", s) })
 	errW = newLineWriter(func(s string) { r.emit(ru, "err", s) })
-	cmd.Stdout, cmd.Stderr = outW, errW
-	cmd.WaitDelay = waitDelay
-	prepare(cmd)
-	tree, err = startTree(cmd)
+	start := func(cmd *exec.Cmd) (*procTree, error) {
+		cmd.Stdout, cmd.Stderr = outW, errW
+		cmd.WaitDelay = waitDelay
+		prepare(cmd)
+		return startTree(cmd)
+	}
+	tree, err = start(cmd)
+	if errors.Is(err, syscall.ENOEXEC) {
+		// No #! line: a shell runs such a script with sh, so it works by hand.
+		sh := actions.ShCommand(a, folder, r.goos)
+		if sh == nil {
+			ru.startDetail = err.Error()
+			return fail(StatusCouldNotStart, noFirstLineWords(a.File))
+		}
+		cmd = sh
+		tree, err = start(cmd)
+	}
 	if err != nil {
 		ru.startDetail = err.Error()
 		if r.goos == "windows" && errors.Is(err, errorElevationRequired) {
@@ -366,6 +379,12 @@ func needsAdminWords(file string) string {
 // cantStartWords is the reason for a script the OS wouldn't start.
 func (r *Runner) cantStartWords(file string) string {
 	return fmt.Sprintf("The HOPS helper couldn't start %s. Check that it runs when you start it by hand on that computer; %s says why.", file, r.LogWords())
+}
+
+// noFirstLineWords: an executable file the system can't start, as it has no
+// #! line and isn't a program for this computer. (A .sh runs with sh.)
+func noFirstLineWords(file string) string {
+	return fmt.Sprintf("The HOPS helper couldn't start %s: that computer can't tell which program runs it. If it is a script, add #!/bin/sh as its first line, then run it again. If it is a program, use the one made for that computer.", file)
 }
 
 // readable reports why folder's list of files can't be read, nil if it can.

@@ -832,6 +832,54 @@ func TestScriptThatCantStartSaysWhatToDo(t *testing.T) {
 	}
 }
 
+// An executable script with no #! line: the system won't start it, but a shell
+// does, by running it with sh, so it works by hand. The helper runs a .sh the
+// same way; for any other name it says what to add.
+func TestExecutableScriptWithNoFirstLine(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "restart", "echo restarted\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 5*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || strings.Join(lines(ev, "out"), "|") != "restarted" {
+		t.Errorf("restart.sh: end %+v, printed %q", end, lines(ev, "out"))
+	}
+
+	// A Mac's .command too.
+	mac := New(testCap)
+	mac.goos = "darwin"
+	if err := os.WriteFile(filepath.Join(dir, "tidy.command"), []byte("echo tidied\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err = mac.Start("d/1", actions.Action{Name: "tidy", File: "tidy.command"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev = collect(t, mac, id, 5*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || strings.Join(lines(ev, "out"), "|") != "tidied" {
+		t.Errorf("tidy.command: end %+v, printed %q", end, lines(ev, "out"))
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "restart-plex"), []byte("echo restarted\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	id, _, err = r.Start("d/2", actions.Action{Name: "restart-plex", File: "restart-plex"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The HOPS helper couldn't start restart-plex: that computer can't tell which program runs it. If it is a script, add #!/bin/sh as its first line, then run it again. If it is a program, use the one made for that computer."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("restart-plex: end %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "exec format error") {
+		t.Errorf("log = %q, want one line with the OS error", logs)
+	}
+}
+
 // A .sh that isn't executable runs with sh; with no sh to be found the run
 // says which program is missing, and the OS error goes to the helper's log.
 func TestMissingShellSaysWhatToDo(t *testing.T) {

@@ -6,6 +6,7 @@
 //     -ExecutionPolicy Bypass -File) and .exe.
 //   - Linux and Unix: an executable regular file (run directly, so its #!
 //     line is honoured, .sh or not), or a non-executable .sh (via sh).
+//     An executable .sh with no #! line is run via sh too, as a shell does.
 //   - macOS: as Unix, and a non-executable .command (Terminal's script
 //     type) is run via sh like a .sh.
 //   - Everything else is ignored with "not a script type HOPS runs", and
@@ -293,7 +294,7 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 			// (bash, python, ...) is honoured.
 			args = []string{path}
 		case shFile(a.File, goos):
-			args = []string{"sh", path}
+			return ShCommand(a, folder, goos), nil
 		case goos == "darwin":
 			return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh or .command", a.File)
 		default:
@@ -304,6 +305,18 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 	cmd.Dir = folder
 	applyPlatform(cmd, args, goos)
 	return cmd, nil
+}
+
+// ShCommand runs a with sh, or is nil when a isn't a file sh may run: a
+// script that isn't executable, or one with no #! line, which the system
+// itself doesn't start.
+func ShCommand(a Action, folder, goos string) *exec.Cmd {
+	if goos == "windows" || !shFile(a.File, goos) {
+		return nil
+	}
+	cmd := exec.Command("sh", filepath.Join(folder, a.File))
+	cmd.Dir = folder
+	return cmd
 }
 
 // windowsArgs is the argument list for a Windows script. It joins with a
