@@ -262,7 +262,8 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   try {
     r = sizeAll(d, targets, size);
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'That size could not be set.');
+    if (!(e instanceof TreeOpError)) throw e; // said by whoever ran it (sayActionFailed)
+    toast.error(e.message);
     return false;
   }
   const oneSize = r.skippedOneSize > 0
@@ -400,7 +401,8 @@ export function selectAllIn(ref: ContainerRef): number {
   try {
     r = resolveContainer(d, ref);
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'That folder or tab no longer exists.');
+    if (!(e instanceof TreeOpError)) throw e; // said by whoever ran it (sayActionFailed)
+    toast.error(e.message);
     return 0;
   }
   const isFolder = r.kind === 'folder';

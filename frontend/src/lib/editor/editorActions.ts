@@ -11,7 +11,7 @@ import type {
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderOpen,
-  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, resizedPlacement,
+  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, refusalWords, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
 import type {
@@ -136,7 +136,7 @@ export function sizeTarget(d: TreeDashboard, id: string, size: unknown): SizeRes
     placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<TreeItem>), id, at, push); // the very op the commit runs
     return { kind: 'size', id, at, push };
   } catch (e) {
-    return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
+    return { kind: 'invalid', reason: refusalWords(e, "That size isn't possible here.") };
   }
 }
 
@@ -328,7 +328,7 @@ export function addNode(node: TreeItem, to: ContainerRef, cell?: Cell): string |
   try {
     id = freshId(node.kind === 'folder' ? 'folder' : 'tile');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : "Couldn't add that tile or folder. Try again.");
+    toast.error(refusalWords(e, "Couldn't add that tile or folder. Try again."));
     return null;
   }
   const placed = { ...plain(node), id } as TreeItem;
@@ -527,7 +527,7 @@ export function shapeProblem(d: TreeDashboard, id: string, shape: unknown, tabPo
     fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<TreeItem>), id);
     return null;
   } catch (e) {
-    return e instanceof Error && e.message ? e.message : "That look isn't possible here.";
+    return refusalWords(e, "That look isn't possible here.");
   }
 }
 
@@ -541,7 +541,7 @@ export function contentSizeProblem(d: TreeDashboard, id: string, contentSize: un
     fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<TreeItem>), id);
     return null;
   } catch (e) {
-    return e instanceof Error && e.message ? e.message : "That contents size isn't possible here.";
+    return refusalWords(e, "That contents size isn't possible here.");
   }
 }
 

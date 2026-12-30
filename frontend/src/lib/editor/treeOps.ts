@@ -32,6 +32,13 @@ export class TreeOpError extends Error {
   }
 }
 
+/** A failure's words: HOPS's own refusal, else `fallback` (the program's own text goes to the browser's console only). */
+export function refusalWords(e: unknown, fallback: string): string {
+  if (e instanceof TreeOpError) return e.message;
+  console.error(fallback, e);
+  return fallback;
+}
+
 // ---------------------------------------------------------------- ids
 
 export function newNodeId(kind: 'tile' | 'folder' | 'tab'): string {

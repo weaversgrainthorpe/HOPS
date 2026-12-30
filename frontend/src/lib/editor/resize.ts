@@ -20,7 +20,7 @@ import { boxOf, isRenderable, sizeSpan } from '#lib/layout/geometry.ts';
 import { noteFitRows } from '#lib/layout/noteFit.ts';
 import { lastCellPx } from '#lib/layout/canvasWidth.ts';
 import { fitToContentsCells, folderMinReason } from '#lib/layout/folderFit.ts';
-import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
+import { TreeOpError, locate, pushAside, refusalWords, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
 import { revealItemPage } from '#lib/stores/folderView.ts';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
@@ -134,7 +134,7 @@ export function resizeTarget(d: TreeDashboard, id: string, w: number, h: number,
     const limit = note ? noteLimit(at, w, sizeSpan(note.size)) : limitNote(at, w, h, node?.kind === 'folder' ? folderMinReason(node) : undefined);
     return limit ? { kind: 'resize', id, to, at, push, limit } : { kind: 'resize', id, to, at, push };
   } catch (e) {
-    return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
+    return { kind: 'invalid', reason: refusalWords(e, "That size isn't possible here.") };
   }
 }
 
