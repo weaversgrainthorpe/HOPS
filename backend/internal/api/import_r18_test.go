@@ -21,7 +21,7 @@ import (
 const (
 	r18DepthNext = "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
 	// One ending for a Heimdall over any of its limits (A16-14).
-	r18HeimdallNext = "Delete the apps and tags you no longer use in Heimdall, then import it again."
+	r18HeimdallNext = "Delete the apps and tags you no longer use in Heimdall, then get its file again, as you did before, and import the new one."
 )
 
 // heimdallAppSQLite is Heimdall's app.sqlite (the 2.4.15 fixture) with apps more apps and links more app-in-tag rows.

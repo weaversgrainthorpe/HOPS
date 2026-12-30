@@ -558,7 +558,7 @@ func tooBigNextFor(err error) string {
 	case converters.TooBigDepth:
 		return "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
 	case converters.TooBigHeimdall:
-		return "Delete the apps and tags you no longer use in Heimdall, then import it again."
+		return "Delete the apps and tags you no longer use in Heimdall, then get its file again, as you did before, and import the new one."
 	}
 	return tooBigNext
 }
