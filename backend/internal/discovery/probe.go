@@ -133,30 +133,30 @@ func (p *Probe) tlsFor(port int) bool {
 
 // fullActivePorts widens the sweep to catch services that no bundled
 // detector covers but where the generic HTTP fallback might still
-// produce a useful "Web service on X" entry. Order doesn't matter; the
-// per-host probe loop runs them in parallel.
-var fullActivePorts = []int{
+// produce a useful "Web service on X" entry: every port of the light
+// scan, then these. Order doesn't matter; the per-host probe loop runs
+// them in parallel.
+var fullActivePorts = append(slices.Clone(lightActivePorts),
 	22, // SSH banner (admin-curated note tile)
 	53, // DNS — TCP probe just confirms presence
-	80, 81, 88, 110, 111, 139, 143, 389, 443, 445, 465, 514, 515, 587, 631,
-	993, 995, 1080, 1194, 1433, 1521, 1880, // node-RED
+	88, 110, 111, 139, 143, 389, 445, 465, 514, 515, 587, 631,
+	993, 995, 1080, 1194, 1433, 1521,
 	2049, 2375, 2376, 2812, // monit
-	3000, 3001, 3306, 3478, 3479, // turn
-	5000, 5001, 5055, 5432, 5800, 5900, 5984, // CouchDB
+	3306, 3478, 3479, // turn
+	5432, 5900, 5984, // CouchDB
 	6379, 6443, // Kubernetes API
-	6767, 7000, 7878, 7575, // homepage
-	8000, 8006, 8008, 8009, 8010, 8043, 8080, 8086, 8088, 8096, 8123, 8181,
-	8200, 8443, 8500, 8686, 8765, 8800, 8888, 8989,
-	9000, 9090, 9091, 9100, 9117, 9200, 9443, 9696, 9981,
+	7000, 8008, 8009, 8010, 8043, 8086, 8088,
+	8200, 8500, 8800, 8888,
+	9117, 9200, 9443, 9981,
 	10000, 11434, // ollama
-	// Web-UI detector ports (v3 batch): Technitium, ESPHome, SD WebUI,
-	// ComfyUI, Tdarr, Homebridge, Readarr, Stash, Scrypted, Komga, wg-easy.
-	5380, 6052, 7860, 8188, 8265, 8581, 8787, 9999, 10443, 11080, 25600, 51821,
-	19999, 25565, // minecraft
+	// Web-UI detector ports (v3 batch): Technitium, SD WebUI, ComfyUI,
+	// Tdarr, Readarr, Stash, Scrypted, Komga, wg-easy.
+	5380, 7860, 8188, 8265, 8787, 9999, 10443, 11080, 25600, 51821,
+	25565, // minecraft
 	27017, // mongo
-	32400, 32469,
+	32469,
 	51820, // wireguard (probably won't answer TCP but doesn't hurt)
-}
+)
 
 // dialer returns the SSRF-safe dialer with the configured timeout. Every
 // outbound connection the discovery scanner makes goes through it: it
