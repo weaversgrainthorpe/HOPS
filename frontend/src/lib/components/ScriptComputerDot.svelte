@@ -7,7 +7,7 @@
   import { computerDots, dotFor, type Dot } from '#lib/helper/computerDots.ts';
   import { knownComputerNames } from '#lib/helper/runs.ts';
   import { isAuthenticated } from '#lib/stores/auth.ts';
-  import { isOffline } from '#lib/stores/network.ts';
+  import { noAnswer, NO_ANSWER_DOT } from '#lib/stores/noAnswer.ts';
   import { config } from '#lib/stores/config.ts';
   import { animationsAllowed } from '#lib/editor/drag/dropAnimation.ts';
   import { playStatusPulse, statusChanged } from '#lib/editor/drag/flourishes.ts';
@@ -59,13 +59,13 @@
 </script>
 
 {#if dot.look !== 'none'}
-  <div class="status-badge" bind:this={badgeEl} data-testid="script-dot" data-look={$isOffline ? 'unsure' : dot.look}>
-    {#if $isOffline}
+  <div class="status-badge" bind:this={badgeEl} data-testid="script-dot" data-look={$noAnswer ? 'unsure' : dot.look}>
+    {#if $noAnswer}
       <div
         class="status-indicator unsure"
         role="img"
-        aria-label="Not known: the HOPS server can't be reached"
-        title="We can't reach the HOPS server right now, so whether this tile's computer is connected isn't known."
+        aria-label={NO_ANSWER_DOT[$noAnswer].label}
+        title={`${NO_ANSWER_DOT[$noAnswer].lead}, so whether this tile's computer is connected isn't known.`}
       >
         <Icon icon="mdi:cloud-off-outline" width="75%" />
       </div>

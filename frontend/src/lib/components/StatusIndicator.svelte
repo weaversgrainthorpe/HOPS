@@ -1,6 +1,6 @@
 <script lang="ts">
   import { statusStore, subscribeToStatus, isStatusStale, staleReason, hasLastKnown, now, type StatusInfo } from '#lib/stores/status.ts';
-  import { isOffline } from '#lib/stores/network.ts';
+  import { noAnswer, NO_ANSWER_DOT } from '#lib/stores/noAnswer.ts';
   import { toldWhy } from '#lib/stores/auth.ts';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, getContext } from 'svelte';
@@ -87,17 +87,17 @@
   }
 </script>
 
-<!-- When the browser/HOPS server is offline, freeze the per-tile indicator:
-     show a neutral "we can't tell right now" icon instead of letting every
+<!-- While HOPS gives no answer (can't be reached, or is slow: stores/noAnswer.ts), freeze the per-tile
+     indicator: show a neutral "we can't tell right now" icon instead of letting every
      tile turn red. The actual status colour returns the moment we're back. -->
 {#if visible}
 <div class="status-badge" bind:this={badgeEl}>
-{#if $isOffline}
+{#if $noAnswer}
   <div
     class="status-indicator offline"
     role="img"
-    aria-label="Not known: the HOPS server can't be reached"
-    title="We can't reach the HOPS server right now — last known status unchanged."
+    aria-label={NO_ANSWER_DOT[$noAnswer].label}
+    title={`${NO_ANSWER_DOT[$noAnswer].lead} — last known status unchanged.`}
   >
     <Icon icon="mdi:cloud-off-outline" width="75%" />
   </div>
@@ -142,7 +142,7 @@
     animation: spin 1s linear infinite;
   }
 
-  /* Frozen / "we don't know" look while the HOPS server is unreachable.
+  /* Frozen / "we don't know" look while the HOPS server gives no answer.
      Desaturated grey signals "this isn't fresh data" without competing
      visually with an actual server-down state. */
   .status-indicator.offline {

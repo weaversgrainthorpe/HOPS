@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { isOffline, offlineSinceLabel, checkConnectionNow } from '#lib/stores/network.ts';
+  import { offlineSinceLabel, checkConnectionNow } from '#lib/stores/network.ts';
   import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
   import { backendStatus } from '#lib/stores/backendStatus.ts';
+  import { noAnswer } from '#lib/stores/noAnswer.ts';
   import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '#lib/stores/config.ts';
   import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '#lib/utils/dateTime.ts';
   import { pageUnsaved, session } from '#lib/stores/editSession.ts';
@@ -11,11 +12,6 @@
     if (configReadRunning()) return;
     await retryLoadForPage();
   }
-
-  // One check decides what this bar and the dot in the top bar say (the dot's: backendStatus, 15 seconds), so they never
-  // disagree. network.ts's own check gives up after 5 seconds, so what it couldn't reach may only be slow.
-  const cantReach = $derived($backendStatus.status === 'offline');
-  const slow = $derived($backendStatus.status === 'slow' && $isOffline);
 
   // Retry: both look at once (network.ts's check also reads the dashboards again once HOPS answers).
   async function reach() {
@@ -44,8 +40,8 @@
   );
 </script>
 
-{#if cantReach || slow}
-  <ConnectionNotice bar role="status" title={cantReach ? "Can't reach the HOPS server" : 'HOPS is slow to answer'} detail={offlineDetail} onretry={reach} />
+{#if $noAnswer}
+  <ConnectionNotice bar role="status" title={$noAnswer === 'cant-reach' ? "Can't reach the HOPS server" : 'HOPS is slow to answer'} detail={offlineDetail} onretry={reach} />
 {:else if $showingKept}
   <!-- The server answers (or hasn't failed a probe yet), but this page is still a saved copy.
        Open edits are never re-read under the person making them (see outageRecovery): no Retry then. -->

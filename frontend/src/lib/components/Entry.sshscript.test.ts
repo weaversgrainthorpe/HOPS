@@ -40,7 +40,8 @@ vi.mock('#lib/helper/computerDots.ts', async () => {
 import Entry from './Entry.svelte';
 import DotHarness from './ScriptComputerDotTestHarness.svelte';
 import { isAuthenticated } from '#lib/stores/auth.ts';
-import { isOffline } from '#lib/stores/network.ts';
+import { backendStatus } from '#lib/stores/backendStatus.ts';
+import * as api from '#lib/utils/api.ts';
 import { rememberComputerNames } from '#lib/helper/runs.ts';
 import { config } from '#lib/stores/config.ts';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '#lib/editor/drag/dropAnimation.ts';
@@ -202,14 +203,16 @@ describe('Entry: remote script tile computer dot', () => {
   it('HOPS unreachable: the grey cloud, never the last green', async () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
-    isOffline.set(true);
+    const probe = vi.spyOn(api, 'getBackendVersion').mockRejectedValue(new TypeError('Failed to fetch'));
+    await backendStatus.check();
     await tick();
     try {
       expect(dotOf(container)?.dataset.look).toBe('unsure');
       expect(imgOf(container).getAttribute('aria-label')).toBe("Not known: the HOPS server can't be reached");
       expect(imgOf(container).classList.contains('online')).toBe(false);
     } finally {
-      isOffline.set(false);
+      probe.mockRestore();
+      backendStatus.reset();
     }
   });
 });
