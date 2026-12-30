@@ -403,6 +403,9 @@ func (s *Sender) run() {
 	}
 	defer closeConn()
 	backoff := s.backoffMin
+	// refusedMax is the longest wait after a UDP refusal. The line that goes out after it proves nothing yet, so it must go well
+	// within the quiet time: after a longer wait it would itself count as "none refused for that long".
+	refusedMax := s.udpQuiet / 2
 	// wait sleeps for the backoff; a settings change ends it early, Stop
 	// ends the loop (there is no time to retry while stopping).
 	wait := func() bool {
@@ -457,6 +460,7 @@ func (s *Sender) run() {
 			}
 			if err != nil {
 				s.fail(gen, cfg, &writeError{err: err})
+				backoff = min(backoff, refusedMax)
 				if !wait() {
 					return
 				}
@@ -492,6 +496,7 @@ func (s *Sender) run() {
 		if _, err := conn.Write(payload); err != nil {
 			if refused := plainerr.UDPRefused(err); cfg.Protocol == ProtoUDP && refused != nil {
 				err = refused
+				backoff = min(backoff, refusedMax)
 			} else {
 				// UDP too: a socket whose own address has gone (this computer
 				// got another one) never sends again.

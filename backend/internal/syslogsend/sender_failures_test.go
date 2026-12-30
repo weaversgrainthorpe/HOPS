@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
@@ -260,82 +261,106 @@ func refusalSaidBeforeReplacing(t *testing.T, refused error) {
 	}
 }
 
-// windowsSocket is a UDP socket as Windows has it: every write works, and that nothing listens where a line went is only
-// said by the next read, as "connection reset".
-type windowsSocket struct {
-	net.Conn
-	mu      sync.Mutex
-	down    bool // nothing listens there
-	refused bool // of the last line, not read yet
-	written []string
+// downSocket is a UDP socket whose server can be down. That nothing listens where a line went is said once: by the next read, as
+// "connection reset" (Windows, where every write works), or by the next write, as "connection refused" (a refusal that came too
+// late for the read).
+type downSocket struct {
+	net.Conn // for the deadlines; nothing is written to it
+	byWrite  bool
+	mu       sync.Mutex
+	down     bool // nothing listens there
+	refused  bool // of the last line, not said yet
+	written  []string
 }
 
-func (c *windowsSocket) Write(b []byte) (int, error) {
+func (c *downSocket) Write(b []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.byWrite && c.refused {
+		c.refused = false
+		return 0, &net.OpError{Op: "write", Net: "udp", Err: syscall.ECONNREFUSED}
+	}
 	c.written = append(c.written, string(b))
 	c.refused = c.refused || c.down
 	return len(b), nil
 }
 
-func (c *windowsSocket) Read([]byte) (int, error) {
+func (c *downSocket) Read([]byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.refused {
+	if c.byWrite || !c.refused {
 		return 0, os.ErrDeadlineExceeded
 	}
 	c.refused = false
 	return 0, &net.OpError{Op: "read", Net: "udp", Err: syscall.ECONNRESET}
 }
 
-func (c *windowsSocket) setDown(down bool) {
+func (c *downSocket) Close() error { return nil } // HOPS makes a new socket every 10 minutes: it is this one again
+
+func (c *downSocket) setDown(down bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.down = down
 }
 
-// HOPS on Windows, a UDP log server that is down, and a line every 30 seconds for half an hour: it is shown as failing from the
-// second line on, and never as working again before it is back. Each line goes out once (R22-1).
-func TestUDPDownServerStaysFailingOnWindows(t *testing.T) {
-	buf := localLog(t)
-	socket := &windowsSocket{down: true}
-	var now atomic.Value
-	now.Store(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
-	s := fastSender("box")
-	s.now = func() time.Time { return now.Load().(time.Time) }
-	s.dial = func(c Config, ctx context.Context) (net.Conn, error) {
-		conn, err := c.dial(ctx)
-		if socket.Conn == nil {
-			socket.Conn = conn // for what a socket is asked about itself; nothing is written to it
-			t.Cleanup(func() { conn.Close() })
+// A UDP log server that is down, with HOPS's own waits (synctest's clock moves while HOPS waits): it is shown as failing from the
+// second line on, all the time, and never said to work again before it is back. Each line goes out once (R22-1, R40-1).
+func TestUDPDownServerStaysFailing(t *testing.T) {
+	for _, byWrite := range []bool{false, true} {
+		for _, every := range []time.Duration{10 * time.Second, 30 * time.Second, time.Minute} {
+			said := "read"
+			if byWrite {
+				said = "write"
+			}
+			t.Run(fmt.Sprintf("said by the next %s, a line every %s", said, every), func(t *testing.T) {
+				buf := localLog(t)
+				synctest.Test(t, func(t *testing.T) { downServerStaysFailing(t, buf, byWrite, every) })
+			})
 		}
-		return socket, err
 	}
+}
+
+func downServerStaysFailing(t *testing.T, buf *logbuf.Buffer, byWrite bool, every time.Duration) {
+	pipe, other := net.Pipe()
+	defer pipe.Close()
+	defer other.Close()
+	socket := &downSocket{Conn: pipe, byWrite: byWrite, down: true}
+	s := New("box")
+	s.dial = func(Config, context.Context) (net.Conn, error) { return socket, nil }
 	s.Start()
-	defer s.StopWithin(50 * time.Millisecond)
-	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: closedUDPPort(t), Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
-	n := 0
-	send := func() Status {
+	defer s.StopWithin(time.Second)
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: 514, Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	second := time.NewTicker(time.Second) // of synctest's clock: no real time passes
+	defer second.Stop()
+	n, checks, working := 0, 0, 0
+	send := func() {
 		t.Helper()
 		s.Enqueue(record(t, slog.LevelInfo, fmt.Sprintf("line %d.", n)))
 		n++
-		eventually(t, "the line goes out", func() bool { return s.Status().Waiting == 0 })
-		st := s.Status()
-		now.Store(now.Load().(time.Time).Add(30 * time.Second))
-		return st
+		for range every / time.Second {
+			synctest.Wait()
+			checks++
+			if st := s.Status(); !st.Failing() || st.Reason != "nothing is listening at that address" {
+				working++
+			}
+			<-second.C
+		}
 	}
 	send() // nothing can say yet that nobody got it
+	checks, working = 0, 0
 	for n < 60 {
-		if st := send(); !st.Failing() || st.Reason != "nothing is listening at that address" {
-			t.Fatalf("after line %d, a down server is shown as working: %+v", n, st)
-		}
+		send()
+	}
+	if working != 0 {
+		t.Errorf("a down server is shown as working %d of %d times", working, checks)
 	}
 	if warned, again := countMessages(buf, "syslog: can't send"), countMessages(buf, "syslog: sending log lines again"); warned != 1 || again != 0 {
 		t.Errorf("said %d times that it can't send and %d times that it sends again, want 1 and 0", warned, again)
 	}
 	socket.setDown(false)
 	send() // the refusal of the line before it is still said
-	if st := send(); st.Failing() {
+	send()
+	if st := s.Status(); st.Failing() || st.Waiting != 0 {
 		t.Errorf("a server that is back is still shown as failing: %+v", st)
 	}
 	if again := countMessages(buf, "syslog: sending log lines again"); again != 1 {
