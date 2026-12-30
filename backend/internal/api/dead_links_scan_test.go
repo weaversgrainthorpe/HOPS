@@ -296,12 +296,8 @@ func TestCheckAll_AbandonedWhenNotPolled(t *testing.T) {
 	t.Fatal("an unpolled scan kept running")
 }
 
-func TestCheckAll_NoScannerAndAuth(t *testing.T) {
+func TestCheckAll_NeedsSignIn(t *testing.T) {
 	_, h, _ := setupTestRouterCore(t, scanFixtureJSON("http://127.0.0.1:1", "127.0.0.1:1"), nil, nil, t.TempDir())
-	tok, csrf := loginTestUserWithCSRF(t, h)
-	if code, _ := scanCall(t, h, http.MethodPost, "", tok, csrf); code != http.StatusServiceUnavailable {
-		t.Errorf("no scanner: %d, want 503", code)
-	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/dead-links/check-all", nil))
 	if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {

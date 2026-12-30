@@ -82,9 +82,6 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	}
 
 	hours := r.settings.Int(settings.KeyStatusDeadAfterHours)
-	if hours < 1 {
-		hours = 168
-	}
 	// HOPS's one clock (hopstime), the same one that stamped failing_since_at.
 	cutoff := time.UnixMilli(hopstime.NowMillis()).UTC().Add(-time.Duration(hours) * time.Hour)
 

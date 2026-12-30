@@ -41,8 +41,7 @@ type LinkScanner interface {
 	CheckFrame(ctx context.Context, rawURL, hopsOrigin string) status.FrameVerdict
 }
 
-// SetLinkScanner wires the status checker in (main.go). Until then the
-// check-all routes answer 503, never an empty result.
+// SetLinkScanner wires the status checker in (main.go), before HOPS answers its first request.
 func (r *Router) SetLinkScanner(s LinkScanner) {
 	r.linkScanMu.Lock()
 	r.linkScanner = s
@@ -320,10 +319,6 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 	r.linkScanMu.Lock()
 	scanner := r.linkScanner
 	r.linkScanMu.Unlock()
-	if scanner == nil {
-		writeJSONError(w, "Links can't be checked yet: HOPS's status checks haven't started. Restart HOPS (Settings › Global settings › Restart HOPS).", http.StatusServiceUnavailable)
-		return
-	}
 	plan, err := scanner.PlanScan()
 	if err != nil {
 		slog.Error("check all links: cannot load config", "component", "api", "error", err)
@@ -339,10 +334,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	var b [12]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't start the check", plainerr.TryAgain, err)
-		return
-	}
+	_, _ = rand.Read(b[:]) // never fails: Go stops the program instead
 	ctx, cancel := context.WithCancel(context.Background())
 	now := time.Now()
 	s := &linkScan{id: hex.EncodeToString(b[:]), cancel: cancel, done: make(chan struct{}),
