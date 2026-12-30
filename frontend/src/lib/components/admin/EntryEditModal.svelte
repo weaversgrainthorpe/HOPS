@@ -595,6 +595,9 @@
   });
 
   function handleBeforeClose(): boolean {
+    // Held while the page's own icon is being added (as Edit dashboard is while it saves): a Cancel that didn't
+    // cancel would be a lie, since the save then goes on, on whatever tile is open by then.
+    if (iconSaving) return false;
     if (showIconEditor) {
       showIconEditor = false;
       return false;
@@ -625,6 +628,7 @@
   let foundIcon = $state('');
   const foundOffered = $derived(!forRow && kind === 'link' && foundIcon !== '' && !(editedEntry.icon ?? '').trim());
   let iconSaveError = $state('');
+  /** Save waits for HOPS to add the icon: the form can't be used or closed meanwhile, and Save shows it is working. */
   let iconSaving = $state(false);
   /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's "A folder needs a name."). */
   let nameProblem = $state('');
@@ -878,7 +882,7 @@
 >
   <!-- The folder dialog's parts in its order (item 19): the item itself, then Colour, Display, Status
        check and Move or copy, each a section with its own heading. -->
-  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate>
+  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate inert={iconSaving}>
     <div class="form-grid">
       <div class="form-group full-width">
         <label for="entry-type">Tile type</label>
@@ -1372,10 +1376,10 @@
     <div class="modal-actions">
       <div class="actions-left">
         {#if onDelete}
-          <ActionButton action="delete" onclick={handleDelete} />
+          <ActionButton action="delete" onclick={handleDelete} disabled={iconSaving} />
         {/if}
         {#if entry.id && onDuplicate}
-          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty}
+          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty || iconSaving}
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
@@ -1386,8 +1390,8 @@
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>
       {/if}
       <div class="action-right">
-        <ActionButton action="cancel" onclick={onCancel} />
-        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form"
+        <ActionButton action="cancel" onclick={onCancel} disabled={iconSaving} />
+        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form" busy={iconSaving}
           disabled={!isNote && !isScript && statusSetting === 'on' && !rulesValid} />
       </div>
     </div>

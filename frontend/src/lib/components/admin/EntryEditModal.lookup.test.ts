@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { get } from 'svelte/store';
 
 vi.mock('#lib/utils/api.ts', async () => ({
   ...(await vi.importActual<object>('#lib/utils/api.ts')),
@@ -14,6 +15,9 @@ vi.mock('#lib/stores/editSession.ts', async () => ({
 
 import * as api from '#lib/utils/api.ts';
 import EntryEditModal from './EntryEditModal.svelte';
+import EditorDialogs from '#lib/components/editor/EditorDialogs.svelte';
+import { draft, home, nodeIn, resetEditor, setLayout, startSession } from '#lib/components/editor/editorTestKit.ts';
+import { editorDialog } from '#lib/editor/editorUi.ts';
 import { editMode } from '#lib/stores/editMode.ts';
 import { FOUND_ICON_NOTE, PAGE_ICON_NOT_FOR_ROW } from '#lib/utils/addressLookup.ts';
 import * as editSession from '#lib/stores/editSession.ts';
@@ -330,6 +334,93 @@ describe("EntryEditModal and the page's own icon", () => {
     added({ entry, reused: false, notice: '' });
     expect((await screen.findByTestId('entry-save-error')).textContent).toBe(words);
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  // While Save waits for HOPS to add the icon (a backup comes first) the dialog is held (Task 9.24, R24-1): it said
+  // nothing, Cancel didn't cancel, and the save then landed on whichever tile was open by then.
+  const waiting = () => {
+    let answer: (v: unknown) => void = () => {};
+    let fail: (e: Error) => void = () => {};
+    saveFound.mockReturnValue(new Promise((res, rej) => { answer = res; fail = rej; }) as never);
+    return { answer: () => answer({ entry, reused: false, notice: '' }), fail: (e: Error) => fail(e) };
+  };
+  const button = (n: RegExp) => screen.getByRole('button', { name: n }) as HTMLButtonElement;
+  const held = () => {
+    const f = document.getElementById('entry-edit-form') as HTMLFormElement & { inert?: boolean };
+    return f.hasAttribute('inert') || f.inert === true; // (jsdom keeps only the property)
+  };
+  /** Every way to close a dialog, while it is open: Cancel, the ×, Escape and a click outside it. */
+  const tryToClose = async () => {
+    const at = (sel: string) => document.querySelector<HTMLElement>(sel);
+    for (const go of [
+      () => at('.modal-footer [data-action="cancel"]')?.click(),
+      () => screen.queryByRole('button', { name: /^Close/ })?.click(),
+      () => at('#entry-edit-form')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+      () => at('.modal-backdrop')?.click()
+    ]) { go(); await tick(); }
+  };
+
+  it('while HOPS adds the icon: Save says so, nothing can be typed or clicked, and it does not close', async () => {
+    const hops = waiting();
+    const onSave = vi.fn(), onCancel = vi.fn(), onDelete = vi.fn(), onDuplicate = vi.fn();
+    render(EntryEditModal, { entry: { ...blank, id: 'e1', name: 'A' }, onSave, onCancel, onDelete, onDuplicate });
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    expect(held()).toBe(false);
+    await fireEvent.click(button(/^Save/));
+    await waitFor(() => expect(saveFound).toHaveBeenCalledTimes(1));
+    expect(button(/^Saving…/).getAttribute('aria-busy')).toBe('true');
+    expect(held()).toBe(true);
+    for (const n of [/^Cancel/, /^Delete/, /^Duplicate/]) expect(button(n).disabled, String(n)).toBe(true);
+    await tryToClose();
+    expect(onCancel).not.toHaveBeenCalled();
+    hops.answer();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect((onSave.mock.calls[0][0] as TileItem).icon).toBe('yours:7');
+  });
+
+  it('HOPS could not add it: the form can be used again, and Cancel cancels', async () => {
+    const hops = waiting();
+    const onSave = vi.fn(), onCancel = vi.fn();
+    render(EntryEditModal, { entry: blank, onSave, onCancel });
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(button(/^Create/));
+    await waitFor(() => expect(button(/^Creating…/).disabled).toBe(true));
+    hops.fail(new Error("The picture can't be used: it can't be decoded as an image"));
+    await waitFor(() => expect(screen.getByTestId('entry-save-error').textContent).toContain('Not saved:'));
+    expect(held()).toBe(false);
+    expect(button(/^Create/).disabled).toBe(false);
+    await fireEvent.click(button(/^Cancel/));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a tile saved while HOPS adds its icon never lands on the tile opened next: that one's draft is its own", async () => {
+    resetEditor();
+    setLayout();
+    startSession();
+    const hops = waiting();
+    render(EditorDialogs, { tabId: 't1' });
+    editorDialog.set({ kind: 'tile', id: 'a' });
+    await tick();
+    await fireEvent.input(name(), { target: { value: 'Box' } });
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(button(/^Save/));
+    await waitFor(() => expect(saveFound).toHaveBeenCalled());
+    await tryToClose();
+    if (get(editorDialog) === null) { // it closed: the next tile is opened
+      editorDialog.set({ kind: 'tile', id: 'b' });
+      await tick();
+    }
+    hops.answer();
+    await waitFor(() => expect(get(editorDialog)).toBeNull());
+    expect(nodeIn(draft(), 'b')).toEqual(nodeIn(home(), 'b'));
+    expect(nodeIn(draft(), 'a')).toMatchObject({ name: 'Box', icon: 'yours:7', link: { url: 'http://box.lan/' } });
+    resetEditor();
   });
 
   it('a cancelled dialog saves nothing', async () => {
