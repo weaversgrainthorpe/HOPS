@@ -373,10 +373,6 @@ func (v *verifier) expectedID(level, path, id string, a Obj) (string, Obj) {
 	return r.NewID, cp
 }
 
-// compareLevel pairs v2 and v3 children — each v2 child under the id it must
-// have in v3 (its own, or its rename's NewID, looked up by the child's v2
-// path) — reporting missing, unexpected and reordered items, and calls each
-// for every matched pair with the v3 id and the v2 path.
 // sides is the names of the two compared documents for messages.
 func (v *verifier) sides() (from, to string) {
 	if v.from == "" {
@@ -385,6 +381,10 @@ func (v *verifier) sides() (from, to string) {
 	return v.from, v.to
 }
 
+// compareLevel pairs v2 and v3 children — each v2 child under the id it must
+// have in v3 (its own, or its rename's NewID, looked up by the child's v2
+// path) — reporting missing, unexpected and reordered items, and calls each
+// for every matched pair with the v3 id and the v2 path.
 func (v *verifier) compareLevel(level, parent, seg string, v2l, v3l []any, wantKind string, each func(a, b Obj, id, path string)) {
 	from, to := v.sides()
 	byID := map[string]Obj{}

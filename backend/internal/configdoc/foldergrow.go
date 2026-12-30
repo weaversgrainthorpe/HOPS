@@ -6,8 +6,8 @@ import (
 )
 
 // FolderGrowth records one tab-level folder whose stored open box was below
-// its minimum (FolderMinCellsOf) and was enlarged on import. Never silent:
-// the import result lists every one.
+// its minimum (FolderMinCellsOf) and was enlarged, by the upgrade at start or an import. Never silent:
+// the upgrade's list and the import result name every one.
 type FolderGrowth struct {
 	FolderID   string
 	OldW, OldH int

@@ -4,8 +4,9 @@
 // lifetime — is admin-configurable at runtime via the settings package and
 // the /api/settings endpoints.
 //
-// Only paths needed *before* the database is open survive here:
+// Only what is needed *before* the database is open survives here:
 //   - DataDir:     where the SQLite DB and uploads live
+//   - BindHost:    the address to listen on, when it is given for this start
 package config
 
 import (
@@ -15,7 +16,7 @@ import (
 
 // Config holds the bootstrap-time CLI configuration.
 type Config struct {
-	BindHost string // --host flag (optional; empty = bind all interfaces)
+	BindHost string // --host flag (optional; empty = the Listen on setting decides)
 	DataDir  string // --data flag
 }
 

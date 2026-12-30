@@ -26,8 +26,9 @@ func Default() Search {
 
 // nssmServices lists the services whose NSSM Parameters\Application is a
 // HOPS program, with their AppParameters and AppDirectory, and a line for
-// each HOPS service it could not read fully. A service whose Parameters key
-// cannot be opened is not an NSSM service and is skipped.
+// each HOPS service it could not read fully. A service with no Parameters key
+// is not an NSSM service and is skipped; one whose key is there but cannot be
+// opened is said (serviceKeyProblem).
 func nssmServices() ([]ServiceCommand, []string, error) {
 	root, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services`, registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
