@@ -745,14 +745,14 @@ func install(o Options, sys Sys) (Result, error) {
 	if paired && linked {
 		if err := saveRepair(sys, goos, lay, res.HOPS, id, secret); err != nil {
 			return res, fmt.Errorf("%sHOPS has paired this computer again, but the new pairing couldn't be saved in %s: %v. "+
-				"Run the command again with a new code (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
+				"Get a new command (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
 		}
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
 		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir, prevFolder: prev.Folder}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
-		msg, next := sentence(installFailedText+err.Error()), ""
+		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
 		if in.fresh {
 			in.undo(svc)
 			msg += " Nothing was installed."
@@ -773,7 +773,6 @@ func install(o Options, sys Sys) (Result, error) {
 				}
 			}
 			msg += state
-			next = nextText(paired)
 		}
 		if paired && !linked {
 			// HOPS added this computer in this run (a new pairing, also
@@ -1157,8 +1156,8 @@ func macPrivacyWarning(goos, folder, home string) string {
 	for _, p := range places {
 		if settings.PathWithin(goos, folder, p) { // case-insensitively, as the Mac's disk
 			return fmt.Sprintf("macOS keeps background services such as the HOPS helper out of %s, so it can't see the scripts in %s. "+
-				"Run the command again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
-				"or give "+macBinary+" Full Disk Access in System Settings › Privacy & Security.", p, folder)
+				"To use another folder (such as ~/HOPS actions), install the helper again with it (Settings › HOPS helpers › Add a computer › Options). "+
+				"To keep this one, give "+macBinary+" Full Disk Access in System Settings › Privacy & Security.", p, folder)
 		}
 	}
 	return ""
@@ -1248,7 +1247,7 @@ func untrustedNow(goos, dir string) error {
 		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
 	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
-		"nothing was written into it. Delete it %s, then run this command again", dir, how)
+		"nothing was written into it. Delete it %s", dir, how)
 }
 
 // undo takes a failed first install back out: the service, the program

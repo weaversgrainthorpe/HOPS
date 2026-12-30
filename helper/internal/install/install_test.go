@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -637,6 +638,39 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
 		!strings.Contains(err.Error(), "click Manage › HOPS has a new address on this computer, and run the command it gives") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// Once pairing has used the command's one-time code, no message says to run
+// that command again: it says to get a new one.
+func TestNoRunAgainOnceTheCodeIsUsed(t *testing.T) {
+	const next = " Put that right, then get a new command (Settings › HOPS helpers › Add a computer)."
+	again := regexp.MustCompile(`(?i)run (this|the) (install )?command again`)
+
+	// A first install that fails after pairing.
+	f := linuxBox(t)
+	f.svc.installErr = errors.New("systemctl enable: access denied")
+	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), next) || again.MatchString(err.Error()) {
+		t.Errorf("first install: %v", err)
+	}
+	// The settings folder is changed while the install runs.
+	f = linuxBox(t)
+	f.beforeSecure = func() { os.WriteFile(f.Local("/etc/hops-helper"), nil, 0o600) }
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "Delete it (sudo rm -r '/etc/hops-helper').") ||
+		!strings.HasSuffix(err.Error(), next) || again.MatchString(err.Error()) {
+		t.Errorf("changed folder: %v", err)
+	}
+	// A Mac's folder that macOS keeps from the helper.
+	m := macBox(t)
+	o := firstLine()
+	o.Folder = "/Users/jo/Documents/HOPS actions"
+	res, err := Install(o, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "To use another folder (such as ~/HOPS actions), install the helper again with it (Settings › HOPS helpers › Add a computer › Options)."
+	if !strings.Contains(res.Warning, want) || again.MatchString(res.Text) {
+		t.Errorf("mac: %q", res.Text)
 	}
 }
 
@@ -1761,7 +1795,7 @@ func TestMacProtectedFolderWarns(t *testing.T) {
 			t.Fatalf("%s: %v", folder, err)
 		}
 		got := strings.Contains(res.Warning, "macOS keeps background services such as the HOPS helper out of") &&
-			strings.Contains(res.Text, "--folder")
+			strings.Contains(res.Text, "Add a computer › Options")
 		if got != warn {
 			t.Errorf("%s: warning %v, want %v: %q", folder, got, warn, res.Warning)
 		}
