@@ -32,8 +32,8 @@ import (
 //  2. The safety backup (Task 199, injected). If it fails, nothing is converted (tenet 9: "if that backup
 //     fails, the conversion is refused rather than attempted").
 //  3. Read the old tables, the data folder and the dashboards document into memory.
-//  4. Pictures: a pictures/ folder an earlier stopped try left is removed first (R3); the outside pictures are
-//     copied in once (tenet 10), the try recorded in the old database before anything is fetched.
+//  4. Pictures: nothing in pictures/ is ever removed (a copy an earlier stopped try left is used again); the outside
+//     pictures are copied in once (tenet 10), the try recorded in the old database before anything is fetched.
 //  5–6. ONE transaction: the old tables go, the new ones are made, everything is written (phases 2.1–2.3),
 //     the fresh-install admin when none was kept (F7d), the conversion's own check, data_facts, the
 //     upgrade-changes notice with every listing line, the keys checked; commit. SQLite makes it all or
@@ -441,9 +441,11 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		return u.fail(UpgradeFailConvert, err)
 	}
 
-	// 4. Pictures. pictures/ is never removed (review 1, #1, controller): each file the door writes is named by
-	// its fingerprint, so a copy an earlier try left whose bytes match its name is used again (it can't be
-	// stale), the door writes a damaged one again, and any other file there is the admin's, listed (2.3) and left.
+	// 4. Pictures. pictures/ and the files in it are never removed (review 1, #1, controller): each file the door
+	// writes is named by its fingerprint, so a copy an earlier try left whose bytes match its name is used again (it
+	// can't be stale), and the door writes a damaged one again. One nothing uses may be needed by a backup HOPS has no
+	// details of, so it stays: Settings › Backups lists it as a leftover picture, with Delete (Task 9.07). Any other
+	// file there is the admin's, listed (2.3) and left.
 	pictures := filepath.Join(u.dir, newPicturesDir)
 	oc, err := u.dryRunOld()
 	if err != nil {
@@ -506,7 +508,6 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 			u.after = append(u.after, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonThisStart, Cause: cerr.Error()})
 		}
 	}
-	u.after = append(u.after, removeEarlierCopies(u.ctx, u.db, u.dir, u.df.earlierCopies)...)
 	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
 	u.after = append(u.after, tidied...)
 	if errors.Is(err, errStopped) {
@@ -947,49 +948,6 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj) error {
 
 // ---- 7. after the commit -------------------------------------------------------------------------------
 
-// removeEarlierCopies removes, after the commit, each copy an earlier try left in pictures/ (names, as 2.3 read
-// them) that no picture HOPS keeps is stored as: HOPS's own leftover, never the admin's (batch-2 review r2, N2;
-// R3). One HOPS keeps (the door wrote it again if it was damaged) stays. Each it can't check or remove is listed.
-func removeEarlierCopies(ctx context.Context, q querier, dir string, names []string) []Change {
-	var out []Change
-	for _, name := range names {
-		rel := newPicturesDir + "/" + name
-		sha, _, _ := strings.Cut(name, ".")
-		var media string
-		err := q.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
-		switch {
-		case err == nil && fileName(sha, media) == name:
-			continue // a picture HOPS keeps, under its own name
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: "checking whether HOPS keeps it: " + err.Error()})
-			continue
-		}
-		if err := removeOne(filepath.Join(dir, newPicturesDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: err.Error()})
-		}
-	}
-	return out
-}
-
-// earlierCopiesIn names the files in dir's pictures/ named as HOPS names its copies, for a later start resuming
-// the tidy (2.3's read is gone by then); none when there is no pictures/ folder.
-func earlierCopiesIn(dir string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(dir, newPicturesDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, failure(dataFolderUnreadable, "reading "+newPicturesDir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if isEarlierCopy(e) {
-			names = append(names, e.Name())
-		}
-	}
-	return names, nil
-}
-
 // errStopped: a test stopped the tidy partway (upgradeStepForTest).
 var errStopped = errors.New("stopped by a test")
 
@@ -1344,12 +1302,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 		return err
 	}
 	if !tidied {
-		// In the first start's order (review r2, N2): an earlier try's unused copies, the old files, the space.
-		names, err := earlierCopiesIn(dir)
-		if err != nil {
-			changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Old: newPicturesDir, Cause: technicalOf(err)})
-		}
-		changes = append(changes, removeEarlierCopies(ctx, db, dir, names)...)
+		// In the first start's order (review r2, N2): the old files, then the space.
 		if oldFilesThere(dir) {
 			got, err := tidyOldFiles(ctx, db, dir, nil, nil, nil)
 			changes = append(changes, got...)

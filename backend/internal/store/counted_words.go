@@ -82,12 +82,8 @@ func countedWords(c Change, n int) (string, bool) {
 		if what == "" {
 			return "", false
 		}
-		place := oldFilesListed(s)
-		if rel := textOf(c.Old); rel == newPicturesDir || strings.HasPrefix(rel, newPicturesDir+"/") {
-			place = leftoverPicturesListed // HOPS's own unused copies are leftover pictures (ruling B21: one Delete for them all)
-		}
 		return "HOPS's data folder: HOPS couldn't delete " + what + " after the upgrade. HOPS never uses " + s.it() +
-			" again. To delete " + s.it() + ": " + place, true
+			" again. To delete " + s.it() + ": " + oldFilesListed(s), true
 	case ChangeCopyUnchecked:
 		return copyUncheckedWords(c, s)
 	case ChangeCopyNotRemoved:
@@ -416,11 +412,6 @@ func oldFilesOf(rel string, s some) string {
 	switch {
 	case rel == "":
 		return only("some old files it no longer uses in its data folder")
-	case rel == newPicturesDir:
-		return only("the unused earlier copies of pictures in HOPS's pictures folder")
-	case parts[0] == newPicturesDir && len(parts) == 2 && pictureFileName.MatchString(parts[1]):
-		return s.of("an", "unused earlier copy of a picture in HOPS's pictures folder",
-			"unused earlier copies of pictures in HOPS's pictures folder")
 	case rel == oldBackgroundsList:
 		return only("your old backgrounds list")
 	case rel == oldIconsDir || rel == oldBackgroundsDir:

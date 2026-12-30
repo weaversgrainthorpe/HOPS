@@ -96,6 +96,38 @@ func TestABackupAddedAgainTakesOnlyItsOwnPictures(t *testing.T) {
 	}
 }
 
+// Task 9.07: a backup from an older HOPS restored while another backup isn't in the list yet (the steps to put a backup
+// back by hand lead there): the start after the restore tidies the old files, and keeps the pictures only that other
+// backup uses, so it is added again with them.
+func TestAStartAfterAnOlderBackupsRestoreKeepsThePicturesOfABackupNotInTheList(t *testing.T) {
+	ctx := context.Background()
+	f, stray := putBackByHand(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	closeDB(t, in.db)
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(mustRead(t, in.dir, "hops.db")), testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
+		t.Fatal(err)
+	}
+	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	if err != nil || !applied.Applied() || applied.Converted == nil {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	live := openLiveDB(t, f.dir)
+	if res, err := Upgrade(ctx, live, f.dir, "3.2.0", nil, nil, oldNow); err != nil || res.Form != FormNew || res.NotRecorded != nil {
+		t.Fatalf("the start after the restore: %+v, %v", res, err)
+	}
+	if !there(filepath.Join(f.p.Dir(), f.sha+".png")) {
+		t.Error("the start deleted the picture only the other backup uses")
+	}
+	after := &backupFixture{db: live, dir: f.dir, p: f.p, s: NewBackupService(live, f.dir, f.p, func() BackupKeep { return BackupKeep{Count: 100} })}
+	if again := addStray(t, after, stray); again.PicturesLeftOut != 0 {
+		t.Errorf("the other backup came back without %d of its pictures", again.PicturesLeftOut)
+	}
+}
+
 // While HOPS has no details of a backup file, the leftover pictures may be its: they can't be deleted yet, and the
 // words say which files are in the way and what to do with them. Then all is as it was.
 func TestLeftoverPicturesWaitForTheBackupFilesThatMayNeedThem(t *testing.T) {
