@@ -78,6 +78,8 @@ func TestPiholeNotMatchedByMerelyMentioningIt(t *testing.T) {
 		"dashboard svg": `<html><head><title>Homepage</title></head><body><a href="http://dns.lan/admin"><img src="/icons/pi-hole.svg" alt="Pi-hole">Pi-hole</a></body></html>`,
 		"dashboard png": `<html><head><title>Heimdall</title></head><body><a href="http://dns.lan/admin"><img src="pi-hole.png">Pi-hole</a></body></html>`,
 		"link":          `<html><head><title>Notes</title></head><body><a href="http://dns.lan/admin">my Pi-hole</a></body></html>`,
+		// Pi-hole's own address on another page (Task 9.10, R11-3).
+		"dashboard tile to pi.hole": `<html><head><title>Homepage</title></head><body><a href="http://pi.hole/admin">Pi-hole</a></body></html>`,
 	} {
 		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: []byte(body)}); len(hits) != 0 {
 			t.Errorf("%s: matched core/pihole: %+v", name, hits)

@@ -92,7 +92,7 @@ func TestAChangeCountsOnlyWhenCompareShowsIt(t *testing.T) {
 		"Confidence":           func(h *httpFingerprintDetector) { h.confidence = "low" },
 		"Ports":                func(h *httpFingerprintDetector) { h.ports = []int{1} },
 		"Extra pages to check": func(h *httpFingerprintDetector) { h.paths = nil },
-		"Page text contains":   func(h *httpFingerprintDetector) { h.bodyContains = nil },
+		"Page text contains":   func(h *httpFingerprintDetector) { h.bodyContains = []string{"x"} },
 		"Certificate name":     func(h *httpFingerprintDetector) { h.certNames = []string{"x"} },
 	} {
 		c := d
