@@ -82,7 +82,8 @@ func (t *procTree) waitGone(d time.Duration) bool {
 
 // close is called when the run has ended. On Unix a script's background
 // children that outlive a normal end are left alone (a script may start an
-// app on purpose); a stop or a timeout has already ended the whole group.
+// app on purpose), though what they print is no longer read; a stop or a
+// timeout has already ended the whole group.
 //
 // If the helper itself quits or crashes mid-run, the script ends with it on
 // Linux and Windows: as a systemd service (the only way it is installed on

@@ -362,6 +362,42 @@ func TestPoliteStopIsQuick(t *testing.T) {
 	}
 }
 
+// A script that starts a program and leaves it running: the program stays,
+// but what it prints isn't read any more, which can stop it, so the run says
+// so. One whose output goes elsewhere needs no word.
+func TestProgramLeftRunningIsSaid(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "start-server", "#!/bin/sh\nsleep 30 &\necho $!\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 10*time.Second)
+	want := "The script left a program running. What that program prints isn't read any more, which can stop it. In the script, send what it prints elsewhere (for example: <program> > /dev/null 2>&1 &)."
+	if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != want {
+		t.Errorf("end %+v, want finished with reason %q", end, want)
+	}
+	pid, _ := strconv.Atoi(strings.Join(lines(ev, "out"), ""))
+	if pid <= 0 || !alive(pid) {
+		t.Errorf("the program (pid %d) was stopped", pid)
+	} else {
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+
+	b, dir2 := script(t, "start-quietly", "#!/bin/sh\nsleep 30 > /dev/null 2>&1 &\necho $!\n")
+	id, _, err = r.Start("d/2", b, dir2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev = collect(t, r, id, 10*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" {
+		t.Errorf("output elsewhere: end %+v, want finished and no reason", end)
+	}
+	if pid, _ := strconv.Atoi(strings.Join(lines(ev, "out"), "")); pid > 0 {
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
 // StopAll (the helper quitting on macOS) stops every running script, a
 // stubborn one too, and names them; an ended run isn't counted.
 func TestStopAllStopsEveryRun(t *testing.T) {

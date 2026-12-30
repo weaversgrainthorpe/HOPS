@@ -392,6 +392,16 @@ func noFirstLineWords(file string) string {
 	return fmt.Sprintf("The HOPS helper couldn't start %s: that computer can't tell which program runs it. If it is a script, add #!/bin/sh as its first line, then run it again. If it is a program, use the one made for that computer.", file)
 }
 
+// leftProgramWords: the script ended, but a program it started still held its
+// output open after waitDelay, when the helper stops reading it.
+func leftProgramWords(goos string) string {
+	how := "<program> > /dev/null 2>&1 &"
+	if goos == "windows" {
+		how = "start /b <program> > nul 2>&1"
+	}
+	return "The script left a program running. What that program prints isn't read any more, which can stop it. In the script, send what it prints elsewhere (for example: " + how + ")."
+}
+
 // readable reports why folder's list of files can't be read, nil if it can.
 func readable(folder string) error {
 	f, err := os.Open(folder)
@@ -460,6 +470,9 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 			end.Reason += " "
 		}
 		end.Reason += note
+	}
+	if stopReason == "" && errors.Is(werr, exec.ErrWaitDelay) {
+		addNote(leftProgramWords(r.goos))
 	}
 	if err := ru.tree.close(stopReason == ""); err != nil {
 		r.logf("Couldn't release run %s's processes (%q): %v", ru.id, ru.action, err)
