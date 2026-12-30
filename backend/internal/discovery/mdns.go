@@ -266,7 +266,10 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 	for processAnswer() {
 	}
 
-	// Some responders put everything in the Additional section.
+	// The port and address of what the Answer section names usually come in the Additional section (RFC 6763
+	// section 12.1). The Authority section comes between the two, and the parser reads a section only when it has
+	// passed the one before it.
+	_ = p.SkipAllAuthorities()
 	processAdditional := func() bool {
 		hdr, err := p.AdditionalHeader()
 		if err != nil {
