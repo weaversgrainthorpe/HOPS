@@ -451,6 +451,50 @@ func TestRunsEndedRunKeptThenReplaced(t *testing.T) {
 	}
 }
 
+// followSignedIn opens a run's stream with the session's cookie and hands over what it gets, line by line; closed when
+// the stream ends.
+func (g *helperRig) followSignedIn(runID string) <-chan string {
+	g.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	g.t.Cleanup(cancel)
+	req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+runID+"/events", nil)
+	req.Header.Set("Cookie", "hops_session="+g.session)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	g.t.Cleanup(func() { resp.Body.Close() })
+	if resp.StatusCode != 200 {
+		g.t.Fatalf("stream answered %d", resp.StatusCode)
+	}
+	lines := make(chan string, 1000)
+	go func() {
+		defer close(lines)
+		for sc := bufio.NewScanner(resp.Body); sc.Scan(); {
+			lines <- sc.Text()
+		}
+	}()
+	return lines
+}
+
+// untilLine reads lines until one holds want: false when the stream ended first.
+func (g *helperRig) untilLine(lines <-chan string, want string) bool {
+	g.t.Helper()
+	for {
+		select {
+		case l, on := <-lines:
+			if !on {
+				return false
+			}
+			if strings.Contains(l, want) {
+				return true
+			}
+		case <-time.After(5 * time.Second):
+			g.t.Fatalf("neither %q nor the stream's end after 5 seconds", want)
+		}
+	}
+}
+
 // following waits until the viewer that closes on (readSSE) follows its run live: HOPS answers a viewer only once it
 // follows.
 func (g *helperRig) following(on <-chan struct{}) {
@@ -460,6 +504,79 @@ func (g *helperRig) following(on <-chan struct{}) {
 	case <-time.After(5 * time.Second):
 		g.t.Fatal("the viewer isn't following the run after 5 seconds")
 	}
+}
+
+// R37-1: a sign-in that has ended ends what it had open. A browser that follows a run while signed in is asked about again
+// at every heartbeat, as a new stream is: after the sign-in ended, a signed-in-only tile's output stops and the stream
+// closes, and a run visitors may see goes on, as a visitor's.
+func TestAnOpenStreamEndsWithItsSignIn(t *testing.T) {
+	g, f := linked(t)
+	old := sseHeartbeat
+	sseHeartbeat = 50 * time.Millisecond
+	t.Cleanup(func() { sseHeartbeat = old })
+	secret, open := scriptTile("secret", f.id), scriptTile("open", f.id)
+	secret["signedInOnly"] = true
+	g.putTiles(secret, open)
+
+	say := func(run string, seq uint64, line string) {
+		f.events(helpers.ReportEvent{RunID: run, Seq: seq, Kind: "out", Line: line})
+	}
+
+	secretRun, _ := runIDOf(t, g.startRun(true, "secret"))
+	f.next()
+	openRun, _ := runIDOf(t, g.startRun(true, "open"))
+	f.next()
+	onSecret, onOpen := g.followSignedIn(secretRun), g.followSignedIn(openRun)
+	say(secretRun, 1, "signed in")
+	say(openRun, 1, "signed in")
+	if !g.untilLine(onSecret, "signed in") || !g.untilLine(onOpen, "signed in") || !g.untilLine(onSecret, ": ping") {
+		t.Fatal("a stream opened signed in ended while the sign-in was good")
+	}
+
+	if w := g.admin("POST", "/api/auth/logout", ""); w.Code != 200 {
+		t.Fatalf("sign out: %d %s", w.Code, w.Body)
+	}
+	// Within a heartbeat or 2 the stream is closed: 40 more are waited for, so the line below comes after them.
+	for range 40 {
+		if !g.untilLine(onSecret, ": ping") {
+			break
+		}
+	}
+	say(secretRun, 2, "after the sign-in ended")
+	say(openRun, 2, "for visitors")
+	if g.untilLine(onSecret, "after the sign-in ended") {
+		t.Error("a signed-in-only tile's output was sent to a browser that is no longer signed in")
+	}
+	if !g.untilLine(onOpen, "for visitors") {
+		t.Error("the stream of a run visitors may see ended with the sign-in")
+	}
+	// Asking again: the answer the page already knows as a sign-in that ended.
+	g.wantCode(g.anon("GET", "/api/runs/"+secretRun+"/events", ""), http.StatusUnauthorized, "sign-in-needed", "")
+}
+
+// The sign-in of an open stream can't be checked (HOPS can't read its database): the stream ends, whoever may see the run,
+// and asking again says why.
+func TestAnOpenStreamEndsWhenItsSignInCantBeChecked(t *testing.T) {
+	g, f := linked(t)
+	old := sseHeartbeat
+	sseHeartbeat = 50 * time.Millisecond
+	t.Cleanup(func() { sseHeartbeat = old })
+	g.putTiles(scriptTile("open", f.id))
+	id, _ := runIDOf(t, g.startRun(true, "open"))
+	f.next()
+	lines := g.followSignedIn(id)
+	if !g.untilLine(lines, ": ping") {
+		t.Fatal("the stream ended while the sign-in was good")
+	}
+	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; g.untilLine(lines, ": ping"); n++ {
+		if n == 40 {
+			t.Fatal("the stream goes on though its sign-in can't be checked")
+		}
+	}
+	g.wantCode(g.admin("GET", "/api/runs/"+id+"/events", ""), http.StatusServiceUnavailable, "sign-in-unreadable", "")
 }
 
 func TestRunsSignedInStopNeedsCSRF(t *testing.T) {

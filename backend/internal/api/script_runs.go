@@ -424,7 +424,8 @@ func sessionDependent(w http.ResponseWriter) {
 // after Last-Event-ID (a trimmed event first if lines were dropped that the
 // caller hasn't had), then live events, then the end, which closes the
 // stream. A viewer that falls behind is picked up again from its last
-// event, so it never holds the broker up.
+// event, so it never holds the broker up. A stream opened signed in is
+// checked again at each heartbeat.
 func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id string) {
 	by, ok := r.runCaller(w, req)
 	if !ok || !r.runReachable(w, id, by) {
@@ -500,6 +501,21 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 					_ = rc.Flush()
 				}
 			case <-heartbeat.C:
+				// The sign-in this stream was opened with, asked about again as for a new stream (R17): when it has
+				// ended, the stream goes on only as a visitor's would, so a signed-in-only tile's ends here and asking
+				// again gets "sign-in-needed". HOPS can't read its sign-ins: it ends (fails closed; asking again says why).
+				if by.SignedIn {
+					signedIn, err := r.adminState(req)
+					if err != nil {
+						slog.Error("script run stream: can't check the sign-in; the stream ends", "component", "helpers", "error", err)
+						cancel()
+						return
+					}
+					if !signedIn {
+						by.SignedIn = false
+						break live
+					}
+				}
 				// The dashboard became Admin only (or went) while a viewer follows its run: the stream
 				// ends, and asking again gets the made-up run's answer (Task 93).
 				if !by.SignedIn && !r.runStillVisible(id) {
