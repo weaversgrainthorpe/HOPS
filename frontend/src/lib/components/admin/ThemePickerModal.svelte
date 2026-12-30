@@ -235,13 +235,21 @@
     onClose();
   }
 
+  // An arrow key moves the focus with the choice, as the browser's own radio buttons do.
+  let modeGroup = $state<HTMLElement>();
+  let presetGroup = $state<HTMLElement>();
+  const focusChoice = (group: HTMLElement | undefined, index: number) => group?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
+
   // Keyboard navigation for mode grid (1 column layout)
   const handleModeKeydown = createGridKeyboardHandler(
     () => modes.findIndex(m => m.id === selectedMode),
     {
       columns: 1,
       itemCount: modes.length,
-      onSelect: (index) => choose(modes[index].id, selectedPreset)
+      onSelect: (index) => {
+        choose(modes[index].id, selectedPreset);
+        focusChoice(modeGroup, index);
+      }
     }
   );
 
@@ -251,7 +259,10 @@
     {
       columns: 2,
       itemCount: themePresets.length,
-      onSelect: (index) => choose(selectedMode, themePresets[index].id)
+      onSelect: (index) => {
+        choose(selectedMode, themePresets[index].id);
+        focusChoice(presetGroup, index);
+      }
     }
   );
 </script>
@@ -263,6 +274,7 @@
           class="mode-grid"
           role="radiogroup"
           aria-labelledby="mode-label"
+          bind:this={modeGroup}
           onkeydown={handleModeKeydown}
           tabindex="-1"
         >
@@ -294,6 +306,7 @@
           class="preset-grid"
           role="radiogroup"
           aria-labelledby="preset-label"
+          bind:this={presetGroup}
           onkeydown={handlePresetKeydown}
           tabindex="-1"
         >

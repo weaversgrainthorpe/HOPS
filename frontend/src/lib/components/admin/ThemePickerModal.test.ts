@@ -100,6 +100,29 @@ describe('Theme settings: preview as you click', () => {
   });
 });
 
+// As in every other set of choices in HOPS (the browser's own radio buttons): an arrow key moves the focus with the
+// choice, so Enter or Space keeps what was just chosen.
+describe('Theme settings: the arrow keys', () => {
+  const radio = (name: RegExp) => screen.getByRole('radio', { name });
+  for (const [what, from, key, to] of [
+    ['Brightness mode', /^Dark/, 'ArrowDown', /^Light/],
+    ['Brightness mode, round the end', /^Dark/, 'ArrowUp', /^Auto/],
+    ['Theme preset', /^Default/, 'ArrowRight', /^Metallic/],
+    ['Theme preset, to the last', /^Default/, 'End', /^Forest/]
+  ] as const) {
+    it(`${what}: ${key} moves the focus to the one it chooses`, async () => {
+      open();
+      radio(from).focus();
+      await fireEvent.keyDown(radio(from), { key });
+      expect(radio(to).getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(radio(to));
+      // Enter presses the button that has the focus: the choice stays.
+      await fireEvent.click(document.activeElement!);
+      expect(radio(to).getAttribute('aria-checked')).toBe('true');
+    });
+  }
+});
+
 describe('Theme settings: Clear history', () => {
   it('asks first (Cancel of the dialog can\'t bring the history back), and Cancel keeps it', async () => {
     setRecentOn(true);
