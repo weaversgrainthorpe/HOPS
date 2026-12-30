@@ -499,7 +499,11 @@
     let nowTiles = false;
     for (let i = 0; i < left.length; i++) {
       if (heldScan !== ofScan) return; // another scan's rows are on show now
-      if (await change(left[i], { choice: choiceOf(left[i]) }, '', true)) continue;
+      const sent = choiceOf(left[i]);
+      if (await change(left[i], { choice: sent }, '', true)) {
+        if (choiceOf(left[i]) !== sent) i--; // ticked or unticked again meanwhile: this row once more, as it is now
+        continue;
+      }
       const e = lastChangeError;
       if (httpStatusOf(e) === 409) {
         nowTiles = true;

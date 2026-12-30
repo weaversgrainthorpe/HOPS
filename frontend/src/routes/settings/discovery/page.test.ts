@@ -198,6 +198,45 @@ describe('discovery results', () => {
     error.mockRestore();
   });
 
+  /** HOPS answering each change only when let: the choices sent, in order, and `answer` lets the next `n` through. */
+  function heldAnswers() {
+    const waiting: (() => void)[] = [];
+    m.setResult.mockImplementation((id: number, body: Parameters<typeof rowAsChanged>[1]) =>
+      new Promise((res, rej) => waiting.push(() => { try { res(rowAsChanged(id, body)); } catch (e) { rej(e); } })));
+    const answer = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+        waiting.shift()!();
+      }
+    };
+    const answerAll = async () => {
+      for (let quiet = 0; quiet < 3; ) {
+        if (waiting.length) { waiting.shift()!(); quiet = 0; } else quiet++;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    };
+    return { answer, answerAll };
+  }
+  const rowsOf = (n: number, over: Partial<ShownResult>) => latestScan({ results: Array.from({ length: n }, (_, i) => result(i + 1, `http://10.0.1.${i + 1}/`, over)) });
+
+  it.each([
+    ['4 results nobody ticked, ticked and unticked at once: HOPS holds none as ticked', 'low', false, 'ticked'],
+    ['4 likely results, unticked and ticked at once: HOPS holds none as unticked', 'high', true, 'ignored']
+  ] as const)('Tick all clicked again while its ticks are being saved: %s (R32-1)', async (_, confidence, shown, wrong) => {
+    serve(rowsOf(4, { confidence }));
+    const { answerAll } = heldAnswers();
+    const { container } = render(Page);
+    const asShown = { 1: shown, 2: shown, 3: shown, 4: shown };
+    await waitFor(() => expect(ticks(container)).toEqual(asShown));
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await fireEvent.click(all);
+    expect(ticks(container)).toEqual(asShown);
+    await answerAll();
+    expect(held.map((r) => r.choice)).not.toContain(wrong);
+    expect(ticks(container)).toEqual(asShown);
+  });
+
   it('a row ticked or ignored before keeps it; an Added row is read-only, never ticked', async () => {
     serve(latestScan({
       results: [
