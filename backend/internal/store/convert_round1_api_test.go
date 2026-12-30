@@ -44,13 +44,13 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 		}
 	}
 	// A wording change reaches an old listing: the same stored fact, worded again, follows the words.
-	c := Change{Kind: ChangeHidden, Place: Place{Kind: KindNote, Name: "N", Dashboard: "D", Tab: "T"}, Field: "pin", Reason: reasonPinnedOnly, Old: "round"}
+	c := Change{Kind: ChangeHidden, Place: Place{Kind: KindNote, Name: "N", Dashboard: "D", Tab: "T"}, Field: "iconOpacity", Reason: reasonNoIconToShow, Old: 0.5}
 	stored, _ := json.Marshal(c)
 	var back Change
 	if err := json.Unmarshal(stored, &back); err != nil {
 		t.Fatal(err)
 	}
-	if back.Words() != c.Words() || !strings.Contains(back.Words(), `Dashboard "D", tab "T": the note "N" had its pin saved, though it never showed`) {
+	if back.Words() != c.Words() || !strings.Contains(back.Words(), `Dashboard "D", tab "T": the note "N" had its icon opacity saved, though it never showed`) {
 		t.Fatalf("%q", back.Words())
 	}
 }

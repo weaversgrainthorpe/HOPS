@@ -1770,45 +1770,19 @@ func (c *converter) link(x *rd) *Link {
 	return l
 }
 
+// noteTile reads a note's look, which no released HOPS had, as the built-in Sample writes it: a pinned note's pin and a
+// taped note's tape. No file HOPS made holds any other setting of a note's look: x.done lists it.
 func (c *converter) noteTile(x *rd) *Note {
-	n := &Note{Shape: x.choice("shape", "note_tiles", "shape"), Pin: x.choice("pin", "note_tiles", "pin"),
-		PinColor: x.colour("pinColor"), PinMetal: x.choice("pinMetal", "note_tiles", "pin_metal"),
-		PinAt: x.choice("notePinAt", "note_tiles", "pin_place"), Droop: x.flag("noteDroop", false),
-		Tape: x.choice("tape", "note_tiles", "tape"), Tail: x.choice("noteTail", "note_tiles", "tail"),
-		Fold: x.choice("noteFold", "note_tiles", "fold")}
-	// The note's shape goes with each hidden value (New), so the words can say what the note is.
-	hide := func(field, reason string, v any) {
-		ch := x.change(ChangeHidden, field)
-		ch.Reason, ch.Old, ch.New = reason, fact(v), n.Shape
-		x.c.note(ch)
-	}
-	drop := func(field, reason string, v *string) {
-		if *v != "" {
-			hide(field, reason, *v)
-			*v = ""
+	n := &Note{Shape: x.choice("shape", "note_tiles", "shape")}
+	switch n.Shape {
+	case "pinned":
+		n.Pin, n.PinColor = x.choice("pin", "note_tiles", "pin"), x.colour("pinColor")
+		n.PinAt = x.choice("notePinAt", "note_tiles", "pin_place")
+		if n.PinAt == "left" || n.PinAt == "right" {
+			n.Droop = x.flag("noteDroop", false)
 		}
-	}
-	if n.Shape != "pinned" {
-		drop("pin", reasonPinnedOnly, &n.Pin)
-		drop("pinColor", reasonPinnedOnly, &n.PinColor)
-		drop("pinMetal", reasonPinnedOnly, &n.PinMetal)
-		drop("notePinAt", reasonPinnedOnly, &n.PinAt)
-		if n.Droop {
-			hide("noteDroop", reasonPinnedOnly, true)
-			n.Droop = false
-		}
-	} else if n.Droop && n.PinAt != "left" && n.PinAt != "right" {
-		x.hidden("noteDroop", reasonDroopCentre, true)
-		n.Droop = false
-	}
-	if n.Shape != "taped" {
-		drop("tape", reasonTapedOnly, &n.Tape)
-	}
-	if n.Shape != "speech" && n.Shape != "thought" {
-		drop("noteTail", reasonBubbleOnly, &n.Tail)
-	}
-	if n.Shape != "sticky" {
-		drop("noteFold", reasonStickyOnly, &n.Fold)
+	case "taped":
+		n.Tape = x.choice("tape", "note_tiles", "tape")
 	}
 	return n
 }

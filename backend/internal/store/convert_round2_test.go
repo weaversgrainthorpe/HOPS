@@ -73,14 +73,10 @@ func TestRound2SizesAsData(t *testing.T) {
 	}
 }
 
-// R2-5: a hidden note value says what the note is; a colour background's colour is "its colour".
-func TestRound2NoteShapeAndColourWords(t *testing.T) {
-	got := mustConvert(t, doc3(t, `{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "sticky", "pin": "round",
-		"placement": {"x": 0, "y": 0, "w": 4, "h": 4}}`, `"background": {"type": "color", "value": "#ABC"}`), nil)
-	if w := wordsFor(t, got, "n", "pin"); !strings.Contains(w, "only a pinned note has a pin, and this note is a sticky note") {
-		t.Errorf("%q", w)
-	}
-	noChangeFor(t, got, "d") // its colour, in capitals, looks the same: not listed (Task 5.B1b, S1)
+// R2-5: a colour background's colour, in capitals, looks the same: not listed (Task 5.B1b, S1).
+func TestRound2ColourInCapitalsIsNotListed(t *testing.T) {
+	got := mustConvert(t, doc3(t, "", `"background": {"type": "color", "value": "#ABC"}`), nil)
+	noChangeFor(t, got, "d")
 }
 
 // R2-6: a refusal about the whole data doesn't name "the data" as a place inside a sentence about it.

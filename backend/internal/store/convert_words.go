@@ -335,11 +335,6 @@ const (
 	reasonSeeThrough       = "colour-see-through"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
-	reasonPinnedOnly       = "pinned-only"
-	reasonDroopCentre      = "droop-centre"
-	reasonTapedOnly        = "taped-only"
-	reasonBubbleOnly       = "bubble-only"
-	reasonStickyOnly       = "sticky-only"
 	reasonWentWithColour   = "went-with-colour"
 	// What shows now (pictures removed).
 	reasonGenericIcon    = "generic-icon"
@@ -396,11 +391,6 @@ var changeReasonWords = map[string]string{
 	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
 	reasonNotSlideshow:     "only a slideshow moves from background to background",
 	reasonNoPictureChosen:  "it had no background chosen",
-	reasonPinnedOnly:       "only a pinned note has a pin",
-	reasonDroopCentre:      "a note droops only when its pin is at the left or the right",
-	reasonTapedOnly:        "only a taped note has tape",
-	reasonBubbleOnly:       "only a speech or thought bubble has a tail",
-	reasonStickyOnly:       "only a sticky note has a fold",
 	reasonWentWithColour:   "it went with the old colour background, which couldn't be used",
 	reasonGenericIcon:      "HOPS now shows its plain icon",
 	reasonBehind:           "it now shows what's behind it",
@@ -423,8 +413,8 @@ var fieldWords = map[string]string{
 	"noIcon": `its "No icon" switch`, "url": "its address", "awayUrl": "its away address", "openMode": "its way of opening",
 	"statusCheck": "its status check", "enabled": "its status check switch",
 	"shape": "its shape", "pin": "its pin",
-	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
-	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "display": "its open or closed setting",
+	"pinColor": "its pin's colour", "notePinAt": "its pin's place", "noteDroop": "its droop",
+	"tape": "its tape", "display": "its open or closed setting",
 	"contentSize": "its contents size", "tabPosition": "its tab position",
 	"minimisedIcon": "its closed look", "showTitle": `its "Show title" switch`, "statusChecksEnabled": `its "Status checks" setting`,
 	"maxTiles": "its most tiles per page", "cols": "its most tiles across a page", "rows": "its most tiles down a page",
@@ -680,9 +670,6 @@ func WordsFor(c Change) string {
 		what = "its colour"
 	}
 	reason := changeReasonWords[c.Reason]
-	if s, isShape := c.New.(string); c.Kind == ChangeHidden && isShape && c.Place.Kind == KindNote && noteHides[c.Reason] {
-		reason += ", and this note is " + noteWords[s]
-	}
 	switch c.Kind {
 	case ChangeHidden:
 		if reason != "" {
@@ -1281,9 +1268,6 @@ func iconNow(c Change) string {
 	}
 	return thingAlone(c.Place) + " " + lostIconNow(c.Place.Kind, false)
 }
-
-// noteHides are the reasons a note's own shape hides a value.
-var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, reasonBubbleOnly: true, reasonStickyOnly: true}
 
 // refShort is a picture reference as the words can show it: a picture's own data never (only "a
 // picture kept inside the data"), anything else shortened.

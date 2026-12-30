@@ -53,3 +53,27 @@ func TestConvertKnowsNoSizingOfAFoldersTiles(t *testing.T) {
 		t.Errorf("size for new tiles %q", d.NewItemSize)
 	}
 }
+
+// A note's looks: the built-in Sample has a pinned note (its pin's colour and place, its droop) and a taped one, so
+// those are read for the shape that shows them; no file HOPS made holds anything else of them.
+func TestConvertKnowsOnlyTheSamplesNoteLooks(t *testing.T) {
+	note := func(id, x, extra string) string {
+		return `{"id": "` + id + `", "kind": "tile", "type": "note", "name": "` + id + `", ` + extra + `, "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
+	}
+	doc := doc3(t, note("p", "0", `"shape": "pinned", "pin": "round", "pinColor": "#112233", "notePinAt": "left", "noteDroop": true, "pinMetal": "brass", "tape": "corners"`)+", "+
+		note("s", "8", `"shape": "speech", "noteTail": "left", "pin": "round", "pinColor": "#112233", "notePinAt": "left", "noteDroop": true`)+", "+
+		note("k", "16", `"shape": "sticky", "noteFold": "left"`)+", "+
+		note("m", "24", `"shape": "pinned", "noteDroop": true`), "")
+	got := wantUnknown(t, doc, "p", "pinMetal", "tape")
+	wantUnknown(t, doc, "s", "noteTail", "pin", "pinColor", "notePinAt", "noteDroop")
+	wantUnknown(t, doc, "k", "noteFold")
+	wantUnknown(t, doc, "m", "noteDroop")
+	if n := itemOf(t, got, "p").Note; n.Pin != "round" || n.PinColor != "#112233" || n.PinAt != "left" || !n.Droop || n.PinMetal != "" || n.Tape != "" {
+		t.Errorf("the pinned note: %+v", n)
+	}
+	for _, id := range []string{"s", "k", "m"} {
+		if n := itemOf(t, got, id).Note; n.Pin != "" || n.PinColor != "" || n.PinAt != "" || n.Droop || n.Tail != "" || n.Fold != "" {
+			t.Errorf("%s: %+v", id, n)
+		}
+	}
+}

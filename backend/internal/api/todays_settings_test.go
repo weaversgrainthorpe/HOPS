@@ -28,6 +28,7 @@ func putTodaysSettings(t *testing.T, db *sql.DB, doc configdoc.Obj) {
 				todaysSettings(it, n)
 			}
 		})
+		store.DropHidden(d) // as the save does first
 		if _, err := store.SaveDashboard(t.Context(), db, d, was); err != nil {
 			t.Fatalf("test set-up: saving %s: %v", id, err)
 		}
@@ -49,10 +50,13 @@ func todaysSettings(it *store.Item, n configdoc.Obj) {
 			it.Script.StopAfterMinutes = &minutes
 		}
 	}
+	if it.Note != nil {
+		it.Note.Pin, it.Note.PinColor, it.Note.PinMetal = text("pin"), text("pinColor"), text("pinMetal")
+		it.Note.PinAt, it.Note.Tape, it.Note.Tail, it.Note.Fold = text("notePinAt"), text("tape"), text("noteTail"), text("noteFold")
+		it.Note.Droop = n["noteDroop"] == true
+	}
 	if it.Folder != nil {
-		if it.Folder.ItemSizing = text("itemSizing"); it.Folder.ItemSizing == "own" && len(it.Folder.Items) > 0 {
-			it.Folder.ContentSize = "" // as a save leaves it: each tile keeps its own size
-		}
+		it.Folder.ItemSizing = text("itemSizing")
 	}
 	if sc, _ := n["statusCheck"].(configdoc.Obj); it.Link != nil && it.Link.StatusCheck {
 		if f, ok := sc["timeoutSeconds"].(float64); ok {

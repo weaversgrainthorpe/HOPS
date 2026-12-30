@@ -216,7 +216,7 @@ func TestConvertHiddenValues(t *testing.T) {
 		link("a", "0", "")+", "+
 			link("b", "40", `"noIcon": true, "iconBgColor": "#112233", "iconOpacity": 0.5`)+", "+
 			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
-			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech", "pin": "round", "noteTail": "left",
+			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech",
 			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
 		`"header": {"leftText": "Hi", "showLeft": false, "centerTitle": "Mine", "showCenter": false}`), nil)
 	d := dash(t, got)
@@ -225,7 +225,7 @@ func TestConvertHiddenValues(t *testing.T) {
 	}
 	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},
 		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
-		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
+		{"f", "maxTiles", "only a folder inside a folder"},
 		{"n", "noIcon", "a note shows its icon"},
 		// No icon keeps no icon look (Task 5.A3c, owner 2026-12-20).
 		{"b", "iconBgColor", `"No icon" was on`}, {"b", "iconOpacity", `"No icon" was on`}} {
@@ -234,7 +234,7 @@ func TestConvertHiddenValues(t *testing.T) {
 			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
 		}
 	}
-	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" || n.Note.Pin != "" || n.Note.Tail != "left" {
+	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" {
 		t.Fatalf("note: icon %q %+v", n.Icon, n.Note)
 	}
 	if b := itemOf(t, got, "b"); b.Icon != "none" || b.IconBgColor != "" || b.IconOpacity != nil {
