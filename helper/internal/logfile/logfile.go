@@ -1,6 +1,6 @@
-// Package logfile is the helper's own log, helper.log in its config
-// folder: always written, however the helper was started (at login, by the
-// installer, by hand), and capped in size. When a write would take it past
+// Package logfile is the helper's own log, helper.log in its state
+// folder: always written, however the helper was started (as this computer
+// starts, by the installer, by hand), and capped in size. When a write would take it past
 // the cap, helper.log becomes helper.log.1 (replacing the older one) and a
 // new helper.log starts, so the two together stay under twice the cap.
 package logfile

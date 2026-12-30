@@ -819,7 +819,6 @@ func saveRepair(sys Sys, goos string, lay layout, hops, id, secret string) error
 	return sys.SecureSettingsFile(lay.Settings, gid)
 }
 
-// sentence ends msg with a full stop.
 // sentenceError is a worded message that still wraps its cause.
 type sentenceError struct {
 	msg string
@@ -829,6 +828,7 @@ type sentenceError struct {
 func (e *sentenceError) Error() string { return e.msg }
 func (e *sentenceError) Unwrap() error { return e.err }
 
+// sentence ends msg with a full stop.
 func sentence(msg string) string {
 	if strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "?") {
 		return msg

@@ -110,7 +110,7 @@ func List(folder, goos string) Listing {
 			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonOthersCanChange})
 			continue
 		}
-		name := nameOf(file)
+		name := NameOf(file)
 		cands = append(cands, candidate{file, name})
 		byName[nameKey(name, goos)]++
 	}
@@ -205,11 +205,9 @@ func OSErrText(err error) string {
 
 func ext(file string) string { return strings.ToLower(filepath.Ext(file)) }
 
-// nameOf is the file name without its extension.
-// NameOf is the action name a file in the folder would have.
-func NameOf(file string) string { return nameOf(file) }
-
-func nameOf(file string) string {
+// NameOf is the action name a file in the folder would have: its name without
+// the extension.
+func NameOf(file string) string {
 	if e := filepath.Ext(file); e != "" && e != file {
 		return strings.TrimSuffix(file, e)
 	}
