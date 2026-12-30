@@ -27,6 +27,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -682,6 +683,33 @@ func TestBackupsTablesDamagedCopyIsListedDownloadedAndDeleted(t *testing.T) {
 	}
 	if code, _ := send(t, h, http.MethodDelete, "/api/backups/damaged-copy?name="+name, nil, session, csrf); code != http.StatusNotFound {
 		t.Fatalf("delete again: %d", code)
+	}
+}
+
+// Task 9.02 (A02-3): a cleaned copy HOPS couldn't make is never answered as the damage (409, which offers the copy with
+// its secrets), and a data folder it can't look in never as a copy that has gone (404).
+func TestADamagedCopyHOPSCouldntMakeOrLookForIsSaidSo(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	const name = "hops.db.damaged-2026-11-25_05-00-00"
+	dir := t.TempDir()
+	for _, f := range []string{name, "backups"} { // a file where the backups folder should be
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("not a database"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const check = " Check that HOPS can use its data folder " + plainerr.DataFolderWhere
+	for _, c := range []struct{ what, dataDir, method, want string }{
+		{"no folder to make it in", dir, http.MethodGet, "HOPS couldn't make its download file." + check +
+			", then click the down-arrow button (Download) on its row again."},
+		{"can't look", filepath.Join(dir, name), http.MethodGet, "HOPS couldn't look for it in its data folder." + check + ", then reload the page."},
+		{"can't look, Delete", filepath.Join(dir, name), http.MethodDelete, "HOPS couldn't look for it in its data folder." + check + ", then reload the page."},
+	} {
+		r.backups = store.NewBackupService(nil, c.dataDir, nil, nil)
+		code, b := send(t, h, c.method, "/api/backups/damaged-copy?name="+name, nil, session, csrf)
+		if code != http.StatusInternalServerError || b["error"] != c.want {
+			t.Errorf("%s: %d %q, want 500 %q", c.what, code, b["error"], c.want)
+		}
 	}
 }
 

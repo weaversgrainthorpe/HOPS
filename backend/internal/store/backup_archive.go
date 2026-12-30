@@ -129,8 +129,11 @@ type DamagedBackup struct {
 func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.Err.Error() }
 func (e *DamagedBackup) Unwrap() error { return e.Err }
 
-const archiveFailed = "couldn't download the backup: HOPS couldn't make its download file. " +
-	plainerr.DataFolderCheckSentence + ", then click " + dbcheck.DownloadButton + " on its row again"
+const archiveFailed = "couldn't download the backup: " + downloadNotMade
+
+// downloadNotMade: the file a Download on Settings › Backups gives (a backup's, a damaged copy's) couldn't be made.
+const downloadNotMade = "HOPS couldn't make its download file. " + plainerr.DataFolderCheckSentence + ", then click " +
+	dbcheck.DownloadButton + " on its row again"
 
 // The plain words of a download whose backup file is gone, or can't be read.
 const (

@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -42,6 +43,16 @@ type KeptDamagedCopy struct {
 
 // ErrNoDamagedCopy: no damaged copy by that name (or not a damaged copy's name).
 var ErrNoDamagedCopy = errors.New("no such damaged copy")
+
+// damagedCopyNotLookedAt: HOPS couldn't look for a damaged copy, which is never "it is no longer there".
+const damagedCopyNotLookedAt = "HOPS couldn't look for it in its data folder. " + plainerr.DataFolderCheckSentence + ", then reload the page"
+
+// DamageStopsScrub: the damage stops HOPS from taking the sign-ins and secret keys out of a damaged copy. Only then does
+// the page offer the copy as it is; any other failure to make its download is a *Failure.
+type DamageStopsScrub struct{ Err error }
+
+func (e *DamageStopsScrub) Error() string { return "the damage stopped the scrub: " + e.Err.Error() }
+func (e *DamageStopsScrub) Unwrap() error { return e.Err }
 
 var damagedCopyName = regexp.MustCompile(`^(` + regexp.QuoteMeta(liveDBName+backupname.DamagedCopyPrefix) +
 	`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?|` + regexp.QuoteMeta(restoreFailedName) + `)$`)
@@ -106,14 +117,17 @@ func (s *BackupService) DamagedCopyFiles(name string) ([]string, error) {
 		return nil, ErrNoDamagedCopy
 	}
 	p := filepath.Join(s.dataDir, name)
-	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil, ErrNoDamagedCopy
-	}
-	files := []string{p}
-	for _, suf := range copyCompanions(name) {
-		if wi, err := os.Lstat(p + suf); err == nil && wi.Mode().IsRegular() {
-			files = append(files, p+suf)
+	var files []string
+	for _, f := range append([]string{""}, copyCompanions(name)...) {
+		fi, err := os.Lstat(p + f)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, failure(damagedCopyNotLookedAt, "looking for the damaged copy "+name+f, err)
+		}
+		switch {
+		case err == nil && fi.Mode().IsRegular():
+			files = append(files, p+f)
+		case f == "":
+			return nil, ErrNoDamagedCopy
 		}
 	}
 	return files, nil
@@ -136,19 +150,19 @@ func (s *BackupService) DeleteDamagedCopy(name string) error {
 }
 
 // ScrubbedDamagedCopy is a temporary copy of the damaged copy name, scrubbed as every backup is (no sign-ins, no
-// secret keys), and what removes it. An error: the damage stopped the scrub (or a copy failed); the page then
-// offers the copy as it is only after saying what it holds.
+// secret keys), and what removes it. A *DamageStopsScrub: the page then offers the copy as it is, only after saying
+// what it holds. Any other error: HOPS couldn't look for the copy, or make its scrubbed one (no room, say).
 func (s *BackupService) ScrubbedDamagedCopy(ctx context.Context, name string) (string, func(), error) {
 	files, err := s.DamagedCopyFiles(name)
 	if err != nil {
 		return "", nil, err
 	}
 	if err := os.MkdirAll(s.Dir(), 0o700); err != nil {
-		return "", nil, err
+		return "", nil, failure(downloadNotMade, "making the backups folder", err)
 	}
 	work, err := os.MkdirTemp(s.Dir(), archiveTempPrefix+"*.tmp") // swept at the next start (SweepBackupTemps)
 	if err != nil {
-		return "", nil, err
+		return "", nil, failure(downloadNotMade, "making a folder for the damaged copy's scrubbed copy", err)
 	}
 	drop := func() {
 		if err := os.RemoveAll(work); err != nil {
@@ -164,12 +178,25 @@ func (s *BackupService) ScrubbedDamagedCopy(ctx context.Context, name string) (s
 		}
 		if err := copyTo(f, dst); err != nil {
 			drop()
-			return "", nil, err
+			return "", nil, failure(downloadNotMade, "copying the damaged copy", err)
 		}
 	}
 	if _, err := scrubAnyForm(ctx, tmp); err != nil {
 		drop()
-		return "", nil, err
+		return "", nil, scrubStopped(err)
 	}
 	return tmp, drop, nil
+}
+
+// scrubStopped is err, a damaged copy's scrub that failed, as what stopped it: the damage, unless its cause is one the
+// damage can't make (a full disk, a file HOPS may not use, a download the reader stopped).
+func scrubStopped(err error) error {
+	cause := err // a store failure's own words say only the plain part: the cause is read from what it wraps
+	for next := errors.Unwrap(cause); next != nil; next = errors.Unwrap(cause) {
+		cause = next
+	}
+	if plainerr.Cause(cause) != "" || errors.Is(err, context.Canceled) {
+		return failure(downloadNotMade, "scrubbing the damaged copy", cause)
+	}
+	return &DamageStopsScrub{Err: err}
 }

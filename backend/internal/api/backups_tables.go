@@ -1031,14 +1031,19 @@ func (r *Router) handlePendingRestoreTables(w http.ResponseWriter, req *http.Req
 // with raw=1, as it is, after the page has said what it holds), DELETE deletes it.
 func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Request) {
 	name := req.URL.Query().Get("name")
-	gone := func() {
-		writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+	refuse := func(err error) { // the page says which download or delete it was
+		if errors.Is(err, store.ErrNoDamagedCopy) {
+			writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+			return
+		}
+		slog.Error("backups: a damaged copy's download or delete failed", "component", "api", "name", name, "error", err, "detail", storeDetail(err))
+		writeJSONError(w, storePlain(err), http.StatusInternalServerError)
 	}
 	switch req.Method {
 	case http.MethodGet:
 		files, err := r.backups.DamagedCopyFiles(name)
 		if err != nil {
-			gone()
+			refuse(err)
 			return
 		}
 		if req.URL.Query().Get("raw") == "1" {
@@ -1048,8 +1053,9 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		}
 		// One scrub per download: its 409 is the page's "can't scrub" answer, which then asks before ?raw=1.
 		scrubbed, drop, err := r.backups.ScrubbedDamagedCopy(req.Context(), name)
-		if errors.Is(err, store.ErrNoDamagedCopy) {
-			gone()
+		var damage *store.DamageStopsScrub
+		if err != nil && !errors.As(err, &damage) {
+			refuse(err)
 			return
 		}
 		if err != nil {
@@ -1061,8 +1067,9 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		sendZip(w, damagedCopyDownloadName(files[0], false), []string{scrubbed}, name)
 	case http.MethodDelete:
 		if err := r.backups.DeleteDamagedCopy(name); err != nil {
-			if errors.Is(err, store.ErrNoDamagedCopy) {
-				gone()
+			var fl *store.Failure
+			if errors.Is(err, store.ErrNoDamagedCopy) || errors.As(err, &fl) {
+				refuse(err)
 				return
 			}
 			writePlainError(w, http.StatusInternalServerError, "Couldn't delete the damaged copy", err)
