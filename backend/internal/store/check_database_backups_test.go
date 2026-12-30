@@ -66,8 +66,8 @@ func TestABackupWithNoRoomToUnpackItSaysSo(t *testing.T) {
 	}{
 		{syscall.ENOSPC, noRoom},
 		{errors.New("There is not enough space on the disk."), noRoom},
-		{errors.New("disk quota exceeded"), noRoom},
-		{errors.New("input/output error"), "HOPS couldn't read or unpack its file (" + plainerr.LogsHaveReason + ")"},
+		{syscall.EDQUOT, noRoom},
+		{syscall.EIO, "HOPS couldn't read or unpack its file (" + plainerr.LogsHaveReason + ")"},
 	} {
 		err := unpackFailed(&fs.PathError{Op: "write", Path: "backup.db", Err: c.why})
 		if got := backupCheckWhy(err); got != c.want {
