@@ -174,6 +174,46 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 }
 
+// A dashboard whose only chosen picture is a background, in a category of yours whose icon is one you uploaded, and
+// where no tab, folder or tile has an icon: the category's icon is in the file too, so the file can be imported
+// (whole-code check, A03-2: it was named but never written, and the import refused the file as damaged).
+func TestImportRoundTripOfABackgroundCategorysIconAlone(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("snowflake"), Name: "Snowflake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := AddCategory(ctx, db, BackgroundCategories, "Holidays", icon.Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: jpegBytes("beach"), Name: "Beach", Category: cat.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, db, &Dashboard{ID: "d", Name: "Home", Path: "/home", Background: &Background{Kind: BackgroundPicture, Picture: pic.Ref},
+		Tabs: []*Tab{{ID: "t", Name: "Main", Items: []*Item{}}}}, 0)
+	out, err := ExportFile(ctx, db, p, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Missing) != 0 {
+		t.Fatalf("missing from the file: %+v", out.Missing)
+	}
+
+	db2, p2 := created(t), newPictures(t)
+	got := importFile(t, db2, p2, fileBytes(t, out.File))
+	if !slices.Equal(got.BackgroundCategories.Added, []string{"Holidays"}) || !slices.Equal(got.Icons.Added, []string{"Snowflake"}) {
+		t.Fatalf("categories added %v, icons added %v, want Holidays with its icon Snowflake", got.BackgroundCategories.Added, got.Icons.Added)
+	}
+	var name, sha string
+	if err := db2.QueryRow(`SELECT ic.name, ic.picture_sha256 FROM background_categories c JOIN icons ic ON ic.id = c.icon_id
+WHERE c.name = 'Holidays'`).Scan(&name, &sha); err != nil || name != "Snowflake" || sha != entryNamed(t, out.File.Icons, icon.Ref).Picture {
+		t.Fatalf("Holidays has the icon %q (%s, %v), want Snowflake with its own picture", name, sha, err)
+	}
+}
+
 func sorted(s []string) []string {
 	out := slices.Clone(s)
 	slices.Sort(out)

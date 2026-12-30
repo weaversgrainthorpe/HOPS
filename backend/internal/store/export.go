@@ -154,9 +154,10 @@ func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportSco
 			return nil, err
 		}
 	}
-	// Icons: those the dashboards use, then any a category in the file has, until no new one appears (a category's
-	// icon is in a category too).
-	todo := sortedIDs(icons)
+	// Icons: those the dashboards use and those of the backgrounds' categories, then any a category in the file has,
+	// until no new one appears (a category's icon is in a category too).
+	todo := append(sortedIDs(icons), x.newIcons...)
+	x.newIcons = nil
 	for len(todo) > 0 {
 		id := todo[0]
 		todo = todo[1:]
