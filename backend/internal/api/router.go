@@ -941,6 +941,22 @@ func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// repeatingReads are the addresses HOPS's pages read again and again from a timer of their own, for as long as a page
+// is open or something runs. A page that starts to repeat another read adds it here.
+var repeatingReads = map[string]bool{
+	"/api/version":              true, // every page, every 30 s: is HOPS there?
+	"/api/status":               true, // the tiles' status dots, every 30 s
+	"/api/runs":                 true, // what remote script tiles are running
+	"/api/runs/computers":       true, // whether those tiles' computers are connected
+	"/api/helpers":              true, // Settings › HOPS helpers
+	"/api/logs":                 true, // Settings › Logs
+	"/api/discovery/scan":       true, // Settings › Discovery, while a scan runs
+	"/api/backups/check":        true, // Settings › Database, while a check runs
+	"/api/dead-links/check-all": true, // Dead links, while a check runs
+	"/api/version/latest":       true, // About HOPS, while HOPS asks for the latest version
+	"/api/health":               true, // a page waiting for HOPS to restart
+}
+
 // loggingMiddleware logs all HTTP requests
 func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 	// Static file extensions to skip logging
@@ -959,23 +975,10 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, req)
-		// The Logs page's own reads (every 5 s with auto-refresh) are logged
-		// at debug, so they don't push the lines it shows out of the buffer.
 		level := slog.LevelInfo
-		if path == "/api/logs" && req.Method == http.MethodGet {
-			level = slog.LevelDebug
-		}
-		// A helper reports run output up to ten times a second per run:
-		// debug, so it doesn't flood the Logs page (failures are logged
-		// by the handler itself).
-		if path == "/api/helpers/report" && sw.status < 400 {
-			level = slog.LevelDebug
-		}
-		// Every page showing a dashboard with remote script tiles asks what is
-		// running there every few seconds: debug, like the Logs page's reads.
-		// The same pages ask whether the tiles' computers are connected (the
-		// tiles' dots) every 15 s.
-		if (path == "/api/runs" || path == "/api/runs/computers") && req.Method == http.MethodGet && sw.status < 400 {
+		// Debug, so they don't push what matters out of Settings › Logs: the reads pages repeat by themselves, and a
+		// helper's reports of a run's output (up to 10 a second for each run). One that failed stays at Info.
+		if sw.status < 400 && (req.Method == http.MethodGet && repeatingReads[path] || path == "/api/helpers/report") {
 			level = slog.LevelDebug
 		}
 		slog.Log(req.Context(), level, "http request",
