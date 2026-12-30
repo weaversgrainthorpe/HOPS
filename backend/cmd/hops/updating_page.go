@@ -39,12 +39,13 @@ func startPageAddr(cfg *config.Config) (addr string, where store.StartPageWhere,
 
 // startListenAddr is where HOPS will listen on this start: the port and Listen on saved in the data it starts on
 // (store.SavedListen, by the rule HOPS's own server reads them with; the staged file's when a restore is staged, as
-// HOPS then starts on it: it holds where HOPS listened when Restore was clicked, StageRestore), --host deciding the host when given (listenAddr, as openListener). Read
+// HOPS then starts on it: it holds where HOPS listened when Restore was clicked, StageRestore; never one an earlier
+// start undid, restoreswap.StateUndone), --host deciding the host when given (listenAddr, as openListener). Read
 // through a private copy, changing nothing in the data folder. When the data can't be read, the last address HOPS
 // listened on, else HOPS's default port, and why (never silent; owner's controller, 2026-12-06).
 func startListenAddr(cfg *config.Config) (addr string, where store.StartPageWhere, why string) {
 	data := store.LiveDBPath(cfg.DataDir)
-	if pending := restoreswap.PendingRestorePath(data); exists(pending) {
+	if pending := restoreswap.PendingRestorePath(data); exists(pending) && !restoreswap.JournalSays(data, restoreswap.StateUndone) {
 		data = pending
 	}
 	var port int

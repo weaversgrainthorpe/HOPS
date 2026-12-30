@@ -82,11 +82,12 @@ const (
 // slowStepAhead names the start-up step ahead that can take noticeable time, "" when none (a normal start never
 // shows the "HOPS is updating" page): a restore staged on Settings › Backups (an older backup is converted first,
 // and fetches its pictures from other addresses), data in an older form (converted, with the same fetches), or
-// data a different release last ran (its safety backup first; Task 199). Read only, changing nothing: data it
+// data a different release last ran (its safety backup first; Task 199). A restore an earlier start undid, whose file
+// couldn't be set aside, isn't one that waits (restoreswap.StateUndone). Read only, changing nothing: data it
 // can't read is "" (the start then refuses at once, on the "can't start safely" page).
 func slowStepAhead(ctx context.Context, dir, running string) string {
 	live := store.LiveDBPath(dir)
-	if exists(restoreswap.PendingRestorePath(live)) {
+	if exists(restoreswap.PendingRestorePath(live)) && !restoreswap.JournalSays(live, restoreswap.StateUndone) {
 		return stepRestore
 	}
 	if !exists(live) {

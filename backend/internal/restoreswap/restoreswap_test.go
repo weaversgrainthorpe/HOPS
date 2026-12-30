@@ -640,34 +640,111 @@ func saveSomething(t *testing.T, dbPath string) {
 	db.Close()
 }
 
-// A restore HOPS undid is never applied by a later start (A20-1): while the staged file can be neither set aside nor
-// deleted the journal is kept, so each start undoes the restore again, and it is said (JournalLeft).
+// A restore HOPS undid is never applied by a later start (A20-1, R20-1): while the staged file can be neither set aside
+// nor deleted the journal is kept and says "undone", so each start only tries again to set it aside. That the data is as
+// it was before the restore is told once, by the start that undid it (R20-6): later starts say only that the file is
+// still there (JournalLeft), and nothing once it has gone.
 func TestAnUndoneRestoreThatCantBeSetAsideIsNeverAppliedLater(t *testing.T) {
+	for name, undone := range map[string]func(t *testing.T, dbPath string) RestoreResult{
+		"an interrupted restore undone at a start": func(t *testing.T, dbPath string) RestoreResult {
+			res, err := recoverAndApply(dbPath)
+			if err != nil || res.Outcome != OutcomeUndone {
+				t.Fatalf("the start that undid it: %+v, %v", res, err)
+			}
+			return res
+		},
+		"a restore that couldn't be put in place": func(t *testing.T, dbPath string) RestoreResult {
+			res, err := recoverAndApply(dbPath)
+			var nu *StagedNotUsable
+			if !errors.As(err, &nu) || nu.SetAsideErr == nil {
+				t.Fatalf("the start that undid it: %+v, %v", res, err)
+			}
+			return res
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			if strings.HasPrefix(name, "an interrupted") {
+				crashAfter = func(step string) bool { return step == "aside-shm" }
+				recoverAndApply(dbPath)
+				crashAfter = nil
+			}
+			letGo := stuckFor(t, PendingRestorePath(dbPath))
+			if res := undone(t, dbPath); !strings.Contains(res.JournalLeft, "held open") {
+				t.Errorf("the restore that couldn't be set aside isn't said: %+v", res)
+			}
+			saveSomething(t, dbPath)
+			res, err := recoverAndApply(dbPath) // still held open
+			if err != nil || res.Outcome != OutcomeNone || !strings.Contains(res.JournalLeft, "held open") {
+				t.Fatalf("the next start: %+v, %v; want no news but the file still there", res, err)
+			}
+			if !JournalSays(dbPath, StateUndone) {
+				t.Error("the journal doesn't say the restore was undone")
+			}
+			letGo()
+			res, err = recoverAndApply(dbPath)
+			if v := configValue(t, dbPath); err != nil || res != (RestoreResult{}) || !strings.Contains(v, "saved-since") {
+				t.Fatalf("the start after it could be moved: %+v, %v, on the data %s; want the undone restore left out, no news, "+
+					"and what was saved since kept", res, err, v)
+			}
+			for _, p := range []string{PendingRestorePath(dbPath), RestoreJournalPath(dbPath)} {
+				if _, err := os.Stat(p); !os.IsNotExist(err) {
+					t.Errorf("%s is still there once it could be moved", p)
+				}
+			}
+			if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
+				t.Error("the undone restore wasn't set aside")
+			}
+		})
+	}
+}
+
+// Neither the staged file nor the journal can be changed: the journal still says "moving", which means the same to the
+// next start, so the restore is undone again and never applied (R20-1).
+func TestAnUndoneRestoreThatCantBeNotedIsUndoneAgain(t *testing.T) {
 	dbPath := restoreFixture(t)
-	crashAfter = func(step string) bool { return step == "aside-shm" }
-	recoverAndApply(dbPath)
-	crashAfter = nil
 	letGo := stuckFor(t, PendingRestorePath(dbPath))
-	res, err := recoverAndApply(dbPath)
-	if err != nil || res.Outcome != OutcomeUndone {
+	crashAfter = func(step string) bool {
+		if step == "journal" { // the journal is written; from here on it can't be written again
+			os.Mkdir(RestoreJournalTempPath(dbPath), 0o700)
+		}
+		return false
+	}
+	if res, err := recoverAndApply(dbPath); err == nil || !strings.Contains(res.JournalLeft, "held open") {
 		t.Fatalf("the start that undid it: %+v, %v", res, err)
 	}
-	if !strings.Contains(res.JournalLeft, "held open") {
-		t.Errorf("the restore that couldn't be set aside isn't said: %+v", res)
+	crashAfter = nil
+	saveSomething(t, dbPath)
+	letGo()
+	res, err := recoverAndApply(dbPath)
+	if v := configValue(t, dbPath); err != nil || res.Outcome != OutcomeUndone || !strings.Contains(v, "saved-since") {
+		t.Fatalf("the next start: %+v, %v, on the data %s; want it undone again and what was saved since kept", res, err, v)
+	}
+}
+
+// The journal says "undone" and can't be deleted once the staged file has gone: it is said while it lasts, with no news
+// of a restore, and goes when it can (R20-6).
+func TestAnUndoneJournalThatCantBeDeletedIsOnlySaidToBeLeft(t *testing.T) {
+	dbPath := restoreFixture(t)
+	letGo := stuckFor(t, PendingRestorePath(dbPath))
+	if _, err := recoverAndApply(dbPath); err == nil {
+		t.Fatal("the restore was put in place")
 	}
 	saveSomething(t, dbPath)
 	letGo()
-	res, err = recoverAndApply(dbPath)
-	if v := configValue(t, dbPath); err != nil || res.Outcome != OutcomeUndone || !strings.Contains(v, "saved-since") {
-		t.Fatalf("the next start: %+v, %v, on the data %s; want the undone restore left out and what was saved since kept", res, err, v)
-	}
-	for _, p := range []string{PendingRestorePath(dbPath), RestoreJournalPath(dbPath)} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("%s is still there once it could be moved", p)
+	letGo = stuckFor(t, RestoreJournalPath(dbPath))
+	for range 2 { // the start that sets the file aside, and the one after it
+		res, err := recoverAndApply(dbPath)
+		if err != nil || res.Outcome != OutcomeNone || !strings.Contains(res.JournalLeft, "held open") {
+			t.Fatalf("%+v, %v; want only the journal still there said", res, err)
 		}
 	}
-	if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
-		t.Error("the undone restore wasn't set aside")
+	letGo()
+	if res, err := recoverAndApply(dbPath); err != nil || res != (RestoreResult{}) || JournalSays(dbPath, StateUndone) {
+		t.Fatalf("once it can be deleted: %+v, %v", res, err)
+	}
+	if v := configValue(t, dbPath); !strings.Contains(v, "saved-since") {
+		t.Fatalf("data %s", v)
 	}
 }
 
