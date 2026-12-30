@@ -90,8 +90,15 @@ func TestDeleteCategoryMovesItsUses(t *testing.T) {
 	before := dump(t, db)
 	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, "")
 	refusedWith(t, err, "it has 2 icons. Choose where they go")
+	// How many, so the page can ask where they go (Task 9.30, A30-1); no other refusal says it holds anything.
+	if n := err.(*Refused).InCategory; n != 2 {
+		t.Fatalf("the refusal says %d are in it; want 2", n)
+	}
 	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, mine.Ref)
 	refusedWith(t, err, "not the one you are deleting")
+	if n := err.(*Refused).InCategory; n != 0 {
+		t.Fatalf("moving to itself says %d are in it", n)
+	}
 	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, "no-such-one")
 	refusedWith(t, err, "isn't there any more")
 	if dump(t, db) != before {

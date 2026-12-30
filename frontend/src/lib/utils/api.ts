@@ -205,16 +205,15 @@ export class MigrationFailedError extends Error {
 }
 
 /**
- * 409 from DELETE /api/icon-categories/{id} or /api/backgrounds/categories/{id} (the old code's): it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
+ * 409 from a category's DELETE (an icon, background or Discovery category): things are in it (CategoryNotEmpty, as HOPS
+ * sends it), so the page asks where they go. `count` is how many.
  */
 export class CategoryNotEmptyError extends Error {
   count: number;
-  iconCount: number;
   constructor(message: string, count: number) {
     super(message);
     this.name = 'CategoryNotEmptyError';
     this.count = count;
-    this.iconCount = count;
   }
 }
 
@@ -381,11 +380,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(parsedBody.places as unknown[]).every(isIconUse)) throw new Error(PLACES_UNREADABLE);
         throw new PictureInUseError(serverMsg || 'It is in use.', parsedBody.places as UsePlace[]);
       }
-      if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
-      }
-      if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
+      if (response.status === 409 && typeof parsedBody?.inCategory === 'number') {
+        throw new CategoryNotEmptyError(serverMsg, parsedBody.inCategory);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
@@ -1511,7 +1507,7 @@ export async function editPictureCategory(kind: PictureKind, ref: string, change
   sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(change) })) as PictureChanged);
 }
 
-/** DELETE: one of your categories; what is in it moves to `moveTo` (refused, in words, when it holds any and none is given). */
+/** DELETE: one of your categories; what is in it moves to `moveTo` (refused, CategoryNotEmptyError, when it holds any and none is given). */
 export async function deletePictureCategory(kind: PictureKind, ref: string, moveTo = ''): Promise<CategoryDeleted> {
   const q = moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '';
   return sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}${q}`, { method: 'DELETE' })) as CategoryDeleted);
@@ -1988,7 +1984,7 @@ export async function updateDiscoveryCategory(ref: string, change: CategoryChang
 
 /**
  * DELETE …/{ref}: one of your categories; what uses it (detectors and the latest scan's results) moves to `moveTo`
- * (refused, in words, when anything uses it and none is given).
+ * (refused, CategoryNotEmptyError, when anything uses it and none is given).
  */
 export async function deleteDiscoveryCategory(ref: string, opts: { moveTo?: string } = {}): Promise<CategoryDeleted> {
   const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';

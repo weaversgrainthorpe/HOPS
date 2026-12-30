@@ -70,6 +70,13 @@ type CategoryDeleted struct {
 	Warning string `json:"warning,omitempty"`
 }
 
+// CategoryNotEmpty is a category's delete refused (409) because things are in it and no category to move them to was
+// given: why, in words, and how many, so the page asks where they go. The icon, background and Discovery categories'.
+type CategoryNotEmpty struct {
+	Error      string `json:"error"`
+	InCategory int    `json:"inCategory"`
+}
+
 // PictureChanged is Edit…'s answer, and a category's: done, and what the admin must also be told.
 type PictureChanged struct {
 	OK bool `json:"ok"`

@@ -41,13 +41,13 @@ func (r *Router) pictureStore() *store.Pictures {
 	return store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
 }
 
-// pictureError is a store error as the answer: a refusal in its plain words (400), anything else a plain failure
+// pictureError is a store error as the answer: a refusal in its plain words (writeRefused), anything else a plain failure
 // (500). The technical words go to the log only (R4).
 func pictureError(w http.ResponseWriter, err error, what string) {
 	var refused *store.Refused
 	if errors.As(err, &refused) {
 		slog.Info("a picture change was refused", "component", "pictures", "detail", refused.Detail())
-		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		writeRefused(w, refused)
 		return
 	}
 	var failure *store.Failure
@@ -57,6 +57,18 @@ func pictureError(w http.ResponseWriter, err error, what string) {
 		return
 	}
 	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, plainerr.ReloadAgain, err)
+}
+
+// writeRefused answers a refusal in its plain words: 400, or 409 with how many for a category's delete that must first
+// be told where what is in it goes (the icon, background and Discovery categories').
+func writeRefused(w http.ResponseWriter, refused *store.Refused) {
+	if refused.InCategory == 0 {
+		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	writeJSONBody(w, store.CategoryNotEmpty{Error: sentence(refused.Plain()), InCategory: refused.InCategory})
 }
 
 // replaceWords is what Replace picture or Replace background does, after "Couldn't": a background is never a "picture"

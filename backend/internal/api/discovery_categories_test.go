@@ -235,7 +235,7 @@ func TestADiscoveryCategoryInUseIsCountedAndItsUsesMovedOnDelete(t *testing.T) {
 		t.Fatalf("Lab's uses: %v", uses)
 	}
 	code, out = c.do(http.MethodDelete, dcItem(lab), nil)
-	if code != http.StatusBadRequest || !strings.Contains(errText(out), "it has 1 detector and 2 scan results. Choose where they go, then delete the category") {
+	if code != http.StatusConflict || out["inCategory"] != float64(3) || !strings.Contains(errText(out), "it has 1 detector and 2 scan results. Choose where they go, then delete the category") {
 		t.Fatalf("Delete in use: %d %v", code, out)
 	}
 	if code, out := c.do(http.MethodDelete, dcItem(lab)+"?moveTo="+url.QueryEscape(lab), nil); code != http.StatusBadRequest ||

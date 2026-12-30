@@ -24,6 +24,9 @@ type Refused struct {
 	// Conflict: the request no longer fits what is stored here (an import's choice that clashes with a dashboard
 	// here, or a dashboard changed since the file was checked); answered as HOPS answers every such clash (409).
 	Conflict bool
+	// InCategory: for a category's delete refused because things are in it, how many, so the page can ask where they go
+	// (CategoryNotEmpty); 0 for any other refusal.
+	InCategory int
 }
 
 func (r *Refused) Plain() string  { return r.What }

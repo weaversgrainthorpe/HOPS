@@ -297,14 +297,15 @@ func TestTablesIconCategories(t *testing.T) {
 	if code, b := send(t, h, http.MethodPut, "/api/icons/mdi:account", map[string]any{"category": ref}, session, csrf); code != http.StatusOK {
 		t.Fatalf("move into it: %d %v", code, b)
 	}
-	if code, b := send(t, h, http.MethodDelete, "/api/icon-categories/"+ref, nil, session, csrf); code != http.StatusBadRequest {
+	// A category with something in it: 409 with how many, so the page asks where they go (Task 9.30, A30-1).
+	if code, b := send(t, h, http.MethodDelete, "/api/icon-categories/"+ref, nil, session, csrf); code != http.StatusConflict || b["inCategory"] != float64(1) {
 		t.Fatalf("delete with something in it, nowhere to move: %d %v", code, b)
 	}
 	code, del := send(t, h, http.MethodDelete, "/api/icon-categories/"+ref+"?moveTo=media", nil, session, csrf)
 	if code != http.StatusOK || del["moved"] != float64(1) {
 		t.Fatalf("delete moving: %d %v", code, del)
 	}
-	if code, b := send(t, h, http.MethodDelete, "/api/icon-categories/media", nil, session, csrf); code != http.StatusBadRequest {
+	if code, b := send(t, h, http.MethodDelete, "/api/icon-categories/media", nil, session, csrf); code != http.StatusBadRequest || b["inCategory"] != nil {
 		t.Fatalf("delete a built-in category: %d %v", code, b)
 	}
 }
