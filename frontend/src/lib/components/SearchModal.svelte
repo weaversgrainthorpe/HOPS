@@ -202,6 +202,7 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
+    if (e.isComposing) return; // the key belongs to the word being composed, as in dialogKeys
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();

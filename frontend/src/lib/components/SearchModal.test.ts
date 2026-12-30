@@ -309,6 +309,17 @@ describe('SearchModal open vs show', () => {
     said.mockRestore();
   });
 
+  it('Enter and Escape that end a word being composed (Japanese, Chinese) open and close nothing', async () => {
+    const onClose = vi.fn();
+    render(SearchModal, { onClose });
+    await tick();
+    await type('deep');
+    await key({ key: 'Enter', isComposing: true });
+    await key({ key: 'Escape', isComposing: true });
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('Shift+Enter shows it: tab, folder chain and tile in the reveal request', async () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
