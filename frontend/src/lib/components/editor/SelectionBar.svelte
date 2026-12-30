@@ -639,8 +639,8 @@
     outline: none;
   }
   .mi:focus-visible {
-    /* --accent-solid: --accent can be a gradient, which a box-shadow can't use. */
-    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    /* The accent is under 3:1 on this fill in some themes. */
+    box-shadow: inset 0 0 0 2px var(--text-primary);
   }
   /* Touch screens: 24px buttons for a finger, still inside the same 28px row (2px above, 2px below
      for a thinner scrollbar). */

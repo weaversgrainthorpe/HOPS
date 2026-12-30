@@ -1365,7 +1365,7 @@
     background: var(--bg-tertiary);
   }
   .menu button:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--text-primary); /* the accent is under 3:1 on this fill in some themes */
     outline-offset: -2px;
   }
   .menu .t {

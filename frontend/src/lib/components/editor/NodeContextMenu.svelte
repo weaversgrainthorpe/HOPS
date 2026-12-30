@@ -623,7 +623,8 @@
     outline: none;
   }
   .item:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    /* The accent is under 3:1 on this fill in some themes. */
+    box-shadow: inset 0 0 0 2px var(--text-primary);
   }
   .item:disabled,
   .item[aria-disabled='true'] {

@@ -65,7 +65,12 @@ const CHOSEN: [file: string, selector: string][] = [
 /** Rings drawn inside a row that has a fill of its own, where --accent-solid is lost: each takes a colour seen on it. */
 const ON_A_FILL: [file: string, selector: string, colour: string][] = [
   // The chosen row's fill is --accent-solid itself: the ring is the colour of its text.
-  ['lib/components/editor/DestinationTree.svelte', '.row.sel:focus-visible', '--on-accent']
+  ['lib/components/editor/DestinationTree.svelte', '.row.sel:focus-visible', '--on-accent'],
+  // A raised row (--bg-tertiary): --accent-solid is under 3:1 on it in Default dark and Forest dark.
+  ['lib/components/admin/IconEditModal.svelte', '.suggestions li.active', '--text-primary'],
+  ['lib/components/editor/NodeContextMenu.svelte', '.item:focus-visible', '--text-primary'],
+  ['lib/components/editor/SelectionBar.svelte', '.mi:focus-visible', '--text-primary'],
+  ['routes/settings/helpers/+page.svelte', '.menu button:focus-visible', '--text-primary']
 ];
 
 describe('the keyboard focus ring is seen on every theme', () => {
