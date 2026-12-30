@@ -3,7 +3,8 @@
    * Settings › Database › Removed pictures (Task 195, owner 2026-11-27): when old data arrives (the first
    * start after an update or a restore, or an import), HOPS tries once to copy each icon or background
    * picture at a web address on another site into HOPS (once more, at the next start, only if
-   * an update didn't finish). Those it couldn't copy were removed; each pass that found any is one list here, kept until the admin deletes it (never
+   * an update didn't finish). Those it couldn't copy were removed, and so were pictures of the admin's own whose file was
+   * missing or couldn't be used; each pass that found any is one list here, kept until the admin deletes it (never
    * replaced by a newer one): when it ran and what brought it, then each picture's old address (with any
    * password or key taken out), why, and where it was used (THE places list: Locate, and Edit… for a tile).
    * The model is the earlier "Not copied into HOPS yet" list (address, why, places), without Retry.
@@ -25,7 +26,7 @@
   import { downloadBlob } from '#lib/utils/download.ts';
   import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
   import { paginate, readPageSize } from '#lib/utils/pager.ts';
-  import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName, DAMAGED_LIST } from '#lib/pictures/removedPictures.ts';
+  import { eventWords, summaryLine, afterRemoval, placesOf, removedText, removedCsv, removedFileName, DAMAGED_LIST } from '#lib/pictures/removedPictures.ts';
 
   const LIST_KEY = 'settings-removed-pictures';
 
@@ -95,9 +96,9 @@
   HOPS shows only its own copy of a picture. When older data arrives (the first start after an update or a restore, or an
   import), HOPS tries once to copy each icon or background at a web address on another site into HOPS. Only if an update
   didn't finish does it try once more, at the next start. After that it never tries again by itself. The ones it
-  couldn't copy were removed, and are listed here with why and where they were used, until you delete the
-  list. Where an icon was removed, a tile shows HOPS's plain icon, and a folder, tab or category has no icon; where a
-  background was removed, what's behind it shows. To use a picture again, copy it in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
+  couldn't copy were removed, and so was any picture of yours whose file was missing or couldn't be used. All of them are
+  listed here with why and where they were used, until you delete the list. Where an icon was removed, a tile shows HOPS's plain icon, and a folder, tab or category has no icon; where a
+  background was removed, what's behind it shows. To use a picture again, upload it or copy it in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
   then choose it.
 </p>
 
@@ -111,8 +112,7 @@
   <div class:stale-data={!!loadError} data-testid="removed-pictures">
     {#if records.length === 0}
       <EmptyState data-state="none">
-        No removed pictures yet. A picture at a web address on another site that HOPS couldn't copy in, when older data arrived,
-        is listed here.
+        No removed pictures yet. A picture HOPS couldn't keep, when older data arrived, is listed here.
       </EmptyState>
     {/if}
     {#each records as rec (rec.id)}
@@ -135,7 +135,7 @@
             {#each shown.items as row, i (`${rec.id}:${shown.start + i}`)}
               <li data-removed-row data-reason={row.reason}>
                 <span class="removed-url">{row.address}</span>
-                <span class="muted small">{row.picture === 'background' ? 'Background' : 'Icon'} removed: {row.why}. {nowShows(row)}</span>
+                <span class="muted small">{row.picture === 'background' ? 'Background' : 'Icon'} removed: {row.why}. {afterRemoval(row)}</span>
                 {#if placesOf(row).length}
                   <span class="muted small">Where it was used:</span>
                   <UsagePlaces indent={false} places={placesOf(row)} placesLabel={`Where ${row.address} was used`} onplacechanged={load} />

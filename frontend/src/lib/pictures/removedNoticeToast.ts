@@ -50,9 +50,12 @@ function save(): void {
 	}
 }
 
-/** The words of the short message (the notice in Settings says the rest). */
+/**
+ * The words of the short message: the notice's own (the notice in Settings says the rest). Never "from other sites":
+ * a picture file of the admin's own that was gone or damaged is on the list too.
+ */
 export const REMOVED_TOAST_TEXT =
-	"HOPS removed pictures from other sites that it couldn't copy in. See which, where they were used and why on Settings › Database › Removed pictures.";
+	"Some pictures couldn't be kept. See which, where they were used and why on Settings › Database › Removed pictures.";
 
 /** Whether this page last saw the admin signed in (a real sign-out is signed in → signed out, once checked). */
 let wasSignedIn = false;

@@ -91,7 +91,7 @@ async function dismissRemovedPictures(page: Page) {
   expect(r.ok()).toBeTruthy();
   const notices: Notice[] = (await r.json()).notices ?? [];
   if (!notices.some((n) => n.picturesRemoved === true)) return;
-  const message = page.locator('.toast', { hasText: "HOPS removed pictures from other sites that it couldn't copy in" });
+  const message = page.locator('.toast', { hasText: "Some pictures couldn't be kept" });
   await message.getByRole('button', { name: 'Dismiss' }).click();
   await expect(message).toHaveCount(0);
 }

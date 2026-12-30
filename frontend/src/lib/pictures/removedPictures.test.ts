@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
+import { eventWords, summaryLine, afterRemoval, placesOf, removedText, removedCsv, removedFileName } from './removedPictures';
 import type { RemovedRecord } from '#lib/utils/api.ts';
 import { setHopsTimeZone } from '#lib/utils/dateTime.ts';
 
@@ -56,17 +56,20 @@ describe('removed pictures', () => {
 		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
 	});
 
-	// Task 6.1, R5-2: with no icon chosen a tile shows the plain icon, and a folder, tab or category none.
-	it('says what the places show now, by what they are', () => {
+	// Task 6.1, R5-2: with no icon chosen a tile shows the plain icon, and a folder, tab or category none. Task 9.39
+	// (A39-3): said as what the removal did; the list can't know what a place shows today (another may be chosen since).
+	it('says what the removal left its places with, by what they are, never what they show today', () => {
 		const at = (kind: string) => ({ place: 'x', now: { kind, id: 'x', name: 'X', dashboardId: 'd1', dashboard: 'Home' } });
-		const both = "Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.";
-		const icon = (uses: { place: string }[]) => nowShows({ address: 'x', picture: 'icon', uses });
-		expect(icon([at('folder'), at('tab')])).toBe('What used it has no icon now.');
-		expect(icon([at('icon-category')])).toBe('What used it has no icon now.');
+		const both = "Tiles that used it got HOPS's plain icon, and anything else that did was left with no icon.";
+		const icon = (uses: { place: string }[]) => afterRemoval({ address: 'x', picture: 'icon', uses });
+		expect(icon([at('folder'), at('tab')])).toBe('What used it was left with no icon.');
+		expect(icon([at('icon-category')])).toBe('What used it was left with no icon.');
 		expect(icon([at('tile')])).toBe(both);
 		expect(icon([at('folder'), { place: 'the tile "Router" on the "Main" tab' }])).toBe(both);
 		expect(icon([])).toBe(both);
-		expect(nowShows({ address: 'x', picture: 'background', uses: [at('tab')] })).toBe("It shows what's behind it now.");
+		expect(afterRemoval({ address: 'x', picture: 'background', uses: [at('tab')] })).toBe(
+			"What's behind it showed instead; a slideshow went on with its other backgrounds."
+		);
 	});
 
 	it('places: the shared ones, from where it was used', () => {
@@ -115,8 +118,20 @@ describe('removed pictures', () => {
 		expect(t).toContain('1. Icon: https://192.0.2.10/logo.png');
 		expect(t).toContain("   Why: The site said this picture isn't there");
 		expect(t).toContain('   Where it was used: "Plex" (Home › Media)');
-		expect(t).toContain("   Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.");
+		expect(t).toContain("   Tiles that used it got HOPS's plain icon, and anything else that did was left with no icon.");
 		expect(removedText([], 'X')).toContain('No removed pictures.');
+	});
+
+	// Task 9.39 (A39-2): a picture file of the admin's own that is gone or damaged is listed too; no other site was asked.
+	it("the text file's heading never says HOPS couldn't copy them in: some were the admin's own", () => {
+		expect(removedText([rec], 'X').split('\n')[0]).toBe("HOPS: pictures that couldn't be kept. Fetched at X.");
+	});
+
+	// Task 9.39 (A39-14): a deleted place's name holds its own quotes.
+	it('a place deleted since is named without quotes round quotes, in both files', () => {
+		const gone = { ...rec, rows: [{ ...rec.rows[0], uses: [{ dashboard: 'Home', place: 'tab "Main" › tile "Plex"' }] }] };
+		expect(removedText([gone], 'X')).toContain('   Where it was used: Tab "Main" › tile "Plex" (On the dashboard "Home", named as it was then)\n');
+		expect(removedCsv([gone])).toContain('"Tab ""Main"" › tile ""Plex"" (On the dashboard ""Home"", named as it was then)"');
 	});
 
 	it('the CSV: the same rows, quoted safely, a formula never run by a spreadsheet', () => {
@@ -134,7 +149,7 @@ describe('removed pictures', () => {
 		const damaged = { ...rec, id: 4, at: '2026-07-01T03:15:00Z', damaged: true };
 		setHopsTimeZone('Asia/Kolkata');
 		const t = removedText([late, damaged], '2026-11-27T23:45:00Z').split('\n');
-		expect(t[0]).toBe("HOPS: pictures removed because HOPS couldn't copy them in. Fetched at 2026-11-28T05:15:00.000+05:30.");
+		expect(t[0]).toBe("HOPS: pictures that couldn't be kept. Fetched at 2026-11-28T05:15:00.000+05:30.");
 		expect(t).toContain('When "home.json" was imported, 2026-11-28T05:00:00.000+05:30');
 		setHopsTimeZone('America/New_York');
 		const again = removedText([damaged], '2026-11-28T00:30:00Z').split('\n');
