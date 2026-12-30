@@ -12,8 +12,8 @@ import (
 
 // The Detectors page's list (3.7b step b11): one read of every detector, so the route is a thin handler. HOPS's
 // built-ins are read from HOPS (each shown as your copy when you changed it, with the built-in as it is now
-// beside it for Compare, or Off when you switched it off without changing it), then yours by name. A read that fails is an error, never a shorter list: a list of the
-// built-ins alone would read as "no detectors of yours".
+// beside it for Compare, or Off when you switched it off without changing it), then yours by name. A read that fails
+// is an error, never a shorter list: a list of the built-ins alone would read as "no detectors of yours".
 
 // DetectorsAnswer is the Detectors page's list.
 type DetectorsAnswer struct {

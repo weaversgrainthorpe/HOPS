@@ -7,7 +7,7 @@ import "slices"
 
 // ChangeKinds is every kind of listing line, in one list (batch-2 review W13): the document's (2.1), the old
 // tables' (2.2), the data folder's (2.3) and the upgrade's own (2.4). upgrade_changes.kind's CHECK is made from it,
-// and every kind has words (the words test).
+// and every kind but "folder-colour", which nothing writes any more, has words (the words test).
 //
 // This list and ChangeReasons are fixed since 3.2.0-rc2: a computer that ran it keeps the table's text it made then, and
 // Restore refuses a backup whose text isn't the one HOPS makes (backup_shape.go), so no name is added, removed, moved or

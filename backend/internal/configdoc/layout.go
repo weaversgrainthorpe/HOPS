@@ -184,7 +184,8 @@ func FolderMinCellsOf(folder Obj) (w, h int) {
 	return FolderMinCells(minFolderOf(folder, 0))
 }
 
-// minFolderOf reads document-form folder f into a MinFolder, no deeper than itemsMin looks.
+// minFolderOf reads document-form folder f into a MinFolder, no deeper than itemsMin looks. An item's own size isn't
+// read: no older file has a folder that sizes its items by their own (OwnSizing), the one use of it.
 func minFolderOf(f Obj, depth int) MinFolder {
 	cs, _ := f["contentSize"].(string)
 	m := MinFolder{ContentSize: cs}
@@ -192,8 +193,7 @@ func minFolderOf(f Obj, depth int) MinFolder {
 	kids, _ := content["children"].([]any)
 	for _, k := range kids {
 		km, _ := k.(Obj)
-		sz, _ := km["size"].(string)
-		it := MinItem{Size: sz}
+		it := MinItem{}
 		if km != nil && km["kind"] == "folder" && depth < 64 {
 			if _, ok := km["content"].(Obj); ok {
 				sub := minFolderOf(km, depth+1)
