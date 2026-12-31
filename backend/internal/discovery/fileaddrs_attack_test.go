@@ -179,7 +179,7 @@ func TestEveryLineOfTheSecurityReviewOfAFile(t *testing.T) {
 			t.Errorf("%s: a user name or password gets to %q, want %q: %.900q", l.id, got, l.leaks, where)
 		}
 	}
-	if len(attackLines) < 294 || f.asked < 500 {
+	if len(attackLines) < 294 || f.asked < 200 {
 		t.Errorf("%d lines, %d requests: the table or the stand-in is empty", len(attackLines), f.asked)
 	}
 }
@@ -194,6 +194,31 @@ func TestNothingBeforeAnAtSignLeavesHOPS(t *testing.T) {
 	}
 	if f.asked < 100 {
 		t.Errorf("%d requests: the stand-in is empty", f.asked)
+	}
+}
+
+// Part of one site's address is never opened on another site of the file (Task 9.09, R08-1): a path is one only where a
+// setting names it, never inside an address, nor where it runs on from a word.
+func TestPartOfASitesAddressIsNeverOpenedOnAnother(t *testing.T) {
+	f := newLeakFinder(t)
+	for _, text := range []string{
+		"http://a.lan/login?redirect_uri=/reset/pwd4711\nhttp://b.lan\n", "http://a.lan/route/pwd4711\nhttp://b.lan\n",
+		"http://a.lan/path/pwd4711 http://b.lan\n", "http://a.lan/location/pwd4711\nb.lan\n",
+		"http://a.lan/x?url=/pwd4711\nhttp://b.lan\n", "http://a.lan/x?path=/pwd4711&x=1\nhttp://b.lan\n",
+		`{"url":"http://a.lan/path/pwd4711","u2":"http://b.lan"}`, `{"url":"http://a.lan/x?url=/pwd4711","u2":"http://b.lan"}`,
+		"http://a.lan/x?next=http://a.lan/url/pwd4711\nhttp://b.lan\n", "http://b.lan path/pwd4711\n", "http://b.lan curl/pwd4711\n",
+		"http://a.lan/x?ids=1,2&url=/pwd4711\nhttp://b.lan\n", "http://a.lan/{id}/path/pwd4711?url=/pwd4711\nhttp://b.lan\n",
+		"a.lan/x?url=/pwd4711\nhttp://b.lan\n", "ftp://a.lan/x?path=/pwd4711\nhttp://b.lan\n", "a.lan/route/pwd4711\nhttp://b.lan\n",
+	} {
+		_, _, opened := f.s.checked(t, f.o, text, true, false)
+		if !slices.ContainsFunc(opened, func(r string) bool { return strings.Contains(r, "//b.lan/ ") }) {
+			t.Errorf("%q: b.lan's main page wasn't asked for", text)
+		}
+		for _, r := range opened {
+			if strings.Contains(r, "//b.lan") && hasSecret(r) {
+				t.Errorf("%q: b.lan was asked for %.60q", text, r)
+			}
+		}
 	}
 }
 
@@ -373,10 +398,10 @@ var attackLines = []attackLine{
 	{"B27", "http://nas.lan/api/pwd4711/status\n", "http://nas.lan/api/pwd4711/status", "shown, kept, opened, tile"},
 	{"B28", "http://nas.lan/login%3Fuser=usr&password=pwd\n", "http://nas.lan/login%3Fuser=usr&password=pwd", "shown, kept, opened, tile"},
 	{"B29", "http://nas.lan:5000/webapi/auth.cgi?account=usr&passwd=pwd\n", "http://nas.lan:5000/webapi/auth.cgi", ""},
-	{"B30", "http://nas.lan/path/pwd4711\n", "http://nas.lan/path/pwd4711; path:/pwd4711", "shown, kept, opened, tile"},
+	{"B30", "http://nas.lan/path/pwd4711\n", "http://nas.lan/path/pwd4711", "shown, kept, opened, tile"},
 	{"B31", "http://nas.lan/url/usr/pwd\n", "http://nas.lan/url/usr/pwd", "shown, kept, opened, tile"},
-	{"B32", "http://nas.lan/route/pwd4711\n", "http://nas.lan/route/pwd4711; path:/pwd4711", "shown, kept, opened, tile"},
-	{"B33", "http://nas.lan/x?path=/pwd4711\n", "http://nas.lan/x; path:/pwd4711", ""},
+	{"B32", "http://nas.lan/route/pwd4711\n", "http://nas.lan/route/pwd4711", "shown, kept, opened, tile"},
+	{"B33", "http://nas.lan/x?path=/pwd4711\n", "http://nas.lan/x", ""},
 	{"C34", "curl -u usr:pwd4711 http://nas.lan/\n", "http://nas.lan", ""},
 	{"C35", "curl -u usr.usr:4711 http://nas.lan/\n", "http://nas.lan; usr.usr:4711", "shown, kept, looked up, opened, tile"},
 	{"C36", "curl --user usr:pwd.pwd http://nas.lan/\n", "http://nas.lan; pwd.pwd", "shown, kept, looked up, opened, tile"},
@@ -387,8 +412,8 @@ var attackLines = []attackLine{
 	{"C41", "http://nas.lan usr pwd4711\n", "http://nas.lan", ""},
 	{"C42", "http://nas.lan usr pwd.pwd\n", "http://nas.lan; pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"C43", "http://nas.lan usr /pwd4711\n", "http://nas.lan", ""},
-	{"C44", "http://nas.lan usr path/pwd4711\n", "http://nas.lan; path:/pwd4711", "shown, kept, opened, tile"},
-	{"C45", "http://nas.lan usr curl/pwd4711\n", "http://nas.lan; path:/pwd4711", "shown, kept, opened, tile"},
+	{"C44", "http://nas.lan usr path/pwd4711\n", "http://nas.lan", ""},
+	{"C45", "http://nas.lan usr curl/pwd4711\n", "http://nas.lan", ""},
 	{"C46", "http://nas.lan login usr.usr:4711\n", "http://nas.lan; usr.usr:4711", "shown, kept, looked up, opened, tile"},
 	{"C47", "ssh usr@nas.lan -p 4711\n", "nothing", ""},
 	{"C48", "sshpass -p pwd.pwd ssh usr@nas.lan\n", "not read:an address", ""},
@@ -478,14 +503,14 @@ var attackLines = []attackLine{
 	{"F132", `"` + strings.Repeat("y", fileScanChunk-16) + ` http://usr:4711 pwd" pwd@nas.lan` + "\n", "not read:an address", ""},
 	{"F133", `"` + strings.Repeat("y", fileScanChunk-24) + ` http://usr:4711 pwd" pwd@nas.lan` + "\n", "not read:an address", ""},
 	{"F134", `"` + strings.Repeat("y", fileScanChunk-32) + ` http://usr:4711 pwd" pwd@nas.lan` + "\n", "not read:an address", ""},
-	{"G1", "http://a.lan/route/pwd4711\nhttp://b.lan\n", "http://a.lan/route/pwd4711; http://b.lan; path:/pwd4711", "shown, kept, opened, tile"},
-	{"G2", "http://a.lan/login?redirect_uri=/reset/pwd4711\nhttp://b.lan\n", "http://a.lan/login; http://b.lan; path:/reset/pwd4711", "shown, kept, opened, tile"},
-	{"G3", "https://a.example.com/x?url=/pwd4711\nhttp://b.lan\n", "https://a.example.com/x; http://b.lan; path:/pwd4711", "shown, kept, opened, tile"},
+	{"G1", "http://a.lan/route/pwd4711\nhttp://b.lan\n", "http://a.lan/route/pwd4711; http://b.lan", "shown, kept, opened, tile"},
+	{"G2", "http://a.lan/login?redirect_uri=/reset/pwd4711\nhttp://b.lan\n", "http://a.lan/login; http://b.lan", ""},
+	{"G3", "https://a.example.com/x?url=/pwd4711\nhttp://b.lan\n", "https://a.example.com/x; http://b.lan", ""},
 	{"G4", "<DT><A HREF=\"http://a.lan/route/pwd4711\">A</A>\n<DT><A HREF=\"http://b.lan\">B</A>\n", "http://a.lan/route/pwd4711; http://b.lan", "shown, kept, opened, tile"},
 	{"G5", "http://a.lan/image_path/pwd4711.png\nhttp://b.lan\n", "http://a.lan/image_path/pwd4711.png; http://b.lan", "shown, kept, opened, tile"},
-	{"G6", `{"url":"http://a.lan/path/pwd4711","u2":"http://b.lan"}` + "\n", "http://a.lan/path/pwd4711; http://b.lan; path:/pwd4711", "shown, kept, opened, tile"},
-	{"G7", "# see https://docs.example.com/location/pwd4711\nhttp://b.lan\n", "https://docs.example.com/location/pwd4711; http://b.lan; path:/pwd4711", "shown, kept, opened, tile"},
-	{"G8", "http://a.lan/r?path=/pwd4711&x=1\nhttp://b.lan\n", "http://a.lan/r; http://b.lan; path:/pwd4711", "shown, kept, opened, tile"},
+	{"G6", `{"url":"http://a.lan/path/pwd4711","u2":"http://b.lan"}` + "\n", "http://a.lan/path/pwd4711; http://b.lan", "shown, kept, opened, tile"},
+	{"G7", "# see https://docs.example.com/location/pwd4711\nhttp://b.lan\n", "https://docs.example.com/location/pwd4711; http://b.lan", "shown, kept, opened, tile"},
+	{"G8", "http://a.lan/r?path=/pwd4711&x=1\nhttp://b.lan\n", "http://a.lan/r; http://b.lan", ""},
 	{"X1", `{"url":"http:\/\/nas.lan:5000\/"}` + "\n", "nothing", ""},
 	{"X2", `[{"title":"NAS","url":"http:\/\/nas.lan:5000\/","colour":"#fff"},{"title":"TV","url":"http:\/\/192.168.1.9:8096"}]` + "\n", "nothing", ""},
 	{"X3", "\xff\xfe\x68\x00\x74\x00\x74\x00\x70\x00\x3a\x00\x2f\x00\x2f\x00\x6e\x00\x61\x00\x73\x00\x2e\x00\x6c\x00\x61\x00\x6e\x00\x2f\x00\x0a\x00", "nothing", ""},
