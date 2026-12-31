@@ -13,7 +13,7 @@ function Install-HopsHelper([string]$Folder) {
     $version = {{psq .Version}}
 
     if ($env:OS -ne 'Windows_NT') {
-        Write-Host 'This is the Windows command, and this system has no HOPS helper from it. On Linux, use the Linux command from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
+        Write-Host 'This is the Windows command, and this system has no HOPS helper from it. On Linux or macOS, use their command from HOPS (Settings > HOPS helpers).' -ForegroundColor Red
         return
     }
     $arch = $env:PROCESSOR_ARCHITEW6432
