@@ -1,7 +1,7 @@
 {
   "name": "HOPS — Home Operations Portal System",
   "short_name": "HOPS",
-  "description": "Self-hosted homelab dashboard. GUI-first, single binary, no YAML.",
+  "description": "Your home's start page: dashboards, tabs, folders and tiles, all set up by clicking and dragging. No YAML, no JSON, no files to edit.",
   "start_url": "/",
   "scope": "/",
   "id": "/",
