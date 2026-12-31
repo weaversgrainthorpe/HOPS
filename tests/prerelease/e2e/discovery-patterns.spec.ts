@@ -51,8 +51,9 @@ test('a body pattern that matches every page is refused with the reason and noth
   await modal(page).getByLabel('Page text patterns (one per line)').fill('.*');
   await modal(page).getByRole('button', { name: 'Create' }).click();
   // The server's words for the same rule (one wording, review 3.7b M2).
-  await expect(modal(page).locator('.error')).toHaveText('Couldn\'t save the detector, nothing was changed: ".*" in "Page text patterns" ' +
+  await expect(modal(page).getByRole('alert')).toHaveText('Couldn\'t save the detector, nothing was changed: ".*" in "Page text patterns" ' +
     'matches every page, so it would recognise any site. Make it match something in particular, then save.');
+  await expect(modal(page).getByRole('alert')).toBeInViewport(); // beside Create, wherever the form is scrolled to
   await expect(modal(page)).toBeVisible();
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('tbody.detector').filter({ hasText: name })).toHaveCount(0);
@@ -140,7 +141,7 @@ test.describe('detectors with nothing to match', () => {
     await expect(modal(page).getByText('Site icons')).toHaveCount(0);
     await expect(modal(page).getByRole('button', { name: 'Add site icon' })).toHaveCount(0);
     await modal(page).getByRole('button', { name: 'Create' }).click();
-    await expect(modal(page).locator('.error')).toHaveText("Couldn't save the detector, nothing was changed: add at least one thing to " +
+    await expect(modal(page).getByRole('alert')).toHaveText("Couldn't save the detector, nothing was changed: add at least one thing to " +
       'match: page text, page title, header, pattern or certificate name. Then save.');
     await modal(page).getByRole('button', { name: 'Cancel', exact: true }).last().click();
   });

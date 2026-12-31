@@ -304,14 +304,14 @@
         <p class="hint">A detector that is Off stays in the list but doesn't match during scans.</p>
       </div>
     </div>
-
-    {#if saveError}
-      <p class="field-error" role="alert">{saveError}</p>
-    {/if}
   </div>
 
   {#snippet footer()}
     <div class="footer">
+      <!-- Beside the buttons, as in the tile dialog: the form's own end is mostly out of sight. -->
+      {#if saveError}
+        <p class="field-error save-error" role="alert">{saveError}</p>
+      {/if}
       <ActionButton action="cancel" onclick={onCancel} disabled={saving} />
       <ActionButton action={mode === 'new' ? 'create' : 'save'} onclick={handleSave} busy={saving} />
     </div>
@@ -343,5 +343,6 @@
   fieldset.signatures legend { padding: 0 0.5rem; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
-  .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
+  .footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; width: 100%; }
+  .save-error { flex-basis: 100%; margin: 0; }
 </style>

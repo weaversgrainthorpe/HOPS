@@ -188,11 +188,11 @@
         </div>
       {/if}
     </div>
-    {#if problem}<p class="problem" role="alert" data-testid="promote-problem">{problem}</p>{/if}
     {#if whyNot}<p class="hint" id="promote-why" data-testid="promote-why">{whyNot}</p>{/if}
   </div>
   {#snippet footer()}
     <div class="actions">
+      {#if problem}<p class="field-error save-error" role="alert" data-testid="promote-problem">{problem}</p>{/if}
       <ActionButton action="cancel" onclick={onCancel} disabled={busy} />
       <ActionButton action="add" busy={busy} disabled={!target} title={whyNot || undefined} aria-describedby={whyNot ? 'promote-why' : undefined} onclick={submit} />
     </div>
@@ -200,7 +200,6 @@
 </Modal>
 
 <style>
-  .problem { margin: 0 0 0.5rem; color: var(--color-error-text); font-size: var(--font-small); }
   .body { display: flex; flex-direction: column; gap: 0.75rem; }
   .where { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
   .where legend { margin-bottom: 0.25rem; }
@@ -214,5 +213,6 @@
     border: 1px solid var(--border); border-radius: 999px; font-size: var(--font-tiny);
   }
   .chip .n { color: var(--text-secondary); }
-  .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; width: 100%; }
+  .save-error { flex-basis: 100%; margin: 0; }
 </style>

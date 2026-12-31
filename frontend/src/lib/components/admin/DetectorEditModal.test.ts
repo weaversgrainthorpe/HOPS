@@ -67,6 +67,8 @@ describe('the detector dialog', () => {
     const said = refusals()[0];
     expect(said.classList.contains('field-error')).toBe(true);
     expect(said.textContent?.trim()).not.toBe('');
+    // Beside Create, as in the tile dialog: the form is longer than the window, and its end is out of sight.
+    expect(said.closest('.modal-footer')).not.toBeNull();
     expect(onSave).not.toHaveBeenCalled();
   });
 });
