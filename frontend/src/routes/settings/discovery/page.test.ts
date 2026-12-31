@@ -1136,7 +1136,7 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.queryByTestId('file-line-public')).toBeNull();
     const notRead = screen.getByTestId('file-line-not-read');
     expect(within(notRead).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Address', 'Why']);
-    expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 name is listed (3 addresses).');
+    expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 line stands for 3 addresses.');
     expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS asked for this name's address but got no answer.");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
     expect(box.textContent).toContain("2 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");

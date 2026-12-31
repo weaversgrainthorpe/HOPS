@@ -209,11 +209,12 @@ export function fileGroupLines(s: Pick<LatestScan, 'file' | 'fileEntries' | 'fil
 
 /**
  * How a group is listed ('' when one line stands for each address). The addresses not read are listed once per name,
- * and one name can stand for several addresses, so that says both counts: "2 names are listed (3 addresses)."
+ * and those left out beside a user name or password as one line, so one line can stand for several addresses: that says
+ * both counts, "2 lines stand for 3 addresses."
  */
 export function groupListedText(n: number | undefined, listed: number): string {
 	if (n === undefined || listed === n) return '';
-	return `${formatCount(listed)} ${listed === 1 ? 'name is' : 'names are'} listed (${addresses(n)}).`;
+	return `${formatCount(listed)} ${listed === 1 ? 'line stands' : 'lines stand'} for ${addresses(n)}.`;
 }
 
 /** The info lines about what a file held besides web addresses (not checked, so not in the count). */
