@@ -1137,7 +1137,7 @@ async function settleSave(afterChoice = false): Promise<boolean> {
     return true;
   }
   if (s && afterChoice) {
-    toast.info('Your changes were already saved up to when you pressed Save; only the later edits were discarded.');
+    toast.info('Your changes were already saved up to when you clicked Save; only the later edits were discarded.');
   }
   return false;
 }

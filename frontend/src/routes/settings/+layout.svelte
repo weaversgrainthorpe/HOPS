@@ -284,7 +284,7 @@
         {:else}
           <ConnectionNotice
             title="Can't reach the HOPS server"
-            detail="Settings can't be changed until HOPS answers. Check that HOPS is running, then press Retry."
+            detail="Settings can't be changed until HOPS answers. Check that HOPS is running, then click Retry."
             onretry={() => backendStatus.check()}
           />
         {/if}
