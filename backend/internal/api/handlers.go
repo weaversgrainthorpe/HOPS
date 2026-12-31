@@ -593,8 +593,7 @@ func (r *Router) setImportWarning(w http.ResponseWriter, size int64, shape []byt
 }
 
 // handleExportConfig is GET /api/config/export: one dashboard (dashboardId=<id>) or every dashboard
-// (scope=dashboards) as the export file, JSON only, made from the tables (exportFromTables). A running HOPS always
-// has the tables open; a router without them (only a test builds one) answers a plain 500, never a panic.
+// (scope=dashboards) as the export file, JSON only, made from the tables (exportFromTables).
 func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -769,9 +768,8 @@ func untitled(name string) string {
 }
 
 // handleImportConfig is POST /api/config/import (and its preview): a HOPS export, a HOPS 2 file, or a Homer, Dashy or
-// Heimdall file, imported into the tables in one transaction (importOnTables, import_tables.go). A router without the
-// tables (only a test builds one) answers a plain 500, never a panic, after the checks every import gets first (HOPS
-// starting, the upload limit, a backup or archive named as such).
+// Heimdall file, imported into the tables in one transaction (importOnTables, import_tables.go), after the checks every
+// import gets first (HOPS starting, the upload limit, a backup or archive named as such).
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)

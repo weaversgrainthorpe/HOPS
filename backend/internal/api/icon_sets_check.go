@@ -79,8 +79,8 @@ func (r *Router) iconSetsNotice() (notice, bool) {
 	}, true
 }
 
-// noticeIconSetCategories is the sticky warning for the built-in icon sets' own categories (Material Design's and
-// Font Awesome's, phase 3.4) that couldn't be read at start: the icon lists then can't filter by them, which is
+// noticeIconSetCategories is the sticky warning for the built-in icon sets' own categories (Material Design's,
+// Font Awesome's and Iconoir's, phase 3.4) that couldn't be read at start: the icon lists then can't filter by them, which is
 // said, never shown as "no categories".
 const noticeIconSetCategories = "icon-set-categories"
 

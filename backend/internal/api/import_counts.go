@@ -15,7 +15,7 @@ var importKinds = map[string]string{
 	"heimdall": "A Heimdall export", "heimdall-sqlite": "A Heimdall database (app.sqlite)",
 }
 
-// importFrom is the import result's lead before what it did: "From a HOPS 3.2 export: ".
+// importFrom is the import result's lead before what it did: "From a HOPS 3.2.0 export: ".
 func importFrom(format string) string {
 	kind := importKinds[format]
 	if kind == "" {
