@@ -3,6 +3,7 @@ package discovery
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
@@ -94,6 +96,13 @@ func (s *standInSites) checked(t *testing.T, o *Orchestrator, text string, names
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return d, slices.Clone(s.looked), slices.Clone(s.opened)
+}
+
+// inUTF16 is text as Windows' Notepad saves it as "Unicode".
+func inUTF16(text string, order binary.ByteOrder) string {
+	var b bytes.Buffer
+	_ = binary.Write(&b, order, utf16.Encode([]rune(text))) // to memory: it can't fail
+	return b.String()
 }
 
 // readsOf is what HOPS reads of a text, in the table's words.
@@ -531,7 +540,10 @@ var attackLines = []attackLine{
 	{"G9", `{"url":"http:\/\/a.lan\/x?url=\/pwd4711","u2":"http:\/\/b.lan","password":"\/pwd"}` + "\n", "http://a.lan/x; http://b.lan", ""},
 	{"X1", `{"url":"http:\/\/nas.lan:5000\/"}` + "\n", "http://nas.lan:5000", ""},
 	{"X2", `[{"title":"NAS","url":"http:\/\/nas.lan:5000\/","colour":"#fff"},{"title":"TV","url":"http:\/\/192.168.1.9:8096"}]` + "\n", "http://nas.lan:5000; http://192.168.1.9:8096", ""},
-	{"X3", "\xff\xfe\x68\x00\x74\x00\x74\x00\x70\x00\x3a\x00\x2f\x00\x2f\x00\x6e\x00\x61\x00\x73\x00\x2e\x00\x6c\x00\x61\x00\x6e\x00\x2f\x00\x0a\x00", "nothing", ""},
+	{"X3", "\xff\xfe\x68\x00\x74\x00\x74\x00\x70\x00\x3a\x00\x2f\x00\x2f\x00\x6e\x00\x61\x00\x73\x00\x2e\x00\x6c\x00\x61\x00\x6e\x00\x2f\x00\x0a\x00", "http://nas.lan", ""},
+	{"X3b", inUTF16("\ufeffTV\r\nhttp://nas.lan:8123/ tv.lan\r\n<Grüße 🎬 https://tv.example.com/a>\r\n", binary.BigEndian), "http://nas.lan:8123; https://tv.example.com/a; tv.lan", ""},
+	{"X3c", inUTF16("\ufeffhttp://usr:4711 pwd@nas.lan\r\npassword: usr.usr\r\n", binary.LittleEndian), "not read:an address", ""},
+	{"X3d", inUTF16("\ufeffname,url,username,password\r\n"+strings.Repeat("NAS,http://nas.lan/,4711,usr.usr\r\n", 5000), binary.LittleEndian), "http://nas.lan; not read:an address", ""},
 	{"X4", "https://photos.example.com/123@N02/ \nhttps://mail.example.com/?authuser=me@example.com\nhttps://www.example.com/maps/@51.5,-0.1,12z\n", "https://www.example.com/maps/@51.5; not read:an address", ""},
 	{"X5", "<DT><A HREF=\"https://mail.example.com/?authuser=me@example.com\">Mail</A>\n<DT><A HREF=\"https://masto.example.com/users/me@example.com\">Masto</A>\n<DT><A HREF=\"https://www.example.com/maps/@51.5,-0.1,12z\">Map</A>\n", `https://mail.example.com; https://www.example.com/maps/@51.5,-0.1,12z; not read:"Masto"`, ""},
 	{"X6", "name,url,username,password\nNAS,https://nas.lan:5001/,admin,x\nTV,tv.lan:8096,a,b\n", "https://nas.lan:5001; not read:an address", ""},
