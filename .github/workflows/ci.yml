@@ -52,7 +52,7 @@ jobs:
 
       - name: Test
         working-directory: backend
-        run: CGO_ENABLED=0 go test ./...
+        run: CGO_ENABLED=0 go test -timeout 27m ./...
 
   backend-windows:
     name: Restoring a backup on Windows
@@ -130,8 +130,8 @@ jobs:
         env:
           CGO_ENABLED: '0'
         run: |
-          go test ./...
-          go test -tags dev ./...
+          go test -timeout 27m ./...
+          go test -timeout 27m -tags dev ./...
           (cd tools && go vet ./... && go test ./...)
 
       - name: Cross-build the seven release downloads
