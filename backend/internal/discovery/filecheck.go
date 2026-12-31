@@ -837,12 +837,16 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, mainRows: map[string]bool{}, pathRows: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
 		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}, rowAddrs: map[string]bool{}}
-	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + len(plan.TurnedOff) + plan.NotRead
+	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + notWebsites(plan.Favourites) + len(plan.TurnedOff) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
 	// A favourite that isn't a website (a bookmarklet, one of the browser's own pages): listed, never opened.
+	// The addresses left out for a possible user name or password: an entry each, so the counts are true; the page
+	// lists them as one, with their number.
 	for _, f := range plan.Favourites {
-		run.sum.NotChecked++
-		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: f.Name, Reason: f.Why, Target: f.Scheme})
+		for range 1 + f.More {
+			run.sum.NotChecked++
+			run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: f.Name, Reason: f.Why, Target: f.Scheme})
+		}
 	}
 	// A site the proxy's settings turn off: listed once, by its names, never opened.
 	for _, n := range plan.TurnedOff {

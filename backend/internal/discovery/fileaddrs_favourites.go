@@ -22,6 +22,8 @@ import (
 // read is listed the same way (Extracted.Favourites).
 type Favourite struct {
 	Name, Why, Scheme string
+	// More: how many further addresses this line stands for (addrSet.leftOut); 0 for every other line.
+	More int
 }
 
 // maxFavouriteTitle: the longest title (in characters) a favourite is listed by; a longer one is "a favourite".

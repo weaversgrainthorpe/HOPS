@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -576,6 +577,9 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	for _, g := range FileGroups {
 		s.FileGroupCounts[g] = 0
 	}
+	// The addresses left out for a possible user name or password have a row each, all named alike: they are listed as
+	// one line, with their number. unnamed is its place, counted from 1.
+	unnamed, leftOut := 0, 0
 	if err := eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
   coalesce(no_site_name, '') FROM scan_file_entries ORDER BY position`, func(sc scanner) error {
@@ -584,12 +588,26 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			&e.Link, &e.NoSiteName); err != nil {
 			return err
 		}
-		e.Words = fileEntryWords(e)
 		s.FileGroupCounts[e.Group]++
+		if e.Address == discovery.UnnamedAddress && e.Reason == scanfacts.FileFavouriteUnreadable {
+			if leftOut++; unnamed > 0 {
+				return nil
+			}
+			unnamed = len(s.FileEntries) + 1
+		} else {
+			e.Words = fileEntryWords(e)
+		}
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
 	}); err != nil {
 		return err
+	}
+	if unnamed > 0 {
+		e := &s.FileEntries[unnamed-1]
+		e.Words = discovery.LeftOutWords(leftOut)
+		if leftOut > 1 {
+			e.Address = counted.Words(leftOut, "address", "addresses")
+		}
 	}
 	// The addresses not read are listed by host name, once each and at most 1,000 of them; how many there were
 	// is the upload's own count.

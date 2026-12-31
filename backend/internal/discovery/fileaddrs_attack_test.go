@@ -18,6 +18,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
@@ -119,6 +120,9 @@ func readsOf(t *testing.T, text string) string {
 		out = append(out, FileAddressText(a))
 	}
 	for _, f := range ex.Favourites {
+		if f.More > 0 {
+			f.Name = counted.Words(1+f.More, "address", "addresses")
+		}
 		out = append(out, "not read:"+f.Name)
 	}
 	for _, p := range ex.Paths {
@@ -322,7 +326,7 @@ var attackLines = []attackLine{
 	{"T49", "server {\n listen 80;\n server_name tv.example.com;\n location / {\n  proxy_pass http://usr.usr:4711 pwd@nas.lan;\n }\n}\n", "tv.example.com; not read:an address", ""},
 	{"T50", "tv.example.com {\n\treverse_proxy usr.usr:4711 pwd@nas.lan\n}\n", "tv.example.com; not read:an address", ""},
 	{"T51", "http:\n  routers:\n    tv:\n      rule: \"Host(`tv.example.com`)\"\n      service: tv\n  services:\n    tv:\n      loadBalancer:\n        servers:\n          - url: \"http://usr.usr:4711 pwd@nas.lan\"\n", "tv.example.com; not read:an address", ""},
-	{"T52", "<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://usr.usr:4711 pwd@nas.lan/\nProxyPassReverse / http://usr.usr:4711 pwd@nas.lan/\n</VirtualHost>\n", "tv.example.com; not read:an address", ""},
+	{"T52", "<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://usr.usr:4711 pwd@nas.lan/\nProxyPassReverse / http://usr.usr:4711 pwd@nas.lan/\n</VirtualHost>\n", "tv.example.com; not read:2 addresses", ""},
 	{"T53", "NAS,http://nas.lan/,usr,pwd4711,\n", "http://nas.lan", ""},
 	{"T54", "NAS,http://nas.lan,usr,pwd4711,\n", "http://nas.lan", ""},
 	{"T55", "NAS;http://nas.lan/;usr;pwd4711\n", "http://nas.lan", ""},
@@ -428,9 +432,9 @@ var attackLines = []attackLine{
 	{"A11", "http://usr:4711&#64;nas.lan/\n", "nas.lan; not read:an address", ""},
 	{"A12", "http://usr:4711 pwd&commat;nas.lan/\n", "http://usr:4711; nas.lan", "shown, kept, looked up, opened, tile"},
 	{"A13", "http://usr:4711 pwd\\u0040nas.lan\n", "http://usr:4711", "shown, kept, looked up, opened, tile"},
-	{"A14", "http://nas.lan/ usr pwd@pwd,pwd.pwd\n", "not read:an address", ""},
-	{"A15", "http://nas.lan/ usr pwd@pwd:pwd.pwd\n", "not read:an address", ""},
-	{"A16", "http://nas.lan/ usr:pwd@pwd!usr.usr\n", "not read:an address", ""},
+	{"A14", "http://nas.lan/ usr pwd@pwd,pwd.pwd\n", "not read:2 addresses", ""},
+	{"A15", "http://nas.lan/ usr pwd@pwd:pwd.pwd\n", "not read:2 addresses", ""},
+	{"A16", "http://nas.lan/ usr:pwd@pwd!usr.usr\n", "not read:2 addresses", ""},
 	{"A17", "NAS http://nas.lan pwd@http://pwd.lan\n", "http://pwd.lan; not read:an address", "shown, kept, looked up, opened, tile"},
 	{"A18", `{"url":"http://usr:4711 pwd\u0040nas.lan"}` + "\n", "http://usr:4711", "shown, kept, looked up, opened, tile"},
 	{"A19", `{"url":"http:\/\/usr:4711 pwd@nas.lan\/"}` + "\n", "not read:an address", ""},
@@ -508,7 +512,7 @@ var attackLines = []attackLine{
 	{"E88", "<KeePassFile><Entry><String><Key>Password</Key><Value>pwd.pwd</Value></String><String><Key>URL</Key><Value>http://nas.lan/</Value></String></Entry></KeePassFile>\n", "http://nas.lan; pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"E89", "NAS\nhttp://nas.lan/\nusr\npwd.pwd\n", "http://nas.lan; pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"E90", "url: http://nas.lan/\nusername: usr\npassword: pwd.pwd\n", "http://nas.lan; not read:an address", ""},
-	{"E91", "services:\n  db:\n    image: mariadb\n    environment:\n      MYSQL_USER: usr\n      MYSQL_PASSWORD: pwd.pwd\n      - API_KEY=pwd.pwd\n", "not read:an address", ""},
+	{"E91", "services:\n  db:\n    image: mariadb\n    environment:\n      MYSQL_USER: usr\n      MYSQL_PASSWORD: pwd.pwd\n      - API_KEY=pwd.pwd\n", "not read:2 addresses", ""},
 	{"E92", "services:\n  tv:\n    labels:\n      - \"traefik.http.routers.tv.rule=Host(`tv.example.com`)\"\n      - \"traefik.http.middlewares.a.basicauth.users=usr.usr:$$apr1$$pwd\"\n", "tv.example.com; usr.usr", "shown, kept, looked up, opened, tile"},
 	{"E93", "DATABASE_URL=postgres://usr:pwd@db.lan/x\nSECRET=pwd.pwd\n", "not read:an address", ""},
 	{"E94", "machine nas.lan login usr password pwd.pwd\n", "nas.lan; not read:an address", ""},
@@ -518,7 +522,7 @@ var attackLines = []attackLine{
 	{"E98", "server {\n listen 80;\n server_name tv.example.com;\n location / {\n  proxy_pass http://usr:4711/pwd@nas.lan;\n }\n}\n", "tv.example.com; not read:an address", ""},
 	{"E99", "tv.example.com {\n\treverse_proxy http://usr:pwd@nas.lan\n}\n", "http://nas.lan; tv.example.com", ""},
 	{"E100", "tv.example.com {\n\treverse_proxy nas.lan\n\tbasicauth {\n\t\tusr.usr $2a$14$pwd.pwd/pwd.pwd\n\t}\n}\n", "tv.example.com; nas.lan; usr.usr", "shown, kept, looked up, opened, tile"},
-	{"E101", "<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://usr:4711|pwd@nas.lan/\nProxyPassReverse / http://usr:4711|pwd@nas.lan/\n</VirtualHost>\n", "tv.example.com; not read:an address", ""},
+	{"E101", "<VirtualHost *:80>\nServerName tv.example.com\nProxyPass / http://usr:4711|pwd@nas.lan/\nProxyPassReverse / http://usr:4711|pwd@nas.lan/\n</VirtualHost>\n", "tv.example.com; not read:2 addresses", ""},
 	{"E102", "backend b\n server nas nas.lan:80 check\n http-request set-header Authorization Basic\\ pwd.pwd\nuserlist u\n user usr insecure-password pwd.pwd\n", "nas.lan:80; pwd.pwd; not read:an address", "shown, kept, looked up, opened, tile"},
 	{"E103", "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><A HREF=\"http://nas.lan/\">NAS usr pwd4711</A>\n</DL>\n", "http://nas.lan", ""},
 	{"E104", "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><A HREF=\"mailto:usr@nas.lan\">usr pwd4711</A>\n</DL>\n", `not read:"usr pwd4711"`, "shown, kept"},
@@ -530,7 +534,7 @@ var attackLines = []attackLine{
 	{"E110", "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><A HREF=\"usr+pwd:x\">NAS</A>\n</DL>\n", `not read:"NAS"`, "shown, kept"},
 	{"E111", "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><A HREF=\"pwd4711:usr\">NAS</A>\n</DL>\n", `not read:"NAS"`, "shown, kept"},
 	{"E112", "[InternetShortcut]\r\nURL=http://usr:4711 pwd@nas.lan\r\nIconFile=http://usr:4711\r\n", "not read:a favourite", ""},
-	{"E113", "# Pi-hole\n[dns]\n  hosts = [ \"192.168.1.5 usr.usr pwd@nas.lan\", '192.168.1.6 nas.lan' ]\n[webserver.api]\n  password = \"pwd.pwd\"\n", "192.168.1.6; nas.lan; not read:an address", ""},
+	{"E113", "# Pi-hole\n[dns]\n  hosts = [ \"192.168.1.5 usr.usr pwd@nas.lan\", '192.168.1.6 nas.lan' ]\n[webserver.api]\n  password = \"pwd.pwd\"\n", "192.168.1.6; nas.lan; not read:2 addresses", ""},
 	{"E72b", "NAS,\"http://nas.lan/\",\"usr\",\"4711\nusr.usr\n\"\n", "http://nas.lan; usr.usr", "shown, kept, looked up, opened, tile"},
 	{"E76b", "NAS,http://nas.lan/,4711,usr.usr,\n", "http://nas.lan; not read:an address", ""},
 	{"E77b", "NAS\thttp://nas.lan/\t4711\tusr.usr\n", "http://nas.lan; not read:an address", ""},
@@ -539,20 +543,20 @@ var attackLines = []attackLine{
 	{"E81b", "\"Name\",\"Password (old)\",\"Address\"\n\"NAS\",\"usr.usr\",\"http://nas.lan/\"\n", "http://nas.lan; not read:an address", ""},
 	{"E82b", "sep=;\r\nName;User;Password;URL\r\nNAS;4711;usr.usr;http://nas.lan/\r\n", "http://nas.lan; not read:an address", ""},
 	{"E85b", "My list\n\n| Name | Password | URL |\n|--|--|--|\n| NAS | usr.usr | http://nas.lan/ |\n", "http://nas.lan; not read:an address", ""},
-	{"E86b", `{"a": [` + strings.Repeat(`{"password": "usr.usr"}, `, fileScanChunk/10) + `{"passwd":["4711","usr.usr"],"url":"http://nas.lan/","n":1,"host":"tv.lan"}]}` + "\n", "http://nas.lan; tv.lan; not read:an address", ""},
+	{"E86b", `{"a": [` + strings.Repeat(`{"password": "usr.usr"}, `, fileScanChunk/10) + `{"passwd":["4711","usr.usr"],"url":"http://nas.lan/","n":1,"host":"tv.lan"}]}` + "\n", "http://nas.lan; tv.lan; not read:6,554 addresses", ""},
 	{"E86c", `{"pass":4711,"host":"tv.example.com","env":"API_KEY=usr.usr x","url":"http://nas.lan/a?token=1","b":"tv2.example.com"}` + "\n", "http://nas.lan/a; tv.example.com; tv2.example.com; not read:an address", ""},
-	{"E86d", `{"config":"{\"password\":\"usr.usr\"}","pwd":"us\"r.usr"}` + "\n", "not read:an address", ""},
-	{"E90b", "Passphrase = usr.usr\napi key: \"usr.usr\" \npwd='usr''s.usr'\nSECRET: usr.usr http://nas.lan/ tv.example.com\n", "http://nas.lan; not read:an address", ""},
+	{"E86d", `{"config":"{\"password\":\"usr.usr\"}","pwd":"us\"r.usr"}` + "\n", "not read:2 addresses", ""},
+	{"E90b", "Passphrase = usr.usr\napi key: \"usr.usr\" \npwd='usr''s.usr'\nSECRET: usr.usr http://nas.lan/ tv.example.com\n", "http://nas.lan; not read:5 addresses", ""},
 	{"E90c", "http://nas.lan/ " + strings.Repeat("x ", fileScanChunk) + "usr.usr\n", "http://nas.lan; not read:an address", ""},
 	{"E100b", "tv.example.com {\n\treverse_proxy nas.lan\n\tbasicauth {\n\t\tusr.usr $2a$14$4711\n\t}\n}\n", "tv.example.com; nas.lan; usr.usr", "shown, kept, looked up, opened, tile"},
 	{"F114", "http://usr:4711 " + strings.Repeat("x ", fileScanChunk) + "pwd@nas.lan\n", "not read:an address", ""},
 	{"F115", "http://usr:4711 " + strings.Repeat("pwd", fileScanChunk) + "@nas.lan\n", "not read:an address", ""},
 	{"F116", "http://usr:4711 pwd " + strings.Repeat("€", fileScanChunk) + " pwd@nas.lan\n", "not read:an address", ""},
-	{"F117", strings.Repeat("x ", fileScanChunk/2-20) + "http://nas.lan/ me@x.lan http://usr:4711 pwd@nas.lan\n", "not read:an address", ""},
+	{"F117", strings.Repeat("x ", fileScanChunk/2-20) + "http://nas.lan/ me@x.lan http://usr:4711 pwd@nas.lan\n", "not read:2 addresses", ""},
 	{"F118", `{"a":"` + strings.Repeat("x ", fileScanChunk/2-20) + "http://usr:4711 " + strings.Repeat("pwd ", fileScanChunk) + `@nas.lan"}` + "\n", "not read:an address", ""},
 	{"F119", `{"a":"http://usr:4711 ` + strings.Repeat(`\\\" `, fileScanChunk/2) + `pwd@nas.lan"}` + "\n", "not read:an address", ""},
 	{"F120", `{"a":"http://usr:4711 ` + strings.Repeat("€", fileScanChunk/3) + strings.Repeat(`\"`, fileScanChunk) + `pwd@nas.lan"}` + "\n", "not read:an address", ""},
-	{"F121", strings.Repeat("http://usr:4711 pwd@nas.lan\n", 5000), "not read:an address", ""},
+	{"F121", strings.Repeat("http://usr:4711 pwd@nas.lan\n", 5000), "not read:5,000 addresses", ""},
 	{"F122", strings.Repeat("y", fileScanChunk-0) + "\nhttp://usr:4711 pwd@nas.lan\n", "not read:an address", ""},
 	{"F123", strings.Repeat("y", fileScanChunk-4) + "\nhttp://usr:4711 pwd@nas.lan\n", "not read:an address", ""},
 	{"F124", strings.Repeat("y", fileScanChunk-8) + "\nhttp://usr:4711 pwd@nas.lan\n", "not read:an address", ""},
@@ -579,9 +583,9 @@ var attackLines = []attackLine{
 	{"X2", `[{"title":"NAS","url":"http:\/\/nas.lan:5000\/","colour":"#fff"},{"title":"TV","url":"http:\/\/192.168.1.9:8096"}]` + "\n", "http://nas.lan:5000; http://192.168.1.9:8096", ""},
 	{"X3", "\xff\xfe\x68\x00\x74\x00\x74\x00\x70\x00\x3a\x00\x2f\x00\x2f\x00\x6e\x00\x61\x00\x73\x00\x2e\x00\x6c\x00\x61\x00\x6e\x00\x2f\x00\x0a\x00", "http://nas.lan", ""},
 	{"X3b", inUTF16("\ufeffTV\r\nhttp://nas.lan:8123/ tv.lan\r\n<Grüße 🎬 https://tv.example.com/a>\r\n", binary.BigEndian), "http://nas.lan:8123; https://tv.example.com/a; tv.lan", ""},
-	{"X3c", inUTF16("\ufeffhttp://usr:4711 pwd@nas.lan\r\npassword: usr.usr\r\n", binary.LittleEndian), "not read:an address", ""},
-	{"X3d", inUTF16("\ufeffname,url,username,password\r\n"+strings.Repeat("NAS,http://nas.lan/,4711,usr.usr\r\n", 5000), binary.LittleEndian), "http://nas.lan; not read:an address", ""},
-	{"X4", "https://photos.example.com/123@N02/ \nhttps://mail.example.com/?authuser=me@example.com\nhttps://www.example.com/maps/@51.5,-0.1,12z\n", "https://www.example.com/maps/@51.5; not read:an address", ""},
+	{"X3c", inUTF16("\ufeffhttp://usr:4711 pwd@nas.lan\r\npassword: usr.usr\r\n", binary.LittleEndian), "not read:2 addresses", ""},
+	{"X3d", inUTF16("\ufeffname,url,username,password\r\n"+strings.Repeat("NAS,http://nas.lan/,4711,usr.usr\r\n", 5000), binary.LittleEndian), "http://nas.lan; not read:5,000 addresses", ""},
+	{"X4", "https://photos.example.com/123@N02/ \nhttps://mail.example.com/?authuser=me@example.com\nhttps://www.example.com/maps/@51.5,-0.1,12z\n", "https://www.example.com/maps/@51.5; not read:2 addresses", ""},
 	{"X5", "<DT><A HREF=\"https://mail.example.com/?authuser=me@example.com\">Mail</A>\n<DT><A HREF=\"https://masto.example.com/users/me@example.com\">Masto</A>\n<DT><A HREF=\"https://www.example.com/maps/@51.5,-0.1,12z\">Map</A>\n", `https://mail.example.com; https://www.example.com/maps/@51.5,-0.1,12z; not read:"Masto"`, ""},
 	{"X6", "name,url,username,password\nNAS,https://nas.lan:5001/,admin,x\nTV,tv.lan:8096,a,b\n", "https://nas.lan:5001; not read:an address", ""},
 	{"X7", "http://admin:12\n34@nas.lan/\n", "http://admin:12", ""},

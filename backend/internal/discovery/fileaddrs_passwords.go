@@ -3,8 +3,8 @@ package discovery
 // A user name or password with no "@" after it (Task 9.09, R08-2): one that looks like a site's name ("Summer.holiday")
 // can't be told from one by how it is written, only by where it stands. Three places say so: after a setting's name for
 // a password or key (hideSecretValues), in a password list (passwordHeading), and after a full address on its line
-// (afterAddresses). There, only addresses written with http:// are read; anything else that looks like one is listed as
-// "an address".
+// (afterAddresses). There, only addresses written with http:// are read; anything else that looks like one is counted as
+// left out (leftOut).
 
 import (
 	"net/netip"
@@ -69,7 +69,7 @@ type lineCarry struct {
 }
 
 // hideSecretValues blanks in hidden the value of each setting that chunk names for a password or key, to the end of its
-// quotes or line, but for the addresses written with http:// in it, and lists "an address" where one of another kind stood.
+// quotes or line, but for the addresses written with http:// in it, and counts the others in it as left out (leftOut).
 // hidden is chunk without its sign-ins (hideSignIns): that blanks the name too when the password has an "@" in it, so the
 // names are looked for in chunk.
 func hideSecretValues(chunk, hidden string, validJSON bool, c *lineCarry, set *addrSet) string {
@@ -106,14 +106,7 @@ func hideSecretValues(chunk, hidden string, validJSON bool, c *lineCarry, set *a
 		}
 		i = min(i, len(chunk))
 		c.value = i == len(chunk)
-		found, value := false, b[from:i]
-		for _, loc := range fileHostRe.FindAllIndex(value, -1) {
-			_, ok := hostToken(value, loc[0], loc[1])
-			found = found || ok && !inURL[from+loc[0]]
-		}
-		if found {
-			set.couldntRead(unnamedAddress)
-		}
+		set.leftOut(addressesIn(b, from, i, inURL))
 		for k := from; k < i; k++ {
 			if !inURL[k] {
 				b[k] = ' '

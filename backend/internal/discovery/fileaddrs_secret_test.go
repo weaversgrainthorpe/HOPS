@@ -114,7 +114,7 @@ func TestNothingBeforeAnAtSignIsEverListed(t *testing.T) {
 		if hasSecret(s) {
 			t.Errorf("%q: %s", short, s)
 		}
-		if !strings.Contains(s, unnamedAddress) && !strings.Contains(s, "Host:nas.lan") {
+		if !strings.Contains(s, UnnamedAddress) && !strings.Contains(s, "Host:nas.lan") {
 			t.Errorf("%q: dropped with nothing said: %s", short, s)
 		}
 	}
@@ -153,7 +153,7 @@ func TestAPasswordListGivesOnlyItsAddresses(t *testing.T) {
 		if s := readFrom(text); hasSecret(s) || strings.Contains(s, "47.11") {
 			t.Errorf("%q: %s", text, s)
 		}
-		if got := fmt.Sprint(hostPorts(ex), len(ex.Favourites)); got != "[http|nas.lan|5000| http|tv.lan|0|] 1" || ex.Favourites[0].Name != unnamedAddress {
+		if got := fmt.Sprint(hostPorts(ex), len(ex.Favourites)); got != "[http|nas.lan|5000| http|tv.lan|0|] 1" || ex.Favourites[0].Name != UnnamedAddress {
 			t.Errorf("%q: got %s, %+v", text, got, ex.Favourites)
 		}
 	}

@@ -109,7 +109,8 @@ type Extracted struct {
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
 	// In any other text, each address written in full that HOPS can't read (unreadAddress) and each range of
 	// addresses (rangeEnding, "10.0.0.0/8"), once: Name is its host and port, or the range, Why
-	// FileFavouriteUnreadable.
+	// FileFavouriteUnreadable. The addresses left out for a possible user
+	// name or password are one line, with their number (Favourite.More).
 	Favourites []Favourite
 	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
 	// false), each once by its names (", " between them), in the file's order. Nothing of theirs
@@ -404,8 +405,10 @@ type addrSet struct {
 	copyN  int                 // all of them
 	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website, and unread).
 	others int
-	// unread: the addresses HOPS can't read (couldntRead).
+	// unread: the addresses HOPS can't read (couldntRead), and the line of those left out (leftOut; unnamed is its
+	// place, counted from 1).
 	unread   []Favourite
+	unnamed  int
 	overflow map[FileAddress]bool
 	notRead  int
 	// nonWeb: the addresses on a port that is never a web page, each once (at most maxFileOverflowTracked
@@ -459,6 +462,42 @@ func (s *addrSet) couldntRead(as string) {
 	}
 }
 
+// leftOut lists n more addresses left out because a user name or password may stand beside them: one line for all of the
+// file's, with their number, within the file's limit.
+func (s *addrSet) leftOut(n int) {
+	fits := min(n, max(0, maxFileAddresses-len(s.list)-s.copyN-s.others))
+	if fits > 0 && s.unnamed == 0 {
+		s.unread = append(s.unread, Favourite{Name: UnnamedAddress, Why: scanfacts.FileFavouriteUnreadable, More: -1})
+		s.unnamed = len(s.unread)
+	}
+	if fits > 0 {
+		s.others += fits
+		s.unread[s.unnamed-1].More += fits
+	}
+	if fits < n {
+		all := s.notRead + n - fits
+		s.cut(FileAddress{Scheme: "unread", Host: UnnamedAddress}, scanfacts.FileNotReadTooMany) // listed once, each counted
+		s.notRead = all
+	}
+}
+
+// addressesIn is how many addresses written without http:// start in b[from:to], but for those in an address with it
+// (inURL).
+func addressesIn(b []byte, from, to int, inURL []bool) int {
+	n := 0
+	for _, m := range fileV6Re.FindAllSubmatchIndex(b[from:to], -1) {
+		if ip, err := netip.ParseAddr(string(b[from+m[2] : from+m[3]])); err == nil && ip.Is6() && !ip.IsUnspecified() && !inURL[from+m[0]] {
+			n++
+		}
+	}
+	for _, loc := range fileHostRe.FindAllIndex(b[from:to], -1) {
+		if _, ok := hostToken(b, from+loc[0], from+loc[1]); ok && !inURL[from+loc[0]] {
+			n++
+		}
+	}
+	return n
+}
+
 // other counts an address on a port that is never a web page (nonWebPorts), once.
 func (s *addrSet) other(a FileAddress) {
 	if s.nonWeb[a] {
@@ -477,7 +516,7 @@ func (s *addrSet) other(a FileAddress) {
 // page.
 func (s *addrSet) addText(a FileAddress) {
 	if s.passwords {
-		s.couldntRead(unnamedAddress)
+		s.leftOut(1)
 		return
 	}
 	if nonWebPorts[a.Port] {
@@ -567,14 +606,13 @@ func lineEnd(text string, i int, validJSON bool) int {
 // hideSignIns blanks in chunk every part of a user name and password. A password may hold any sign, one that ends an
 // address too ("http://admin:12 34@nas.lan/" starts like the address http://admin:12), so nothing before the last "@" of
 // a line is read (in valid JSON: of a quoted text): not checked, listed, tried or kept. Only an address written properly
-// up to that "@" ("http://name:password@nas.lan") is left, and parseFileURL reads what follows its "@". Where an address
-// stood before the "@", "an address" is listed as one HOPS couldn't read. later: chunk's last line has an "@" further on
-// (fileChunks).
+// up to that "@" ("http://name:password@nas.lan") is left, and parseFileURL reads what follows its "@". The addresses that
+// stood before the "@" are counted as left out (leftOut). later: chunk's last line has an "@" further on (fileChunks).
 func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
 	if !later && !strings.Contains(chunk, "@") {
 		return chunk
 	}
-	b := []byte(chunk)
+	b, inURL := []byte(chunk), make([]bool, len(chunk))
 	for i := 0; i < len(b); i++ {
 		from := i
 		i = lineEnd(chunk, from, validJSON)
@@ -589,14 +627,12 @@ func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
 		} else if !whole && len(all) > 0 {
 			hide = all[:len(all)-1] // the "@" stays: a name right after one isn't read (hostToken)
 		}
-		found := len(urls) > 0
-		for _, loc := range fileHostRe.FindAllIndex(hide, -1) {
-			_, ok := hostToken(all, loc[0], loc[1])
-			found = found || ok
+		for _, u := range urls {
+			for k := from + u[0]; k < from+u[1]; k++ {
+				inURL[k] = true
+			}
 		}
-		if found {
-			set.couldntRead(unnamedAddress)
-		}
+		set.leftOut(len(urls) + addressesIn(b, from, from+len(hide), inURL))
 		for k := range hide {
 			hide[k] = ' '
 		}
@@ -748,7 +784,9 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		raw := string(rest[loc[0]:loc[1]])
 		if a, ok := parseFileURL(raw); ok {
 			set.add(a)
-		} else if as := unreadAddress(raw); as != "" {
+		} else if as := unreadAddress(raw); as == UnnamedAddress {
+			set.leftOut(1)
+		} else if as != "" {
 			set.couldntRead(as)
 		}
 		for i := loc[0]; i < loc[1]; i++ {
@@ -804,7 +842,7 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		if r := rangeEnding(rest, loc[1], a); ok && r != "" && !set.passwords {
 			set.couldntRead(a.Host + r)
 		} else if ok && set.maybeSecret(loc[0], a.Host) {
-			set.couldntRead(unnamedAddress)
+			set.leftOut(1)
 		} else if ok {
 			set.addText(a)
 		}
@@ -906,8 +944,9 @@ func validURLHost(h string) bool {
 	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
-// unnamedAddress is how an address is listed when part of a user name or password may stand in what HOPS would name.
-const unnamedAddress = "an address"
+// UnnamedAddress is how the addresses are listed that were left out because a user name or password may stand beside
+// them, or in what HOPS would name (addrSet.leftOut; LeftOutWords).
+const UnnamedAddress = "an address"
 
 // unreadAddress is how a matched URL HOPS can't read (parseFileURL) is
 // listed: its host and port as written, never a user:password@ part, a path or
@@ -916,7 +955,7 @@ const unnamedAddress = "an address"
 func unreadAddress(raw string) string {
 	as, rest := authorityOf(raw)
 	if strings.Contains(rest, "@") {
-		return unnamedAddress // a password with one of those signs in it may come first: nothing of it is shown
+		return UnnamedAddress // a password with one of those signs in it may come first: nothing of it is shown
 	}
 	as = strings.TrimRight(as[strings.LastIndexByte(as, '@')+1:], ".,;:!?*")
 	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*=") {
@@ -926,10 +965,10 @@ func unreadAddress(raw string) string {
 		if _, err := url.PathUnescape(as); err != nil {
 			return "" // a setting's own sign ("https://%{HTTP_HOST}", "http://%s")
 		}
-		return unnamedAddress // a sign written as its code: the "@" after a user name and password, maybe ("%40")
+		return UnnamedAddress // a sign written as its code: the "@" after a user name and password, maybe ("%40")
 	}
 	if k := strings.LastIndexByte(as, ':'); k > strings.LastIndexByte(as, ']') && strings.Trim(as[k+1:], "0123456789") != "" {
-		return unnamedAddress // what stands where the port goes is no number: the start of a password, maybe
+		return UnnamedAddress // what stands where the port goes is no number: the start of a password, maybe
 	}
 	return capText(as, maxTargetLen)
 }
@@ -1599,7 +1638,16 @@ feed:
 // a site the proxy turns off), and how many it didn't (NotRead): what the upload's answer and the check's counts
 // call the file's addresses.
 func FileAddressCount(ex Extracted) int {
-	return len(ex.Addresses) + copiesOf(ex.Copies) + len(ex.Favourites) + len(ex.TurnedOff) + ex.NotRead
+	return len(ex.Addresses) + copiesOf(ex.Copies) + notWebsites(ex.Favourites) + len(ex.TurnedOff) + ex.NotRead
+}
+
+// notWebsites is how many addresses the lines of favourites stand for.
+func notWebsites(favourites []Favourite) int {
+	n := len(favourites)
+	for _, f := range favourites {
+		n += f.More
+	}
+	return n
 }
 
 // copiesOf is how many copies counts holds in all.
