@@ -82,19 +82,27 @@ func hasSecret(s string) bool {
 	return strings.Contains(s, "usr") || strings.Contains(s, "pwd") || strings.Contains(s, "4711")
 }
 
-func TestNothingBeforeAnAtSignIsEverListed(t *testing.T) {
+// secretTexts is each of secretAddresses alone, among other words, and in a JSON file, a bookmark and a .url.
+func secretTexts() []string {
+	var texts []string
 	for _, address := range secretAddresses {
-		texts := []string{address + "\n", "Home: " + address + " # the NAS\n", `{"url":"` + address + `","name":"NAS"}`}
+		texts = append(texts, address+"\n", "Home: "+address+" # the NAS\n", `{"url":"`+address+`","name":"NAS"}`)
 		// A browser's favourite always starts with its scheme, and its quotes are written as codes.
 		if strings.Contains(address, "://") {
 			coded := strings.ReplaceAll(address, `"`, "&quot;")
 			texts = append(texts, "<DT><A HREF=\""+coded+"\">NAS</A>\n", "[InternetShortcut]\nURL="+address+"\n")
 		}
-		for _, text := range texts {
-			if s := readFrom(text); hasSecret(s) {
-				t.Errorf("%q: %s", text, s)
-			}
+	}
+	return texts
+}
+
+func TestNothingBeforeAnAtSignIsEverListed(t *testing.T) {
+	for _, text := range secretTexts() {
+		if s := readFrom(text); hasSecret(s) {
+			t.Errorf("%q: %s", text, s)
 		}
+	}
+	for _, address := range secretAddresses {
 		// And it is said, unless what follows the "@" is read.
 		if ex := ExtractAddresses(address + "\n"); strings.HasPrefix(address, "http") && len(ex.Addresses)+len(ex.Favourites) == 0 {
 			t.Errorf("%q: dropped with nothing said", address)

@@ -462,6 +462,10 @@ func init() {
 // errBadPort: a port that isn't for web pages (fileBadPorts).
 var errBadPort = errors.New("discovery: a port that isn't for web pages")
 
+// fileDial opens one connection of a check with d, which has dialIn's checked addresses. A var so tests can answer for
+// every site.
+var fileDial = (*netguard.Dialer).DialContext
+
 // dialIn is the dial of zone's sites: it opens only addresses of zone. An IP
 // literal must be one, and a name is resolved here (paced, once per check) and
 // dialled only at its IPs of zone, pinned (netguard's Dialer and Control check
@@ -507,7 +511,7 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 			return nil, errOutsideHome
 		}
 		d := &netguard.Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) { return in, nil }}
-		return d.DialContext(ctx, network, net.JoinHostPort(host, port))
+		return fileDial(d, ctx, network, net.JoinHostPort(host, port))
 	}
 }
 
