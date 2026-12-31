@@ -17,7 +17,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
 // One start for every build. A build without the dev tag (a release) starts an empty data folder as a
@@ -41,6 +43,7 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 	r, h := api.NewRouter(storeDB, newSignIns(storeDB), cfg, settingsSvc, time.Now(), orch)
 	t.Cleanup(r.Stop)
 	r.SetUpgradeOutcome(out)
+	giveParts(r, storeDB, settingsSvc)
 	rec := httptest.NewRecorder()
 	// Asked by HOPS's own address: HOPS answers only to names it knows, and the test request's own name
 	// (example.com) isn't one of them.
@@ -176,4 +179,13 @@ func TestNoStartMakesOrOpensTheOldCopy(t *testing.T) {
 	if err != nil || looked < 100 {
 		t.Fatalf("looked at %d files: %v", looked, err)
 	}
+}
+
+// giveParts gives a test's router the parts that main gives it before HOPS answers its first request: the status
+// checker and the syslog sender, neither started.
+func giveParts(r *api.Router, db *sql.DB, svc *store.LiveSettings) {
+	checker := status.NewChecker(db, svc)
+	r.SetStatusHealth(checker.Health)
+	r.SetSyslog(syslogsend.New("test"))
+	r.SetLinkScanner(checker)
 }

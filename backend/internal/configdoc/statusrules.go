@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Limits on a tile's optional status-check rules. A tile's own wait goes as high as the dashboard's and the global
@@ -50,13 +52,13 @@ func ParseUpCodes(s string) ([]CodeRange, error) {
 			hi, ok = codeNumber(hiS)
 		}
 		if !ok {
-			return nil, fmt.Errorf("%q isn't a code or range: use numbers like 404 or 200-299", tok)
+			return nil, fmt.Errorf("%s isn't a code or range: use numbers like 404 or 200-299", plainerr.Quoted(tok))
 		}
 		if lo < 100 || hi < 100 || lo > MaxUpCode || hi > MaxUpCode {
-			return nil, fmt.Errorf("%q isn't a code: codes run from 100 to %d", tok, MaxUpCode)
+			return nil, fmt.Errorf("%s isn't a code: codes run from 100 to %d", plainerr.Quoted(tok), MaxUpCode)
 		}
 		if lo > hi {
-			return nil, fmt.Errorf("%q: the first number must not be bigger than the second", tok)
+			return nil, fmt.Errorf("%s: the first number must not be bigger than the second", plainerr.Quoted(tok))
 		}
 		out = append(out, CodeRange{lo, hi})
 	}

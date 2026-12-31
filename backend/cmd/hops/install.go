@@ -89,7 +89,7 @@ func installOptions(on selfinstall.System, args []string) (o selfinstall.Options
 		typed := args[0]
 		args = args[1:]
 		if !strings.HasPrefix(typed, "-") {
-			return o, false, errors.New(textf("%s isn't an option.", strconv.Quote(typed)))
+			return o, false, errors.New(textf("%s isn't an option.", hopsfind.Quoted(typed)))
 		}
 		option, value, given := strings.Cut(typed, "=")
 		name := strings.TrimPrefix(strings.TrimPrefix(option, "-"), "-")
@@ -98,12 +98,12 @@ func installOptions(on selfinstall.System, args []string) (o selfinstall.Options
 		case name == "help" || name == "h":
 			return o, true, nil
 		case name == "yes" && given:
-			return o, false, errors.New(textf(`"%s" is typed by itself, without %s.`, option, strconv.Quote("="+value)))
+			return o, false, errors.New(textf(`"%s" is typed by itself, without %s.`, option, hopsfind.Quoted("="+value)))
 		case name == "yes":
 			o.Yes = true
 			continue
 		case !takesValue:
-			return o, false, errors.New(textf("There is no option %s.", strconv.Quote(option)))
+			return o, false, errors.New(textf("There is no option %s.", hopsfind.Quoted(option)))
 		case !given && len(args) > 0 && !strings.HasPrefix(args[0], "-"):
 			value, args = args[0], args[1:]
 		}
@@ -113,11 +113,11 @@ func installOptions(on selfinstall.System, args []string) (o selfinstall.Options
 		switch name {
 		case "from":
 			if o.From, err = filepath.Abs(value); err != nil {
-				return o, false, errors.New(textf("Couldn't tell which folder %s is: %s. Type its whole path, %s.", strconv.Quote(value), hopsfind.ErrReason(err), on.WholePath()))
+				return o, false, errors.New(textf("Couldn't tell which folder %s is: %s. Type its whole path, %s.", hopsfind.Quoted(value), hopsfind.ErrReason(err), on.WholePath()))
 			}
 		case "port":
 			if o.Port, err = strconv.Atoi(value); err != nil || o.Port < 1 || o.Port > 65535 {
-				return o, false, errors.New(textf(`"%s" needs %s after it, not %s.`, option, what, strconv.Quote(value)))
+				return o, false, errors.New(textf(`"%s" needs %s after it, not %s.`, option, what, hopsfind.Quoted(value)))
 			}
 		case "host":
 			o.Host = value

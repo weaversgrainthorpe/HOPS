@@ -207,7 +207,7 @@ func (s *linkScan) view() scanView {
 // another address carries it (NowURL), and Watched/StoppedBy are current. A
 // running scan is left as it is (it was planned moments ago).
 func compareNow(v scanView, scanner LinkScanner) scanView {
-	if v.State == scanRunning || scanner == nil || len(v.Failed)+len(v.InsideHOPS.Refused)+len(v.InsideHOPS.Unknown) == 0 {
+	if v.State == scanRunning || len(v.Failed)+len(v.InsideHOPS.Refused)+len(v.InsideHOPS.Unknown) == 0 {
 		return v
 	}
 	now, err := scanner.LocateTiles()

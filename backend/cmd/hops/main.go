@@ -105,7 +105,7 @@ func run() bool {
 	// Anything else left over is a mistake (a mistyped command): say so
 	// rather than start a second server.
 	if flag.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", flag.Arg(0))
+		hopsfind.Say(os.Stderr, "unknown command %s\n\n", hopsfind.Quoted(flag.Arg(0)))
 		flag.Usage()
 		os.Exit(2)
 	}

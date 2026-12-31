@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // normalise is the form a value is checked and stored in. A domain
@@ -79,7 +81,7 @@ func domainLabelProblem(label string) string {
 	}
 	for _, r := range label {
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-			return fmt.Sprintf("A domain has only letters, numbers, hyphens and dots, so %q can't be in it: %s.", string(r), domainExample)
+			return fmt.Sprintf("A domain has only letters, numbers, hyphens and dots, so %s can't be in it: %s.", plainerr.Quoted(string(r)), domainExample)
 		}
 	}
 	return ""

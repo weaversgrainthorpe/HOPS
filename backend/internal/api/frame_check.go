@@ -35,10 +35,6 @@ func (r *Router) handleFrameCheck(w http.ResponseWriter, req *http.Request) {
 	r.linkScanMu.Lock()
 	scanner := r.linkScanner
 	r.linkScanMu.Unlock()
-	if scanner == nil {
-		writeJSONError(w, "HOPS can't check sites yet: its status checks haven't started. Restart HOPS (Settings › Global settings › Restart HOPS).", http.StatusServiceUnavailable)
-		return
-	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {
 		writeJSONError(w, "Too many sites checked in the last minute. Wait a moment and try again.", http.StatusTooManyRequests)
 		return

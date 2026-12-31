@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -81,7 +82,7 @@ func (s importSummary) line() string {
 		if i < len(s.renamedAt) {
 			at = s.renamedAt[i]
 		}
-		parts = append(parts, fmt.Sprintf("kept both, the new one is %q%s", r.To, at))
+		parts = append(parts, fmt.Sprintf("kept both, the new one is %s%s", plainerr.Quoted(r.To), at))
 	}
 	if len(s.Skipped) > 0 {
 		parts = append(parts, fmt.Sprintf("skipped %s, %s", dashboards(len(s.Skipped)), strings.Join(quoted(s.Skipped), ", ")))
@@ -93,10 +94,11 @@ func (s importSummary) line() string {
 	return strings.ToUpper(line[:1]) + line[1:]
 }
 
+// quoted is each name in quotes (plainerr.Quoted).
 func quoted(ss []string) []string {
 	out := make([]string, len(ss))
 	for i, s := range ss {
-		out[i] = fmt.Sprintf("%q", s)
+		out[i] = plainerr.Quoted(s)
 	}
 	return out
 }
@@ -117,9 +119,9 @@ func heimdallDatabaseProblem(err error) string {
 	case errors.As(err, &unknownColumn):
 		// Read as hostile all the same, but a newer Heimdall may have added it: copying the file again can't help.
 		return fmt.Sprintf("this file looks like Heimdall's app.sqlite, but HOPS won't read it: its %s table has a column HOPS "+
-			"doesn't know (%q), perhaps from a newer Heimdall than HOPS knows. Import Heimdall's list of apps instead: signed "+
+			"doesn't know (%s), perhaps from a newer Heimdall than HOPS knows. Import Heimdall's list of apps instead: signed "+
 			"in to Heimdall, open http://<your-heimdall>/api/item and save the page as a .json file, then import that file.",
-			unknownColumn.Table, unknownColumn.Column)
+			unknownColumn.Table, plainerr.Quoted(unknownColumn.Column))
 	case errors.Is(err, converters.ErrUnsafeDatabase):
 		why := strings.TrimPrefix(err.Error(), converters.ErrUnsafeDatabase.Error()+": ")
 		return "this file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."

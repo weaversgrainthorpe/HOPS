@@ -73,14 +73,10 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	var warnings []string
-	if r.discoveryOrch != nil {
-		dets, warns := r.discoveryOrch.Registry().SpecificForScan()
-		deps.Detectors = dets
-		for _, w := range warns {
-			warnings = append(warnings, store.WarningWords(w)) // each says which detector, and what to do
-		}
-	} else {
-		warnings = append(warnings, "App detection is not available, so no app could be recognised.")
+	dets, warns := r.discoveryOrch.Registry().SpecificForScan()
+	deps.Detectors = dets
+	for _, w := range warns {
+		warnings = append(warnings, store.WarningWords(w)) // each says which detector, and what to do
 	}
 	deps.HasPackagedIcon = hasPackagedIcon
 	res := discovery.LookupURL(req.Context(), u, deps)

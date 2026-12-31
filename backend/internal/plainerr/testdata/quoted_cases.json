@@ -1,0 +1,9 @@
+[
+  {"about": "a plain name", "name": "Home", "shown": "\"Home\""},
+  {"about": "quote marks and a joined emoji", "name": "Dad's \"Big\" \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67", "shown": "\"Dad's \"Big\" \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\""},
+  {"about": "a backslash", "name": "a\\b", "shown": "\"a\\b\""},
+  {"about": "a no-break space", "name": "My\u00a0Lab", "shown": "\"My\u00a0Lab\""},
+  {"about": "a letter with an accent and quote marks", "name": "Caf\u00e9 \"S\u00fcd\"", "shown": "\"Caf\u00e9 \"S\u00fcd\"\""},
+  {"about": "line breaks and tabs, each said as a space", "name": "one\ttwo\r\nthree\nfour\u2028five", "shown": "\"one two three four five\""},
+  {"about": "nothing", "name": "", "shown": "\"\""}
+]

@@ -1715,3 +1715,16 @@ func TestSudo(t *testing.T) {
 		t.Error("it isn't there")
 	}
 }
+
+// A line of the computer's list of connections that can't be read is shown as it is, in one pair of quote marks (it was
+// a quote inside a quote, with "\\n" at its end; Task 9.43).
+func TestAnUnreadableListOfConnectionsIsSaidOnce(t *testing.T) {
+	_, err := listening("  sl  local_address\n   0: Süd \"x\"\n", 8080)
+	if err == nil {
+		t.Fatal("read")
+	}
+	const want = `couldn't find out what uses port 8080: a line of this computer's list of connections isn't as expected: "0: Süd "x""`
+	if got := couldntDo("find out what uses port 8080", err).Error(); got != want {
+		t.Errorf("%s\nwant %s", got, want)
+	}
+}

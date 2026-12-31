@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -190,7 +191,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	placements, distinctTags := 0, map[string]bool{}
 	for i, a := range apps {
 		if len(a.tags) > MaxImportTagsPerApp*4 {
-			return nil, nil, tooBig(TooBigHeimdall, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(a.tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigHeimdall, "the app %s is in %d tags (HOPS takes at most %d tags for one app)", plainerr.Quoted(snippet(a.title)), len(a.tags), MaxImportTagsPerApp)
 		}
 		var tags []string
 		seen := map[string]bool{}
@@ -201,7 +202,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 			}
 		}
 		if len(tags) > MaxImportTagsPerApp {
-			return nil, nil, tooBig(TooBigHeimdall, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigHeimdall, "the app %s is in %d tags (HOPS takes at most %d tags for one app)", plainerr.Quoted(snippet(a.title)), len(tags), MaxImportTagsPerApp)
 		}
 		placements += max(len(tags), 1)
 		if len(tags) > 0 && a.pinned && a.onHome {

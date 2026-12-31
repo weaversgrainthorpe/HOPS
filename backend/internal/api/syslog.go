@@ -57,11 +57,8 @@ func (r *Router) SetSyslog(s syslogSender) { r.syslog = s }
 var syslogTesting sync.Mutex
 
 // syslogStatusJSON is the sender's state for GET /api/logs, or nil when
-// sending is off (or HOPS has no sender).
+// sending is off.
 func (r *Router) syslogStatusJSON() map[string]any {
-	if r.syslog == nil {
-		return nil
-	}
 	st := r.syslog.Status()
 	if !st.Enabled {
 		return nil
@@ -98,9 +95,6 @@ var logsPageLink = &noticeLink{Href: "/settings/logs", Label: "Settings › Logs
 // syslogNotice is the sticky warning while sending fails; it goes by itself
 // once a line is sent again or sending is turned off.
 func (r *Router) syslogNotice(now time.Time) (notice, bool) {
-	if r.syslog == nil {
-		return notice{}, false
-	}
 	st := r.syslog.Status()
 	// A short grace: one failed attempt that the next retry fixes isn't worth a
 	// warning on every page. Settings › Logs says it at once, so it is never
@@ -146,12 +140,8 @@ func (r *Router) handleSyslogTest(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	defer syslogTesting.Unlock()
-	host := ""
-	if r.syslog != nil {
-		host = r.syslog.Hostname()
-	}
 	cfg := SyslogConfig(r.settings)
-	res := syslogsend.SendTest(req.Context(), cfg, host)
+	res := syslogsend.SendTest(req.Context(), cfg, r.syslog.Hostname())
 	// The result is logged on this computer only: a test is not a log line to send.
 	slog.InfoContext(logbuf.LocalOnly(req.Context()), "syslog: test line", "component", "syslog",
 		"server", cfg.Target(), "protocol", cfg.Protocol, "sent", res.OK, "result", res.Text)

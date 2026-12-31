@@ -482,7 +482,7 @@ func TestWindowsAccountComesFromCaller(t *testing.T) {
 	// An account that isn't on this computer stops it before pairing.
 	f = windowsBox(t)
 	o.Account = `DESKTOP\nobody`
-	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), `DESKTOP\\nobody`) || len(f.pairs) != 0 {
+	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), `the account "DESKTOP\nobody": `) || len(f.pairs) != 0 {
 		t.Errorf("err %v, pairs %v", err, f.pairs)
 	}
 }

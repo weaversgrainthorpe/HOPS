@@ -15,6 +15,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // uri is a SQLite "file:" URI for an absolute path (slashes as filepath.ToSlash gives them), with query. The path
@@ -125,8 +127,8 @@ func journalModeWarning(mode, dbPath string) string {
 	if mode == "" {
 		mode = "unknown"
 	}
-	return fmt.Sprintf("the database is using journal mode %q instead of WAL (data folder %s). This can happen when the data folder is on a network share. "+
-		"HOPS still works, but it is slower and readers can be blocked while it saves; keep the data folder on a local disk", mode, filepath.Dir(dbPath))
+	return fmt.Sprintf("the database is using journal mode %s instead of WAL (data folder %s). This can happen when the data folder is on a network share. "+
+		"HOPS still works, but it is slower and readers can be blocked while it saves; keep the data folder on a local disk", plainerr.Quoted(mode), filepath.Dir(dbPath))
 }
 
 // The reader's size (Pi Zero, tenet 4): readerConns connections at most, each with a page cache of at most

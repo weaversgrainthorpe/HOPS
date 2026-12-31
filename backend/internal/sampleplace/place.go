@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // AddedDashboard is one dashboard the Sample's add put in, as its words name it: Name as stored, Usual the name it
@@ -34,13 +35,13 @@ func SampleAddedWords(added []AddedDashboard, when string) string {
 		if a.AdminOnly {
 			what = "which only you see when signed in"
 		}
-		name := fmt.Sprintf("%q", a.Name)
+		name := plainerr.Quoted(a.Name)
 		if len(added) == 1 {
 			name += when
 		}
 		each = append(each, name+", "+what)
 		if a.Usual != "" && a.Usual != a.Name {
-			usual, now = append(usual, fmt.Sprintf("%q", a.Usual)), append(now, fmt.Sprintf("%q", a.Name))
+			usual, now = append(usual, plainerr.Quoted(a.Usual)), append(now, plainerr.Quoted(a.Name))
 		}
 	}
 	it := "them"

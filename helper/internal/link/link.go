@@ -39,6 +39,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/words"
 )
 
 // ProtocolVersion is the link protocol this helper speaks (hello.link).
@@ -148,7 +149,7 @@ var pairHTTP = newHTTP()
 func baseURL(hops string) (string, error) {
 	u, err := url.Parse(hops)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", fmt.Errorf("%q isn't a HOPS address: it must start with http:// or https://", hops)
+		return "", fmt.Errorf("%s isn't a HOPS address: it must start with http:// or https://", words.Quoted(hops))
 	}
 	return strings.TrimRight(hops, "/"), nil
 }
