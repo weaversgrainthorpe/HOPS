@@ -64,9 +64,6 @@ func (r *Router) SetServing(s Serving) {
 	r.servingMu.Lock()
 	defer r.servingMu.Unlock()
 	r.serving = s
-	if r.inUse == nil {
-		r.inUse = map[string]string{}
-	}
 	r.inUse[settings.KeyServerPort] = strconv.Itoa(s.Port)
 	r.inUse[settings.KeyServerListen] = s.Listen
 }
@@ -84,22 +81,6 @@ func (r *Router) inUseValue(key string) (string, bool) {
 	defer r.servingMu.RUnlock()
 	v, ok := r.inUse[key]
 	return v, ok
-}
-
-// sameSettingValue compares two stored values of a setting as values: "8080"
-// and "08080" are the same port. (The trusted proxies are a list, compared as
-// one where it is read.)
-func sameSettingValue(def settings.Definition, a, b string) bool {
-	if a == b {
-		return true
-	}
-	switch def.Type {
-	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
-		x, errA := strconv.Atoi(a)
-		y, errB := strconv.Atoi(b)
-		return errA == nil && errB == nil && x == y
-	}
-	return false
 }
 
 // listenFallbackNotice is the sticky notice for a start that couldn't use
@@ -156,7 +137,8 @@ var restartProbePNG = func() []byte {
 // a 1×1 picture only when this HOPS started under another boot id than
 // `not`, else 404. After a Restart HOPS that moves the port, the settings
 // page loads it from the new address (its content security policy lets it
-// show pictures from anywhere but read only its own address), so "HOPS now
+// show pictures from HOPS's own computer on another port, but read only its
+// own address), so "HOPS now
 // answers there" is said only when a new start of HOPS itself answered, never
 // another program on that port. It reveals nothing /api/health doesn't.
 func (r *Router) handleRestartProbe(w http.ResponseWriter, req *http.Request) {

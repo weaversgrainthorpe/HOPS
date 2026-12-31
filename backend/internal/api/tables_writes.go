@@ -11,10 +11,9 @@ import (
 // made from them. A factory reset and a restore make their own safety backup (store), as in
 // 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
-// dashboardsChange: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
-// (dashboards_tables.go), and only those: Save, create, duplicate, delete (one or several), reorder, and the
-// edit lease Edit takes and gives back. Move to, Copy to and their Undo are phase 3.3's (transferChange), and
-// removing unrecognised fields has nothing to remove in the new tables.
+// dashboardsChange: method and path are one of the dashboards' own changes (dashboards_tables.go): Save, create,
+// duplicate, delete (one or several) and reorder. Move to, Copy to and their Undo are transferChange's; the edit
+// lease Edit takes and gives back changes no data (tablesChange).
 func dashboardsChange(method, path string) bool {
 	if path == "/api/dashboards" {
 		return method == http.MethodPost // create
@@ -30,26 +29,22 @@ func dashboardsChange(method, path string) bool {
 	case id == "delete" && sub == "":
 		return method == http.MethodPost
 	case id == "transfer":
-		return false // phase 3.3's own area: transferChange
+		return false // transferChange's
 	case sub == "":
 		return method == http.MethodPut || method == http.MethodDelete
 	case sub == "duplicate":
 		return method == http.MethodPost
-	case sub == "edit-lease":
-		return method == http.MethodPost || method == http.MethodDelete
 	}
 	return false
 }
 
-// transferChange: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
-// to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, is Discovery's
-// own (discoveryAdd).
+// transferChange: method and path are Move to / Copy to another dashboard or its Undo (transfer_tables.go).
+// Discovery's Add, which also writes tiles, is Discovery's own (discoveryAdd).
 func transferChange(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
 }
 
-// picturesChange: method and path are one of the pictures' changes phase 3.4 moved to the new tables
-// (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
+// picturesChange: method and path are one of the pictures' changes (pictures_tables.go): an upload, a found icon and From address's Add; Edit… and Delete of an
 // icon or background; and Add, Edit… and Delete of an icon or background category. Not the tile dialog's lookup
 // (/api/lookup): it changes no data.
 func picturesChange(method, path string) bool {
@@ -120,7 +115,7 @@ func discoveryCategories(method, path string) bool {
 }
 
 // tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
-// memory-only mark) is open in the preview but changes no data. An import changes the dashboards (its preview,
+// memory-only mark) changes no data. An import changes the dashboards (its preview,
 // importPreviewOnly, changes nothing, nor does From address's, addressPreviewOnly: withBackupBefore leaves both out).
 func tablesChange(method, path string) bool {
 	if strings.HasSuffix(path, "/edit-lease") {

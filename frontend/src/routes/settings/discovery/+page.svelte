@@ -194,9 +194,9 @@
   const running = $derived(scan?.state === 'running');
   // The warnings box: the scan's own, those HOPS couldn't save (held in memory), and what a file held that HOPS
   // couldn't use; each in the server's words.
+  const scanWarnings = $derived([...(scan?.warnings ?? []), ...(answer?.unsavedWarnings ?? [])]);
   const warningLines = $derived([
-    ...(scan?.warnings ?? []).map((w) => w.words),
-    ...(answer?.unsavedWarnings ?? []).map((w) => w.words),
+    ...scanWarnings.map((w) => w.words),
     ...(fromFile ? fileWarningLines(scan?.file) : [])
   ]);
   // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
@@ -322,7 +322,7 @@
   }
 
   // Protocol-scheme URLs (postgres://, mongodb://, redis://, mysql://,
-  // smb://, ssh://, etc.) aren't browser-clickable. They surface from
+  // ssh://, etc.) aren't browser-clickable. They surface from
   // the TCP-port detector and the user is meant to copy-paste them into
   // a native client (pgAdmin, DBeaver, Finder, terminal). Render them
   // as a copy button instead of an open-in-new-tab link.
@@ -754,7 +754,7 @@
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
-                {#if certNote(r)}<div class="muted small" data-testid="cert-note">{certNote(r)}</div>{/if}
+                {#if certNote(r)}<div class="muted small" data-testid="cert-note">{certNote(r, scanWarnings)}</div>{/if}
                 {#if placesOf[r.id]}
                   <!-- Already on your dashboards (Task 146): the mark, under the row's other notes. It opens
                        the list of tiles on the full-width line under the row (too cramped in this cell at

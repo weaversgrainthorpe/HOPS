@@ -142,7 +142,7 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// settingJSONKeys are the six per-dashboard override keys.
+// settingJSONKeys are the keys of a dashboard's own settings (configdoc.SettingKeys).
 func settingJSONKeys() []string {
 	keys := make([]string, 0, len(configdoc.SettingKeys))
 	for k := range configdoc.SettingKeys {

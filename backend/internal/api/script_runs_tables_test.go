@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -46,7 +47,8 @@ func TestRunsReadTheTablesTile(t *testing.T) {
 		t.Errorf("check: %d %s", w.Code, w.Body)
 	}
 	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=lab&tileId=lab-gated", ""), 401, "sign-in-needed", "")
-	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=lab&tileId=box", ""), 400, "not-a-script-tile", "")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=lab&tileId=box", ""), 400, "not-a-script-tile",
+		"This tile doesn't run a script any more. Reload the page.")
 }
 
 // One ask covers the whole dashboard's dots, folders included; a signed-in-only tile is absent for a signed-out
@@ -102,15 +104,39 @@ func TestRunsTablesUnreadableAreSaid(t *testing.T) {
 	if _, err := g.sdb.Exec(`ALTER TABLE dashboards RENAME TO dashboards_gone`); err != nil {
 		t.Fatal(err)
 	}
-	const run = "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment."
-	const dots = "HOPS can't read its dashboards right now. Reload the page in a moment."
 	for _, signedIn := range []bool{false, true} {
 		send := g.anon
+		// Someone who isn't signed in is told only that it can't be done now: the why is the admin's.
+		run, dots := "HOPS can't run this right now. Try again in a minute.", "HOPS can't do that right now. Try again in a minute."
 		if signedIn {
 			send = g.admin
+			run = "HOPS can't read its dashboards right now, so it can't run this. " + plainerr.ReloadAgain
+			dots = "HOPS can't read its dashboards right now. " + plainerr.ReloadAgain
 		}
 		g.wantCode(send("POST", "/api/runs", `{"dashboardId":"lab","tileId":"lab-run"}`), 503, "config-unreadable", run)
 		g.wantCode(send("GET", "/api/runs/tile?dashboardId=lab&tileId=lab-run", ""), 503, "config-unreadable", run)
 		g.wantCode(send("GET", "/api/runs/computers?dashboardId=lab", ""), 503, "config-unreadable", dots)
+	}
+}
+
+// A run HOPS couldn't start or check (its list of computers can't be read) says so in plain words, with what to do;
+// the database's own error is in the log, never in the answer.
+func TestARunHOPSCouldntStartSaysNoRawError(t *testing.T) {
+	g, f := linked(t)
+	g.putLab(f.id, false)
+	if _, err := g.sdb.Exec(`ALTER TABLE helpers RENAME TO helpers_gone`); err != nil {
+		t.Fatal(err)
+	}
+	lines := captureLog(t)
+	for _, signedIn := range []bool{false, true} {
+		send, want := g.anon, "HOPS can't do that right now. Try again in a minute."
+		if signedIn {
+			send, want = g.admin, "HOPS hit a problem running this. "+plainerr.TryAgain
+		}
+		g.wantCode(send("POST", "/api/runs", `{"dashboardId":"lab","tileId":"lab-run"}`), 500, "server-error", want)
+		g.wantCode(send("GET", "/api/runs/tile?dashboardId=lab&tileId=lab-run", ""), 500, "server-error", want)
+	}
+	if !strings.Contains(lines.String(), "no such table: helpers") {
+		t.Errorf("the log doesn't say why:\n%s", lines.String())
 	}
 }

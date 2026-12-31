@@ -60,7 +60,6 @@ var lightActivePorts = []int{
 	2283,  // Immich
 	3000,  // Grafana, Uptime Kuma, AdGuard Home (and many others — body match disambiguates)
 	3001,  // Uptime Kuma (alt)
-	3100,  // Loki / Grafana Loki
 	5000,  // Synology DSM / Frigate
 	5001,  // Synology DSM (HTTPS)
 	5050,  // pgAdmin default
@@ -105,11 +104,11 @@ var lightActivePorts = []int{
 // 32400 has no certificate yet), and that port then stays http:// for
 // the rest of the host probe.
 // Adding a port here makes the active probe, favicon fetch, and
-// detector URL emission all use https:// uniformly. Don't add a port
-// where plain HTTP also works — the probe would lose the option to
-// fall back.
+// detector URL emission all try https:// first. A port where plain HTTP
+// also works may be here too: the fallback above finds it.
 var tlsExpectedPorts = map[int]bool{
 	443:   true,
+	5001:  true, // Synology DSM
 	8006:  true, // Proxmox VE
 	8443:  true, // generic HTTPS alt (UniFi, Portainer HTTPS, …)
 	8971:  true, // Frigate HTTPS
@@ -124,39 +123,62 @@ var tlsExpectedPorts = map[int]bool{
 func isTLSExpectedPort(p int) bool { return tlsExpectedPorts[p] }
 
 // tlsFor reports whether this probe talks HTTPS to port: the port's TLS
-// expectation, unless the root fetch found that the port only speaks
-// plain HTTP. Real case: a fresh (unclaimed) Plex has no certificate yet
-// and only answers http:// on 32400, so HTTPS-only probing never saw it.
+// expectation, unless the root fetch found that the port speaks the other
+// scheme. Real cases: a fresh (unclaimed) Plex has no certificate yet and
+// only answers http:// on 32400, so HTTPS-only probing never saw it; Cockpit
+// on 9090 answers http:// only to send visitors to https:// on 9090.
 func (p *Probe) tlsFor(port int) bool {
-	return isTLSExpectedPort(port) && !p.plainHTTP[port]
+	return isTLSExpectedPort(port) != p.otherScheme[port]
+}
+
+// toHTTPSHere: snap, port's plain-HTTP answer, sends visitors to https on
+// this same machine and port.
+func (p *Probe) toHTTPSHere(snap *HTTPSnapshot, port int) bool {
+	if snap == nil || snap.Status < 300 || snap.Status >= 400 {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(snap.Headers["location"]))
+	return err == nil && u.Scheme == "https" && p.isThisHost(u.Hostname(), port) && originPort(u) == strconv.Itoa(port)
+}
+
+// isThisHost: h, a redirect's host, is this machine: its address, its name,
+// or the name port answered by.
+func (p *Probe) isThisHost(h string, port int) bool {
+	h = strings.TrimSuffix(h, ".")
+	for _, name := range []string{p.Host, p.Hostname, p.byName[port]} {
+		if name != "" && strings.EqualFold(h, strings.TrimSuffix(name, ".")) {
+			return true
+		}
+	}
+	return false
 }
 
 // fullActivePorts widens the sweep to catch services that no bundled
 // detector covers but where the generic HTTP fallback might still
-// produce a useful "Web service on X" entry. Order doesn't matter; the
-// per-host probe loop runs them in parallel.
-var fullActivePorts = []int{
+// produce a useful "Web service on X" entry: every port of the light
+// scan, then these. Order doesn't matter; the per-host probe loop runs
+// them in parallel.
+var fullActivePorts = append(slices.Clone(lightActivePorts),
 	22, // SSH banner (admin-curated note tile)
 	53, // DNS — TCP probe just confirms presence
-	80, 81, 88, 110, 111, 139, 143, 389, 443, 445, 465, 514, 515, 587, 631,
-	993, 995, 1080, 1194, 1433, 1521, 1880, // node-RED
+	88, 110, 111, 139, 143, 389, 445, 465, 514, 515, 587, 631,
+	993, 995, 1080, 1194, 1433, 1521,
 	2049, 2375, 2376, 2812, // monit
-	3000, 3001, 3306, 3478, 3479, // turn
-	5000, 5001, 5055, 5432, 5800, 5900, 5984, // CouchDB
+	3306, 3478, 3479, // turn
+	5432, 5900, 5984, // CouchDB
 	6379, 6443, // Kubernetes API
-	6767, 7000, 7878, 7575, // homepage
-	8000, 8006, 8008, 8009, 8010, 8043, 8080, 8086, 8088, 8096, 8123, 8181,
-	8200, 8443, 8500, 8686, 8765, 8800, 8888, 8989,
-	9000, 9090, 9091, 9100, 9117, 9200, 9443, 9696, 9981,
+	7000, 8008, 8009, 8010, 8043, 8086, 8088,
+	8200, 8500, 8800, 8888,
+	9117, 9200, 9443, 9981,
 	10000, 11434, // ollama
-	// Web-UI detector ports (v3 batch): Technitium, ESPHome, SD WebUI,
-	// ComfyUI, Tdarr, Homebridge, Readarr, Stash, Scrypted, Komga, wg-easy.
-	5380, 6052, 7860, 8188, 8265, 8581, 8787, 9999, 10443, 11080, 25600, 51821,
-	19999, 25565, // minecraft
+	// Web-UI detector ports (v3 batch): Technitium, SD WebUI, ComfyUI,
+	// Tdarr, Readarr, Stash, Scrypted, Komga, wg-easy.
+	5380, 7860, 8188, 8265, 8787, 9999, 10443, 11080, 25600, 51821,
+	25565, // minecraft
 	27017, // mongo
-	32400, 32469,
+	32469,
 	51820, // wireguard (probably won't answer TCP but doesn't hurt)
-}
+)
 
 // dialer returns the SSRF-safe dialer with the configured timeout. Every
 // outbound connection the discovery scanner makes goes through it: it
@@ -200,8 +222,8 @@ func httpClientNamed(timeout time.Duration, serverName string) *http.Client {
 // tcpConnectProbe attempts a single TCP connection to host:port within
 // the configured timeout. Returns true if the dial completed without
 // error. Used as the "is anything listening here?" check that replaces a
-// dedicated ICMP ping.
-func tcpConnectProbe(ctx context.Context, host string, port int, timeout time.Duration) bool {
+// dedicated ICMP ping. A variable for tests (a port that never answers).
+var tcpConnectProbe = func(ctx context.Context, host string, port int, timeout time.Duration) bool {
 	d := dialer(timeout)
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, fmt.Sprintf("%d", port)))
 	if err != nil {
@@ -309,18 +331,30 @@ func captureCert(snap *HTTPSnapshot, resp *http.Response) {
 // fetchRoot does a port's GET / in the scheme the port is expected to
 // speak. On a TLS-expected port whose TLS handshake fails it retries in
 // plain HTTP (an unclaimed Plex has no certificate yet and only answers
-// http:// on 32400) and reports plain=true so the rest of the probe
+// http:// on 32400) and reports other=true so the rest of the probe
 // stays on http://. The plain answer only counts when it's a real page:
 // an HTTPS-only server that merely complains about plain HTTP (nginx's
-// "400 The plain HTTP request was sent to HTTPS port") keeps the TLS
-// failure — the port is open but there's nothing to show.
-func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error)) (snap *HTTPSnapshot, plain bool, err error) {
+// "400 The plain HTTP request was sent to HTTPS port", or a redirect to
+// https on this same port, toHTTPS) keeps the TLS failure — the port is open
+// but there's nothing to show.
+//
+// On any other port, a plain answer that only sends visitors to https on
+// this same port (toHTTPS) is asked again over https: that answer, or its
+// failure, is the port's. other: the port speaks the other scheme than expected.
+func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error), toHTTPS func(*HTTPSnapshot) bool) (snap *HTTPSnapshot, other bool, err error) {
 	snap, err = get(tlsExpected)
-	if err == nil || !tlsExpected {
-		return snap, false, err
+	if !tlsExpected {
+		if err != nil || !toHTTPS(snap) {
+			return snap, false, err
+		}
+		snap, err = get(true)
+		return snap, err == nil, err
+	}
+	if err == nil {
+		return snap, false, nil
 	}
 	p, perr := get(false)
-	if perr != nil || p == nil || (p.Status >= 400 && p.Status != 401 && p.Status != 403) {
+	if perr != nil || p == nil || (p.Status >= 400 && p.Status != 401 && p.Status != 403) || toHTTPS(p) {
 		return nil, false, err
 	}
 	return p, true, nil

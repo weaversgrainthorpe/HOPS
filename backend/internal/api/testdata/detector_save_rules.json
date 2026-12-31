@@ -92,7 +92,7 @@
      ]
     }
    },
-   "want": "Couldn't save the detector, nothing was changed: each page in \"Extra pages to check\" must start with / and can't contain \"..\", and \"login\" doesn't. Change it, then save."
+   "want": "Couldn't save the detector, nothing was changed: \"login\" can't be used: each page in \"Extra pages to check\" must start with / and can't contain \"..\". Change it, then save."
   },
   {
    "why": "an extra page with ..",
@@ -106,7 +106,7 @@
      ]
     }
    },
-   "want": "Couldn't save the detector, nothing was changed: each page in \"Extra pages to check\" must start with / and can't contain \"..\", and \"/a/../b\" doesn't. Change it, then save."
+   "want": "Couldn't save the detector, nothing was changed: \"/a/../b\" can't be used: each page in \"Extra pages to check\" must start with / and can't contain \"..\". Change it, then save."
   },
   {
    "why": "short page text",

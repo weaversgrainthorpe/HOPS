@@ -5,7 +5,9 @@ import (
 	"errors"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Task 119: the scan's warning names the machines it ran out of time on,
@@ -50,7 +52,7 @@ func TestSlowHostFactLines(t *testing.T) {
 			"192.168.1.8: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
 		{scanfacts.SlowHost{Host: "192.168.1.9", Stopped: scanfacts.SlowStoppedPorts}, []string{
-			"192.168.1.9: HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name.",
+			"192.168.1.9: HOPS ran out of time before it had read every page, so a page here may be missing, and an app here may be listed under a general name.",
 		}},
 	}
 	for _, c := range cases {
@@ -84,5 +86,26 @@ func TestProbeSavesPortsThatStoppedAnswering(t *testing.T) {
 	o.probeHostAs(context.Background(), st2, "127.0.0.1", []int{ps.port}, nil, dets, nil)
 	if w := o.Warnings(st2); !hasWarning(w, scanfacts.WarnSlowHostNotSaved) {
 		t.Errorf("warnings = %+v, want the not-saved warning", w)
+	}
+}
+
+// Task 9.13, A13-11: a machine whose time ran out only while its page's icon was fetched had every app check run, so
+// nothing says it ran out of time before they had.
+func TestTimeUsedUpByAnIconIsNotSaidAsAppChecksCut(t *testing.T) {
+	const page = `<html><head><title>x</title><link rel="icon" href="/slow.png"></head><body>SAMPLE app</body></html>`
+	ps := newPathServer(t, page, hang)
+	o, _ := newLimitsOrchestrator(t)
+	o.requestTimeout = 5 * time.Second
+	o.hostBudget = 500 * time.Millisecond
+	st := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
+	ran := &atomic.Int32{}
+	det := countingDetector{Detector: httpFingerprintDetector{id: "test/app", name: "Sample app", ports: []int{ps.port}, bodyContains: []string{"SAMPLE"}}, ran: ran}
+	start := time.Now()
+	o.probeHostAs(context.Background(), st, "127.0.0.1", []int{ps.port}, nil, []Detector{det}, nil)
+	if rows := sinkResults(t, o); len(rows) != 1 || rows[0].Detector != "test/app" || ran.Load() != 1 || time.Since(start) < o.hostBudget {
+		t.Fatalf("rows = %+v after %v, want the app found and the time used up by its icon", rows, time.Since(start))
+	}
+	if slow := sinkSlow(t, o); len(slow) != 0 {
+		t.Errorf("slow machines = %+v, want none: every app check had run", slow)
 	}
 }

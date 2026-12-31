@@ -22,7 +22,7 @@ func FetchOutsidePicture(ctx context.Context, address string, w io.Writer) error
 // fetchOutsidePicture is FetchOutsidePicture with its resolver (nil: the system's; a test's stub). A host name that
 // resolves to an address HOPS never connects to is refused at the dial (netguard), and is the same refusal as one
 // written as an address (store: "refused"), never "couldn't reach it". An address that sends HOPS on to one is
-// "refused-redirect".
+// "refused-redirect". An internet site's certificate is checked (Ruling R17).
 func fetchOutsidePicture(ctx context.Context, address string, w io.Writer, lookup netguard.LookupFunc) error {
 	status, err := discovery.StreamPicture(ctx, address, w, lookup)
 	switch {
@@ -31,6 +31,10 @@ func fetchOutsidePicture(ctx context.Context, address string, w io.Writer, looku
 		return &store.FetchFailed{Reason: whyRefusedRedirect, Detail: err.Error()}
 	case errors.Is(err, netguard.ErrBlocked):
 		return &store.FetchFailed{Reason: whyRefused, Detail: err.Error()}
+	case errors.Is(err, discovery.ErrCertNotValid), errors.Is(err, discovery.ErrCertNotChecked):
+		// The site answered, so never "couldn't reach it". The database's list of reasons has none for a certificate:
+		// it is listed as "HOPS couldn't copy it" with where to read why, and the log says why.
+		return &store.FetchFailed{Reason: whyOther, Detail: err.Error(), CertRefused: true}
 	case errors.Is(err, discovery.ErrLookupAddress):
 		return &store.FetchFailed{Reason: whyNotPicture, Detail: err.Error()}
 	case err != nil:

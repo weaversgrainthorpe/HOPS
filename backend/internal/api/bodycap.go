@@ -18,6 +18,7 @@ const (
 // a limit of their own inside the handler. Router.handle leaves these
 // unwrapped; every other route is wrapped in capBody(defaultBodyCap, ...).
 var ownBodyCap = map[string]string{
+	"/api/dashboards":                   "a whole dashboard (Save as a new dashboard) up to 16 MiB, a name and an address up to 1 MiB (dashboard_v3.go)",
 	"/api/dashboards/":                  "PUT and transfer up to 16 MiB, undo up to 32 MiB (dashboard_v3.go, dashboard_handlers.go)",
 	"/api/config/import":                "limited by the upload.max_bytes_import setting (upload_limits.go)",
 	"/api/backups/":                     "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",

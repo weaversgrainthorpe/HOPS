@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -43,7 +44,9 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any, co
 		}
 		// The decoder's own text is for the log, never the answer (Task 30's rule).
 		slog.Warn("request body isn't valid JSON", "component", "api", "path", req.URL.Path, "error", err)
-		return newAPIError(http.StatusBadRequest, invalidJSONText)
+		ae := newAPIError(http.StatusBadRequest, invalidJSONText)
+		ae.body["code"] = devRefusalCode // the page's fault: it says so in its own words
+		return ae
 	}
 	return nil
 }
@@ -84,7 +87,7 @@ func pathClash(index []store.IndexEntry, selfID, p string) *apiError {
 			e.body["dashboardId"] = d.ID
 			e.body["path"] = p
 			if strings.TrimSpace(d.Name) != "" {
-				e.body["detail"] = fmt.Sprintf("%s is already the address of %q; choose another.", p, d.Name)
+				e.body["detail"] = fmt.Sprintf("%s is already the address of %s; choose another.", p, plainerr.Quoted(d.Name))
 			} else {
 				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard; choose another.", p)
 			}
@@ -168,8 +171,7 @@ type deleteDashboardsRequest struct {
 // freeCellBudget is the total number of box comparisons one request may spend
 // searching for free cells, across every node it places. Once spent, cells go
 // below everything already placed, so a crafted container plus a large
-// transfer cannot stall the server (the update function runs twice per
-// request, each run with its own budget).
+// transfer cannot stall the server.
 const freeCellBudget = 2_000_000
 
 type box struct{ x, y, w, h float64 }

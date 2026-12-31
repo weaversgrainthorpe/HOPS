@@ -97,7 +97,7 @@ func validatePromoteTarget(t *promoteTarget) error {
 	}
 	if dashNew && t.NewDashboard.Path != "" {
 		if why := store.DashboardAddressProblem(t.NewDashboard.Path); why != "" {
-			return fmt.Errorf("the address for the new dashboard %q can't be used. %s", strings.TrimSpace(t.NewDashboard.Name), why)
+			return fmt.Errorf("the address for the new dashboard %s can't be used. %s", plainerr.Quoted(strings.TrimSpace(t.NewDashboard.Name)), why)
 		}
 	}
 	if tabNew && strings.TrimSpace(t.NewTab.Name) == "" {
@@ -226,8 +226,8 @@ const (
 )
 
 // suggestLocalCIDR returns the first RFC1918 IPv4 network found on a
-// non-loopback interface, sized to /24 if the interface advertises a
-// larger network (a /16 default would surprise people). With none, it
+// non-loopback interface that isn't a /32 (this computer alone), sized to /24
+// if the interface advertises a larger network (a /16 default would surprise people). With none, it
 // returns "" and why (never a made-up range, Task 161).
 func suggestLocalCIDR() (string, string) {
 	addrs, err := interfaceAddrs()
@@ -250,6 +250,9 @@ func suggestLocalCIDR() (string, string) {
 		// Clamp to /24 minimum prefix length so we don't suggest a /16
 		// or /8 by accident.
 		ones, _ := ipnet.Mask.Size()
+		if ones == 32 {
+			continue // this computer alone (some VPNs and rented servers)
+		}
 		if ones < 24 {
 			ones = 24
 		}

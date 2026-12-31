@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -270,11 +271,16 @@ func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*s
 		if ae != nil || utf8.RuneCountInString(it.Description) <= maxDescriptionRunes || kept[it.Description] {
 			return
 		}
-		kind := "tile"
-		if it.Kind == store.KindFolder {
+		text, kind := "description", "tile"
+		switch it.Kind {
+		case store.KindFolder:
 			kind = "folder"
+		case store.KindNote:
+			text, kind = "body text", "note" // its field's name in the note's dialog
 		}
-		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, it.Name, counted.Text(maxDescriptionRunes)))
+		most := counted.Text(maxDescriptionRunes)
+		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The %s of the %s %s is longer than %s characters, the most HOPS allows; "+
+			"shorten it to %s characters or fewer (click the %s's pencil), then try again.", text, kind, plainerr.Quoted(itemLabel(it)), most, most, kind))
 	})
 	return ae
 }
@@ -423,8 +429,8 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 			return n
 		})
 		if err != nil {
-			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every name like %q is taken. Rename some of those "+
-				"dashboards on Settings › Dashboards, then try again.", strings.TrimSpace(d.Name)))
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every name like %s is taken. Rename some of those "+
+				"dashboards on Settings › Dashboards, then try again.", plainerr.Quoted(strings.TrimSpace(d.Name))))
 		}
 		d.Name, d.Path = name, path
 		if ae := dashboardBounds(d, prev, store.NameInEditMode); ae != nil {

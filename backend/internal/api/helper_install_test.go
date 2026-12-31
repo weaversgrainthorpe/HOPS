@@ -290,6 +290,7 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		"$argv += @('--folder', $Folder)",
 		"$argv += @('--default-folder', (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'))",
 		"if ($env:OS -ne 'Windows_NT')",
+		"On Linux or macOS, use their command from HOPS (Settings > HOPS helpers).",
 		"Install-HopsHelper -Folder $Folder",
 		"\"The install didn't finish. If nothing above says why, something else", // no raw exit code (Task 6.1, R5-16)
 	} {

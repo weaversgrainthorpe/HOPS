@@ -1,6 +1,10 @@
 package store
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+)
 
 // The data folder's changes (phase 2.3), as facts like the document's and the old tables' (convert_words.go,
 // oldtables_words.go): a kind, the list or folder in Field, the values as data, a reason key; worded when
@@ -102,6 +106,9 @@ func removalWhyBrackets(reason string) string { return removalWhyBracketsOf(reas
 
 // removalWhyBracketsOf is why, in brackets after "HOPS couldn't copy them", said of how many pictures.
 func removalWhyBracketsOf(reason string, s some) string {
+	if reason == removalOther {
+		return " (" + plainerr.LogsHaveReason + ")" // the line itself says HOPS couldn't copy it
+	}
 	if w := removalWhyOf(reason, s); w != removalWhyOf("", s) {
 		return " (" + w + ")"
 	}
@@ -118,7 +125,7 @@ func removalWhyOf(reason string, s some) string {
 		// Said of a file of HOPS's own that was gone, and of a website that had none (404): true of both, and of several.
 		return "no picture was found there"
 	case removalSiteError:
-		return s.pick("the website said it isn't there", "the websites said they aren't there")
+		return s.pick("the website answered with an error instead of the picture", "the websites answered with errors instead of the pictures")
 	case removalNotPicture:
 		return s.pick("what the website sent isn't a picture HOPS can use", "what the websites sent aren't pictures HOPS can use")
 	case removalTooBig:
@@ -133,6 +140,9 @@ func removalWhyOf(reason string, s some) string {
 		return refusedWords
 	case removalRefusedRedirect:
 		return s.pick("the website", "the websites") + " sent HOPS on to a kind of address HOPS never connects to, for safety"
+	case removalOther:
+		// The list of reasons has none for it (a refused certificate, for one): the log does (logOutsideFail).
+		return "HOPS couldn't copy " + s.it() + ". " + plainerr.LogsHaveReason
 	}
 	return "HOPS couldn't copy " + s.it()
 }

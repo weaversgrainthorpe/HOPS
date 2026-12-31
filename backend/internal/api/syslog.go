@@ -26,10 +26,7 @@ import (
 // Sending is On exactly when a server is saved (decision 4: no separate switch); the certificates are the
 // saved list, one PEM each.
 func SyslogConfig(svc *store.LiveSettings) syslogsend.Config {
-	min, ok := logbuf.ParseLevel(svc.Text(settings.KeySyslogMinLevel))
-	if !ok {
-		min, _ = logbuf.ParseLevel("info")
-	}
+	min, _ := logbuf.ParseLevel(svc.Text(settings.KeySyslogMinLevel)) // always one of the setting's choices
 	return syslogsend.Config{
 		Enabled:  svc.SyslogOn(),
 		Host:     svc.Text(settings.KeySyslogServer),
@@ -137,8 +134,8 @@ func waitingText(st syslogsend.Status) string {
 }
 
 // handleSyslogTest serves POST /api/syslog/test (admin + CSRF): one test line
-// to the SAVED server, port and protocol (whether or not sending is on), and
-// what happened in words. HOPS sends only where the settings say.
+// to the SAVED server, port and protocol, and what happened in words. HOPS
+// sends only where the settings say.
 func (r *Router) handleSyslogTest(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -17,10 +17,13 @@ import (
 
 // Favourite is one favourite of a favourites file that isn't a website: a bookmarklet, one of the browser's own
 // pages or lists, a file, another kind of address, or one with no address HOPS can read. Name is how it is listed:
-// its title in double quotes when short, else "a favourite"; Why its reason (scanfacts' FileFavourite…); Scheme,
-// for FileFavouriteOther only, how its address starts ("mailto:").
+// favouriteName's; Why its reason (scanfacts' FileFavourite…); Scheme,
+// for FileFavouriteOther only, how its address starts ("mailto:"). An address in any other file that HOPS can't
+// read is listed the same way (Extracted.Favourites).
 type Favourite struct {
 	Name, Why, Scheme string
+	// More: how many further addresses this line stands for (addrSet.leftOut); 0 for every other line.
+	More int
 }
 
 // maxFavouriteTitle: the longest title (in characters) a favourite is listed by; a longer one is "a favourite".
@@ -70,7 +73,7 @@ func (r *favouriteReader) link(href, title string) {
 	case !ok:
 		r.other(title, scanfacts.FileFavouriteUnreadable, "")
 	case scheme == "http" || scheme == "https":
-		a, ok := parseFileURLIn(href, true)
+		a, ok := parseFileURL(withoutQuery(href))
 		if !ok {
 			r.other(title, scanfacts.FileFavouriteUnreadable, "")
 			return
@@ -84,9 +87,26 @@ func (r *favouriteReader) link(href, title string) {
 		r.other(title, scanfacts.FileFavouriteBrowser, "")
 	case scheme == "file":
 		r.other(title, scanfacts.FileFavouriteFile, "")
+	case strings.Contains(href, "@") && !strings.Contains(href, "://") && scheme != "mailto":
+		r.other(title, scanfacts.FileFavouriteUnreadable, "") // "name:password@nas.lan": its start is no kind of address
 	default:
 		r.other(title, scanfacts.FileFavouriteOther, scheme+":")
 	}
+}
+
+// withoutQuery is a favourite's address up to its first "?" or "#", when an "@" past that is part of its page
+// ("https://mail.example.com/?authuser=me@example.com"): a browser writes every address with a "/" before them, and no
+// ":" stands before the "@", so none of it is a user name and password (signInEnds). Any other address is href itself.
+func withoutQuery(href string) string {
+	k, at := strings.IndexAny(href, "?#"), strings.LastIndexByte(href, '@')
+	if k < 0 || at < k {
+		return href
+	}
+	_, toAt, _ := strings.Cut(href[:at], "://")
+	if _, page := authorityOf(href[:k]); page == "" || strings.Contains(toAt, ":") {
+		return href
+	}
+	return href[:k]
 }
 
 // browserSchemes are the beginnings of a browser's own pages.
@@ -118,7 +138,8 @@ func (r *favouriteReader) extracted() Extracted {
 }
 
 // favouriteName is how a favourite with title is listed: the title in double quotes, its spaces tidied, when it
-// is short; else "a favourite". Always a string of its own, never a piece of the file's text.
+// is short; else "a favourite". So is a title with an "@" in it: a page with no title is named by its address, which may
+// hold a user name and password. Always a string of its own, never a piece of the file's text.
 func favouriteName(title string) string {
 	if title == "" || len(title) > 8*maxFavouriteTitle {
 		return unnamedFavourite
@@ -129,7 +150,7 @@ func favouriteName(title string) string {
 		}
 		return r
 	}, stdhtml.UnescapeString(title))), " ")
-	if t == "" || utf8.RuneCountInString(t) > maxFavouriteTitle {
+	if t == "" || utf8.RuneCountInString(t) > maxFavouriteTitle || strings.Contains(t, "@") {
 		return unnamedFavourite
 	}
 	return `"` + t + `"`
@@ -179,7 +200,7 @@ func bookmarkAddresses(text string) Extracted {
 			to = len(text) - from
 		}
 		if hasHref {
-			r.link(href, text[from:from+to])
+			r.link(stdhtml.UnescapeString(href), text[from:from+to])
 		}
 		i = from + to
 	}

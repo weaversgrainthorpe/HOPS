@@ -51,11 +51,10 @@ type EmittedHit struct {
 	// when a detector named the app). Create detector seeds a title
 	// signature only from a real page title.
 	NameSource string
-	// AlsoPorts are other ports on the host where the same detector
-	// matched — the same app over its other port or scheme (Portainer on
-	// 9000 and 9443, Pi-hole on 80 and 443). One result is emitted; these
-	// ports are claimed with it so the fallback doesn't list them again
-	// as an unidentified web service.
+	// AlsoPorts is the port on the host where the same detector matched the
+	// same app over the other scheme (Portainer on 9000 and 9443, Pi-hole on
+	// 80 and 443). One result is emitted; the port is claimed with it so the
+	// fallback doesn't list it again as an unidentified web service.
 	AlsoPorts []int
 	// LeftOut, set only by the fallback, says why this port is not a
 	// result: it answered, but not with a web page a person can open
@@ -181,12 +180,11 @@ type DetectorView struct {
 	BodyPatterns, TitlePatterns, HeaderPatterns []string
 	CertNames, CertPatterns                     []string
 
-	// AnyPortBody: the any-port rule's marks (anyPortRule; Task 110). Left
-	// out of the JSON when empty, so every detector without one hashes as
-	// before; when set, a change to it marks a customised copy out of date.
+	// AnyPortBody: the any-port rule's marks (anyPortRule; Task 110). Never
+	// part of the hash (hashView).
 	AnyPortBody []string `json:",omitempty"`
 	// AnyPortHeaders: the same rule's response headers (Task 112), same
-	// grammar as HeaderKeys; omitted when empty for the same reason.
+	// grammar as HeaderKeys; not part of the hash either.
 	AnyPortHeaders []string `json:",omitempty"`
 }
 
@@ -272,13 +270,16 @@ func anyPortHeaders(r *anyPortRule) []string {
 // bundledAnyPort is the any-port rule of the built-in detector id, or nil.
 // A changed copy of that built-in keeps it (compileDetector):
 // the copy model has no field for it, and it isn't the admin's to edit.
-func bundledAnyPort(id string) *anyPortRule {
+func bundledAnyPort(id string) *anyPortRule { return builtIn(id).anyPort }
+
+// builtIn is HOPS's own definition of the built-in detector id (an empty one: there is none).
+func builtIn(id string) httpFingerprintDetector {
 	for _, d := range bundledDetectors() {
 		if hp, ok := d.(httpFingerprintDetector); ok && hp.id == id {
-			return hp.anyPort
+			return hp
 		}
 	}
-	return nil
+	return httpFingerprintDetector{}
 }
 
 // BundledAnyPort: the built-in detector id (or a customised copy of it)
@@ -300,9 +301,12 @@ func BundledHash(d Detector) string {
 
 // hashView hashes a view with nil lists normalised to empty, exactly as
 // DetectorWireView produces them, so a view read back from JSON hashes
-// the same as the live one.
+// the same as the live one. Only what Compare shows on the Detectors page
+// counts: the any-port rule isn't in it, and a changed copy takes it from
+// the built-in anyway.
 func hashView(v *DetectorView) string {
 	c := *v
+	c.AnyPortBody, c.AnyPortHeaders = nil, nil
 	c.Ports = nonNilInts(c.Ports)
 	for _, l := range []*[]string{&c.Paths, &c.BodyContains, &c.TitleContains, &c.HeaderKeys,
 		&c.BodyPatterns, &c.TitlePatterns, &c.HeaderPatterns, &c.CertNames, &c.CertPatterns} {
@@ -325,7 +329,9 @@ var bundledDefsV310 []byte
 // definition, so it is stamped with these. The definitions in
 // data/bundled_defs_v3.1.0.json were dumped from a worktree of tag
 // v3.1.0 (DetectorWireView of each bundled detector) and are hashed
-// here with the current hash function; they never change.
+// here with the current hash function; they never change. An icon stored
+// there by its bare name ("sonarr") is read as today's pointer to the same
+// icon ("app:sonarr"), so that alone is no change.
 func Hashes310() (map[string]string, error) {
 	var views []*DetectorView
 	if err := json.Unmarshal(bundledDefsV310, &views); err != nil {
@@ -333,6 +339,9 @@ func Hashes310() (map[string]string, error) {
 	}
 	out := make(map[string]string, len(views))
 	for _, v := range views {
+		if !strings.Contains(v.Icon, ":") {
+			v.Icon = "app:" + v.Icon
+		}
 		out[v.ID] = hashView(v)
 	}
 	return out, nil
@@ -370,14 +379,18 @@ func nonNilStrings(s []string) []string {
 // almost all of them still set <title>AppName</title> in the static
 // shell. Title matching catches what body-string matching misses.
 type httpFingerprintDetector struct {
-	id            string
-	name          string
-	icon          string
-	category      string // category slug (see categories.go); blank → "other"
-	description   string
-	ports         []int    // candidate ports to inspect
-	paths         []string // extra paths to GET if root doesn't match (optional)
-	urlPath       string   // path appended to the suggested URL (defaults to /)
+	id          string
+	name        string
+	icon        string
+	category    string // category slug (see categories.go); blank → "other"
+	description string
+	ports       []int    // candidate ports to inspect
+	paths       []string // extra paths to GET if root doesn't match (optional)
+	urlPath     string   // path appended to the suggested URL (defaults to /)
+	// ownFolder: urlPath is a folder the app may or may not be in (pgAdmin is
+	// at / in its own container, at /pgadmin4/ behind a proxy): its tile opens
+	// the page the app was found on (emit). Bundled-only.
+	ownFolder     bool
 	bodyContains  []string // any of these in body → match (case-sensitive bytes)
 	titleContains []string // any of these in <title> → match (case-insensitive)
 	// headerKeys: any entry matching → match. A bare key ("x-plex-
@@ -444,35 +457,33 @@ func (d httpFingerprintDetector) ID() string   { return d.id }
 func (d httpFingerprintDetector) Name() string { return d.name }
 
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
-	var hit *EmittedHit
+	var out []EmittedHit
 	for _, port := range d.ports {
-		snap, certOnly := d.matchPort(ctx, p, port)
+		snap, at, certOnly := d.matchPort(ctx, p, port)
 		if snap == nil {
 			continue
 		}
-		if hit == nil {
-			h := d.emit(p, port, snap, certOnly)
-			hit = &h
-		} else {
-			hit.AlsoPorts = append(hit.AlsoPorts, port)
+		// Its http and https are one app (Portainer on 9000 and 9443). 2 ports of
+		// the same scheme are 2 copies of it (2 qBittorrents on 8080 and 8090),
+		// each a row of its own.
+		pair := slices.IndexFunc(out, func(h EmittedHit) bool { return len(h.AlsoPorts) == 0 && p.tlsFor(h.Port) != p.tlsFor(port) })
+		if pair >= 0 {
+			out[pair].AlsoPorts = []int{port}
+			continue
 		}
-	}
-	var out []EmittedHit
-	if hit != nil {
-		out = append(out, *hit)
+		out = append(out, d.emit(p, port, snap, at, certOnly))
 	}
 	// The app on another open web port (anyPort): only its strict rules, and
-	// one row per port, never folded into AlsoPorts. On a listed port a second
-	// match is the same app (its http and https); here it is almost surely
-	// another copy (two HOPS servers on 8080 and 8081), so each keeps its own
-	// row, and only the port that matched is kept from the fallback.
+	// one row per port, never folded into AlsoPorts: a second match here is
+	// almost surely another copy (two HOPS servers on 8080 and 8081), so only
+	// the port that matched is kept from the fallback.
 	if d.anyPort != nil {
 		for _, port := range p.OpenPorts {
 			if slices.Contains(d.ports, port) {
 				continue
 			}
 			if snap := d.matchAnyPort(p, port); snap != nil {
-				out = append(out, d.emit(p, port, snap, false))
+				out = append(out, d.emit(p, port, snap, "/", false))
 			}
 		}
 	}
@@ -481,12 +492,22 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 
 // matchPort returns the response on port that this detector matched, or
 // nil: the pre-fetched GET /, then the page a root redirect points at,
-// then the detector's extra paths. certOnly is true when the only rule
-// that matched was a certificate-name rule.
-func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (*HTTPSnapshot, bool) {
-	snap := p.HTTPResponses[port]
+// then the detector's extra paths. at is where: that extra path, else "/"
+// (which leads to the page a redirect points at). certOnly is true when the
+// only rule that matched was a certificate-name rule.
+func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (snap *HTTPSnapshot, at string, certOnly bool) {
+	paths := d.paths
+	if d.ownFolder {
+		// Its own pages first: a start page that only links to the app names it too. "/login" is many apps' page.
+		own := slices.DeleteFunc(slices.Clone(d.paths), func(path string) bool { return path == "/login" })
+		if snap, at, certOnly = d.matchPaths(ctx, p, port, own); snap != nil {
+			return snap, at, certOnly
+		}
+		paths = slices.DeleteFunc(slices.Clone(d.paths), func(path string) bool { return path != "/login" })
+	}
+	snap = p.HTTPResponses[port]
 	if c, k := d.matchKinds(snap); c || k {
-		return snap, !c
+		return snap, "/", !c
 	}
 	// Many apps answer / with a bare redirect to their real first
 	// page — a fresh Home Assistant to /onboarding.html, AdGuard
@@ -494,13 +515,17 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 	// (fetched once per probe and shared by every detector).
 	if s := followRootRedirect(ctx, p, port, snap); s != nil {
 		if c, k := d.matchKinds(s); c || k {
-			return s, !c
+			return s, "/", !c
 		}
 	}
-	// Fall through to per-detector additional paths. A rejected status's
-	// body is never looked at, so it isn't waited for (Task 122).
+	return d.matchPaths(ctx, p, port, paths)
+}
+
+// matchPaths is matchPort for the detector's additional paths. A rejected
+// status's body is never looked at, so it isn't waited for (Task 122).
+func (d httpFingerprintDetector) matchPaths(ctx context.Context, p *Probe, port int, paths []string) (snap *HTTPSnapshot, at string, certOnly bool) {
 	pctx := withRejectedBodySkipped(ctx)
-	for _, path := range d.paths {
+	for _, path := range paths {
 		s, err := p.pathHTTP(pctx, port, path)
 		if err != nil || s == nil {
 			continue
@@ -514,10 +539,10 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 			continue
 		}
 		if c, k := d.matchKinds(s); c || k {
-			return s, !c
+			return s, path, !c
 		}
 	}
-	return nil, false
+	return nil, "", false
 }
 
 // followRootRedirect returns the page a same-host root redirect points
@@ -560,10 +585,11 @@ func (d httpFingerprintDetector) matchKinds(snap *HTTPSnapshot) (content bool, c
 		}
 	}
 	if len(d.titleContains) > 0 {
-		title := strings.ToLower(extractHTMLTitle(snap.Body))
-		if title != "" {
+		written := extractHTMLTitle(snap.Body)
+		if title := strings.ToLower(written); title != "" {
+			shown := strings.ToLower(decodedTitle(written)) // as a person reads it, and as Create detector fills it in
 			for _, needle := range d.titleContains {
-				if strings.Contains(title, strings.ToLower(needle)) {
+				if n := strings.ToLower(needle); strings.Contains(title, n) || strings.Contains(shown, n) {
 					return true, d.patterns.matchCert(snap)
 				}
 			}
@@ -597,12 +623,16 @@ func headerSignatureMatches(headers map[string]string, sig string) bool {
 	return strings.Contains(strings.ToLower(got), want)
 }
 
-func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, certOnly bool) EmittedHit {
+// emit is the hit for port, whose page snap matched at the path at (matchPort).
+func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, at string, certOnly bool) EmittedHit {
 	scheme := "http"
 	if p.tlsFor(port) {
 		scheme = "https"
 	}
 	urlPath := d.urlPath
+	if d.ownFolder && !strings.HasPrefix(at, urlPath) {
+		urlPath = at
+	}
 	if urlPath == "" {
 		urlPath = "/"
 	}
@@ -643,9 +673,8 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, ce
 // filters out ports already claimed by a specific detector).
 //
 // One emission per port lets the diagnostics view surface ALL
-// unidentified HTTP services, not just those on 80/443. Detector ID
-// is namespaced by https-yes/no so the diagnostic UI can still group
-// the two flavours of fallback.
+// unidentified HTTP services, not just those on 80/443. Its ID is the
+// same for http and https.
 type httpFallbackDetector struct{}
 
 func (d httpFallbackDetector) ID() string   { return "core/http-fallback" }
@@ -758,14 +787,7 @@ func (p *Probe) sameHostRedirect(loc string, port int) *scanfacts.LeftOut {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return nil
 	}
-	h := strings.TrimSuffix(u.Hostname(), ".")
-	same := strings.EqualFold(h, p.Host)
-	for _, name := range []string{p.Hostname, p.byName[port]} {
-		if name != "" && strings.EqualFold(h, strings.TrimSuffix(name, ".")) {
-			same = true
-		}
-	}
-	if !same {
+	if !p.isThisHost(u.Hostname(), port) {
 		return nil
 	}
 	to := 80
@@ -837,7 +859,6 @@ var httpNoisePatterns = [][]byte{
 	[]byte("Apache2 Ubuntu Default Page"),
 	[]byte("Apache2 Debian Default Page"),
 	[]byte("Test Page for the Apache HTTP Server"),
-	[]byte("It works!"),
 	[]byte("Welcome to Nginx Proxy Manager"),
 	[]byte("Congratulations! You've successfully started the Nginx Proxy Manager"),
 	[]byte("If you see this page, the nginx web server is successfully installed"),
@@ -845,6 +866,9 @@ var httpNoisePatterns = [][]byte{
 	[]byte("IIS Windows Server"),
 	[]byte("The plain HTTP request was sent to HTTPS port"), // nginx, plain http:// to its https port
 }
+
+// itWorksMaxBytes: Apache's own "It works!" page is under 250 bytes; those words in a bigger page are its author's.
+const itWorksMaxBytes = 512
 
 // isHTTPNoise returns true for responses that look like a default
 // placeholder page.
@@ -859,6 +883,9 @@ func isHTTPNoise(snap *HTTPSnapshot) bool {
 			return true
 		}
 	}
+	if len(snap.Body) <= itWorksMaxBytes && bytes.Contains(snap.Body, []byte("It works!")) {
+		return true
+	}
 	// Title is just an HTTP status reason phrase or a default-site
 	// placeholder name (e.g. NPM's "Default Site", OpenResty defaults).
 	switch strings.TrimSpace(extractHTMLTitle(snap.Body)) {
@@ -869,7 +896,7 @@ func isHTTPNoise(snap *HTTPSnapshot) bool {
 		"404 Not Found", "403 Forbidden", "401 Unauthorized",
 		"500 Internal Server Error", "503 Service Unavailable":
 		return true
-	case "Default Site", "Welcome", "Welcome to OpenResty!",
+	case "Default Site", "Welcome to OpenResty!",
 		"Index of /", "Forbidden":
 		return true
 	}

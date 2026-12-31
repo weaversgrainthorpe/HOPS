@@ -43,17 +43,24 @@ func (c *apiClient) importFile(data []byte) (int, map[string]interface{}) {
 	return c.importFileWith(data, nil)
 }
 
+// importFileWith posts data as the import's file, with fields in its form. A preview is asked for as the page asks for
+// it, in the address ("preview": "true" in fields).
 func (c *apiClient) importFileWith(data []byte, fields map[string]string) (int, map[string]interface{}) {
 	c.t.Helper()
+	address := "/api/config/import"
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for k, v := range fields {
+		if k == "preview" {
+			address += "?preview=" + v
+			continue
+		}
 		mw.WriteField(k, v)
 	}
 	fw, _ := mw.CreateFormFile("file", "import.dat")
 	fw.Write(data)
 	mw.Close()
-	code, body := c.raw("POST", "/api/config/import", buf.Bytes(), mw.FormDataContentType())
+	code, body := c.raw("POST", address, buf.Bytes(), mw.FormDataContentType())
 	var out map[string]interface{}
 	_ = json.Unmarshal(body, &out)
 	return code, out

@@ -36,8 +36,8 @@ func resultTile(res store.ShownResult, newSize string) (it *store.Item, pageIcon
 	name, address := resultTileName(res), resultTileAddress(res)
 	it = &store.Item{ID: id, Kind: store.KindLink, Name: name, Size: newSize, Description: res.Description,
 		Link: &store.Link{URL: address, AwayURL: e.AwayURL}}
-	if e.Description != "" {
-		it.Description = e.Description
+	if e.Description != nil {
+		it.Description = *e.Description
 	}
 	if e.Size != "" {
 		it.Size = e.Size
@@ -131,8 +131,8 @@ const (
 
 // resultAddedWords: the row is already a tile, named as its tile is.
 func resultAddedWords(a *store.ResultAdded) string {
-	return fmt.Sprintf("%q at %s is already a tile on a dashboard, so this result can't be changed here, and nothing "+
-		"was changed. To change it, edit the tile on its dashboard.", a.Name, a.URL)
+	return fmt.Sprintf("%s at %s is already a tile on a dashboard, so this result can't be changed here, and nothing "+
+		"was changed. To change it, edit the tile on its dashboard.", plainerr.Quoted(a.Name), a.URL)
 }
 
 // resultChangeBody is what PATCH /api/discovery/scan/results/{id} takes: each part only when given.

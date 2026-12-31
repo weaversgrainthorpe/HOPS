@@ -221,5 +221,6 @@ func eachRow(ctx context.Context, q querier, query string, fn func(s scanner) er
 // RemovalWhy is why a picture was removed (one of RemovalReasons), in the listing's plain words.
 func RemovalWhy(reason string) string { return removalWhy(reason) }
 
-// RemovalWhyOf is RemovalWhy said of n pictures removed for the same reason.
-func RemovalWhyOf(reason string, n int) string { return removalWhyOf(reason, some{n}) }
+// RemovalWhyBracketsOf is why n pictures were removed for the same reason, in brackets after "HOPS couldn't copy …" (a space
+// before them); "" when the reason says no more.
+func RemovalWhyBracketsOf(reason string, n int) string { return removalWhyBracketsOf(reason, some{n}) }

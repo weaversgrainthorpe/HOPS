@@ -30,7 +30,7 @@ const bgCopyWorkers = 4
 // whyOutOfTime is why a picture wasn't copied when the time allowed ran out first.
 const whyOutOfTime = "Ran out of time: HOPS stopped waiting before it could copy this picture"
 
-// copyReplyCap is the most an import's copying (or one Retry) may take; copyReplyMargin is left
+// copyReplyCap is the most the fetching for one of Discovery's Adds may take; copyReplyMargin is left
 // for the rest of the request inside the server's reply time (owner ruling, fix round 1 I2).
 const (
 	copyReplyCap    = 30 * time.Second
@@ -59,10 +59,9 @@ const whyNotAddress = "That address isn't a picture: it isn't a web address HOPS
 
 // copyOutcome is how copying one address went.
 type copyOutcome struct {
-	URL     string // the copy in HOPS, or "" when it failed
-	Kind    string // why it failed (why*)
-	Reason  string // why it failed, in plain words
-	Created bool   // the copy was made now (not a picture that was already there)
+	URL    string // the copy in HOPS, or "" when it failed
+	Kind   string // why it failed (why*)
+	Reason string // why it failed, in plain words
 }
 
 // fetchFailure turns a FetchImage refusal into an outcome; largest names the size limit.
@@ -90,9 +89,8 @@ func fetchFailure(err error, largest string, limit int64) copyOutcome {
 
 // copyBatch is what copying several addresses did.
 type copyBatch struct {
-	Copied  map[string]string      // address → its copy in HOPS
-	Failed  map[string]copyOutcome // address → why it couldn't be copied
-	Created []string               // copies made now (their HOPS addresses), for a failed write to undo
+	Copied map[string]string      // address → its copy in HOPS
+	Failed map[string]copyOutcome // address → why it couldn't be copied
 }
 
 // copyEach copies each address (each once) with copyOne, bgCopyWorkers at a time, until ctx ends;
@@ -120,9 +118,6 @@ func copyEach(ctx context.Context, addrs []string, copyOne func(context.Context,
 				mu.Lock()
 				if o.URL != "" {
 					b.Copied[a] = o.URL
-					if o.Created {
-						b.Created = append(b.Created, o.URL)
-					}
 				} else {
 					b.Failed[a] = o
 				}

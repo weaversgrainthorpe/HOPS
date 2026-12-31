@@ -68,9 +68,9 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2, proxySites: 2 }) }, fileGroupCounts: counts })).map((l) => l.id)).toEqual(['behind']);
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: counts }))).toEqual([]);
 	});
-	it('a group listed by name says both counts (Task 161, L2)', () => {
-		expect(groupListedText(3, 2)).toBe('2 names are listed (3 addresses).');
-		expect(groupListedText(5000, 1)).toBe('1 name is listed (5,000 addresses).');
+	it('a group whose lines stand for more addresses than they are says both counts (Task 161, L2; Task 9.09, R09-4)', () => {
+		expect(groupListedText(3, 2)).toBe('2 lines stand for 3 addresses.');
+		expect(groupListedText(5000, 1)).toBe('1 line stands for 5,000 addresses.');
 		expect(groupListedText(4, 4)).toBe('');
 		expect(groupListedText(undefined, 4)).toBe('');
 	});
@@ -100,6 +100,14 @@ describe("a file check's rows", () => {
 			"Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it."
 		);
 		expect(certNote(shownResult(1))).toBe('');
+	});
+	it("a certificate HOPS couldn't check is never said to be not valid (Task 9.11, R13-1)", () => {
+		const told = [{ kind: 'names-missing' }, { kind: 'certs-not-checked' }];
+		expect(certNote(shownResult(1, { certNotValid: true }), told)).toBe(
+			"HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it."
+		);
+		expect(certNote(shownResult(1, { certNotValid: true }), [{ kind: 'names-missing' }])).toContain("isn't valid");
+		expect(certNote(shownResult(1), told)).toBe('');
 	});
 	it('Clear asks about the latest scan or check, says its results go and your tiles stay, and answers Clear', () => {
 		expect(clearScanQuestion({ source: 'network' })).toEqual({

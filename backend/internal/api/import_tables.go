@@ -85,7 +85,9 @@ type importTablesClash struct {
 // importOnTables is the import (or its preview) of data, the uploaded file named fileName, on the tables.
 func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data []byte, fileName string, matchIcons bool) {
 	if importPreviewOnly(req) || req.FormValue("preview") == "true" {
-		markNothingChanged(req) // preview=true sent in the form, not the address: the backup made for it goes
+		// In the form: a page of HOPS 3.1.0, left open while HOPS was upgraded, asks for its preview there. It
+		// must never become an import; the backup made for it goes.
+		markNothingChanged(req)
 		r.importPreviewTables(w, req, data)
 		return
 	}
@@ -709,17 +711,11 @@ func importRemovalLines(rm *store.Removal) []string {
 		return nil
 	}
 	n := len(rm.Pictures)
-	why := store.RemovalWhyOf(rm.Pictures[0].Reason, n)
+	why := store.RemovalWhyBracketsOf(rm.Pictures[0].Reason, n)
 	for _, p := range rm.Pictures[1:] {
-		if store.RemovalWhyOf(p.Reason, n) != why {
-			why = ""
+		if store.RemovalWhyBracketsOf(p.Reason, n) != why {
+			why = "" // more than one reason: each picture's own line has its own
 		}
-	}
-	if why == store.RemovalWhyOf("other", n) {
-		why = "" // "HOPS couldn't copy them": nothing more to say
-	}
-	if why != "" {
-		why = " (" + why + ")"
 	}
 	// Where each was used, and what to do, is each its own line under You may want to look at (the conversion's).
 	return []string{fmt.Sprintf("HOPS couldn't copy %s the file uses into HOPS%s, so %s removed. Where %s used is "+

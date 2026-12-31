@@ -556,7 +556,7 @@ func TestAFileSaysAnUnreadableNPMExportAndACaddyConfigWithNoSite(t *testing.T) {
 	if code != http.StatusOK || !hasMessage(out, discovery.FileCaddyNoSitesText) || out["upload"].(map[string]any)["caddyNoSites"] != true {
 		t.Errorf("Caddy JSON with no site: %d %v", code, out)
 	}
-	code, out = uploadCheck(c, "server { server_name sonarr.*; location / { proxy_pass http://sonarr:8989; } }\n")
+	code, out = uploadCheck(c, "server { server_name sonarr.*; location / { proxy_pass http://127.0.0.1:8989; } }\n")
 	if upload := out["upload"].(map[string]any); code != http.StatusOK || upload["proxyPatterns"] != float64(1) || upload["proxySites"] != float64(1) {
 		t.Errorf("pattern name: %d %v", code, out)
 	}

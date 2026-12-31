@@ -203,6 +203,8 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 	// end if their target is in the buffer.
 	aRecordsByName := map[string]string{}
 
+	// Each step says whether to go on. A record that can't be skipped (its length runs past the packet's end: the answer
+	// was cut off) ends the reading: the parser stays on it, so going on would read it again for ever.
 	processAnswer := func() bool {
 		hdr, err := p.AnswerHeader()
 		if err != nil {
@@ -212,10 +214,10 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypePTR:
 			r, err := p.PTRResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
-			target := strings.ToLower(r.PTR.String())
+			sent := r.PTR.String() // the device's own spelling, which its name on screen keeps
+			target := strings.ToLower(sent)
 			service := strings.ToLower(hdr.Name.String())
 			// PTR target is the instance name like "Living Room TV._googlecast._tcp.local."
 			inst, ok := byKey[target]
@@ -224,12 +226,11 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				byKey[target] = inst
 			}
 			inst.Service = service
-			inst.Instance = instanceLabelFrom(target, service)
+			inst.Instance = instanceLabelFrom(sent, service)
 		case dnsmessage.TypeSRV:
 			r, err := p.SRVResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
 			key := strings.ToLower(hdr.Name.String())
 			inst, ok := byKey[key]
@@ -245,8 +246,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeA:
 			r, err := p.AResource()
 			if err != nil {
-				_ = p.SkipAnswer()
-				return true
+				return p.SkipAnswer() == nil
 			}
 			name := strings.ToLower(hdr.Name.String())
 			ip := net.IP(r.A[:]).String()
@@ -258,7 +258,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				}
 			}
 		default:
-			_ = p.SkipAnswer()
+			return p.SkipAnswer() == nil
 		}
 		return true
 	}
@@ -266,7 +266,10 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 	for processAnswer() {
 	}
 
-	// Some responders put everything in the Additional section.
+	// The port and address of what the Answer section names usually come in the Additional section (RFC 6763
+	// section 12.1). The Authority section comes between the two, and the parser reads a section only when it has
+	// passed the one before it.
+	_ = p.SkipAllAuthorities()
 	processAdditional := func() bool {
 		hdr, err := p.AdditionalHeader()
 		if err != nil {
@@ -276,8 +279,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeSRV:
 			r, err := p.SRVResource()
 			if err != nil {
-				_ = p.SkipAdditional()
-				return true
+				return p.SkipAdditional() == nil
 			}
 			key := strings.ToLower(hdr.Name.String())
 			inst, ok := byKey[key]
@@ -293,8 +295,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 		case dnsmessage.TypeA:
 			r, err := p.AResource()
 			if err != nil {
-				_ = p.SkipAdditional()
-				return true
+				return p.SkipAdditional() == nil
 			}
 			name := strings.ToLower(hdr.Name.String())
 			ip := net.IP(r.A[:]).String()
@@ -305,7 +306,7 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 				}
 			}
 		default:
-			_ = p.SkipAdditional()
+			return p.SkipAdditional() == nil
 		}
 		return true
 	}
@@ -315,13 +316,14 @@ func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 }
 
 // instanceLabelFrom extracts the first DNS label of the instance name
-// (the user-visible bit) by stripping the service-type suffix.
+// (the user-visible bit) by stripping the service-type suffix,
+// whatever case each is written in.
 //
 //	"Living Room TV._googlecast._tcp.local." → "Living Room TV"
 //	"laser-printer._ipp._tcp.local."        → "laser-printer"
 func instanceLabelFrom(target, service string) string {
-	if service != "" && strings.HasSuffix(target, "."+service) {
-		return strings.TrimSuffix(target, "."+service)
+	if k := len(target) - len(service) - 1; service != "" && k >= 0 && strings.EqualFold(target[k:], "."+service) {
+		return target[:k]
 	}
 	// Fall back: take everything before the first dot.
 	if i := strings.Index(target, "."); i > 0 {

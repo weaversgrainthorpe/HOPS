@@ -537,12 +537,13 @@ func setChoice(ctx context.Context, q querier, id int64, choice string) error {
 }
 
 // Edits are the admin's Edit… changes to a result (today curate_overrides): empty = HOPS's suggestion.
-// It is sent and taken whole (PATCH /api/discovery/scan/results/{id}, phase 3.7b): "" or none is HOPS's own.
+// It is sent and taken whole (PATCH /api/discovery/scan/results/{id}, phase 3.7b): "" or none is HOPS's own, but for
+// Description, which can be emptied.
 type Edits struct {
 	Name        string   `json:"name"`
 	URL         string   `json:"url"`
-	Description string   `json:"description"`
-	Icon        string   `json:"icon"` // "" nothing changed, "none" No icon, a built-in key, "yours:<id>" or PageIcon
+	Description *string  `json:"description,omitempty"` // none: HOPS's own; "": emptied, so the tile has none
+	Icon        string   `json:"icon"`                  // "" nothing changed, "none" No icon, a built-in key, "yours:<id>" or PageIcon
 	Colour      string   `json:"colour"`
 	Opacity     *float64 `json:"opacity,omitempty"`
 	TextOpacity *float64 `json:"textOpacity,omitempty"`
@@ -690,7 +691,7 @@ func setEdits(ctx context.Context, q querier, id int64, e Edits) error {
   edit_icon_choice = ?, edit_icon_id = ?, edit_colour = ?, edit_opacity = ?, edit_text_opacity = ?, edit_icon_opacity = ?,
   edit_text_colour = ?, edit_icon_backing = ?, edit_open_mode = ?, edit_size = ?, edit_away_url = ?, edit_status_check = ?,
   edit_check_timeout_seconds = ?, edit_check_must_contain = ?, edited = ? WHERE id = ?`,
-		nullText(e.Name), nullText(e.URL), nullText(e.Description), choice, icon, nullText(e.Colour), e.Opacity,
+		nullText(e.Name), nullText(e.URL), e.Description, choice, icon, nullText(e.Colour), e.Opacity,
 		e.TextOpacity, e.IconOpacity, nullText(e.TextColour), nullText(e.IconBacking), nullText(e.OpenMode),
 		nullText(e.Size), nullText(e.AwayURL), status, nullCount(e.CheckTimeoutSeconds), nullText(e.CheckMustContain), boolInt(e.Edited), id); err != nil {
 		return failure(changeFailed, "writing the result's changes", err)

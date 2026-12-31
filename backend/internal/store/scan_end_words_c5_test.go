@@ -49,12 +49,3 @@ func TestAScansEndSaysWhereToStartItAgain(t *testing.T) {
 		}
 	}
 }
-
-// R3.7c c5: a scan's domain HOPS can't use says where to type it again.
-func TestAnUnusableDomainSaysWhereToTypeItAgain(t *testing.T) {
-	w := warningKinds[scanfacts.WarnDomainUnusable](Warning{}, warningContext{})
-	if !strings.HasPrefix(w, "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Click New "+
-		"scan on Settings › Discovery and type it again in Your domain. ") {
-		t.Errorf("%q", w)
-	}
-}

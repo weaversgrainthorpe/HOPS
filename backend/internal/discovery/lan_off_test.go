@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -14,8 +12,8 @@ import (
 
 // The tests never ask the LAN anything (controller decision 5, Task R3.7b): a scan in a test gets
 // no-network stand-ins for every question a scan sends onto the network around this computer: mDNS
-// and SSDP multicast, the SNMP sweep (UDP 161), the reverse-name (PTR) questions, the zone
-// transfer (AXFR) to the name server in resolv.conf and the check of the real router. Under them,
+// and SSDP multicast, the SNMP sweep (UDP 161), the reverse-name (PTR) questions
+// and the check of the real router. Under them,
 // the packet senders themselves refuse: a test that reaches one has a scan that would have
 // sent onto the LAN, and TestMain fails the run for it (lanSendsRefused). A test that wants a
 // source's answers swaps that source's seam for the test, and puts it back.
@@ -67,8 +65,6 @@ func keepOffTheLAN() {
 	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil } // nothing answers SNMP
 	lookupAddr = func(context.Context, string) ([]string, error) { return nil, errNoPTRInTest }
 	reverseLookup = func(context.Context, string) ([]string, error) { return nil, errNoPTRInTest }
-	// No name server settings: no zone transfer is tried.
-	resolvConfPath = filepath.Join(os.TempDir(), "hops-tests-have-no-resolv.conf", "absent")
 	// Nor do they check the real router: a scan in a test finds no gateway
 	// unless the test gives it one (Task 116).
 	findGateway = func() (string, error) { return "", errNoDefaultRoute }

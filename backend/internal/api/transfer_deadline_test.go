@@ -2,10 +2,13 @@ package api
 
 import (
 	"bytes"
+	"crypto/rand"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +104,51 @@ func TestSlowBackupUploadIsNotCutOff(t *testing.T) {
 		resp2.Body.Close()
 		if resp2.StatusCode == http.StatusOK {
 			t.Fatalf("a slow ordinary request was not cut off: %d %s", resp2.StatusCode, b)
+		}
+	}
+}
+
+// The downloads needed after something went wrong, a backup file HOPS has no details of, an old picture file and a damaged
+// database's copy, have the time their size needs, as a backup's own download has: a slow link doesn't cut them off at
+// the server's whole-reply limit.
+func TestASlowDownloadOfALeftoverOrADamagedCopyIsNotCutOff(t *testing.T) {
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, router)
+	big := make([]byte, 32<<20) // more than the connection holds by itself
+	_, _ = rand.Read(big)
+	copy(big, "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") // only a picture is offered as an old picture file
+	const leftover, damaged = "hops-backup-2026-11-20_10-00-00Z-by-you.db.gz", "hops.db.damaged-2026-11-25_05-00-00"
+	if err := os.MkdirAll(filepath.Join(r.config.DataDir, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join("backups", leftover), filepath.Join("icons", "old.png"), damaged} {
+		if err := os.WriteFile(filepath.Join(r.config.DataDir, p), big, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewUnstartedServer(router)
+	srv.Config.WriteTimeout = 300 * time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+	for _, path := range []string{"/api/backups/leftover?name=" + leftover,
+		"/api/backups/leftover?kind=old-file&name=icons/old.png", "/api/backups/damaged-copy?raw=1&name=" + damaged} {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+		// A slow link: the first piece takes twice the limit.
+		n, err := io.Copy(io.Discard, io.MultiReader(&slowBody{data: []byte{0}, chunk: 1, pause: 600 * time.Millisecond}, resp.Body))
+		resp.Body.Close()
+		if err != nil || n < int64(len(big)) {
+			t.Errorf("%s was cut off after %d of %d bytes: %v", path, n, len(big), err)
 		}
 	}
 }

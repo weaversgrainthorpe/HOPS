@@ -97,11 +97,18 @@ func TestImportTablesPreviewWritesNothing(t *testing.T) {
 	if resp["kind"] != "A HOPS 3.2.0 export" {
 		t.Errorf("kind %v", resp["kind"])
 	}
-	// The same with preview in the address (as the page sends it).
-	mb, ct := multipartOf(file)
-	code, body := c.raw(http.MethodPost, "/api/config/import?preview=true", mb, ct)
+	// The same with preview in the form, as the page of HOPS 3.1.0 asks for it: one left open while HOPS was
+	// upgraded still only looks (Task 9.09, A09-6).
+	file = bytes.ReplaceAll(bytes.ReplaceAll(file, []byte(`"Home"`), []byte(`"Shed"`)), []byte(`"/home"`), []byte(`"/shed"`))
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	_ = mw.WriteField("preview", "true")
+	fw, _ := mw.CreateFormFile("file", "import.json")
+	_, _ = fw.Write(file)
+	_ = mw.Close()
+	code, body := c.raw(http.MethodPost, "/api/config/import", form.Bytes(), mw.FormDataContentType())
 	if code != http.StatusOK || !strings.Contains(string(body), `"preview":true`) {
-		t.Fatalf("preview in the address: %d %s", code, body)
+		t.Fatalf("preview in the form: %d %s", code, body)
 	}
 	if tablesDump(t, db) != before {
 		t.Fatal("the preview changed the tables")
@@ -310,12 +317,32 @@ func TestImportRemovalLineAgreesInNumber(t *testing.T) {
 		{line("too-big"), "HOPS couldn't copy 1 picture the file uses into HOPS (it is bigger than HOPS takes), so it was removed. "},
 		{line("too-big", "too-big"), "HOPS couldn't copy 2 pictures the file uses into HOPS (they are bigger than HOPS takes), so they were removed. "},
 		{line("unreached", "unreached"), "(HOPS couldn't reach the websites), so they were removed. "},
-		{line("other", "other"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
+		{line("other", "other"), "HOPS couldn't copy 2 pictures the file uses into HOPS (Settings › Logs has the technical reason, until HOPS next restarts), so they were removed. "},
 		{line("too-big", "unreached"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
 	} {
 		if !strings.Contains(c.got, c.want) {
 			t.Errorf("got %q\nwant %q", c.got, c.want)
 		}
+	}
+}
+
+// Task 9.13s, R13s-3: when only the log has why (a refused certificate), the result's line says so, as the lists do.
+func TestImportTablesSaysTheLogHasWhyAPictureWasntCopied(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.importFetch = func(context.Context, string, io.Writer) error {
+		return &store.FetchFailed{Reason: "other", Detail: "its site's security certificate isn't valid", CertRefused: true}
+	}
+	c := newClient(t, h)
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(outsideDoc(t, outsidePlaces{dashBg: "https://192.0.2.1/sky.png"})), &doc); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := json.Marshal(as31(t, doc))
+	previewTables(t, c, file)
+	code, out := chooseTables(t, c, file, "add")
+	if code != http.StatusOK || !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS "+
+		"(Settings › Logs has the technical reason, until HOPS next restarts), so it was removed.") {
+		t.Fatalf("import: %d %v", code, out)
 	}
 }
 

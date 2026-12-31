@@ -19,7 +19,7 @@ func TestFetchErrorReason(t *testing.T) {
 		unreached bool
 	}{
 		{&net.DNSError{Err: "no such host", Name: "x.invalid", IsNotFound: true}, "that site's name doesn't exist", false},
-		{&net.DNSError{Err: "server misbehaving", Name: "x.example", IsTemporary: true}, "the name couldn't be found", true},
+		{&net.DNSError{Err: "server misbehaving", Name: "x.example", IsTemporary: true}, "the name couldn't be looked up", true},
 		{fmt.Errorf("dial: %w", syscall.ECONNREFUSED), "nothing is listening at that address", true},
 		{fmt.Errorf("dial: %w", syscall.EHOSTUNREACH), "HOPS can't reach that address from the computer it runs on", true},
 		{fmt.Errorf("dial: %w", syscall.ENETUNREACH), "HOPS can't reach that address from the computer it runs on", true},

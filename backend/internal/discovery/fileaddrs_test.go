@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -24,7 +23,7 @@ func (p *countingPacer) Wait(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// withFastFilePacer swaps KeepHome's pacer for a counting, no-delay one.
+// withFastFilePacer swaps the file check's pacer for a counting, no-delay one.
 func withFastFilePacer(t *testing.T) *countingPacer {
 	t.Helper()
 	p := &countingPacer{}
@@ -144,23 +143,6 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	}
 	if ex.Addresses[0].Host != "site0.example.com" || ex.Addresses[101].Host != "nas.lan" {
 		t.Errorf("not in first-seen order: %+v %+v", ex.Addresses[0], ex.Addresses[101])
-	}
-
-	// Only the home ones are kept, and the public ones never reach a home answer.
-	withFastFilePacer(t)
-	var lookups atomic.Int32
-	res := KeepHome(context.Background(), ex.Addresses, func(_ context.Context, name string) ([]net.IP, error) {
-		lookups.Add(1)
-		return []net.IP{net.ParseIP("203.0.113.7")}, nil
-	})
-	if len(res.Kept) != 3 || len(res.Ignored) != 5000 {
-		t.Fatalf("kept %d ignored %d, want 3 and 5000", len(res.Kept), len(res.Ignored))
-	}
-	if n := lookups.Load(); n != 5000 {
-		t.Errorf("lookups = %d, want all 5000 distinct names", n)
-	}
-	if res.NotLookedUp != 0 {
-		t.Errorf("NotLookedUp = %d, want 0", res.NotLookedUp)
 	}
 }
 
@@ -304,74 +286,11 @@ func TestIsHomeIP(t *testing.T) {
 	}
 }
 
-func TestKeepHome(t *testing.T) {
+// The names' lookups run 16 at a time, one that never answers is cut at its own time limit, and once the check has
+// ended no name is looked up.
+func TestLookUpNames_Bounded(t *testing.T) {
 	withFastFilePacer(t)
-	in := []FileAddress{
-		{Scheme: "https", Host: "public.example.com"},
-		{Host: "app.home.example", Port: 8080},
-		{Scheme: "http", Host: "x.lan", Path: "/a"},
-		{Host: "weird.home.example"},
-		{Host: "broken.home.example"},
-		{Host: "10.20.0.4", Port: 80},
-		{Host: "8.8.8.8"},
-		{Host: "169.254.169.254"},
-		{Host: "box.local"}, {Host: "a.home.arpa"}, {Host: "b.internal"}, {Host: "c.home"}, {Host: "d.localdomain"},
-		{Host: "app.home.example", Port: 9090}, // same name: one lookup
-	}
-	var mu sync.Mutex
-	asked := map[string]int{}
-	lookup := func(_ context.Context, name string) ([]net.IP, error) {
-		mu.Lock()
-		asked[name]++
-		mu.Unlock()
-		switch name {
-		case "public.example.com":
-			return []net.IP{net.ParseIP("203.0.113.5")}, nil
-		case "app.home.example":
-			return []net.IP{net.ParseIP("203.0.113.6"), net.ParseIP("10.20.0.12")}, nil
-		case "weird.home.example":
-			return []net.IP{net.ParseIP("169.254.1.1")}, nil
-		case "broken.home.example":
-			return nil, errors.New("no such host")
-		}
-		t.Errorf("unexpected lookup of %q", name)
-		return nil, errors.New("unexpected")
-	}
-	res := KeepHome(context.Background(), in, lookup)
-	hosts := func(as []FileAddress) []string {
-		var out []string
-		for _, a := range as {
-			out = append(out, fmt.Sprintf("%s:%d", a.Host, a.Port))
-		}
-		return out
-	}
-	wantKept := []string{"app.home.example:8080", "x.lan:0", "10.20.0.4:80", "box.local:0", "a.home.arpa:0",
-		"b.internal:0", "c.home:0", "d.localdomain:0", "app.home.example:9090"}
-	wantIgnored := []string{"public.example.com:0", "weird.home.example:0", "broken.home.example:0", "8.8.8.8:0",
-		"169.254.169.254:0"}
-	if got := hosts(res.Kept); !slices.Equal(got, wantKept) {
-		t.Errorf("Kept = %v, want %v", got, wantKept)
-	}
-	if got := hosts(res.Ignored); !slices.Equal(got, wantIgnored) {
-		t.Errorf("Ignored = %v, want %v", got, wantIgnored)
-	}
-	if asked["x.lan"] != 0 || asked["app.home.example"] != 1 {
-		t.Errorf("lookups = %v (home suffixes need none; one per name)", asked)
-	}
-	if res.LookupFailed != 1 {
-		t.Errorf("LookupFailed = %d, want 1 (broken.home.example)", res.LookupFailed)
-	}
-	if res.NotLookedUp != 0 {
-		t.Errorf("NotLookedUp = %d, want 0", res.NotLookedUp)
-	}
-}
-
-func TestKeepHome_LookupBounded(t *testing.T) {
-	withFastFilePacer(t)
-	var in []FileAddress
-	for i := range 40 {
-		in = append(in, FileAddress{Host: fmt.Sprintf("n%d.home.example", i)})
-	}
+	in := manyNames(40)
 	// The file check's own lookup (fileResolve): each DNS question has its
 	// own time limit, so a server that never answers one is cut, not waited on.
 	var cur, peak atomic.Int32
@@ -396,72 +315,71 @@ func TestKeepHome_LookupBounded(t *testing.T) {
 		}
 		return []netip.Addr{netip.MustParseAddr("10.0.0.1")}, nil
 	}
-	slow := func(ctx context.Context, name string) ([]net.IP, error) {
-		got, err := fileResolve(ctx, name)
-		var ips []net.IP
-		for _, a := range got {
-			ips = append(ips, net.IP(a.AsSlice()))
+	var answered, failed atomic.Int32
+	slow := func(ctx context.Context, name string) {
+		if got, err := fileResolve(ctx, name); err != nil {
+			failed.Add(1)
+		} else if len(got) == 1 {
+			answered.Add(1)
 		}
-		return ips, err
 	}
 	start := time.Now()
-	res := KeepHome(context.Background(), in, slow)
+	lookUpNames(context.Background(), in, slow)
 	if took := time.Since(start); took > 3*time.Second {
 		t.Errorf("took %v; a stuck question must be cut at 500 ms", took)
 	}
 	if p := peak.Load(); p > 16 {
 		t.Errorf("peak concurrent lookups = %d, want at most 16", p)
 	}
-	if len(res.Kept) != 39 || len(res.Ignored) != 1 || res.LookupFailed != 1 {
-		t.Errorf("kept %d ignored %d failed %d, want 39/1/1", len(res.Kept), len(res.Ignored), res.LookupFailed)
+	if answered.Load() != 39 || failed.Load() != 1 {
+		t.Errorf("answered %d, failed %d, want 39 and 1", answered.Load(), failed.Load())
 	}
 
-	// A cancelled context: nothing more is looked up, and that is counted.
+	// A cancelled context: nothing more is looked up.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	res = KeepHome(ctx, in, slow)
-	if len(res.Kept) != 0 || len(res.Ignored) != 40 || res.NotLookedUp != 40 {
-		t.Errorf("cancelled: kept %d ignored %d notLookedUp %d, want 0/40/40", len(res.Kept), len(res.Ignored), res.NotLookedUp)
-	}
+	lookUpNames(ctx, in, func(_ context.Context, name string) { t.Errorf("cancelled, but %s was looked up", name) })
 }
 
-func manyNames(n int) []FileAddress {
-	out := make([]FileAddress, n)
+func manyNames(n int) []string {
+	out := make([]string, n)
 	for i := range out {
-		out[i] = FileAddress{Host: fmt.Sprintf("n%d.home.example", i)}
+		out[i] = fmt.Sprintf("n%d.home.example", i)
 	}
 	return out
 }
 
-func TestKeepHome_AllNamesLookedUpUnderCap(t *testing.T) {
-	withFastFilePacer(t)
-	var lookups atomic.Int32
-	res := KeepHome(context.Background(), manyNames(2500), func(context.Context, string) ([]net.IP, error) {
-		lookups.Add(1)
-		return []net.IP{net.ParseIP("10.0.0.1")}, nil
+func TestLookUpNames_EachOnce(t *testing.T) {
+	var mu sync.Mutex
+	asked := map[string]int{}
+	names := manyNames(2500)
+	lookUpNames(context.Background(), names, func(_ context.Context, name string) {
+		mu.Lock()
+		asked[name]++
+		mu.Unlock()
 	})
-	if lookups.Load() != 2500 || len(res.Kept) != 2500 || res.NotLookedUp != 0 {
-		t.Errorf("lookups %d kept %d notLookedUp %d, want 2500/2500/0", lookups.Load(), len(res.Kept), res.NotLookedUp)
+	for _, n := range names {
+		if asked[n] != 1 {
+			t.Fatalf("%s looked up %d times, want once", n, asked[n])
+		}
 	}
 }
 
-func TestKeepHome_OverCapCountedNotLookedUp(t *testing.T) {
-	withFastFilePacer(t)
-	var lookups atomic.Int32
-	res := KeepHome(context.Background(), manyNames(10007), func(context.Context, string) ([]net.IP, error) {
-		lookups.Add(1)
-		return []net.IP{net.ParseIP("10.0.0.1")}, nil
-	})
-	if lookups.Load() != 10000 || len(res.Kept) != 10000 {
-		t.Errorf("lookups %d kept %d, want 10000/10000", lookups.Load(), len(res.Kept))
-	}
-	if res.NotLookedUp != 7 || len(res.Ignored) != 7 {
-		t.Errorf("NotLookedUp %d ignored %d, want 7/7 (the excess)", res.NotLookedUp, len(res.Ignored))
-	}
-}
-
-func TestKeepHome_UsesSharedPacer(t *testing.T) {
+func TestFileCheckLookupsUseTheSharedPacer(t *testing.T) {
 	if fileDNSPacer != HomeDNSPacer {
-		t.Fatal("KeepHome must wait on the shared HomeDNSPacer by default")
+		t.Fatal("the file check's lookups must wait on the shared HomeDNSPacer by default")
+	}
+}
+
+// Task 9.12, R12-3: a name with one of the 6 home endings is a home one without a lookup; a name with another ending, or
+// with one of them only inside it, isn't.
+func TestHomeEndings(t *testing.T) {
+	for host, want := range map[string]bool{
+		"nas.lan": true, "nas.local": true, "nas.home.arpa": true, "nas.internal": true, "nas.home": true,
+		"nas.localdomain": true, "nas.example.com": false, "nas.lan.example.com": false,
+	} {
+		if got := hasHomeSuffix(host); got != want {
+			t.Errorf("%s: a home name %v, want %v", host, got, want)
+		}
 	}
 }

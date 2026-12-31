@@ -186,7 +186,7 @@ func TestTheDiagnosticsWordTheGatewayAndTheSlowMachines(t *testing.T) {
 		t.Fatalf("gateway lines:\n got %q\nwant %q (missing %q)", d.GatewayLines, wantGateway, d.GatewayMissing)
 	}
 	wantSlow := []SlowHostLines{
-		{Host: "192.168.1.9", Lines: []string{"192.168.1.9: HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name."}},
+		{Host: "192.168.1.9", Lines: []string{"192.168.1.9: HOPS ran out of time before it had read every page, so a page here may be missing, and an app here may be listed under a general name."}},
 		{Host: "192.168.1.13", Lines: []string{
 			"192.168.1.13 (qnap.example.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.",
 			"Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name."}},

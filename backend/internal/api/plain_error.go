@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -33,6 +35,22 @@ func plainFailureNext(lead string, err error, next string) string {
 func logRaw(lead string, err error, args ...any) {
 	slog.Error(lead, append([]any{"component", "api", "error", err}, args...)...)
 }
+
+// pageClosed says that err is only the page that asked having gone before its answer was ready (closed, reloaded,
+// left), and logs that at Info: nothing is wrong, and no one is there to be told. ctx is the request's; what is what
+// HOPS was reading. Any other failure is false, for the caller to log and answer.
+func pageClosed(ctx context.Context, err error, what string) bool {
+	var sqlite interface{ Code() int }
+	stopped := errors.Is(err, context.Canceled) || errors.As(err, &sqlite) && sqlite.Code()&0xff == 9 // SQLITE_INTERRUPT
+	if !stopped || !errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
+	slog.Info("a page closed before HOPS had read "+what, "component", "api")
+	return true
+}
+
+// pageClosedText is the answer nobody is there to read (pageClosed).
+const pageClosedText = "The read was stopped. Reload the page."
 
 // writePlainError answers a failure in plain words (plainFailure) and logs
 // the raw error. args are extra log attributes.
@@ -69,9 +87,14 @@ const devRefusalCode = "developer_refusal"
 // writeDevRefusal writes a developer refusal: {"error": message, "status": status, "code":
 // "developer_refusal"}. The message is for developers; users never see it.
 func writeDevRefusal(w http.ResponseWriter, message string, status int) {
+	writeAPIError(w, devRefusal(message, status))
+}
+
+// devRefusal is writeDevRefusal's answer, for a check that gives its refusal back.
+func devRefusal(message string, status int) *apiError {
 	// The page shows only a plain sentence, so Settings › Logs keeps what was refused.
 	slog.Warn("refused a malformed request (a page bug)", "component", "api", "status", status, "error", message)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	writeJSONBody(w, map[string]any{"error": message, "status": status, "code": devRefusalCode})
+	e := newAPIError(status, message)
+	e.body["code"] = devRefusalCode
+	return e
 }

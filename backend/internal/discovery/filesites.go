@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -55,8 +56,7 @@ const (
 		"computer HOPS runs on, then check your file again on Settings › Discovery › Sites from a file."
 	NoAddressText = "Its name doesn't lead to any address, so there was nothing to open. If you still use it, check " +
 		"it is spelt right in your file."
-	// NotLookedUpText: the check ended (cancelled, or past Longest scan) before the name's turn. (More names than
-	// maxFileLookupNames can't come: a check takes at most FileAddressLimit addresses.)
+	// NotLookedUpText: the check ended (cancelled, or past Longest scan) before the name's turn.
 	NotLookedUpText = "Its name wasn't looked up: the check stopped first. To check it, check your file again on " +
 		"Settings › Discovery › Sites from a file."
 	NameBlockedText = "Its name leads only to kinds of address HOPS never connects to, for safety. If it is one of " +
@@ -72,11 +72,51 @@ const (
 	// host.docker.internal), never opened by a file check.
 	ThisComputerText = "This address means the computer the file was written on, so a tile for it wouldn't open the " +
 		"same thing for everyone. If it's a service on that computer, use that computer's network address in your file instead."
+	// NameLeadsHereText: a name that leads only to HOPS's own computer (127.x, ::1), so HOPS doesn't open it.
+	NameLeadsHereText = "Its name leads back to the computer HOPS runs on, so HOPS didn't open it. If it's a service on that " +
+		"computer, use that computer's network address in your file instead."
 	// TurnedOffText: a site the proxy's settings turn off (an Nginx Proxy Manager host with "enabled": false).
 	TurnedOffText = "Turned off in your proxy settings, so HOPS didn't check it."
 	// FileCopyText: the same address again in the file: listed with what happened to its first time.
 	FileCopyText = "Your file has this address more than once. HOPS treated them as one."
 )
+
+// ThisComputerWords is why address (as FileAddressText writes it) wasn't checked, for scanfacts.FileThisComputer: written
+// as the computer the file was written on, or a name that leads back to HOPS's own.
+func ThisComputerWords(address string) string {
+	if _, rest, ok := strings.Cut(address, "://"); ok {
+		address = rest
+	}
+	if u, err := url.Parse("http://" + address); err == nil && u.Hostname() != "" && !thisComputerAddress(u.Hostname()) {
+		return NameLeadsHereText
+	}
+	return ThisComputerText
+}
+
+// UnreadWords is why an address wasn't read, for scanfacts.FileFavouriteUnreadable: address is a favourite's title
+// (favouriteName), an address as the file writes it (unreadAddress) or a range of addresses (rangeEnding).
+func UnreadWords(address string) string {
+	if address == unnamedFavourite || strings.HasPrefix(address, `"`) {
+		return "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
+			"its address there, then add its tile yourself while editing a dashboard."
+	}
+	if _, end, isRange := strings.Cut(address, "/"); isRange {
+		return "The /" + end + " at its end makes this a range of addresses, not one site, so HOPS didn't check it. If it's one " +
+			"of your sites, add its tile yourself while editing a dashboard."
+	}
+	return "HOPS couldn't read this address. If it's one of your sites, check it's written right in your file, or add its " +
+		"tile yourself while editing a dashboard."
+}
+
+// LeftOutWords is why n addresses of the file, listed as one line, weren't read (UnnamedAddress).
+func LeftOutWords(n int) string {
+	beside := "it"
+	if n > 1 {
+		beside = "them"
+	}
+	return "HOPS left out " + counted.Words(n, "address", "addresses") + " here, because a user name or password may stand beside " +
+		beside + ". If one of your sites is missing from the results, add its tile yourself while editing a dashboard."
+}
 
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
 // for a copy of an address the file has twice, that address).

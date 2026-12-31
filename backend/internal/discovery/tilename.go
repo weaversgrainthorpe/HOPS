@@ -69,8 +69,12 @@ func TileName(in NameInputs) (name, source, full string) {
 		candidates = append(candidates, in.ReverseNames()...)
 	}
 	if p := in.Page; p != nil {
-		candidates = append(candidates, p.TLSCertCN)
-		candidates = append(candidates, p.TLSCertSANs...)
+		// Only what is a host name: a certificate may be named in words ("TRAEFIK DEFAULT CERT").
+		for _, n := range append([]string{p.TLSCertCN}, p.TLSCertSANs...) {
+			if gatewayNameUsable(strings.TrimSuffix(n, ".")) {
+				candidates = append(candidates, n)
+			}
+		}
 	}
 	for _, c := range candidates {
 		if dns := usableDNSName(c, host); dns != "" {
@@ -101,7 +105,8 @@ func URLPort(u *url.URL) int {
 
 // usableDNSName is c as a DNS name worth naming a tile after, or "": not an
 // IP, not the address itself, not a wildcard (*.example.lan names the
-// domain, not the device), not "localhost", not a Kubernetes default.
+// domain, not the device), not "localhost", not a Kubernetes or Traefik
+// default certificate's.
 func usableDNSName(c, ip string) string {
 	c = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(c)), ".")
 	switch {
@@ -113,7 +118,7 @@ func usableDNSName(c, ip string) string {
 		return ""
 	case net.ParseIP(c) != nil:
 		return ""
-	case strings.HasPrefix(c, "kubernetes"), strings.HasPrefix(c, "kube-apiserver"):
+	case strings.HasPrefix(c, "kubernetes"), strings.HasPrefix(c, "kube-apiserver"), strings.HasSuffix(c, ".traefik.default"):
 		return ""
 	}
 	return c

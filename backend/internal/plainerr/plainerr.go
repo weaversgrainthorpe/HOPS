@@ -211,15 +211,15 @@ const (
 	ThenStartAgain = "then start HOPS again"
 )
 
-// diskFull: err's cause is known to be a full disk (or a used-up quota).
-func diskFull(err error) bool {
+// DiskFull: err's cause is known to be a full disk (or a used-up quota).
+func DiskFull(err error) bool {
 	c := Cause(err)
 	return c == "the disk is full" || c == "the disk quota is used up"
 }
 
 // DataFolderCheckFor is what to check about the data folder after err, in a message shown with HOPS open.
 func DataFolderCheckFor(err error) string {
-	if diskFull(err) {
+	if DiskFull(err) {
 		return DiskRoomCheck
 	}
 	return DataFolderCheck
@@ -227,7 +227,7 @@ func DataFolderCheckFor(err error) string {
 
 // DataFolderCheckAtStartFor is what to check about the data folder after err, on the can't-start page.
 func DataFolderCheckAtStartFor(err error) string {
-	if diskFull(err) {
+	if DiskFull(err) {
 		return DiskRoomCheck
 	}
 	return DataFolderCheckAtStart
@@ -245,7 +245,7 @@ func Capital(s string) string {
 // room advice when err's cause is a full disk: the words a failure is made with name the data folder, and only the
 // cause tells that the disk is full.
 func RoomWhenFull(what string, err error) string {
-	if !diskFull(err) {
+	if !DiskFull(err) {
 		return what
 	}
 	for _, c := range []string{DataFolderCheck, DataFolderCheckAtStart} {

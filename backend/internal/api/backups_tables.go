@@ -184,7 +184,10 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 			if len(rf.Failed) > 1 {
 				reason = counted.Text(len(rf.Failed)) + " old backups couldn't be deleted (" + strings.Join(whys, "; ") + ")"
 			}
-			if rf.Deleted > 0 {
+			switch {
+			case rf.Deleted == 1:
+				reason += "; the other one was deleted"
+			case rf.Deleted > 1:
 				reason += "; the other " + counted.Text(rf.Deleted) + " were deleted"
 			}
 		}
@@ -604,6 +607,13 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 		return
 	}
 	defer func() { _ = f.Close() }() // only read
+	fi, err := f.Stat()
+	if err != nil {
+		logRaw("backups: couldn't read a leftover backup file's size", err)
+		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
+		return
+	}
+	allowLongTransfer(w, fi.Size()) // as a backup's own download
 	ext := "db"
 	if strings.HasSuffix(name, ".gz") {
 		ext = "db.gz"
@@ -644,6 +654,7 @@ func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
 		return
 	}
+	allowLongTransfer(w, info.Size()) // as a backup's own download
 	// Its picture's name, or its own: the one exception to the download namer (owner, 2026-12-10, review 3.6e-g H1,
 	// 3.6e-h J1), said safely for the header whatever its letters (mime.FormatMediaType quotes it, or encodes it as RFC
 	// 2231 asks).

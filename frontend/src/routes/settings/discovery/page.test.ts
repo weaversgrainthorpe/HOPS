@@ -1093,6 +1093,18 @@ describe('a check of the addresses in your file', () => {
     expect(container.querySelector('tbody[data-result-id="2"] [data-testid="cert-note"]')).not.toBeNull();
   });
 
+  it("a certificate HOPS couldn't check says so in its row, and the warnings above say why (Task 9.11, R13-1)", async () => {
+    serve(fileScan({
+      results: [fileRow(2, 'bank.example.com', 'https://bank.example.com/', { certNotValid: true, name: 'bank (port 443)' })],
+      warnings: [{ kind: 'certs-not-checked', known: true, words: 'why it could not' }],
+    }));
+    render(Page);
+    expect((await screen.findByTestId('cert-note')).textContent).toBe(
+      "HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it.",
+    );
+    expect(screen.getByText('why it could not')).toBeTruthy();
+  });
+
   it('a name behind your proxy says the address it forwards to', async () => {
     render(Page);
     const notes = await screen.findAllByTestId('behind-note');
@@ -1361,7 +1373,7 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.queryByTestId('file-line-public')).toBeNull();
     const notRead = screen.getByTestId('file-line-not-read');
     expect(within(notRead).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Address', 'Why']);
-    expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 name is listed (3 addresses).');
+    expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 line stands for 3 addresses.');
     expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS asked for this name's address but got no answer.");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
     expect(box.textContent).toContain("2 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");

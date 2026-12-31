@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -131,7 +132,7 @@ type ShownResult struct {
 	// (never sent to the browser).
 	Internet bool `json:"-"`
 	// CertNotValid: a file check's row of an internet site whose security certificate isn't valid (owner ruling
-	// N1, 2026-12-12): its name is from its address and nothing came from its page; the row says so.
+	// N1, 2026-12-12), or, when the check has the warning WarnCertsNotChecked, couldn't be checked: its name is from its address and nothing came from its page; the row says so.
 	CertNotValid bool `json:"certNotValid"`
 }
 
@@ -372,7 +373,7 @@ func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) er
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
   coalesce(r.http_code, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
   coalesce(r.no_site_name, ''), r.path_word, r.internet, r.cert_not_valid, r.choice,
-  coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), coalesce(r.edit_description, ''), coalesce(r.edit_icon_choice, ''),
+  coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), r.edit_description, coalesce(r.edit_icon_choice, ''),
   coalesce(ei.builtin_key, ''), r.edit_icon_id, coalesce(r.edit_colour, ''), r.edit_opacity, r.edit_text_opacity,
   r.edit_icon_opacity, coalesce(r.edit_text_colour, ''), coalesce(r.edit_icon_backing, ''), coalesce(r.edit_open_mode, ''),
   coalesce(r.edit_size, ''), coalesce(r.edit_away_url, ''), r.edit_status_check, coalesce(r.edit_check_timeout_seconds, 0),
@@ -587,6 +588,9 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	for _, g := range FileGroups {
 		s.FileGroupCounts[g] = 0
 	}
+	// The addresses left out for a possible user name or password have a row each, all named alike: they are listed as
+	// one line, with their number. unnamed is its place, counted from 1.
+	unnamed, leftOut := 0, 0
 	if err := eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
   coalesce(no_site_name, '') FROM scan_file_entries ORDER BY position`, func(sc scanner) error {
@@ -595,12 +599,26 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			&e.Link, &e.NoSiteName); err != nil {
 			return err
 		}
-		e.Words = fileEntryWords(e)
 		s.FileGroupCounts[e.Group]++
+		if e.Address == discovery.UnnamedAddress && e.Reason == scanfacts.FileFavouriteUnreadable {
+			if leftOut++; unnamed > 0 {
+				return nil
+			}
+			unnamed = len(s.FileEntries) + 1
+		} else {
+			e.Words = fileEntryWords(e)
+		}
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
 	}); err != nil {
 		return err
+	}
+	if unnamed > 0 {
+		e := &s.FileEntries[unnamed-1]
+		e.Words = discovery.LeftOutWords(leftOut)
+		if leftOut > 1 {
+			e.Address = counted.Words(leftOut, "address", "addresses")
+		}
 	}
 	// The addresses not read are listed by host name, once each and at most 1,000 of them; how many there were
 	// is the upload's own count.

@@ -7,10 +7,13 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -42,6 +45,8 @@ const (
 	// Cap how many distinct LOCATION URLs we'll fetch per sweep —
 	// a noisy LAN can have a flood of duplicate-ish announcements.
 	ssdpMaxFetches = 64
+	// ssdpAtOnce: how many descriptions are read at once, so a slow device uses only its own time.
+	ssdpAtOnce = 8
 )
 
 // SearchTargets we send M-SEARCH for. `ssdp:all` is the catch-all;
@@ -166,27 +171,47 @@ func (e *ssdpCapError) Error() string {
 }
 func (e *ssdpCapError) Unwrap() error { return e.err }
 
+// ssdpUnreadError: of the total devices (addresses) that answered, HOPS couldn't find out what unread are: their
+// description couldn't be read, or time ran out first. So they may not be listed.
+type ssdpUnreadError struct{ unread, total int }
+
+func (e *ssdpUnreadError) Error() string {
+	return fmt.Sprintf("%d of %d UPnP devices answered but HOPS couldn't read what they are", e.unread, e.total)
+}
+
 // fetchSSDPDevices fetches the device description of each responder in pending
-// (its LOCATION → the IP address it answered from). Devices
-// that answered but whose description couldn't be read are counted and
-// reported (they won't be listed), never silently dropped.
+// (its LOCATION → the IP address it answered from), ssdpAtOnce at a time. Devices
+// that answered but whose description couldn't be read, or wasn't asked for in
+// time, are counted and reported, never silently dropped.
 func fetchSSDPDevices(ctx context.Context, pending map[string]string) ([]ssdpDevice, error) {
-	out := make([]ssdpDevice, 0, len(pending))
-	failed := 0
-	for loc, ip := range pending {
-		if ctx.Err() != nil {
-			failed += len(pending) - len(out) - failed
-			break
-		}
-		dev, ok := fetchSSDPDeviceDescription(ctx, loc, ip)
-		if !ok {
-			failed++
-			continue
-		}
-		out = append(out, dev)
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		out  = make([]ssdpDevice, 0, len(pending))
+		all  = map[string]bool{}
+		read = map[string]bool{} // an address with one description read is found, whatever else it gives
+		sem  = make(chan struct{}, ssdpAtOnce)
+	)
+	for _, loc := range slices.Sorted(maps.Keys(pending)) {
+		ip := pending[loc]
+		all[ip] = true
+		sem <- struct{}{} // never long: a fetch ends with ctx
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			dev, ok := fetchSSDPDeviceDescription(ctx, loc, ip)
+			mu.Lock()
+			defer mu.Unlock()
+			if ok {
+				out = append(out, dev)
+				read[ip] = true
+			}
+		}()
 	}
-	if failed > 0 {
-		return out, fmt.Errorf("%d of %d UPnP devices answered but their description couldn't be read, so they aren't listed", failed, len(pending))
+	wg.Wait()
+	if len(read) < len(all) {
+		return out, &ssdpUnreadError{unread: len(all) - len(read), total: len(all)}
 	}
 	return out, nil
 }
@@ -271,14 +296,18 @@ func fetchSSDPDeviceDescription(ctx context.Context, location, expectedIP string
 	if err != nil || len(body) == 0 {
 		return ssdpDevice{}, false
 	}
-	dev := parseSSDPDeviceXML(body)
+	dev, err := parseSSDPDeviceXML(body)
+	if err != nil {
+		return ssdpDevice{}, false
+	}
 	dev.Host = expectedIP
 	return dev, true
 }
 
 // parseSSDPDeviceXML extracts the inner <device> block fields we care
-// about. Unknown elements are ignored; missing fields stay empty.
-func parseSSDPDeviceXML(body []byte) ssdpDevice {
+// about. Unknown elements are ignored; missing fields stay empty. An error:
+// it isn't a device description HOPS can read.
+func parseSSDPDeviceXML(body []byte) (ssdpDevice, error) {
 	type xmlDevice struct {
 		DeviceType   string `xml:"deviceType"`
 		FriendlyName string `xml:"friendlyName"`
@@ -293,19 +322,20 @@ func parseSSDPDeviceXML(body []byte) ssdpDevice {
 	dec := xml.NewDecoder(bytes.NewReader(body))
 	dec.Strict = false
 	if err := dec.Decode(&r); err != nil {
-		return ssdpDevice{}
+		return ssdpDevice{}, err
 	}
 	return ssdpDevice{
 		DeviceType:   r.Device.DeviceType,
 		FriendlyName: r.Device.FriendlyName,
 		Manufacturer: r.Device.Manufacturer,
 		ModelName:    r.Device.ModelName,
-	}
+	}, nil
 }
 
 // ssdpSuggest picks a tile name / icon / category from a discovered
 // device. The deviceType URN is the main signal; manufacturer is a
-// good icon hint for well-known brands.
+// good icon hint for well-known brands. The description is the manufacturer
+// and model, or none: a tile's description is shown to visitors.
 func ssdpSuggest(dev ssdpDevice) (name, icon, category, desc string) {
 	name = dev.FriendlyName
 	if name == "" {
@@ -314,7 +344,6 @@ func ssdpSuggest(dev ssdpDevice) (name, icon, category, desc string) {
 	if name == "" {
 		name = "UPnP device"
 	}
-	desc = "UPnP / SSDP discovery"
 	if dev.Manufacturer != "" {
 		desc = dev.Manufacturer
 		if dev.ModelName != "" {

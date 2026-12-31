@@ -1,18 +1,23 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// uploadKind names one of the three size-limited uploads.
+// uploadKind names one of the size-limited uploads (below).
 type uploadKind struct {
 	key     string // the settings key holding the limit in bytes
 	largest string // completes "the largest … is N MB"
@@ -95,7 +100,8 @@ func removeUploadTempFiles(form *multipart.Form) {
 
 // readLimitedUpload caps the request body, parses the multipart form and
 // returns the "file" part. A file over the limit is refused with 413 and a
-// message naming the limit and the file's size; a malformed form is a 400.
+// message naming the limit and the file's size; one that couldn't be read says
+// why (writeUploadUnreadable).
 // ok is false when a response has already been written (and the form's temp
 // files are already removed). When ok, the caller must Close the file when it
 // is done with it: that also removes the form's temp files.
@@ -125,7 +131,7 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 			writeJSONError(w, uploadTooLargeMessage(kind, 0, limit), http.StatusRequestEntityTooLarge)
 			return nil, nil, false
 		}
-		writeJSONError(w, "HOPS couldn't read the upload. Try again.", http.StatusBadRequest)
+		writeUploadUnreadable(w, err, req.ContentLength)
 		return nil, nil, false
 	}
 	// One file per request: a second one would otherwise be ignored silently.
@@ -147,6 +153,35 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 		return nil, nil, false
 	}
 	return uploadedFile{File: file, form: req.MultipartForm}, header, true
+}
+
+// writeUploadUnreadable answers an upload of size bytes that HOPS couldn't read, for its cause, and logs the real one. A
+// bigger upload is kept in the system's temporary folder while HOPS reads it (uploadMaxMemory), so that folder can be
+// full or not usable; anything else came from what was sent: cut off, too slow, or not a form.
+func writeUploadUnreadable(w http.ResponseWriter, err error, size int64) {
+	level := slog.LevelError
+	if errors.Is(err, io.ErrUnexpectedEOF) || plainerr.ConnReset(err) {
+		level = slog.LevelInfo // the page closed, or the connection broke, before all of it arrived: no fault of HOPS's
+	}
+	slog.Log(context.Background(), level, "couldn't read an upload", "component", "uploads", "error", err, "size", size, "temporary_folder", os.TempDir())
+	folder := "the temporary folder (" + os.TempDir() + ") of the computer it runs on"
+	room := "room in it for the whole file"
+	if size > 0 {
+		room = "at least " + formatMB(size) + " of room in it"
+	}
+	var file *fs.PathError
+	switch {
+	case plainerr.DiskFull(err):
+		writeJSONError(w, "HOPS keeps an upload in "+folder+" while it reads it, and that folder is full. Nothing was changed. "+
+			"Make "+room+", then try again; restarting that computer usually empties it.",
+			http.StatusInternalServerError)
+	case errors.As(err, &file):
+		writeJSONError(w, "HOPS couldn't use "+folder+", where it keeps an upload while it reads it. Nothing was changed. "+
+			"Check that HOPS is allowed to use that folder, then try again; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
+	default:
+		writeJSONError(w, "HOPS couldn't read what your browser sent: the file may not have arrived whole. Nothing was changed. "+
+			"Choose the file again and upload it; "+plainerr.IfItKeepsHappening+".", http.StatusBadRequest)
+	}
 }
 
 // countFileParts is how many files a parsed multipart form holds, under any

@@ -292,7 +292,7 @@ func fileEntryWords(e FileEntry) string {
 	case scanfacts.FileTestBuildOnly:
 		w = discovery.TestBuildOnlyText
 	case scanfacts.FileThisComputer:
-		w = discovery.ThisComputerText
+		w = discovery.ThisComputerWords(e.Address)
 	case scanfacts.FileTurnedOff:
 		w = discovery.TurnedOffText
 	case scanfacts.FileCopy:
@@ -327,8 +327,7 @@ func fileEntryWords(e FileEntry) string {
 	case scanfacts.FileFavouriteEmpty:
 		w = "A favourite with no web address in it, so there's nothing to make a tile of."
 	case scanfacts.FileFavouriteUnreadable:
-		w = "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
-			"its address there, then add its tile yourself while editing a dashboard."
+		w = discovery.UnreadWords(e.Address)
 	case scanfacts.FileNotFound404:
 		w = "Its page wasn't found (404)"
 	case scanfacts.FileGone410:
@@ -480,15 +479,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Some device names may be missing: " + counted.Text(w.Count) + " of " + counted.Words(w.Total, "address", "addresses") +
 			" couldn't be looked up."
 	},
-	scanfacts.WarnDNSSettingsUnreadable: func(w Warning, _ warningContext) string {
-		return "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings" + reasonIn(w.Detail) + "."
-	},
-	scanfacts.WarnZonePartial: func(w Warning, _ warningContext) string {
-		return "Names on " + w.Subject + " may be missing: its name server stopped partway through the list, so only some arrived."
-	},
-	scanfacts.WarnZoneRefused: func(w Warning, _ warningContext) string {
-		return "Names on " + w.Subject + " may be missing: its name server wouldn't list them" + reasonIn(w.Detail) + "."
-	},
 	scanfacts.WarnMDNSFailed: func(w Warning, _ warningContext) string {
 		return "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here" + reasonIn(w.Detail) + "."
 	},
@@ -506,8 +496,23 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Some smart TVs and media players may be missing: HOPS couldn't send " +
 			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
 	},
+	scanfacts.WarnSSDPUnread: func(w Warning, _ warningContext) string {
+		what := counted.Text(w.Count) + " of them are"
+		switch {
+		case w.Total == 1:
+			what = "it is"
+		case w.Count == 1:
+			what = "1 of them is"
+		}
+		return "Some smart TVs and media players may be missing: " + counted.Words(w.Total, "device", "devices") + " answered, but HOPS couldn't find out what " + what +
+			". If one you want isn't in the results, add its tile yourself while editing a dashboard."
+	},
 	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
+	},
+	scanfacts.WarnSNMPNotAsked: func(w Warning, _ warningContext) string {
+		return "Printers, switches and UPSes may be missing: HOPS ran out of time, so it didn't ask " + counted.Text(w.Count) + " of the " +
+			counted.Words(w.Total, "address", "addresses") + ". To ask them all, " + discovery.NewScanHow + " and scan a smaller range at a time."
 	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		// Shown for a scan and for the tile dialog's Look up alike, so it names neither (R29).
@@ -518,9 +523,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnDetectorBadPattern: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. On Settings › Discovery › Detectors, click Edit… on " + quoted(w.Subject) + " and fix the pattern."
-	},
-	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
-		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Click New scan on Settings › Discovery and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
 	scanfacts.WarnNameLinkNotReverted: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkNotReverted(w.Count)
@@ -545,6 +547,12 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnProgressNotSaved: func(_ Warning, c warningContext) string {
 		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
+	},
+	scanfacts.WarnCertsNotChecked: func(Warning, warningContext) string {
+		return "HOPS couldn't check the security certificate of any internet site in your file, because the computer HOPS runs on has no list " +
+			"of the certificate authorities it trusts. Those sites are named by their address and have no icon. To have them checked, " +
+			"install the ca-certificates package on that computer, restart HOPS (Settings › Global settings › Restart HOPS), then check " +
+			"your file again on Settings › Discovery › Sites from a file."
 	},
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses, and the counts " +

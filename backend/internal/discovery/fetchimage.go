@@ -16,9 +16,10 @@ import (
 
 // FetchImage is the icon picker's "From address": one admin-pasted image
 // address, fetched once by the server the lookup's way (lookupClient: the
-// shared SSRF policy, no environment proxy, no credentials, at most
-// LookupMaxRedirects redirects each re-checked, LookupTimeout in all). No new
-// fetch code: it is lookupFetch with a picture's checks on the answer.
+// shared SSRF policy, an internet address's certificate checked, no environment
+// proxy, no credentials, at most LookupMaxRedirects redirects each re-checked,
+// LookupTimeout in all). No new fetch code: it is lookupFetch with a picture's
+// checks on the answer.
 //
 // It reads at most max+1 bytes, so a picture over max is seen as too large
 // (Size is then max+1 and Data is nil). Every refusal is an *ImageFetchError
@@ -67,12 +68,12 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 // NotInternetIconReason: why FetchInternetImage didn't fetch a picture whose address leads into your home network.
 const NotInternetIconReason = "its address leads into your home network, and HOPS gets an internet site's icon only from the internet"
 
-// CertNotValidIconReason: why FetchInternetImage didn't fetch a picture from a site whose security certificate isn't
-// valid (owner ruling N1, 2026-12-12).
+// CertNotValidIconReason: why a picture wasn't fetched from an internet site whose security certificate isn't valid
+// (owner ruling N1, 2026-12-12; R17).
 const CertNotValidIconReason = "its site's security certificate isn't valid"
 
-// OwnNetworksIconReason: why FetchInternetImage didn't fetch a picture when HOPS couldn't read its own computer's
-// network addresses (it can't tell your home network from the internet).
+// OwnNetworksIconReason: why a picture wasn't fetched from an address that isn't a private one, when HOPS couldn't read
+// its own computer's network addresses (it can't tell your home network from the internet).
 const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the computer it runs on, so it can't tell " +
 	"your home network from the internet"
 
@@ -81,7 +82,8 @@ const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the c
 // (never your home network, HOPS's own computer or the networks it is connected to: ownNetworks, read now), and
 // followed through one redirect at most, to the same name, its certificate verified (owner ruling N1). Add uses it
 // for an internet site's page icon HOPS no longer holds. Refused: an *ImageFetchError whose Reason is
-// NotInternetIconReason, OwnNetworksIconReason or CertNotValidIconReason.
+// NotInternetIconReason, OwnNetworksIconReason, CertNotValidIconReason or, when HOPS couldn't check the certificate, why
+// (ErrCertNotChecked).
 func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedImage, error) {
 	own, err := ownNetworks()
 	if err != nil {
@@ -93,6 +95,12 @@ func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedIma
 	return fetchImageWith(ctx, fileFollowClient(fr.dialIn(FileZoneInternet), fileTLS(FileZoneInternet)), u, max)
 }
 
+// takenPictureTypes are the types HOPS takes, as a site may call them.
+var takenPictureTypes = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/jpg": true, "image/gif": true, "image/webp": true, "image/svg+xml": true,
+	"image/x-icon": true, "image/vnd.microsoft.icon": true,
+}
+
 // fetchImageWith is FetchImage over client.
 func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max int64) (*FetchedImage, error) {
 	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
@@ -102,23 +110,25 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 		slog.Info("icon from an internet site: not fetched, its address leads into the home network", "component", "icons", "host", u.Hostname())
 		return nil, &ImageFetchError{Reason: NotInternetIconReason, Words: NotInternetIconReason}
 	}
-	if certNotValid(err) {
-		// Only a verified fetch (FetchInternetImage's) says this.
-		slog.Info("icon from an internet site: not fetched, its certificate isn't valid", "component", "icons", "host", u.Hostname())
-		return nil, &ImageFetchError{Reason: CertNotValidIconReason, Words: CertNotValidIconReason}
+	if certNotValid(err) && noAuthorities() {
+		err = fmt.Errorf("%w: no certificate authorities on this computer: %v", ErrCertNotChecked, err)
 	}
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
 		reason, unreached := fetchErrorReason(err)
 		next := "Check the address, or save the picture and upload it instead."
-		if errors.Is(err, ErrSentOnBlocked) {
-			// The address was fine; where it sent HOPS on to wasn't (Task 5.A4c): checking it won't help.
+		switch {
+		case errors.Is(err, ErrSentOnBlocked), sentOnCertNotValid(err), errors.Is(err, ErrOwnNetworks):
+			// The address was fine; where it sent HOPS on to wasn't (Task 5.A4c), or HOPS couldn't check: checking the
+			// address won't help.
 			next = "Save the picture and upload it instead."
+		case errors.Is(err, ErrCertNotChecked):
+			next = "Save the picture and upload it instead, or " + NoAnswerNext(causeCertNotChecked) + "."
 		}
 		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". " + next}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
-		return nil, &ImageFetchError{Status: snap.Status, Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}
+		return nil, &ImageFetchError{Status: snap.Status, Reason: fmt.Sprintf("the site answered with an error (%s)", httpStatusWords(snap.Status)), Words: fmt.Sprintf("That address answered with an error (%s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", httpStatusWords(snap.Status))}
 	}
 	if int64(len(snap.Body)) > max {
 		return nil, &ImageFetchError{TooLarge: true, Reason: "the picture is too large", Words: "the picture is too large"}
@@ -126,7 +136,7 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	if len(snap.Body) == 0 {
 		return nil, &ImageFetchError{NotPicture: true, Reason: "the site returned nothing", Words: "That address returned nothing (an empty answer), not a picture. " + copyImageAddress}
 	}
-	if ct := guessFaviconContentType(snap.Body); ct != "" && (ct != "image/svg+xml" || strings.Contains(string(snap.Body[:min(len(snap.Body), 4096)]), "<svg")) {
+	if ct := guessFaviconContentType(snap.Body); ct != "" {
 		return &FetchedImage{ContentType: ct, Data: snap.Body}, nil
 	}
 	declared := strings.ToLower(strings.TrimSpace(snap.Headers["content-type"]))
@@ -136,12 +146,17 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	switch {
 	case declared == "text/html" || declared == "application/xhtml+xml" || looksLikeHTML(snap.Body):
 		return nil, &ImageFetchError{NotPicture: true, Reason: "it is a web page, not a picture", Words: "That address didn't return a picture (it returned a web page). " + copyImageAddress}
-	case strings.HasPrefix(declared, "image/"):
+	case strings.HasPrefix(declared, "image/") && !takenPictureTypes[declared]:
 		return nil, &ImageFetchError{NotPicture: true, Reason: fmt.Sprintf("it is a picture of a type HOPS can't use (%s)", declared), Words: fmt.Sprintf("That address returned a picture of a type HOPS can't use (%s). HOPS takes PNG, JPEG, GIF, WebP, SVG and ICO: save the picture in one of those and upload it instead.", declared)}
-	case declared != "":
+	case declared != "" && !takenPictureTypes[declared]:
 		return nil, &ImageFetchError{NotPicture: true, Reason: fmt.Sprintf("it isn't a picture (it is %s)", declared), Words: fmt.Sprintf("That address didn't return a picture (it returned %s). %s", declared, copyImageAddress)}
 	}
 	return nil, &ImageFetchError{NotPicture: true, Reason: "it isn't a picture HOPS can read", Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}
+}
+
+// httpStatusWords is an HTTP status with its name, when it has one: "HTTP 404 Not Found", "HTTP 520".
+func httpStatusWords(status int) string {
+	return strings.TrimSpace(fmt.Sprintf("HTTP %d %s", status, http.StatusText(status)))
 }
 
 // looksLikeHTML: a page sent without (or with a wrong) type. A byte-order

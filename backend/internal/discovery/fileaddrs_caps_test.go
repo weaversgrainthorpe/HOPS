@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"context"
 	"fmt"
 	"net"
 	"runtime"
@@ -217,21 +216,6 @@ func TestIsHomeIP_Edges(t *testing.T) {
 		if got := IsHomeIP(net.ParseIP(ip)); got != want {
 			t.Errorf("IsHomeIP(%s) = %v, want %v", ip, got, want)
 		}
-	}
-}
-
-// M5: a name that looks up to no address at all is its own count.
-func TestKeepHome_NoAddressCounted(t *testing.T) {
-	withFastFilePacer(t)
-	res := KeepHome(context.Background(), []FileAddress{{Host: "empty.example.com"}, {Host: "pub.example.com"}},
-		func(_ context.Context, name string) ([]net.IP, error) {
-			if name == "empty.example.com" {
-				return nil, nil
-			}
-			return []net.IP{net.ParseIP("203.0.113.7")}, nil
-		})
-	if res.NoAddress != 1 || res.LookupFailed != 0 || len(res.Ignored) != 2 {
-		t.Errorf("got %+v, want NoAddress 1 of 2 ignored", res)
 	}
 }
 

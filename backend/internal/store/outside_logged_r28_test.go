@@ -35,3 +35,21 @@ func TestOutsideCopyFailure_IsLoggedOnceWhenItHappens(t *testing.T) {
 		t.Errorf("the log line hasn't the cause:\n%s", out)
 	}
 }
+
+// Task 9.13s, R13s-3: a picture HOPS has no answer about is listed as one whose reason the log has, so the log has it,
+// once however often it is asked for.
+func TestAPictureHOPSDidntTryIsLoggedOnce(t *testing.T) {
+	var logs strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	o := &OutsideCopies{got: map[string]*outsideCopy{}, failed: map[string]outsideFail{}}
+	for range 2 {
+		if f := o.why("icons", "https://pictures.example.com/a.png"); f.Reason != removalOther {
+			t.Fatalf("why = %+v", f)
+		}
+	}
+	if n := strings.Count(logs.String(), "HOPS didn't try to copy it"); n != 1 {
+		t.Errorf("logged %d times, want once: %s", n, logs.String())
+	}
+}

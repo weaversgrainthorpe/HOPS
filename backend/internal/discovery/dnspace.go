@@ -63,7 +63,9 @@ func (p *DNSPacer) Wait(ctx context.Context) error {
 	}
 }
 
-// HomeDNSPacer is the one pacer every home-DNS question in discovery shares
-// (names read from a file, and the file check), so together they stay under
-// DNSQueriesPerSecond.
+// HomeDNSPacer is the one pacer the home-DNS questions that come many at a time
+// share (names read from a file, the file check, and the reverse names of a
+// scan of more than ptrUnpaced addresses), so together they stay under
+// DNSQueriesPerSecond. The one name a scan asks for as it checks a machine
+// isn't paced: the machine's own checks take far longer.
 var HomeDNSPacer = NewDNSPacer(DNSQueriesPerSecond)

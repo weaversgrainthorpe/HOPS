@@ -141,35 +141,47 @@ func TestTheDetectorsListSaysWhichOfYourChangedBuiltInsAreOutOfDate(t *testing.T
 	}
 }
 
-// Owner ruling A (2026-12-11): built-ins name their icon as a pointer, so each built-in whose icon was a bare name
-// has a new fingerprint and a copy changed in 3.1.0 shows out of date once; one unchanged since 3.1.0 doesn't.
+// A copy changed in 3.1.0 is out of date only when its built-in changed since in a part Compare shows; the same icon
+// stored under today's form of its name ("sonarr", now "app:sonarr") is no change (Task 9.11, R32-5). Keep mine clears
+// the mark.
 func TestACopyMadeIn310IsOutOfDateOnlyWhenItsBuiltInChangedSince(t *testing.T) {
 	ctx := context.Background()
-	db := created(t)
 	old, err := discovery.Hashes310()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"core/sonarr", "core/homepage"} {
-		mustExec(t, db, `INSERT INTO detectors (builtin_key, name, confidence, changed, based_on_fingerprint, created_at, updated_at)
-VALUES (?, 'Mine', 'high', 1, ?, 1, 1)`, key, old[key])
+	// A 3.1.0 database with a changed copy of every built-in it had, upgraded.
+	var rows []string
+	for key := range old {
+		rows = append(rows, `INSERT INTO user_detectors (id, name, ports, body_contains, confidence) VALUES ('`+key+`', 'Mine', '[80]', '["made-up"]', 'high')`)
 	}
+	db := oldDB(t, "v3.1.0", append([]string{adminRow}, rows...)...)
+	mustUpgradeOld(t, db, OldHOPS3)
 	got, err := ReadDetectorList(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := listedDetector(t, got, "core/sonarr"); !s.OutOfDate || s.BuiltInNow == nil || s.BuiltInNow.Icon != "app:sonarr" {
-		t.Errorf("sonarr (its icon became app:sonarr) = %+v, want out of date with the built-in beside it", s)
+	marked := 0
+	for _, d := range got.Detectors {
+		if d.OutOfDate {
+			marked++
+		}
 	}
-	if h := listedDetector(t, got, "core/homepage"); h.OutOfDate {
-		t.Errorf("homepage (unchanged since 3.1.0) = %+v, want up to date", h)
+	if len(old) != 93 || marked != 11 {
+		t.Errorf("%d of %d copies are out of date, want 11 of 93", marked, len(old))
 	}
-	if err := KeepChangedBuiltIn(ctx, db, "core/sonarr", 2); err != nil {
+	if s := listedDetector(t, got, "core/sonarr"); s.OutOfDate || s.BuiltInNow == nil || s.BuiltInNow.Icon != "app:sonarr" {
+		t.Errorf("sonarr (only its icon's stored name changed) = %+v, want up to date, with the built-in beside it", s)
+	}
+	if !listedDetector(t, got, "core/pihole").OutOfDate {
+		t.Error("pihole (what finds it changed) isn't out of date")
+	}
+	if err := KeepChangedBuiltIn(ctx, db, "core/pihole", 2); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = ReadDetectorList(ctx, db)
-	if listedDetector(t, got, "core/sonarr").OutOfDate {
-		t.Error("still out of date after Keep mine: shown more than once")
+	if listedDetector(t, got, "core/pihole").OutOfDate {
+		t.Error("still out of date after Keep mine")
 	}
 }
 

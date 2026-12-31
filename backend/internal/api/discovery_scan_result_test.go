@@ -243,7 +243,7 @@ BEGIN SELECT RAISE(ABORT, 'disk I/O error in scan_results'); END`); err != nil {
 // a tile stores it, with no translation ("newtab" stays "newtab", as on a tile set to In a new tab; Task 5.A3c, G).
 func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 	on, off := true, false
-	half := 0.5
+	half, mine := 0.5, "Mine"
 	row := store.ShownResult{Host: "192.0.2.10", URL: "http://192.0.2.10/", Name: "Plex", Description: "Films",
 		Icon: "app:plex", PageIconURL: "http://192.0.2.10/favicon.ico"}
 	it, page, ae := resultTile(row, "large")
@@ -251,7 +251,7 @@ func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 		it.Icon != "app:plex" || it.Size != "large" || it.Kind != store.KindLink || it.Link.StatusCheck {
 		t.Fatalf("HOPS's own: %+v %+v page %v %v", it, it.Link, page, ae)
 	}
-	row.Edits = store.Edits{Name: "Films", URL: "https://films.example.com/", Description: "Mine", Icon: "none",
+	row.Edits = store.Edits{Name: "Films", URL: "https://films.example.com/", Description: &mine, Icon: "none",
 		OpenMode: "newtab", AwayURL: "https://away.example.com/", StatusCheck: &on, CheckTimeoutSeconds: 120,
 		CheckMustContain: "ok", UpCodes: []store.CodeRange{{From: 200, To: 299}}, Colour: "#112233", // automatic text: empty
 		IconBacking: "#000000", Opacity: &half, Size: "small"}

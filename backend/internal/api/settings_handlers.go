@@ -115,8 +115,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 		case d.RestartRequired:
 			if v, ok := r.inUseValue(d.Key); ok {
 				d.InUse = &v
-				def, _ := settings.Lookup(d.Key)
-				d.PendingRestart = !sameSettingValue(def, d.Value, v)
+				d.PendingRestart = d.Value != v
 			}
 		}
 		if d.Type == "time_zone" {

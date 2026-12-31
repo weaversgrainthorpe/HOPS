@@ -15,14 +15,15 @@ import (
 )
 
 // Minimal SNMPv2c GET probe — the bare slice of the protocol needed to
-// pull sysDescr / sysName / sysLocation from a host using the "public"
+// pull sysDescr / sysName from a host using the "public"
 // community string. SNMP catches a useful class of homelab gear that
 // the rest of discovery misses: network printers, managed switches,
 // UPS units, server out-of-band controllers (iLO / iDRAC / IPMI).
 //
 // "public" is the historical default community and is still configured
 // on a lot of devices out of the box. If a host has SNMP off, or uses
-// a non-default community, this probe gets nothing — silent failure.
+// a non-default community, this probe gets nothing, the same as an
+// address nothing is at: HOPS can't tell them apart, so it says nothing.
 //
 // Why we don't pull in gosnmp: the per-discovery constraint is "no new
 // third-party deps". A single SNMPv2c GET with a fixed OID set is small
@@ -33,6 +34,10 @@ const (
 	snmpPort           = 161
 	snmpCommunity      = "public"
 	snmpPerHostTimeout = 1500 * time.Millisecond
+	// snmpAtOnce: how many hosts are asked at once; snmpSweepMax: the most a
+	// sweep may take (snmpSweepTime).
+	snmpAtOnce         = 64
+	snmpSweepMax       = time.Minute
 	snmpVersion2c      = 1 // RFC1905: SNMPv2c uses version=1 on the wire
 	snmpMaxResponseLen = 4096
 
@@ -49,24 +54,45 @@ const (
 // snmpResult is the subset of sysX OIDs we surface as a tile. Empty
 // strings for fields the device didn't answer or doesn't support.
 type snmpResult struct {
-	Host        string
-	SysDescr    string
-	SysName     string
-	SysLocation string
+	Host     string
+	SysDescr string
+	SysName  string
 }
 
 // dialUDP opens the per-host SNMP socket (a var so tests can make it fail).
 var dialUDP = net.DialUDP
 
+// snmpSweepTime is how long the sweep of n hosts may take: time for every one
+// of them though none answers, and a little over. At most snmpSweepMax, so the
+// largest ranges don't hold a scan up; what wasn't asked then is said.
+func snmpSweepTime(n int) time.Duration {
+	rounds := (n + snmpAtOnce - 1) / snmpAtOnce
+	return min(time.Duration(rounds)*snmpPerHostTimeout+2*time.Second, snmpSweepMax)
+}
+
+// snmpNotAskedError: the sweep's time ran out before notAsked of the total
+// hosts were asked. also is what else went wrong in the sweep (nil when nothing).
+type snmpNotAskedError struct {
+	notAsked, total int
+	also            error
+}
+
+func (e *snmpNotAskedError) Error() string {
+	s := fmt.Sprintf("%d of %d hosts not asked (ran out of time)", e.notAsked, e.total)
+	if e.also != nil {
+		s += "; " + e.also.Error()
+	}
+	return s
+}
+
 // snmpProbeHosts runs an SNMPv2c GET against every host in `hosts`,
-// concurrently up to a small parallelism cap. Hosts that don't answer
+// snmpAtOnce at a time. Hosts that don't answer
 // within snmpPerHostTimeout have no SNMP (a real answer) and are skipped.
 // Returns one result per responding host, plus an error when the sweep
 // couldn't ask every host: some were never reached before the context
-// ended, or a request couldn't be sent from this side.
+// ended (*snmpNotAskedError), or a request couldn't be sent from this side.
 func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
-	const parallel = 64
-	sem := make(chan struct{}, parallel)
+	sem := make(chan struct{}, snmpAtOnce)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -76,12 +102,12 @@ func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
 	)
 	notProbed := 0
 	for i, h := range hosts {
+		sem <- struct{}{}
 		if ctx.Err() != nil {
 			notProbed = len(hosts) - i
 			break
 		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(host string) {
 			defer wg.Done()
 			defer func() { <-sem }()
@@ -103,19 +129,18 @@ func snmpProbeHosts(ctx context.Context, hosts []string) ([]snmpResult, error) {
 		}(h)
 	}
 	wg.Wait()
-	switch {
-	case notProbed > 0 && sendErrs > 0:
-		return out, fmt.Errorf("%d of %d hosts not asked (ran out of time) and %d couldn't be sent to: %v", notProbed, len(hosts), sendErrs, firstErr)
-	case notProbed > 0:
-		return out, fmt.Errorf("%d of %d hosts not asked (ran out of time)", notProbed, len(hosts))
-	case sendErrs > 0:
-		return out, fmt.Errorf("%d of %d hosts couldn't be sent to: %v", sendErrs, len(hosts), firstErr)
+	var err error
+	if sendErrs > 0 {
+		err = fmt.Errorf("%d of %d hosts couldn't be sent to: %v", sendErrs, len(hosts), firstErr)
 	}
-	return out, nil
+	if notProbed > 0 {
+		err = &snmpNotAskedError{notAsked: notProbed, total: len(hosts), also: err}
+	}
+	return out, err
 }
 
 // snmpGetSysInfo issues a single SNMP GetRequest for sysDescr + sysName
-// + sysLocation and parses the response. Returns ok=false when the host
+// and parses the response. Returns ok=false when the host
 // gives no usable answer (timeout, no response, malformed reply,
 // non-string value) — that's "no SNMP here". Returns an error only when the
 // request couldn't be sent from this side (socket or write failure).
@@ -142,7 +167,6 @@ func snmpGetSysInfo(ctx context.Context, host string) (snmpResult, bool, error) 
 	oids := [][]int{
 		{1, 3, 6, 1, 2, 1, 1, 1, 0}, // sysDescr
 		{1, 3, 6, 1, 2, 1, 1, 5, 0}, // sysName
-		{1, 3, 6, 1, 2, 1, 1, 6, 0}, // sysLocation
 	}
 	reqID := int32(randUint32() & 0x7fffffff)
 	req, err := buildSNMPGetRequest(reqID, snmpCommunity, oids)
@@ -169,20 +193,17 @@ func snmpGetSysInfo(ctx context.Context, host string) (snmpResult, bool, error) 
 	if len(vals) > 1 {
 		out.SysName = vals[1]
 	}
-	if len(vals) > 2 {
-		out.SysLocation = vals[2]
-	}
 	// Sanitise — sysDescr can be 200+ chars of vendor copy.
 	out.SysDescr = clipString(out.SysDescr, 200)
 	out.SysName = clipString(out.SysName, 80)
-	out.SysLocation = clipString(out.SysLocation, 80)
 	return out, true, nil
 }
 
 // snmpSuggest maps an SNMP sysDescr string to a tile suggestion. The
 // substring match keeps it cheap; admin can edit anything in the curate
-// UI.
-func snmpSuggest(r snmpResult) (name, icon, category, desc string) {
+// UI. No description: the system text is a switch's or printer's own technical
+// words, and a tile's description is shown to visitors.
+func snmpSuggest(r snmpResult) (name, icon, category string) {
 	name = r.SysName
 	if name == "" {
 		// Take the first short word of sysDescr.
@@ -193,34 +214,30 @@ func snmpSuggest(r snmpResult) (name, icon, category, desc string) {
 			name = r.Host
 		}
 	}
-	desc = r.SysDescr
-	if r.SysLocation != "" {
-		desc += " — " + r.SysLocation
-	}
 
 	lower := strings.ToLower(r.SysDescr + " " + r.SysName)
 	switch {
 	case strings.Contains(lower, "printer"), strings.Contains(lower, "hp laserjet"),
 		strings.Contains(lower, "jetdirect"), strings.Contains(lower, "brother"),
 		strings.Contains(lower, "epson"), strings.Contains(lower, "canon ij"):
-		return name, "mdi:printer", CategoryDocuments, desc
+		return name, "mdi:printer", CategoryDocuments
 	case strings.Contains(lower, "ups "), strings.Contains(lower, "smart-ups"),
 		strings.Contains(lower, "back-ups"), strings.Contains(lower, "apc "):
-		return name, "mdi:battery-charging", CategoryMonitoring, desc
+		return name, "mdi:battery-charging", CategoryMonitoring
 	case strings.Contains(lower, "switch"), strings.Contains(lower, "cisco"),
 		strings.Contains(lower, "juniper"), strings.Contains(lower, "ubiquiti"),
 		strings.Contains(lower, "mikrotik"), strings.Contains(lower, "edgeswitch"):
-		return name, "mdi:switch", CategoryNetwork, desc
+		return name, "mdi:switch", CategoryNetwork
 	case strings.Contains(lower, "router"), strings.Contains(lower, "openwrt"),
 		strings.Contains(lower, "edgerouter"):
-		return name, "mdi:router-network", CategoryNetwork, desc
+		return name, "mdi:router-network", CategoryNetwork
 	case strings.Contains(lower, "ilo"), strings.Contains(lower, "idrac"),
 		strings.Contains(lower, "ipmi"), strings.Contains(lower, "bmc"):
-		return name, "mdi:server", CategoryVirtualization, desc
+		return name, "mdi:server", CategoryVirtualization
 	case strings.Contains(lower, "synology"), strings.Contains(lower, "diskstation"):
-		return name, "app:synology", CategoryStorage, desc
+		return name, "app:synology", CategoryStorage
 	}
-	return name, "mdi:lan", CategoryNetwork, desc
+	return name, "mdi:lan", CategoryNetwork
 }
 
 // --- BER / ASN.1 marshalling ----------------------------------------------

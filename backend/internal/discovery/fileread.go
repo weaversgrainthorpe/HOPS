@@ -11,9 +11,12 @@ package discovery
 // caller's http.MaxBytesReader).
 
 import (
+	"bufio"
+	"encoding/binary"
 	"io"
 	"runtime/debug"
 	"strings"
+	"unicode/utf8"
 )
 
 // fileReadGCPercent is the collector's target while a file is read (Go's default is 100: leftovers up to the size
@@ -37,12 +40,20 @@ func ReadAddresses(r io.Reader, size int64) (Extracted, error) {
 	return ExtractAddresses(text), nil
 }
 
-// readFileText reads r into one string, data: addresses dropped (dataURIDropper): made once at size when size is
-// known, else grown as it is read (up to about twice the text while it grows).
+// readFileText reads r into one string, a file in UTF-16 as UTF-8 (utf16Text), data: addresses dropped
+// (dataURIDropper): made once at size when size is known, else grown as it is read (up to about twice the text while
+// it grows).
 func readFileText(r io.Reader, size int64) (string, error) {
 	var out strings.Builder
 	if size > 0 {
 		out.Grow(int(size))
+	}
+	in := bufio.NewReader(r)
+	r = in
+	if mark, _ := in.Peek(2); string(mark) == "\xff\xfe" { // a read error comes again below
+		r = utf16Text{in, binary.LittleEndian}
+	} else if string(mark) == "\xfe\xff" {
+		r = utf16Text{in, binary.BigEndian}
 	}
 	d := dataURIDropper{out: &out}
 	buf := make([]byte, fileReadPiece)
@@ -63,6 +74,23 @@ func readFileText(r io.Reader, size int64) (string, error) {
 		text = strings.Clone(text)
 	}
 	return text, nil
+}
+
+// utf16Text reads a file saved by Windows as "Unicode" (UTF-16: it starts with FF FE or FE FF) as the same text in UTF-8.
+// A sign it writes in two halves (an emoji), never part of an address, is read as the sign for an unknown one.
+type utf16Text struct {
+	r     io.Reader
+	order binary.ByteOrder
+}
+
+func (u utf16Text) Read(p []byte) (n int, err error) {
+	for two := make([]byte, 2); n+utf8.UTFMax <= len(p); {
+		if _, err := io.ReadFull(u.r, two); err != nil {
+			return n, err
+		}
+		n += utf8.EncodeRune(p[n:], rune(u.order.Uint16(two)))
+	}
+	return n, nil
 }
 
 // dataURIDropper copies text to out without the data: addresses in it. One is "data:" just after a quote, a

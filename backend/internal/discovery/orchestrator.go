@@ -31,7 +31,6 @@ import (
 // A scan is started synchronously (StartScan, StartFileCheck): its worker is
 // spawned right away. There's no central run-loop because there's no scheduling work to
 // do — every scan is admin-initiated, runs to completion, and exits.
-// Later phases (background recurring scans) might grow a scheduler here.
 type Orchestrator struct {
 	// sink takes what each scan finds, into the latest-scan tables (scan_run.go).
 	sink     scanfacts.Sink
@@ -51,8 +50,8 @@ type Orchestrator struct {
 
 	// minute is the unit of discovery.max_scan_minutes; tests shrink it.
 	minute time.Duration
-	// hostBudget, when set, replaces each machine's time budget (15 × the
-	// per-request timeout, at least 10 s); tests shrink it.
+	// hostBudget, when set, replaces each machine's time for its pages and app
+	// checks (15 × the per-request timeout, at least 10 s); tests shrink it.
 	hostBudget time.Duration
 	// requestTimeout, when set, replaces the per-request timeout setting
 	// (whole seconds); tests shrink it.
@@ -154,10 +153,9 @@ func (o *Orchestrator) pushRecent(scanID, host string) {
 	o.recent[scanID] = list
 }
 
-// clearRecent drops the in-memory recent list when a scan finishes.
-// Warnings are deliberately RETAINED — admins need to see them after
-// the scan completes; they're cleared when the scan is deleted via
-// the API.
+// clearRecent drops the in-memory recent list and progress when a scan
+// finishes. The scan's warnings are in the tables with its results, and stay
+// there until the next scan starts or the admin clicks Clear.
 func (o *Orchestrator) clearRecent(scanID string) {
 	o.recentMu.Lock()
 	delete(o.recent, scanID)
@@ -483,23 +481,6 @@ const StuckScanReason = "HOPS stopped working on this scan before it finished, s
 // NewScanHow is where a scan is started again (R3.7c c5: every "start it again" says where and how).
 const NewScanHow = "click New scan on Settings › Discovery"
 
-// scanDomain is the Your domain a network scan tries links on: the one the
-// scan was started with (ScanParams.Domain), never the remembered value in
-// the settings. "" when it has none. A recorded value HOPS can't use (only
-// possible if the database was changed by hand) is said as a scan warning,
-// never quietly dropped.
-func (o *Orchestrator) scanDomain(scanID, domain string) string {
-	if domain == "" {
-		return ""
-	}
-	if err := settings.CheckDomain(domain); err != nil {
-		slog.Error("discovery: the scan's domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnDomainUnusable})
-		return ""
-	}
-	return domain
-}
-
 // runJob drives one scan, already started in the Sink, to its end. Every
 // failure is written on the scan (the Sink); nothing returns to the caller, a worker goroutine.
 func (o *Orchestrator) runJob(job scanJob) {
@@ -566,22 +547,23 @@ func (o *Orchestrator) runJob(job scanJob) {
 	for _, w := range detWarnings {
 		o.addWarning(scanID, w)
 	}
-	// Passive prelude — mDNS + DNS (PTR + AXFR) + SSDP + SNMP, runs once per
+	// Passive prelude — mDNS + DNS (PTR) + SSDP + SNMP, runs once per
 	// scan regardless of intensity. Cheap and produces hostname hints
 	// + (for hosts not in the active port list) standalone Results for
-	// broadcast-only services. Errors are logged and ignored — passive
-	// is enrichment, never a hard requirement.
+	// broadcast-only services. One that fails never stops the scan: it is
+	// a warning on the scan's page.
 	o.setPhase(scanID, "Listening for devices that announce themselves, and asking each address one simple question…")
 	hints := o.runPassivePrelude(ctx, scanID, allow)
 
 	// Your domain (Task 138): each named machine's link on it is tried, and
 	// used only when the same app answers there. It is the scan's own,
-	// typed on the New scan page (Task 140), so its results always match
-	// what was typed for it. A Listen only scan has it too: its named rows
+	// typed on the New scan page (Task 140) and checked before the scan was
+	// started, so its results always match what was typed for it, never the
+	// remembered value in the settings. A Listen only scan has it too: its named rows
 	// say they weren't tried.
 	var domainLinks *domainChecker
-	if domain := o.scanDomain(scanID, scan.Domain); domain != "" {
-		domainLinks = newDomainChecker(domain, dets, hints.hostnames())
+	if scan.Domain != "" {
+		domainLinks = newDomainChecker(scan.Domain, dets, hints.hostnames())
 		o.setDomainChecker(scanID, domainLinks)
 		defer o.setDomainChecker(scanID, nil)
 	}
@@ -607,7 +589,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 
 		// Compute the effective port set ONCE per scan:
 		//   intensity-set ∪ every port from every Specific detector
-		// This means user detectors (Phase 4) automatically extend the
+		// This means user detectors automatically extend the
 		// scan to their declared ports — you can create a detector for
 		// "my app on 8003" and the next scan probes 8003 too without
 		// editing the bundled allowlist.
@@ -784,7 +766,7 @@ func schemeForPort(tlsOn bool) string {
 // effectivePortsForScan returns the union of the intensity port set
 // and every port declared by every Specific detector. User detectors
 // can therefore extend the scan to ports the bundled allowlist
-// doesn't cover, without code changes — a Phase 4 detector for
+// doesn't cover, without code changes — a detector for
 // "my-app on 8003" automatically gets 8003 probed on every host.
 func effectivePortsForScan(intensity string, detectors []Detector) []int {
 	base := portsForIntensity(intensity)
@@ -826,7 +808,7 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 	probe := &Probe{
 		Host:          host,
 		HTTPResponses: make(map[int]*HTTPSnapshot),
-		plainHTTP:     make(map[int]bool),
+		otherScheme:   make(map[int]bool),
 		rootErr:       make(map[int]error),
 		byName:        make(map[int]string),
 		timeouts:      make(map[int]int),
@@ -970,11 +952,11 @@ type gatewayProbe struct {
 	// "" asks by address only.
 	name string
 	// outOfTime: the gateway's own time ran out (not a whole-scan stop), so
-	// not every port may have been tried or judged (Task 118).
+	// not every port may have been judged (Task 118).
 	outOfTime bool
 }
 
-// probeHost runs the Phase 1 probe pipeline against one host: TCP-connect
+// probeHost runs the probe pipeline against one host: TCP-connect
 // each allowlisted port, GET / on each port that answered, then run every
 // detector against the resulting Probe. Returns true if any detector
 // matched (used by the orchestrator to skip mDNS emission for that host).
@@ -998,24 +980,6 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	if o.requestTimeout > 0 {
 		timeout = o.requestTimeout
 	}
-
-	// Per-host total budget. The per-request timeout above bounds each
-	// individual call, but a single host with many open ports + detector
-	// path probes + favicon fetches can serialise into 30-60s of work.
-	// Cap the whole probe pipeline at 15 × the per-request budget so a
-	// slow tail (NPM, NAS) doesn't keep the active loop sitting at
-	// 250/254 for two minutes.
-	hostBudget := 15 * timeout
-	if hostBudget < 10*time.Second {
-		hostBudget = 10 * time.Second
-	}
-	if o.hostBudget > 0 {
-		hostBudget = o.hostBudget
-	}
-	scanCtx := ctx // the whole scan's: only the user's Stop or its time limit ends it
-	hctx, hcancel := context.WithTimeout(ctx, hostBudget)
-	defer hcancel()
-	ctx = hctx
 
 	probe := newHostProbe(host, timeout)
 
@@ -1050,121 +1014,121 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		return false, nil
 	}
 
-	// Probe the port allowlist in parallel rather than serially: a
-	// /24 of mostly-closed hosts used to be N × timeout per host
-	// (worst case = ports × timeout). With this small per-host
-	// semaphore that drops to ceil(ports / sem) × timeout. The
-	// per-host concurrency stays modest so a /24 doesn't multiply
-	// up into thousands of in-flight sockets.
-	//
-	// A TCP-open port is recorded regardless of HTTP outcome. HTTP
-	// failure still records the open port so detectors that match on
-	// port alone can run (the HTTPResponses map just won't have an
-	// entry for that port).
-	type portHit struct {
-		port   int
-		snap   *HTTPSnapshot
-		plain  bool   // TLS-expected port that only answered plain HTTP
-		byName string // the gateway's name, when the page answered only by it
-		err    error
-	}
+	// Try the ports a few at a time, not one after another: a machine whose
+	// firewall never answers takes ceil(ports / sem) × timeout. The number at
+	// once stays modest so a /24 doesn't multiply up into thousands of
+	// in-flight sockets.
 	const perHostPortConcurrency = 8
 	portSem := make(chan struct{}, perHostPortConcurrency)
-	hitsCh := make(chan portHit, len(ports))
+	answered := make([]bool, len(ports))
 	var pwg sync.WaitGroup
-	for _, port := range ports {
+	for i, port := range ports {
 		if ctx.Err() != nil {
 			break
 		}
 		pwg.Add(1)
 		portSem <- struct{}{}
-		go func(p int) {
+		go func(i, p int) {
 			defer pwg.Done()
 			defer func() { <-portSem }()
-			if !tcpConnectProbe(ctx, host, p, timeout) {
-				return
-			}
-			// Standard TLS ports get https://; everything else is
-			// http://. Apps that self-sign on non-standard ports
-			// (Sonarr v4 etc.) are out of scope until Phase 4 lets
-			// detectors declare a per-port protocol.
+			answered[i] = tcpConnectProbe(ctx, host, p, timeout)
+		}(i, port)
+	}
+	pwg.Wait()
+	for i, port := range ports {
+		if answered[i] {
+			probe.OpenPorts = append(probe.OpenPorts, port) // in the order they were given
+		}
+	}
+	open := append([]int(nil), probe.OpenPorts...)
+	if len(open) == 0 {
+		return false, nil
+	}
+
+	// The machine's time for its pages and app checks. The per-request timeout
+	// above bounds each individual call, but a single host with many open
+	// ports + detector path probes + favicon fetches can serialise into 30-60s
+	// of work. Capped at 15 × the per-request budget so a slow tail (NPM, NAS)
+	// doesn't keep the active loop sitting at 250/254 for two minutes. It
+	// starts here: the port tries above have their own limit, and ports that
+	// never answer would otherwise use it all up (Task 9.13).
+	hostBudget := 15 * timeout
+	if hostBudget < 10*time.Second {
+		hostBudget = 10 * time.Second
+	}
+	if o.hostBudget > 0 {
+		hostBudget = o.hostBudget
+	}
+	scanCtx := ctx // the whole scan's: only the user's Stop or its time limit ends it
+	ctx, hcancel := context.WithTimeout(scanCtx, hostBudget)
+	defer hcancel()
+
+	// The page of each open port. A port whose page couldn't be got stays
+	// open, so detectors that match on port alone can run (the HTTPResponses
+	// map just won't have an entry for that port).
+	type portPage struct {
+		snap   *HTTPSnapshot
+		other  bool   // it speaks the other scheme than expected (fetchRoot)
+		byName string // the gateway's name, when the page answered only by it
+		err    error
+	}
+	pages := make([]portPage, len(open))
+	for i, port := range open {
+		pwg.Add(1)
+		portSem <- struct{}{}
+		go func(i, p int) {
+			defer pwg.Done()
+			defer func() { <-portSem }()
+			// Ports that speak https by default get https://; everything else is http:// (fetchRoot).
 			get := func(tlsOn bool) (*HTTPSnapshot, error) {
 				return httpGetProbe(ctx, host, p, "/", tlsOn, timeout)
 			}
+			toHTTPS := func(snap *HTTPSnapshot) bool { return probe.toHTTPSHere(snap, p) }
 			if gw != nil && gw.name != "" && isTLSExpectedPort(p) {
 				// The gateway's https: by name first, then by address. The
 				// named answer is kept when it is a web page, or when the
 				// address gives no answer at all.
 				named, nerr := httpGetProbeAs(ctx, host, p, "/", true, gw.name, timeout)
 				if nerr == nil && WebPageProblem(named) == nil {
-					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+					pages[i] = portPage{snap: named, byName: gw.name}
 					return
 				}
-				snap, plain, err := fetchRoot(true, get)
+				snap, other, err := fetchRoot(true, get, toHTTPS)
 				switch {
 				case err == nil:
-					hitsCh <- portHit{port: p, snap: snap, plain: plain}
+					pages[i] = portPage{snap: snap, other: other}
 				case nerr == nil:
-					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+					pages[i] = portPage{snap: named, byName: gw.name}
 				default:
-					hitsCh <- portHit{port: p, err: err}
+					pages[i] = portPage{err: err}
 				}
 				return
 			}
-			snap, plain, err := fetchRoot(isTLSExpectedPort(p), get)
+			snap, other, err := fetchRoot(isTLSExpectedPort(p), get, toHTTPS)
 			if err != nil {
-				// TCP open but HTTP failed — still record as open
-				// so TCP-only or port-based detectors can match.
-				hitsCh <- portHit{port: p, snap: nil, err: err}
+				pages[i] = portPage{err: err}
 				return
 			}
-			hitsCh <- portHit{port: p, snap: snap, plain: plain}
-		}(port)
+			pages[i] = portPage{snap: snap, other: other}
+		}(i, port)
 	}
 	pwg.Wait()
-	close(hitsCh)
-	// The machine's time ran out before every port had been tried.
+	// The machine's time ran out before every open port had been asked for its page.
 	portsCut := ctx.Err() != nil
 
-	for h := range hitsCh {
-		probe.OpenPorts = append(probe.OpenPorts, h.port)
-		if h.snap != nil {
-			probe.HTTPResponses[h.port] = h.snap
-		} else if h.err != nil {
-			probe.rootErr[h.port] = h.err
+	for i, port := range open {
+		pg := pages[i]
+		if pg.snap != nil {
+			probe.HTTPResponses[port] = pg.snap
+		} else if pg.err != nil {
+			probe.rootErr[port] = pg.err
 		}
-		if h.plain {
-			probe.plainHTTP[h.port] = true
+		if pg.other {
+			probe.otherScheme[port] = true
 		}
-		if h.byName != "" {
-			probe.byName[h.port] = h.byName
+		if pg.byName != "" {
+			probe.byName[port] = pg.byName
 		}
-	}
-	// The open ports in the order they were given (they answer in any order).
-	order := make(map[int]int, len(ports))
-	for i, p := range ports {
-		order[p] = i
-	}
-	sort.Slice(probe.OpenPorts, func(i, j int) bool { return order[probe.OpenPorts[i]] < order[probe.OpenPorts[j]] })
-	open := append([]int(nil), probe.OpenPorts...)
-
-	// noteHost: a machine that ran out of its time (not a whole-scan stop),
-	// or whose ports stopped answering, is saved for the scan's warning and
-	// Diagnostics (Tasks 118, 119).
-	noteHost := func() {
-		outOfTime := ctx.Err() != nil && scanCtx.Err() == nil
-		if outOfTime {
-			if gw != nil {
-				gw.outOfTime = true
-			}
-			slog.Info("discovery: a machine ran out of time", "component", "discovery",
-				"scan_id", scanID, "host", host, "budget", hostBudget.String())
-		}
-		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
-	}
-	if len(probe.OpenPorts) == 0 {
-		noteHost()
-		return false, open
 	}
 
 	// Run the specific detectors, detectorConcurrency at a time (Task 119):
@@ -1192,6 +1156,22 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		}(i, det)
 	}
 	dwg.Wait()
+	// The machine's time (not a whole-scan stop) ran out before every app check
+	// had run. Judged now: the rows' icons below may use up what is left.
+	outOfTime := ctx.Err() != nil && scanCtx.Err() == nil
+
+	// noteHost: such a machine, or one whose ports stopped answering, is saved
+	// for the scan's warning and Diagnostics (Tasks 118, 119).
+	noteHost := func() {
+		if outOfTime {
+			if gw != nil {
+				gw.outOfTime = true
+			}
+			slog.Info("discovery: a machine ran out of time", "component", "discovery",
+				"scan_id", scanID, "host", host, "budget", hostBudget.String())
+		}
+		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
+	}
 
 	// Track which ports a specific detector claimed, so the fallback HTTP
 	// detector is suppressed on those.
@@ -1340,6 +1320,10 @@ var snmpSweep = snmpProbeHosts
 // scan's target set. Each source is best-effort — a failure becomes a
 // scan warning (shown on the Discovery page) and the other sources continue. Returns a non-nil PassiveHints even
 // on total failure (so callers can iterate without nil checks).
+//
+// When the scan itself is stopped (ctx: a Cancel, HOPS shutting down, the time
+// limit) it leaves at once and warns of nothing more: what wasn't asked then is
+// no fault of the network, and the scan's own end says it was stopped.
 func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, allow hostAllowlist) *PassiveHints {
 	hints := newPassiveHints()
 
@@ -1349,6 +1333,9 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	mctx, mcancel := context.WithTimeout(ctx, mdnsListenWindow+500*time.Millisecond)
 	defer mcancel()
 	entries, err := browseMDNS(mctx, allow)
+	if ctx.Err() != nil {
+		return hints
+	}
 	if err != nil {
 		slog.Warn("discovery: mDNS browse failed",
 			"component", "discovery", "error", err)
@@ -1370,18 +1357,18 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		}
 	}
 
-	// DNS — PTR sweep + opportunistic AXFR. Both enrichment-only;
-	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
+	// DNS — PTR sweep. Enrichment only;
+	// never emits Results. Bounded (ptrSweepTime) so a stalled DNS
 	// server can't drag out the prelude.
-	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
-	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
+	dctx, dcancel := context.WithTimeout(ctx, ptrSweepTime(len(allow)))
+	defer dcancel()
+	namesWarning := enrichDNSForHosts(dctx, allow, hints)
+	if ctx.Err() != nil {
+		return hints
+	}
 	if namesWarning != nil {
 		o.addWarning(scanID, *namesWarning)
 	}
-	for _, w := range dnsWarnings {
-		o.addWarning(scanID, w)
-	}
-	dcancel()
 
 	// SSDP / UPnP — multicast M-SEARCH plus a follow-up XML fetch
 	// per responder. Catches smart TVs, Roku, Sonos, IGD routers,
@@ -1389,7 +1376,11 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// known port and would otherwise be invisible to the active loop.
 	// Bounded by a 6s child ctx (listen window + fetch round-trips).
 	sctx, scancel := context.WithTimeout(ctx, ssdpListenWindow+3*time.Second)
+	defer scancel()
 	devs, err := browseSSDP(sctx, allow)
+	if ctx.Err() != nil {
+		return hints
+	}
 	var unsent *partialSendError
 	if errors.As(err, &unsent) {
 		// Only some of its questions couldn't be sent: said as that, with any other failure.
@@ -1404,6 +1395,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPCapped, Count: ssdpMaxFetches})
 		err = capped.err
 	}
+	var unread *ssdpUnreadError
+	if errors.As(err, &unread) {
+		// They were asked, and answered: said as that, never as "couldn't ask" (Task 9.13).
+		slog.Warn("discovery: some SSDP devices couldn't be read", "component", "discovery", "error", unread)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPUnread, Count: unread.unread, Total: unread.total})
+		err = nil
+	}
 	if err != nil {
 		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)
@@ -1412,20 +1410,28 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)
 	}
-	scancel()
 
 	// SNMP v2c with "public" — best-effort sweep of every target IP.
 	// Catches printers, managed switches, UPS units, server BMCs that
 	// don't speak HTTP. Hosts with SNMP off or a non-default community
 	// return nothing (a real answer); hosts the sweep never reached and
 	// local send errors are reported as a warning. Bounded by snmpPerHostTimeout per host,
-	// capped by an outer 8s budget across the whole sweep.
-	snctx, sncancel := context.WithTimeout(ctx, 8*time.Second)
-	allowedIPs := make([]string, 0, len(allow))
-	for ip := range allow {
-		allowedIPs = append(allowedIPs, ip)
-	}
+	// and by snmpSweepTime across the whole sweep. The addresses are asked in
+	// order, so a sweep cut short leaves out the same ones every time.
+	allowedIPs := allowHostList(allow)
+	snctx, sncancel := context.WithTimeout(ctx, snmpSweepTime(len(allowedIPs)))
+	defer sncancel()
 	snmpResults, err := snmpSweep(snctx, allowedIPs)
+	if ctx.Err() != nil {
+		return hints
+	}
+	var notAsked *snmpNotAskedError
+	if errors.As(err, &notAsked) {
+		// Said with its numbers, and any other failure with it (Task 9.13).
+		slog.Warn("discovery: SNMP sweep ran out of time", "component", "discovery", "error", notAsked)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSNMPNotAsked, Count: notAsked.notAsked, Total: notAsked.total})
+		err = notAsked.also
+	}
 	if err != nil {
 		slog.Warn("discovery: SNMP sweep incomplete", "component", "discovery", "error", err)
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSNMPPartial, Detail: plainerr.Reason(err)})
@@ -1433,7 +1439,6 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	for _, r := range snmpResults {
 		hints.putSNMP(r.Host, r)
 	}
-	sncancel()
 
 	slog.Info("discovery passive prelude complete",
 		"component", "discovery",
@@ -1476,15 +1481,14 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 	}
 
 	for _, inst := range hints.MDNSFor(host) {
-		name, icon, desc, url := mdnsSuggest(host, hostname, inst)
+		name, icon, url := mdnsSuggest(host, hostname, inst)
 		save(scanfacts.NewResult{Port: inst.Port, URL: url, Detector: MDNSDetectorID,
-			Category: categoryForMDNSService(inst.Service), Name: name, Description: desc, Icon: icon})
+			Category: categoryForMDNSService(inst.Service), Name: name, Icon: icon})
 	}
 
 	if snmp, ok := hints.SNMPFor(host); ok {
-		name, icon, cat, desc := snmpSuggest(snmp)
-		save(scanfacts.NewResult{URL: "http://" + host, Detector: SNMPDetectorID, Category: cat, Name: name,
-			Description: desc, Icon: icon})
+		name, icon, cat := snmpSuggest(snmp)
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: SNMPDetectorID, Category: cat, Name: name, Icon: icon})
 	}
 
 	for _, dev := range hints.SSDPFor(host) {
@@ -1499,8 +1503,9 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 
 // mdnsSuggest picks a sensible tile name / icon / URL from one mDNS
 // service instance. Falls back to generic strings when we don't have a
-// specific mapping; the curate UI lets the admin edit either.
-func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, url string) {
+// specific mapping; the curate UI lets the admin edit either. No description:
+// a tile's is shown to visitors, and all HOPS knows is the protocol's words.
+func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, url string) {
 	name = inst.Instance
 	if name == "" {
 		if hostname != "" {
@@ -1509,7 +1514,6 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 			name = host
 		}
 	}
-	desc = "mDNS: " + inst.Service
 	switch inst.Service {
 	case "_http._tcp.local.", "_https._tcp.local.":
 		scheme := "http"
@@ -1536,10 +1540,11 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 		url = constructURL("http", host, 32400)
 	case "_smb._tcp.local.":
 		icon = "mdi:nas"
-		url = "smb://" + host + "/"
+		// Its page, as for the others: smb:// isn't an address a tile can have.
+		url = "http://" + host
 	case "_ssh._tcp.local.":
 		icon = "mdi:ssh"
-		url = "ssh://" + host
+		url = constructURL("ssh", host, inst.Port)
 	case "_printer._tcp.local.", "_ipp._tcp.local.":
 		icon = "mdi:printer"
 		url = constructURL("http", host, inst.Port)
@@ -1555,7 +1560,7 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 }
 
 func constructURL(scheme, host string, port int) string {
-	if port <= 0 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443) {
+	if port <= 0 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443) || (scheme == "ssh" && port == 22) {
 		return scheme + "://" + host
 	}
 	return fmt.Sprintf("%s://%s:%d", scheme, host, port)

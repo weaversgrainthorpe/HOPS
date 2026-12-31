@@ -5,7 +5,7 @@ import type { LatestScan, ShownResult, Edits, ScanAnswer } from '#lib/utils/api.
 /** A row's Edits with nothing changed. */
 export function noEdits(over: Partial<Edits> = {}): Edits {
   return {
-    name: '', url: '', description: '', icon: '', colour: '', textColour: '', iconBacking: '', awayUrl: '',
+    name: '', url: '', icon: '', colour: '', textColour: '', iconBacking: '', awayUrl: '',
     checkTimeoutSeconds: 0, checkMustContain: '', upCodes: [], edited: false, ...over
   };
 }

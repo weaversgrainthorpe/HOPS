@@ -102,6 +102,18 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 		t.Fatalf("the saved folder holds %d tiles, want 1700", got)
 	}
 
+	// The same dashboard saved as a new one (the conflict banner's Save as a new dashboard): what a save takes. A new
+	// dashboard's name and address keep the small limit.
+	b, _ = json.Marshal(saveAsNewBody(v3Body(t, c, "d1")))
+	if code, body := c.raw("POST", "/api/dashboards", b, "application/json"); code != 200 {
+		t.Errorf("%d bytes saved as a new dashboard answered %d, want 200: %.300s", len(b), code, body)
+	}
+	b, _ = json.Marshal(map[string]any{"name": strings.Repeat("n", 2<<20), "path": "/long"})
+	if code, body := c.raw("POST", "/api/dashboards", b, "application/json"); code != http.StatusRequestEntityTooLarge ||
+		!strings.Contains(string(body), "(1 MB)") {
+		t.Errorf("a name of 2 MiB answered %d, want 413 at 1 MB: %.300s", code, body)
+	}
+
 	// The import's own cap, on the tables (phase 3.9 b12y): the old copy's import is gone.
 	_, tables, _ := tablesInstall(t, "v2_basic.v31.json")
 	file := bytes.Repeat([]byte("x"), 3<<20)

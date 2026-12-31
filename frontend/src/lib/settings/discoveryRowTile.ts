@@ -166,7 +166,7 @@ export function rowEntry(r: ShownResult, name: string, url: string): TileItem {
   if (e.upCodes.length > 0) link.upCodes = e.upCodes.map((c) => ({ ...c }));
   const entry: Record<string, unknown> = {
     id: '', kind: 'link', name, link,
-    description: e.description || r.description
+    description: e.description ?? r.description
   };
   const icon = rowPointer(r);
   if (icon) entry.icon = icon;
@@ -196,7 +196,7 @@ export function editsFromEntry(r: ShownResult, e: TileItem, picked: { size?: str
   const statusCheck = link.statusCheck === true ? true : r.edits.statusCheck === undefined ? undefined : false;
   return {
     ...rowEdits(r, e.name ?? '', link.url ?? ''),
-    description: text('description') === r.description ? '' : text('description'),
+    description: text('description') === r.description ? undefined : text('description'), // '' is a description emptied
     icon: pointer === rowPointer(r) ? r.edits.icon : pointer,
     colour: text('color'),
     iconBacking: text('iconBgColor'),

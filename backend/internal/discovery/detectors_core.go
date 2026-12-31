@@ -1,5 +1,8 @@
 package discovery
 
+// hopsPageMark is in the page of every HOPS since 2.0 (frontend/src/app.html).
+const hopsPageMark = `content="HOPS - Home Operations Portal System"`
+
 // coreDetectors is the bundled set of specific app detectors shipped
 // with HOPS. Each one declares the ports it cares about, a body or
 // header signature unique enough to avoid false positives, and a
@@ -19,24 +22,21 @@ package discovery
 //  3. If neither body nor title works, add one or two paths to `paths`
 //     so the detector fetches an admin/login/API page that does carry
 //     identifying text.
-//  4. Pick an icon name from the bundled dashboard-icons set
-//     (`assets/dashboard-icons/`). The orchestrator persists it
-//     verbatim; the curate UI lets the admin override.
+//  4. Name an icon inside HOPS by its pointer: "app:<name>" for an app's
+//     own picture (`assets/dashboard-icons/`), else "mdi:<name>". The
+//     orchestrator persists it verbatim; the curate UI lets the admin
+//     override.
 //  5. Pick a category (categories.go has the catalogue). When in doubt,
 //     `CategoryOther` is fine — the admin can re-categorise in the
 //     curate UI before promoting.
-//  6. Add the service's default port to lightActivePorts in probe.go if
-//     it isn't already there — otherwise the orchestrator never gets a
-//     chance to fetch a response and your detector never runs.
+//  6. Declare the service's default ports in `ports`: every scan but a
+//     Listen only one tries every detector's ports
+//     (effectivePortsForScan). lightActivePorts in probe.go stays short.
 //
 // Confidence guidance:
 //   - high   → unique body / title / header signature (Pi-hole, Proxmox)
 //   - medium → ambiguous signal that's still narrowed by port
 //   - low    → reserve for the generic HTTP fallback only
-//
-// hopsPageMark is in the page of every HOPS since 2.0 (frontend/src/app.html).
-const hopsPageMark = `content="HOPS - Home Operations Portal System"`
-
 func coreDetectors() []Detector {
 	ds := bundledDetectors()
 	for i, d := range ds {
@@ -47,6 +47,7 @@ func coreDetectors() []Detector {
 	return ds
 }
 
+// bundledDetectors is coreDetectors' list before its patterns are compiled.
 func bundledDetectors() []Detector {
 	return []Detector{
 		httpFingerprintDetector{
@@ -55,13 +56,13 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443},
 			paths:         []string{"/admin/"},
 			urlPath:       "/admin/",
-			bodyContains:  []string{"Pi-hole", "pi.hole"},
 			titleContains: []string{"Pi-hole"},
 			headerKeys:    []string{"x-pi-hole"},
 			// 3.2: survives a retitle ("PiHole 7 admin") or a missing x-pi-hole
-			// header; the exact entries above stay. The body pattern is the
-			// licence banner Pi-hole's own web UI emits (real v6 capture), not a
-			// bare name, so dashboards linking to a Pi-hole do not match.
+			// header. The body pattern is the licence banner Pi-hole's own web UI
+			// emits (real v6 capture); its bare name or address (pi.hole) in a
+			// page's body is no sign, so a dashboard with a Pi-hole tile does
+			// not match.
 			bodyPatterns:  []string{`pi-?hole:\s*a black hole for internet advertisements`},
 			titlePatterns: []string{`^pi-?hole`},
 			confidence:    ConfidenceHigh,
@@ -600,14 +601,6 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/loki", name: "Loki", icon: "app:loki", category: CategoryMonitoring,
-			description:  "Grafana Loki log aggregation",
-			ports:        []int{3100},
-			paths:        []string{"/ready", "/metrics"},
-			bodyContains: []string{"loki_build_info", "Loki"},
-			confidence:   ConfidenceHigh,
-		},
-		httpFingerprintDetector{
 			id: "core/traefik", name: "Traefik", icon: "app:traefik", category: CategoryNetwork,
 			description:   "Traefik reverse proxy dashboard",
 			ports:         []int{8080, 80, 443},
@@ -615,14 +608,6 @@ func bundledDetectors() []Detector {
 			titleContains: []string{"Traefik"},
 			bodyContains:  []string{"Traefik", "traefik"},
 			confidence:    ConfidenceHigh,
-		},
-		httpFingerprintDetector{
-			id: "core/caddy", name: "Caddy", icon: "app:caddy", category: CategoryNetwork,
-			description:  "Caddy admin API",
-			ports:        []int{2019},
-			paths:        []string{"/config/", "/reverse_proxy/upstreams"},
-			bodyContains: []string{"\"admin\":", "\"apps\":"},
-			confidence:   ConfidenceMedium,
 		},
 		httpFingerprintDetector{
 			id: "core/jenkins", name: "Jenkins", icon: "app:jenkins", category: CategoryCode,
@@ -666,6 +651,8 @@ func bundledDetectors() []Detector {
 			description:   "Guacamole remote desktop gateway",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/guacamole/", "/guacamole/#/"},
+			urlPath:       "/guacamole/",
+			ownFolder:     true,
 			titleContains: []string{"Guacamole", "Apache Guacamole"},
 			bodyContains:  []string{"Guacamole", "guacamole"},
 			confidence:    ConfidenceHigh,
@@ -697,6 +684,8 @@ func bundledDetectors() []Detector {
 			// a tiny JS shell that pulls in /ViewPower/images/waiting.gif
 			// and /ViewPower/isInitialized — both unambiguous strings.
 			paths:        []string{"/ViewPower/", "/ViewPower/isInitialized"},
+			urlPath:      "/ViewPower/",
+			ownFolder:    true,
 			bodyContains: []string{"ViewPower", "/ViewPower/"},
 			confidence:   ConfidenceHigh,
 		},
@@ -706,7 +695,8 @@ func bundledDetectors() []Detector {
 		// on the wire. pgAdmin / phpMyAdmin / Adminer ARE the
 		// browser-accessible entry point for database administration;
 		// the raw protocol ports (5432 / 3306 / etc.) live outside
-		// the dashboard scope.
+		// the dashboard scope. Their bare names in a page's body are no
+		// sign: a dashboard with their tiles has them too.
 		httpFingerprintDetector{
 			id: "core/pgadmin", name: "pgAdmin 4", icon: "app:pgadmin", category: CategoryOther,
 			description: "pgAdmin 4 — PostgreSQL web admin",
@@ -714,14 +704,13 @@ func bundledDetectors() []Detector {
 			// pgAdmin is usually reverse-proxied under /pgadmin4; the
 			// root path can be the reverse-proxy's default. We try
 			// both / and /pgadmin4/ to cover direct and proxied
-			// installs, plus the login redirect target. urlPath
-			// pins the *landing* URL so the dashboard tile opens
-			// the right path even when the detector matched on
-			// /pgadmin4/login.
+			// installs, plus the login redirect target. The tile opens
+			// /pgadmin4/ only when it was found there (ownFolder).
 			paths:         []string{"/pgadmin4/", "/pgadmin4/login", "/login"},
 			urlPath:       "/pgadmin4/",
+			ownFolder:     true,
 			titleContains: []string{"pgAdmin"},
-			bodyContains:  []string{"pgAdmin 4", "pgAdmin4", "pga4_session", "pgadmin4"},
+			bodyContains:  []string{"pga4_session"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -730,8 +719,9 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/phpmyadmin/", "/phpmyadmin/index.php"},
 			urlPath:       "/phpmyadmin/",
+			ownFolder:     true,
 			titleContains: []string{"phpMyAdmin"},
-			bodyContains:  []string{"phpMyAdmin", "pma_password"},
+			bodyContains:  []string{"pma_password"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -740,8 +730,8 @@ func bundledDetectors() []Detector {
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/adminer/", "/adminer.php"},
 			urlPath:       "/adminer/",
+			ownFolder:     true,
 			titleContains: []string{"Adminer"},
-			bodyContains:  []string{"Adminer", "adminer"},
 			confidence:    ConfidenceHigh,
 		},
 		// ---- Batch: AI category and more web UIs (v3) ----

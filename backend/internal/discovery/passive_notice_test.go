@@ -7,10 +7,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,110 +75,17 @@ func TestBulkReverseDNS_ReportsFailures(t *testing.T) {
 }
 
 func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
-	oldL, oldR := lookupAddr, resolvConfPath
-	t.Cleanup(func() { lookupAddr, resolvConfPath = oldL, oldR })
+	oldL := lookupAddr
+	t.Cleanup(func() { lookupAddr = oldL })
 	lookupAddr = func(context.Context, string) ([]string, error) {
 		return nil, &net.DNSError{Err: "server misbehaving"}
 	}
-	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
-	// Task 161 (I3, N8): returned apart from the others, so the scan saves it typed.
-	names, ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
+	names := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
 	if want := (scanfacts.Warning{Kind: scanfacts.WarnNamesMissing, Count: 1, Total: 1}); names == nil || *names != want {
 		t.Fatalf("names warning = %+v, want the reverse-DNS failure %+v", names, want)
 	}
-	if hasWarning(ws, scanfacts.WarnNamesMissing) {
-		t.Errorf("the names warning is also among the others: %+v", ws)
-	}
 }
 
-func TestEnrichDNS_UnreadableResolvConfBecomesWarning(t *testing.T) {
-	oldL, oldR := lookupAddr, resolvConfPath
-	t.Cleanup(func() { lookupAddr, resolvConfPath = oldL, oldR })
-	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"a.lan."}, nil }
-	resolvConfPath = t.TempDir() // a directory: unreadable as a file
-	names, ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
-	if names != nil {
-		t.Errorf("names all looked up, but said missing: %+v", names)
-	}
-	if !hasWarning(ws, scanfacts.WarnDNSSettingsUnreadable) {
-		t.Fatalf("warnings = %+v, want the resolv.conf read failure", ws)
-	}
-}
-
-// AXFR: a clean close before any answer is a refusal (most resolvers refuse
-// by policy); a transfer cut off mid-message is a failure.
-func TestAttemptAXFR_RefusalVsCutOff(t *testing.T) {
-	old := axfrPort
-	t.Cleanup(func() { axfrPort = old })
-	serve := func(handle func(net.Conn)) {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { ln.Close() })
-		_, axfrPort, _ = net.SplitHostPort(ln.Addr().String())
-		go func() {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			handle(c)
-		}()
-	}
-	serve(func(c net.Conn) {
-		buf := make([]byte, 512)
-		_, _ = c.Read(buf)
-		c.Close()
-	})
-	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err != nil {
-		t.Errorf("refused (clean close): %v, want nil", err)
-	}
-	serve(func(c net.Conn) { c.Close() }) // drops without reading: often a reset
-	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err != nil {
-		t.Errorf("refused (dropped): %v, want nil", err)
-	}
-	serve(func(c net.Conn) {
-		buf := make([]byte, 512)
-		_, _ = c.Read(buf)
-		_, _ = c.Write([]byte{0x01, 0x00, 0xAB}) // claims 256 bytes, sends 1
-		c.Close()
-	})
-	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err == nil {
-		t.Error("cut off mid-message: nil, want an error")
-	}
-	// A whole message whose header promises an answer that isn't there: a transfer that stopped
-	// partway, never "the end of the zone".
-	serve(func(c net.Conn) {
-		buf := make([]byte, 512)
-		_, _ = c.Read(buf)
-		msg := []byte{0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0} // QR AA, RCODE 0, QD 0, AN 1
-		_, _ = c.Write(append([]byte{0, byte(len(msg))}, msg...))
-		c.Close()
-	})
-	err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints())
-	if err == nil || !strings.Contains(err.Error(), "stopped partway") {
-		t.Errorf("a malformed answer: %v, want the transfer said to have stopped partway", err)
-	}
-	if w := axfrWarning("lan", err); w == nil || *w != (scanfacts.Warning{Kind: scanfacts.WarnZonePartial, Subject: "lan"}) {
-		t.Errorf("warning %+v, want the zone's stopped-partway warning (no parser words)", w)
-	}
-}
-
-func TestAXFRWarning(t *testing.T) {
-	dialErr := &axfrDialError{err: errors.New("connection refused")}
-	if w := axfrWarning("lan", dialErr); w != nil {
-		t.Errorf("resolver refuses TCP: %+v, want no warning", w)
-	}
-	if w := axfrWarning("lan", errors.New("cut off")); w == nil || w.Kind != scanfacts.WarnZoneRefused || w.Subject != "lan" {
-		t.Errorf("transfer cut off: %+v, want a warning naming the zone", w)
-	}
-	if w := axfrWarning("lan", nil); w != nil {
-		t.Errorf("no error: %+v, want none", w)
-	}
-}
-
-// SNMP: hosts never probed (the sweep ran out of time) and local send errors
-// are reported, not passed off as "no SNMP here".
 func TestSNMPProbeHosts_ReportsUnprobedHosts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -203,21 +109,29 @@ func TestSNMPProbeHosts_ReportsSendErrors(t *testing.T) {
 	}
 }
 
+// descriptionServer answers every request with status and body, as a device's description; its address.
+func descriptionServer(t *testing.T, status int, body string) string {
+	return descriptionServerAt(t, "127.0.0.1", status, body)
+}
+
+// descriptionServerAt is descriptionServer at another address of this computer: each device has its own.
+func descriptionServerAt(t *testing.T, ip string, status int, body string) string {
+	t.Helper()
+	port := loopSiteAt(t, ip, 0, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	return "http://" + net.JoinHostPort(ip, strconv.Itoa(port))
+}
+
 // SSDP: a device that answered but whose description couldn't be read is
 // reported; readable ones are still returned.
 func TestFetchSSDPDevices_ReportsUnreadable(t *testing.T) {
-	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`<root><device><friendlyName>TV</friendlyName></device></root>`))
-	}))
-	defer good.Close()
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`<root><device><friendlyName>Ghost</friendlyName></device></root>`))
-	}))
-	defer bad.Close()
+	good := descriptionServer(t, http.StatusOK, `<root><device><friendlyName>TV</friendlyName></device></root>`)
+	bad := descriptionServerAt(t, "127.0.0.2", http.StatusInternalServerError, `<root><device><friendlyName>Ghost</friendlyName></device></root>`)
 	devs, err := fetchSSDPDevices(context.Background(), map[string]string{
-		good.URL + "/desc.xml": "127.0.0.1",
-		bad.URL + "/desc.xml":  "127.0.0.1",
+		good + "/desc.xml": "127.0.0.1",
+		bad + "/desc.xml":  "127.0.0.2",
 	})
 	if len(devs) != 1 || devs[0].FriendlyName != "TV" {
 		t.Errorf("devs = %+v, want just the TV", devs)
@@ -292,30 +206,6 @@ func TestPassiveSSDPPartialSaid(t *testing.T) {
 	} {
 		if !slices.Contains(got, want) {
 			t.Errorf("warnings lack %+v:\n%+v", want, got)
-		}
-	}
-}
-
-// The name server is asked for its list of names only when it has a home address: a public one is never sent
-// the home's domain, and is passed over like this computer's own, as if none were set.
-func TestZoneTransferAsksOnlyAHomeNameServer(t *testing.T) {
-	old := resolvConfPath
-	t.Cleanup(func() { resolvConfPath = old })
-	for _, c := range []struct{ name, conf, want string }{
-		{"a public name server", "search home.example.lan\nnameserver 203.0.113.53\n", ""},
-		{"a well-known public one", "nameserver 1.1.1.1\n", ""},
-		{"a public one, then one at home", "nameserver 1.1.1.1\nnameserver 192.168.1.1\n", "192.168.1.1"},
-		{"one at home", "nameserver 192.168.1.1\n", "192.168.1.1"},
-		{"this computer's own", "nameserver 127.0.0.53\n", ""},
-		{"an address HOPS never connects to", "nameserver 169.254.169.254\n", ""},
-	} {
-		resolvConfPath = filepath.Join(t.TempDir(), "resolv.conf")
-		if err := os.WriteFile(resolvConfPath, []byte(c.conf), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		got, err := resolverFromResolvConf()
-		if err != nil || got != c.want {
-			t.Errorf("%s: asked %q (err %v), want %q", c.name, got, err, c.want)
 		}
 	}
 }

@@ -231,6 +231,13 @@ func craftedFiles() map[string]func(size int) string {
 		"nginx, many set values": func(n int) string {
 			return "server { server_name a.example.com;\n" + build(n, "", " set $v%d 192.0.2.1; proxy_pass http://$v1:80;\n") + "}\n"
 		},
+		// Comments that name a setting without a ";" (Task 9.12, R12-2).
+		"nginx, many comments naming server_name": func(n int) string {
+			return "server {\n" + build(n, "", " # server_name wiki%d.example.lan\n") + " server_name a.example.com;\n proxy_pass http://192.0.2.1:80;\n}\n"
+		},
+		"nginx, many comments naming listen": func(n int) string {
+			return "server {\n" + build(n, "", " # listen %d ssl\n") + " listen 8080;\n server_name a.example.com;\n}\n"
+		},
 		"apache, many virtual hosts": func(n int) string {
 			return build(n, "", "<VirtualHost *:80>\n ServerName s%d.example.com\n ProxyPass / http://192.0.2.1:80/\n</VirtualHost>\n")
 		},
@@ -534,7 +541,6 @@ func TestEachMatchListsWhatFindAllDoes(t *testing.T) {
 		re *regexp.Regexp
 		at func(string, int) bool
 	}{
-		{nginxServerNameRe, atNginxWordStart}, {nginxProxyPassRe, atNginxWordStart}, {nginxSetRe, atNginxWordStart},
 		{nginxUpstreamRe, atLineStart}, {apacheVHostRe, nil}, {apacheLineRe, atLineStart},
 		{traefikHostRe, nil}, {traefikQuoteRe, nil},
 	}
@@ -545,6 +551,27 @@ func TestEachMatchListsWhatFindAllDoes(t *testing.T) {
 			if want := p.re.FindAllStringSubmatchIndex(text, -1); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s in %q:\n got %v\nwant %v", p.re, text, got, want)
 			}
+		}
+	}
+}
+
+// Every setting of an nginx block is read, wherever its word stands, and none in a comment, without a value or as the
+// end of another word.
+func TestEachNginxSetting(t *testing.T) {
+	const block = "server_name a;server_name b c; # server_name d;\n#server_name e;\n{server_name\n f; my_server_name g;" +
+		" server_name; server_names h; set $x 1;set $y '2;3'; set z 4;\n# server_name i\nserver_name j # k\n l; server_name m"
+	for name, c := range map[string]struct {
+		set  nginxSetting
+		want []string
+	}{
+		"server_name": {nginxServerName, []string{"a", "b c", "f", "j # k\n l"}},
+		"set":         {nginxSet, []string{"x", "y"}},
+		"listen":      {nginxListen, nil},
+	} {
+		var got []string
+		eachNginxSetting(c.set, block, func(m []int) bool { got = append(got, block[m[2]:m[3]]); return true })
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
 }

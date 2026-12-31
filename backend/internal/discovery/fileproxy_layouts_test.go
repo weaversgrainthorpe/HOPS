@@ -332,3 +332,79 @@ func TestProxyLayoutsFixRound(t *testing.T) {
 		}
 	}
 }
+
+// Task 9.12, A12-7: an nginx "upstream" block named by an https:// proxy_pass (Proxmox, UniFi) is followed like one named
+// by http://: the name is paired with the block's servers, reached over https, and none is said to be unusable.
+func TestNginxUpstreamBehindHTTPS(t *testing.T) {
+	ex := ExtractAddresses(`upstream proxmox {
+	server 192.0.2.10:8006;
+	server 192.0.2.11:8006;
+}
+server {
+	server_name pve.example.com;
+	location / { proxy_pass https://proxmox; }
+}
+`)
+	want := []string{"pve.example.com -> https://192.0.2.10:8006", "pve.example.com -> https://192.0.2.11:8006"}
+	if got := pairTexts(ex.Proxies); !slices.Equal(got, want) || ex.ProxyNoAddress != 0 {
+		t.Errorf("pairs %q, %d names without an address; want %q and none", got, ex.ProxyNoAddress, want)
+	}
+	if rest, _, _ := splitBehind(ex.Addresses, ex.Proxies); len(rest) != 1 || rest[0].Host != "pve.example.com" {
+		t.Errorf("checked as themselves: %+v, want the name alone", rest)
+	}
+}
+
+// Task 9.12, A12-8: a setting in a comment isn't a setting, with or without a space after the "#".
+func TestNginxCommentsInAServerBlockAreNotRead(t *testing.T) {
+	ex := ExtractAddresses(`server {
+	listen 80;
+	# listen 8080;
+	server_name wiki.example.lan; # server_name old.example.lan;
+	root /srv/wiki;
+}
+server {
+	listen 80;
+	server_name nas.example.lan;
+	location / {
+		# proxy_pass http://192.0.2.9:5000;
+		proxy_pass http://192.0.2.10:5000;
+	}
+}
+`)
+	if hasAddr(ex, FileAddress{Host: "wiki.example.lan", Port: 8080}) || !hasAddr(ex, FileAddress{Host: "wiki.example.lan"}) {
+		t.Errorf("addresses %q, want wiki.example.lan at its own port, not the commented one", hostPorts(ex))
+	}
+	if got, want := pairTexts(ex.Proxies), []string{"nas.example.lan -> http://192.0.2.10:5000"}; !slices.Equal(got, want) {
+		t.Errorf("pairs %q, want %q", got, want)
+	}
+}
+
+// The same, for comments of other shapes: one that ends in the setting's own word, one between a setting's names, one
+// with a brace of its own, and a "#" inside quotes.
+func TestNginxCommentsOfOtherShapes(t *testing.T) {
+	ex := ExtractAddresses(`server {
+	# the server_name
+	server_name films.example.lan # the main one
+		series.example.lan;
+	# location /old {
+	location / {
+		proxy_pass http://192.0.2.10:5000; # proxy_pass http://192.0.2.9:5000;
+		set $note "a # b";
+	}
+}
+server {
+	server_name last.example.lan;
+	proxy_pass http://192.0.2.11:5000;
+	# }
+}
+`)
+	want := []string{"films.example.lan -> http://192.0.2.10:5000", "series.example.lan -> http://192.0.2.10:5000", "last.example.lan -> http://192.0.2.11:5000"}
+	if got := pairTexts(ex.Proxies); !slices.Equal(got, want) {
+		t.Errorf("pairs %q, want %q", got, want)
+	}
+	for _, p := range ex.Proxies {
+		if p.PathOnly {
+			t.Errorf("%+v is said to be forwarded from a path only", p)
+		}
+	}
+}

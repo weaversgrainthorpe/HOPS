@@ -325,3 +325,22 @@ func TestFileCheck_DefaultPageLeftOut(t *testing.T) {
 		t.Errorf("reason = %+v", why)
 	}
 }
+
+// Task 9.11, A11-08: a real page titled "Welcome", or with "It works!" somewhere in it, is a page; Apache's own tiny
+// one isn't.
+func TestDefaultPageIsOnlyAServersOwn(t *testing.T) {
+	for _, c := range []struct {
+		body   string
+		listed bool
+	}{
+		{"<html><head><title>Welcome</title></head><body>Our home</body></html>", true},
+		{"<html><head><title>My blog</title></head><body><h2>It works!</h2>" + strings.Repeat("<p>How I built it.</p>", 50) + "</body></html>", true},
+		{"<html><body><h1>It works!</h1></body></html>", false},
+		{"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head><title>It works! Apache httpd</title></head><body><p>It works!</p></body></html>", false},
+	} {
+		why := WebPageProblem(&HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "text/html"}, Body: []byte(c.body)})
+		if (why == nil) != c.listed || why != nil && why.Reason != scanfacts.LeftOutDefaultPage {
+			t.Errorf("%.60s: %+v, want listed %v", c.body, why, c.listed)
+		}
+	}
+}

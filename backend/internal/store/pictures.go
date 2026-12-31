@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -18,9 +17,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
@@ -618,71 +617,21 @@ func pictureKind(b []byte) string {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm":
 		return t
 	}
-	if isSVG(b) {
+	if discovery.IsSVG(b) {
 		return "image/svg+xml"
 	}
 	return ""
-}
-
-// svgText is b without its byte order mark, and as UTF-8 when that mark says it is UTF-16 (R05-3): what isSVG and
-// svgReadable read. A picture's own bytes are always the ones kept.
-func svgText(b []byte) []byte {
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(b, []byte("\xff\xfe")):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(b, []byte("\xfe\xff")):
-		order = binary.BigEndian
-	default:
-		return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
-	}
-	units := make([]uint16, 0, len(b)/2)
-	for b = b[2:]; len(b) > 1; b = b[2:] {
-		units = append(units, order.Uint16(b))
-	}
-	return []byte(string(utf16.Decode(units)))
-}
-
-// isSVG: an SVG picture's text starts (after an XML declaration, comments and white space) with <svg.
-func isSVG(b []byte) bool {
-	s := svgText(b)
-	for {
-		s = bytes.TrimLeft(s, " \t\r\n")
-		switch {
-		case bytes.HasPrefix(s, []byte("<?xml")), bytes.HasPrefix(s, []byte("<!--")), bytes.HasPrefix(s, []byte("<!DOCTYPE svg")):
-			end := []byte(">")
-			if bytes.HasPrefix(s, []byte("<!--")) {
-				end = []byte("-->")
-			} else if open, close := bytes.IndexByte(s, '['), bytes.IndexByte(s, '>'); bytes.HasPrefix(s, []byte("<!DOCTYPE")) && open >= 0 && open < close {
-				// A DOCTYPE with declarations of its own ([…]): still an SVG, and svgReadable checks them.
-				end = []byte("]")
-			}
-			i := bytes.Index(s, end)
-			if i < 0 {
-				return false
-			}
-			s = s[i+len(end):]
-			if bytes.Equal(end, []byte("]")) {
-				if s = bytes.TrimLeft(s, " \t\r\n"); !bytes.HasPrefix(s, []byte(">")) {
-					return false
-				}
-				s = s[1:]
-			}
-		default:
-			return bytes.HasPrefix(s, []byte("<svg")) && len(s) > 4 && strings.ContainsRune(" \t\r\n>", rune(s[4]))
-		}
-	}
 }
 
 // xmlVersion11 is the start of an SVG that says it is XML 1.1, up to the 1 that makes it so.
 var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)
 
 // svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no name (entity) but XML's and those it
-// declares itself, nothing but comments and white space after it), so a browser can draw it. isSVG only looked at its
+// declares itself, nothing but comments and white space after it), so a browser can draw it. discovery.IsSVG only looked at its
 // start. Its start may be one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte
 // order mark, XML 1.1, or an encoding other than UTF-8.
 func svgReadable(b []byte) error {
-	return svgPicture(xmlVersion11.ReplaceAll(svgText(b), []byte("${1}0")), nil)
+	return svgPicture(xmlVersion11.ReplaceAll(discovery.SVGText(b), []byte("${1}0")), nil)
 }
 
 // svgPicture is svgReadable's check of text; shown is what the reader puts in place of each name declared so far (none

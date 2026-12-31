@@ -82,15 +82,15 @@ func addSameAddressWords(a, b, address string) string {
 // pageIconNote says that the tile name was added without its icon, and why (why: a clause, "couldn't reach the
 // site: …").
 func pageIconNote(name, why string) string {
-	return fmt.Sprintf("Added %q without its icon: HOPS couldn't get the picture from its page again (%s). To give "+
-		"it one, edit the tile on its dashboard and choose an icon in its Edit….", name, why)
+	return fmt.Sprintf("Added %s without its icon: HOPS couldn't get the picture from its page again (%s). To give "+
+		"it one, edit the tile on its dashboard and choose an icon in its Edit….", plainerr.Quoted(name), why)
 }
 
 // pageIconUnusableNote says that the tile name was added without its icon because the picture from its page
 // (held from the scan or fetched again) is none HOPS can use as an icon.
 func pageIconUnusableNote(name string) string {
-	return fmt.Sprintf("Added %q without its icon: %s. To give it one, edit the tile on its dashboard and choose an "+
-		"icon in its Edit….", name, unreadable("its page's icon"))
+	return fmt.Sprintf("Added %s without its icon: %s. To give it one, edit the tile on its dashboard and choose an "+
+		"icon in its Edit….", plainerr.Quoted(name), unreadable("its page's icon"))
 }
 
 // pageIconMoreNote ends the notes when more tiles than droppedListed were added without their icons (R2: a capped
@@ -304,8 +304,8 @@ func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles
 }
 
 // usablePageIcon is a page's own picture as HOPS keeps an icon (preparedIcon, by what its bytes are), when the
-// door takes it (store.TakesIcon); false for one no icon can be (a BMP, a damaged SVG, a video...): its tile is
-// added without it, said (pageIconUnusableNote), the why logged.
+// door takes it (store.TakesIcon); false for one no icon can be (a BMP, a damaged SVG, a video...), the why logged:
+// Add leaves it out and says so (pageIconUnusableNote), and the lookup and the page icon's answer never offer it.
 func (r *Router) usablePageIcon(data []byte) ([]byte, bool) {
 	err := errors.New("its bytes are no icon picture")
 	if iconBytesKind(data) != "" {
@@ -316,7 +316,7 @@ func (r *Router) usablePageIcon(data []byte) ([]byte, bool) {
 			}
 		}
 	}
-	slog.Info("discovery: Add left out a page's icon it can't use; its tile is added without it", "component", "discovery",
+	slog.Info("left out a page's icon HOPS can't use", "component", "discovery",
 		"reason", plainWordsOf(err))
 	return nil, false
 }

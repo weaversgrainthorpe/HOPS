@@ -310,9 +310,6 @@ func (rl *RateLimiter) Stop() {
 // SetLimit updates the per-IP attempt limit at runtime. Existing recorded
 // attempts are unaffected; the new limit applies on the next Allow call.
 func (rl *RateLimiter) SetLimit(limit int) {
-	if limit <= 0 {
-		return
-	}
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	rl.limit = limit
@@ -362,12 +359,9 @@ func (rl *RateLimiter) Refund(ip string) {
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
 func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator) (*Router, http.Handler) {
-	// Login rate limit comes from settings (default 20/min, validated by the
-	// settings service so it's always sane here).
+	// Login rate limit comes from settings (default 20/min; the settings
+	// service gives 1 to 1,000, never another number).
 	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)
-	if rateLimit <= 0 {
-		rateLimit = 20
-	}
 
 	// The trusted proxy list, as it was at this start (a change applies after a restart).
 	trustedList := settingsSvc.TrustedProxies()
@@ -423,9 +417,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 
 	// Live-update the rate limit when the admin changes it via Settings.
 	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func() {
-		if n := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin); n > 0 {
-			r.rateLimiter.SetLimit(n)
-		}
+		r.rateLimiter.SetLimit(settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin))
 	})
 
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
@@ -561,8 +553,8 @@ func (r *Router) setupRoutes() {
 	// tiles answer a viewer as unknown ids (admin_only.go). Don't "tighten" it
 	// without re-reading the dashboard-render path.
 	r.handle("/api/status/", r.handleGetStatus)
-	// The same answers for many tiles in one request (the page's poll): the
-	// config is read once for all of them. Public for the same reason.
+	// The same answers for many tiles in one request (the page's poll).
+	// Public for the same reason.
 	r.handle("/api/status", r.handleGetStatusBatch)
 	r.handle("/api/auth/login", r.handleLogin)
 	r.handle("/api/auth/check", r.handleAuthCheck)
@@ -711,7 +703,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds/", r.protected(r.picturesEntry(backgroundRoutes, "/api/backgrounds/")))
 	r.handle(backgroundReplacePrefix, r.protected(r.picturesReplace(backgroundRoutes, backgroundReplacePrefix)))
 
-	// Serve preset background images from data/presets directory
+	// The preset backgrounds, embedded in the program.
 	r.handle("/presets/", r.servePresets)
 	// The admin's own pictures, by fingerprint (data rework phase 3.1, tables_read.go).
 	r.handle(picturesPrefix, r.servePictures)
@@ -908,9 +900,9 @@ func (sw *statusWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter 
 // happened?" production bug. The traceback is captured via
 // runtime/debug.Stack() and logged at ERROR; the client never sees it.
 //
-// Ordering matters: this runs BEFORE the logging middleware so the
-// 500 response still gets logged with its proper status code by the
-// outer logger.
+// It runs outside the logging middleware, which a panic passes on its way
+// here, so such a request has no "http request" line: the line below, with
+// its method and path, is the one the log keeps.
 func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		defer func() {
@@ -928,12 +920,9 @@ func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 					"panic", fmt.Sprintf("%v", rec),
 					"stack", string(debug.Stack()),
 				)
-				// Use writeJSONError if response not started; otherwise
-				// the client already has partial bytes and we just log.
-				// http.ResponseWriter has no "headersSent" check, so
-				// attempt the write and ignore "already wrote" failures
-				// (the existing logging middleware records the final
-				// status either way).
+				// http.ResponseWriter can't say whether the answer has
+				// begun, so the 500 is always tried: when part of an answer
+				// has gone, its status stays as sent.
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error":"Internal server error","status":500}`))
@@ -941,6 +930,22 @@ func (r *Router) recoverMiddleware(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, req)
 	})
+}
+
+// repeatingReads are the addresses HOPS's pages read again and again from a timer of their own, for as long as a page
+// is open or something runs. A page that starts to repeat another read adds it here.
+var repeatingReads = map[string]bool{
+	"/api/version":              true, // every page, every 30 s: is HOPS there?
+	"/api/status":               true, // the tiles' status dots, every 30 s
+	"/api/runs":                 true, // what remote script tiles are running
+	"/api/runs/computers":       true, // whether those tiles' computers are connected
+	"/api/helpers":              true, // Settings › HOPS helpers
+	"/api/logs":                 true, // Settings › Logs
+	"/api/discovery/scan":       true, // Settings › Discovery, while a scan runs
+	"/api/backups/check":        true, // Settings › Database, while a check runs
+	"/api/dead-links/check-all": true, // Dead links, while a check runs
+	"/api/version/latest":       true, // About HOPS, while HOPS asks for the latest version
+	"/api/health":               true, // a page waiting for HOPS to restart
 }
 
 // loggingMiddleware logs all HTTP requests
@@ -961,23 +966,10 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, req)
-		// The Logs page's own reads (every 5 s with auto-refresh) are logged
-		// at debug, so they don't push the lines it shows out of the buffer.
 		level := slog.LevelInfo
-		if path == "/api/logs" && req.Method == http.MethodGet {
-			level = slog.LevelDebug
-		}
-		// A helper reports run output up to ten times a second per run:
-		// debug, so it doesn't flood the Logs page (failures are logged
-		// by the handler itself).
-		if path == "/api/helpers/report" && sw.status < 400 {
-			level = slog.LevelDebug
-		}
-		// Every page showing a dashboard with remote script tiles asks what is
-		// running there every few seconds: debug, like the Logs page's reads.
-		// The same pages ask whether the tiles' computers are connected (the
-		// tiles' dots) every 15 s.
-		if (path == "/api/runs" || path == "/api/runs/computers") && req.Method == http.MethodGet && sw.status < 400 {
+		// Debug, so they don't push what matters out of Settings › Logs: the reads pages repeat by themselves, and a
+		// helper's reports of a run's output (up to 10 a second for each run). One that failed stays at Info.
+		if sw.status < 400 && (req.Method == http.MethodGet && repeatingReads[path] || path == "/api/helpers/report") {
 			level = slog.LevelDebug
 		}
 		slog.Log(req.Context(), level, "http request",

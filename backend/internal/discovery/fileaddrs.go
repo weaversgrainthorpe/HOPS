@@ -9,6 +9,7 @@ package discovery
 // path and never a user:password@ part, a query or a fragment.
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,6 +107,10 @@ type Extracted struct {
 	// Favourites: the favourites of a favourites file (a browser's bookmarks export, a .url) that aren't a
 	// website, each once, in the file's order (bookmarkAddresses; phase 3.7c d2). They share maxFileAddresses
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
+	// In any other text, each address written in full that HOPS can't read (unreadAddress) and each range of
+	// addresses (rangeEnding, "10.0.0.0/8"), once: Name is its host and port, or the range, Why
+	// FileFavouriteUnreadable. The addresses left out for a possible user
+	// name or password are one line, with their number (Favourite.More).
 	Favourites []Favourite
 	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
 	// false), each once by its names (", " between them), in the file's order. Nothing of theirs
@@ -123,25 +129,11 @@ const (
 // maxNotReadHosts: the most not-read host names kept to list (a fixed limit).
 const maxNotReadHosts = 1000
 
-// KeepResult splits addresses into the home ones (Kept) and the rest.
-// LookupFailed, NoAddress and NotLookedUp say how many of the Ignored ones
-// were not judged on a home or public answer: the name lookup failed or timed
-// out, it answered with no address at all, or it never ran (past the name
-// cap, or ctx ended). The caller must say so; they are not "not on your home
-// network".
-type KeepResult struct {
-	Kept, Ignored []FileAddress
-	LookupFailed  int // Ignored because the name lookup failed or timed out
-	NoAddress     int // Ignored because the name looked up to no address at all
-	NotLookedUp   int // Ignored because the lookup never ran (name cap, or ctx ended)
-}
-
 // Fixed internal limits (not settings).
 const (
-	maxFilePathWords   = 50
-	fileLookupWorkers  = 16
-	fileLookupTimeout  = 500 * time.Millisecond
-	maxFileLookupNames = 10000
+	maxFilePathWords  = 50
+	fileLookupWorkers = 16
+	fileLookupTimeout = 500 * time.Millisecond
 	// maxFileAddresses: the most distinct addresses read from one file. The
 	// rest are counted (Extracted.NotRead), never collected.
 	maxFileAddresses = 10000
@@ -170,13 +162,21 @@ var fileDNSPacer interface {
 
 var (
 	// A web address. The authority may hold user:password@ and [IPv6];
-	// url.Parse sorts the parts out and the secrets are dropped.
-	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){}\\^` + "`" + `|]+`)
+	// url.Parse sorts the parts out and the secrets are dropped. It ends at a
+	// "," or ";": in a password list saved as CSV the user name and the
+	// password stand right after it. And at any space, those \s doesn't know
+	// too: text copied from a web page can have one before the password.
+	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s\p{Z}\x{0B}\x{85}"'<>(){},;\\^` + "`" + `|]*`)
+	// The heading of a password list saved as CSV, as browsers and password
+	// managers write it ("name,url,username,password,note"): the file's first
+	// line, with a column whose name ends in "password", and not only an
+	// empty one after it (nginx's "auth_basic "Password";").
+	passwordListRe = regexp.MustCompile(`(?i)^\x{FEFF}?(?:[^\r\n]*[,;\t])?[^\r\n,;\t]*password["']?[ \t]*(?:[,;][^\r\n]*[^\r\n\t ,;][^\r\n]*)?(?:[\r\n]|$)`)
 	// A bracketed IPv6 literal with an optional port, outside a URL.
 	fileV6Re = regexp.MustCompile(`\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?`)
 	// A name or IPv4 with an optional port. Its neighbours are checked in
 	// code (RE2 has no look-around).
-	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?`)
+	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._-]*(?::\d{1,5})?`)
 	// A dnsmasq local record, address=/nas.lan/192.168.1.20: read only when it
 	// answers with a home address (dnsmasqLocalRecord), its slashes as spaces.
 	// A blocklist line (answering 0.0.0.0, :: or 127.x, or nothing) is skipped.
@@ -205,8 +205,24 @@ var (
 	// A bookmark's icon address (Firefox's ICON_URI): the site's own favicon,
 	// never a site of its own, so it is not read.
 	fileIconURIRe = regexp.MustCompile(`(?i)\bICON_URI="[^"]*"`)
-	// A path-like word: starts a line or follows a space, quote or bracket.
-	filePathRe = regexp.MustCompile(`(?m)(?:^|[\s"'(])(/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)\*?`)
+	// The paths a setting names, after its word and a space, ":" or "=": nginx's
+	// location, Caddy's handle and the like, HAProxy's path_beg, Apache's
+	// ProxyPass and <Location>, and any setting whose name ends in path, uri or
+	// url, but for a name that is part of an address ("a.lan/x&url=/KEY"). No
+	// other word that starts with "/" is one: it may be a password, and each
+	// path is tried on every site of the file.
+	fileNamedPathsRe = regexp.MustCompile(`(?im)(?:^|[^a-z0-9_/&?%-])(?:location(?:[ \t]+(?:=|~\*?|\^~))?|handle|handle_path|route|redir|rewrite|` +
+		`reverse_proxy|proxypass|path_beg|path_dir|[a-z_-]*(?:path|uri|url))(?:["']?[ \t]*[:=][ \t]*|["']?[ \t]+)["'\[]*` +
+		`((?:/[a-z0-9._~*/-]+["', \t]*)+)`)
+	// An address with "://" or a "?" in it, to the next space or quote: nothing
+	// in it is a setting's path ("…/login?redirect_uri=/reset/KEY"), or part of
+	// one site's address would be opened on the others. An "x" is read in its
+	// place, so what follows it isn't its setting's path either.
+	fileWholeAddressRe = regexp.MustCompile(`[^\s"'<>]*(?:://|\?)[^\s"'<>]*`)
+	// A query's part in a path, "&name=" (parseFileURL).
+	queryInPathRe = regexp.MustCompile(`&[^/&=]+=`)
+	// One path of those.
+	filePathRe = regexp.MustCompile(`(?:^|[\s"'(])(/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)\*?`)
 )
 
 // fileWordEndings are last labels that mark a file name, not a host
@@ -275,14 +291,14 @@ func ExtractAddresses(text string) Extracted {
 		return ex
 	}
 	if doc.unreadable {
-		ex := scanText(text, nil)
+		ex := scanText(text, nil, false)
 		ex.CaddyUnreadable = doc.caddy
 		ex.JSONUnreadable = !doc.caddy
 		ex.NPMUnreadable = !doc.caddy && doc.npm
 		return ex
 	}
 	if doc.v != nil {
-		ex := scanText(text, doc.v)
+		ex := scanText(text, doc.v, true)
 		// Caddy's markers, but no apps › http › servers: no web site in it
 		// (a layer4-only config). Its text is still scanned, and that is said.
 		ex.CaddyNoSites = doc.caddy
@@ -297,7 +313,7 @@ func ExtractAddresses(text string) Extracted {
 		if errors.As(err, &lim) {
 			return Extracted{Refused: lim.text}
 		}
-		ex = scanText(text, nil)
+		ex = scanText(text, nil, false)
 		ex.NmapUnreadable = true
 		return ex
 	}
@@ -307,7 +323,7 @@ func ExtractAddresses(text string) Extracted {
 	if isPiholeTOML(text) {
 		return piholeAddresses(text)
 	}
-	return scanText(text, nil)
+	return scanText(text, nil, doc.valid)
 }
 
 var (
@@ -361,7 +377,7 @@ func piholeAddresses(text string) Extracted {
 					end = len(line) - 1
 				}
 				if piholeLists[key] {
-					scanChunk(line[1:1+end]+"\n", &set, &skip)
+					scanChunk(hideSignIns(line[1:1+end]+"\n", false, false, &set), &set, &skip)
 				}
 				line = line[min(len(line), end+2):]
 				continue
@@ -377,7 +393,7 @@ func piholeAddresses(text string) Extracted {
 		}
 	}
 	return Extracted{Addresses: set.list, Copies: set.copiesIn(set.list), NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		NmapOther: set.nonWebN}
+		NmapOther: set.nonWebN, Favourites: set.unread}
 }
 
 // addrSet collects unique addresses in first-seen order, and each further time
@@ -388,8 +404,12 @@ type addrSet struct {
 	list   []FileAddress
 	copies map[FileAddress]int // how many further times an address of list came
 	copyN  int                 // all of them
-	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website).
-	others   int
+	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website, and unread).
+	others int
+	// unread: the addresses HOPS can't read (couldntRead), and the line of those left out (leftOut; unnamed is its
+	// place, counted from 1).
+	unread   []Favourite
+	unnamed  int
 	overflow map[FileAddress]bool
 	notRead  int
 	// nonWeb: the addresses on a port that is never a web page, each once (at most maxFileOverflowTracked
@@ -400,6 +420,11 @@ type addrSet struct {
 	cutHosts map[string][]string
 	cutSeen  map[string]bool
 	cutN     int
+	// passwords: the file is a password list (passwordListRe, passwordHeading): a name or address written with no
+	// http:// may be a user name or a password, so it is listed as "an address", never read.
+	passwords bool
+	// after: where in the piece being read a name stands after an address on its line (afterAddresses).
+	after [][2]int
 }
 
 func (s *addrSet) add(a FileAddress) {
@@ -422,6 +447,58 @@ func (s *addrSet) add(a FileAddress) {
 	s.list = append(s.list, a)
 }
 
+// couldntRead lists an address HOPS can't read, or a range (as, its host and port, or the range, as written), once, within the file's limit.
+func (s *addrSet) couldntRead(as string) {
+	a := FileAddress{Scheme: "unread", Host: as}
+	switch {
+	case s.full():
+		s.cut(a, scanfacts.FileNotReadTooMany)
+	case !s.seen[a]:
+		if s.seen == nil {
+			s.seen = map[FileAddress]bool{}
+		}
+		s.seen[a] = true
+		s.others++
+		s.unread = append(s.unread, Favourite{Name: as, Why: scanfacts.FileFavouriteUnreadable})
+	}
+}
+
+// leftOut lists n more addresses left out because a user name or password may stand beside them: one line for all of the
+// file's, with their number, within the file's limit.
+func (s *addrSet) leftOut(n int) {
+	fits := min(n, max(0, maxFileAddresses-len(s.list)-s.copyN-s.others))
+	if fits > 0 && s.unnamed == 0 {
+		s.unread = append(s.unread, Favourite{Name: UnnamedAddress, Why: scanfacts.FileFavouriteUnreadable, More: -1})
+		s.unnamed = len(s.unread)
+	}
+	if fits > 0 {
+		s.others += fits
+		s.unread[s.unnamed-1].More += fits
+	}
+	if fits < n {
+		all := s.notRead + n - fits
+		s.cut(FileAddress{Scheme: "unread", Host: UnnamedAddress}, scanfacts.FileNotReadTooMany) // listed once, each counted
+		s.notRead = all
+	}
+}
+
+// addressesIn is how many addresses written without http:// start in b[from:to], but for those in an address with it
+// (inURL).
+func addressesIn(b []byte, from, to int, inURL []bool) int {
+	n := 0
+	for _, m := range fileV6Re.FindAllSubmatchIndex(b[from:to], -1) {
+		if ip, err := netip.ParseAddr(string(b[from+m[2] : from+m[3]])); err == nil && ip.Is6() && !ip.IsUnspecified() && !inURL[from+m[0]] {
+			n++
+		}
+	}
+	for _, loc := range fileHostRe.FindAllIndex(b[from:to], -1) {
+		if _, ok := hostToken(b, from+loc[0], from+loc[1]); ok && !inURL[from+loc[0]] {
+			n++
+		}
+	}
+	return n
+}
+
 // other counts an address on a port that is never a web page (nonWebPorts), once.
 func (s *addrSet) other(a FileAddress) {
 	if s.nonWeb[a] {
@@ -439,6 +516,10 @@ func (s *addrSet) other(a FileAddress) {
 // addText adds an address read from the text (no http:// written), or counts it when its port is never a web
 // page.
 func (s *addrSet) addText(a FileAddress) {
+	if s.passwords {
+		s.leftOut(1)
+		return
+	}
 	if nonWebPorts[a.Port] {
 		s.other(a)
 		return
@@ -491,32 +572,93 @@ func (s *addrSet) cut(a FileAddress, why string) {
 // just after a line end when the piece has one (so a piece starts a line, and
 // a setting's name is told the same way wherever the cut falls), else after a
 // white-space byte (no address, URL or path word holds white space, so none is
-// split; a piece with no white space at all is cut hard).
-func fileChunks(text string, yield func(chunk string)) {
-	for len(text) > 0 {
-		n := len(text)
-		if n > fileScanChunk {
-			n = fileScanChunk
-			if k := strings.LastIndexByte(text[:n], '\n'); k > 0 {
-				n = k + 1
-			} else if k := strings.LastIndexAny(text[:n], " \t\r\n\f\v"); k > 0 {
-				n = k + 1
+// split; a piece with no white space at all is cut hard). later: the piece ends inside a line (in valid JSON, inside a
+// quoted text) that has an "@" further on (hideSignIns).
+func fileChunks(text string, validJSON bool, yield func(chunk string, later bool)) {
+	end, at := 0, -1 // where the line that was last cut ends, and its last "@"
+	for from := 0; from < len(text); {
+		to := len(text)
+		if to-from > fileScanChunk {
+			to = from + fileScanChunk
+			if k := strings.LastIndexByte(text[from:to], '\n'); k > 0 {
+				to = from + k + 1
+			} else if k := strings.LastIndexAny(text[from:to], " \t\r\n\f\v"); k > 0 {
+				to = from + k + 1
+			}
+			if to >= end && text[to-1] != '\n' { // each long line is looked through once
+				end = lineEnd(text, to, validJSON)
+				at = to + strings.LastIndexByte(text[to:end], '@')
 			}
 		}
-		yield(text[:n])
-		text = text[n:]
+		yield(text[from:to], at >= to)
+		from = to
 	}
 }
 
+// lineEnd is where the line of text that text[i] is in ends; in valid JSON the quoted text (or what stands between two), so
+// at a quote with no "\" before it too.
+func lineEnd(text string, i int, validJSON bool) int {
+	for i < len(text) && text[i] != '\n' && text[i] != '\r' && !(validJSON && text[i] == '"' && (i == 0 || text[i-1] != '\\')) {
+		i++
+	}
+	return i
+}
+
+// hideSignIns blanks in chunk every part of a user name and password. A password may hold any sign, one that ends an
+// address too ("http://admin:12 34@nas.lan/" starts like the address http://admin:12), so nothing before the last "@" of
+// a line is read (in valid JSON: of a quoted text): not checked, listed, tried or kept. Only an address written properly
+// up to that "@" ("http://name:password@nas.lan") is left, and parseFileURL reads what follows its "@". The addresses that
+// stood before the "@" are counted as left out (leftOut). later: chunk's last line has an "@" further on (fileChunks).
+func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
+	if !later && !strings.Contains(chunk, "@") {
+		return chunk
+	}
+	b, inURL := []byte(chunk), make([]bool, len(chunk))
+	for i := 0; i < len(b); i++ {
+		from := i
+		i = lineEnd(chunk, from, validJSON)
+		all := b[from:i]
+		whole := later && i == len(b)
+		if !whole {
+			all = all[:bytes.LastIndexByte(all, '@')+1]
+		}
+		hide, urls := all, fileURLRe.FindAllIndex(all, -1)
+		if n := len(urls); !whole && n > 0 && urls[n-1][1] == len(all) && signInEnds(string(all[urls[n-1][0]:])) {
+			hide, urls = all[:urls[n-1][0]], urls[:n-1]
+		} else if !whole && len(all) > 0 {
+			hide = all[:len(all)-1] // the "@" stays: a name right after one isn't read (hostToken)
+		}
+		for _, u := range urls {
+			for k := from + u[0]; k < from+u[1]; k++ {
+				inURL[k] = true
+			}
+		}
+		set.leftOut(len(urls) + addressesIn(b, from, from+len(hide), inURL))
+		for k := range hide {
+			hide[k] = ' '
+		}
+	}
+	return string(b)
+}
+
 // scanText is the generic text scan; doc is the text decoded as JSON when
-// it is a JSON file a proxy reader needs (readJSONDoc), else nil.
-func scanText(text string, doc any) Extracted {
-	var set addrSet
+// it is a JSON file a proxy reader needs (readJSONDoc), else nil; validJSON: it
+// is valid JSON of any kind. Nothing that may be part of a user name or
+// password reaches a reader of addresses or paths (hideSignIns, and
+// fileaddrs_passwords.go).
+func scanText(text string, doc any, validJSON bool) Extracted {
+	set := addrSet{passwords: passwordListRe.MatchString(text) || !validJSON && passwordHeading(text)}
+	var carry lineCarry
 	var skip listSkip
 	paths := pathCollector{seen: map[string]bool{}}
-	fileChunks(text, func(chunk string) {
+	fileChunks(text, validJSON, func(chunk string, later bool) {
+		chunk = strings.ReplaceAll(chunk, `\/`, "/") // some programs (PHP) write JSON's "/" so
+		set.after = afterAddresses(chunk, validJSON, &carry)
+		chunk = hideSecretValues(chunk, hideSignIns(chunk, validJSON, later, &set), validJSON, &carry, &set)
 		scanChunk(chunk, &set, &skip)
-		paths.collect(chunk)
+		for _, m := range fileNamedPathsRe.FindAllStringSubmatch(fileWholeAddressRe.ReplaceAllString(chunk, "x"), -1) {
+			paths.collect(m[1])
+		}
 	})
 	pr := readProxies(text, doc)
 	list := pr.fix(set.list)
@@ -531,7 +673,7 @@ func scanText(text string, doc any) Extracted {
 	}
 	return Extracted{Addresses: list, Copies: set.copiesIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyTooDeep: pr.tooDeep,
-		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off}
+		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off, Favourites: set.unread}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -640,8 +782,13 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		}
 	}
 	for _, loc := range fileURLRe.FindAllIndex(rest, -1) {
-		if a, ok := parseFileURL(string(rest[loc[0]:loc[1]])); ok {
+		raw := string(rest[loc[0]:loc[1]])
+		if a, ok := parseFileURL(raw); ok {
 			set.add(a)
+		} else if as := unreadAddress(raw); as == UnnamedAddress {
+			set.leftOut(1)
+		} else if as != "" {
+			set.couldntRead(as)
 		}
 		for i := loc[0]; i < loc[1]; i++ {
 			rest[i] = ' '
@@ -692,7 +839,12 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		}
 	}
 	for _, loc := range fileHostRe.FindAllIndex(rest, -1) {
-		if a, ok := hostToken(rest, loc[0], loc[1]); ok {
+		a, ok := hostToken(rest, loc[0], loc[1])
+		if r := rangeEnding(rest, loc[1], a); ok && r != "" && !set.passwords {
+			set.couldntRead(a.Host + r)
+		} else if ok && set.maybeSecret(loc[0], a.Host) {
+			set.leftOut(1)
+		} else if ok {
 			set.addText(a)
 		}
 	}
@@ -728,23 +880,19 @@ func hostsBlockLine(addr string) bool {
 }
 
 // parseFileURL turns one matched URL into an address, dropping the
-// user:password@ part, the query and the fragment.
-func parseFileURL(raw string) (FileAddress, bool) { return parseFileURLIn(raw, false) }
-
-// parseFileURLIn is parseFileURL; oneLabel also takes a name of one label
-// ("http://nas:5000/"), for a favourite's own address, where a scheme says it
-// is a site (in loose text a name needs a dot, so a word isn't read as one).
+// user:password@ part, the query and the fragment. Its scheme says it is a
+// site, so its name may be any a home network uses (validURLHost).
 // Its host and path are strings of their own, so an address kept for the
 // check never holds on to the whole file's text.
-func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
+func parseFileURL(raw string) (FileAddress, bool) {
 	raw = strings.TrimRight(raw, ".,;:!?*")
 	raw = strings.ReplaceAll(raw, "&amp;", "&") // HTML-escaped query separators
 	u, err := url.Parse(raw)
-	if err != nil {
+	if err != nil || !signInEnds(raw) {
 		return FileAddress{}, false
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if !validFileHost(host) && !(oneLabel && validOneLabel(host)) {
+	if !validURLHost(host) {
 		return FileAddress{}, false
 	}
 	port := 0
@@ -754,12 +902,16 @@ func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
 		}
 	}
 	// The path is kept escaped, cut at the first ";" (path parameters such
-	// as ;jsessionid= carry secrets). A decoded control character refuses
+	// as ;jsessionid= carry secrets) and at the first "&name=" (a query with
+	// no "?": "/login&password=…"). A decoded control character refuses
 	// the address, so a stored path never holds CR/LF, "?" or "#" and can
 	// never turn back into a query when it is put after a host.
 	path := u.EscapedPath()
 	if k := strings.IndexByte(path, ';'); k >= 0 {
 		path = path[:k]
+	}
+	if m := queryInPathRe.FindStringIndex(path); m != nil {
+		path = path[:m[0]]
 	}
 	if !safeFilePath(path) {
 		return FileAddress{}, false
@@ -773,24 +925,71 @@ func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
 	return FileAddress{Scheme: strings.ToLower(u.Scheme), Host: strings.Clone(host), Port: port, Path: strings.Clone(path)}, true
 }
 
-// validOneLabel: a name of one label (letters, digits and "-", not starting or
-// ending with "-", not all digits).
-func validOneLabel(h string) bool {
-	if h == "" || len(h) > 63 || h[0] == '-' || h[len(h)-1] == '-' {
+// validURLHost: a host written after http:// or https://: an IP, or a name of
+// one part or more ("nas", "home_assistant.lan"), each of letters, digits, "-"
+// and "_" and not starting or ending with "-", the last one not all digits.
+func validURLHost(h string) bool {
+	if h == "" || len(h) > 253 {
 		return false
 	}
-	letter := false
-	for k := 0; k < len(h); k++ {
-		c := h[k]
-		switch {
-		case c >= 'a' && c <= 'z':
-			letter = true
-		case c >= '0' && c <= '9', c == '-':
-		default:
+	if _, err := netip.ParseAddr(h); err == nil {
+		return true
+	}
+	labels := strings.Split(h, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' ||
+			strings.Trim(l, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
 			return false
 		}
 	}
-	return letter
+	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
+}
+
+// UnnamedAddress is how the addresses are listed that were left out because a user name or password may stand beside
+// them, or in what HOPS would name (addrSet.leftOut; LeftOutWords).
+const UnnamedAddress = "an address"
+
+// unreadAddress is how a matched URL HOPS can't read (parseFileURL) is
+// listed: its host and port as written, never a user:password@ part, a path or
+// a query. "" when it is no address: a setting or a wildcard stands in its
+// place ("https://$host", "http://*:80"), or nothing does.
+func unreadAddress(raw string) string {
+	as, rest := authorityOf(raw)
+	if strings.Contains(rest, "@") {
+		return UnnamedAddress // a password with one of those signs in it may come first: nothing of it is shown
+	}
+	as = strings.TrimRight(as[strings.LastIndexByte(as, '@')+1:], ".,;:!?*")
+	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*=") {
+		return ""
+	}
+	if strings.Contains(as, "%") {
+		if _, err := url.PathUnescape(as); err != nil {
+			return "" // a setting's own sign ("https://%{HTTP_HOST}", "http://%s")
+		}
+		return UnnamedAddress // a sign written as its code: the "@" after a user name and password, maybe ("%40")
+	}
+	if k := strings.LastIndexByte(as, ':'); k > strings.LastIndexByte(as, ']') && strings.Trim(as[k+1:], "0123456789") != "" {
+		return UnnamedAddress // what stands where the port goes is no number: the start of a password, maybe
+	}
+	return capText(as, maxTargetLen)
+}
+
+// authorityOf splits a URL's text after its "://" at the first "/", "?" or "#".
+func authorityOf(raw string) (as, rest string) {
+	_, as, _ = strings.Cut(raw, "://")
+	if k := strings.IndexAny(as, "/?#"); k >= 0 {
+		return as[:k], as[k:]
+	}
+	return as, ""
+}
+
+// signInEnds: raw, a whole address, has no "@" past its user name and password: its last one stands before its first
+// "/", "?" or "#", or starts a page's name with no ":" before it ("https://www.example.com/@me"). With an "@" anywhere
+// else, what looks like its site may be the start of a user name and password ("http://admin:12/34@nas.lan").
+func signInEnds(raw string) bool {
+	as, rest := authorityOf(raw)
+	k := strings.LastIndexByte(rest, '@')
+	return k < 0 || rest[k-1] == '/' && !strings.Contains(as+rest[:k], ":")
 }
 
 // safeFilePath: an escaped path with no raw "?", "#" or ";" and no control
@@ -834,9 +1033,6 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)
 			return FileAddress{}, false
-		case c == '/' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
-			// CIDR range (10.0.0.0/8)
-			return FileAddress{}, false
 		}
 	}
 	tok := string(b[i:j])
@@ -866,6 +1062,29 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
+}
+
+// rangeEnding is what stands at b[j:], just after a's own text, when it makes a a range of addresses: "/" and a whole
+// number 0 to 31, or a netmask, after an IP address with no port ("/8" in "10.0.0.0/8"). "" for any other: a page of
+// the site ("192.168.1.20/3dprint"), the whole of the one address ("/32", as WireGuard writes it), or nothing.
+func rangeEnding(b []byte, j int, a FileAddress) string {
+	if _, err := netip.ParseAddr(a.Host); err != nil || a.Port != 0 || j >= len(b) || b[j] != '/' {
+		return ""
+	}
+	end := bytes.IndexAny(b[j:], " \t\r\n\"'`<>(){}[],;|#")
+	if end < 0 {
+		end = len(b) - j
+	}
+	s := strings.TrimRight(string(b[j+1:j+min(end, 20)]), ".:!?")
+	if n, err := strconv.ParseUint(s, 10, 8); err == nil && n < 32 {
+		return "/" + s
+	}
+	if m, err := netip.ParseAddr(s); err == nil && m.Is4() {
+		if ones, bits := net.IPMask(m.AsSlice()).Size(); bits != 0 && ones < bits {
+			return "/" + s
+		}
+	}
+	return ""
 }
 
 // dnsOwnName: a name only a DNS server uses, never a site's (phase 3.7c d5): a reverse-lookup name
@@ -935,7 +1154,8 @@ func settingNameAt(b []byte, i, j int) bool {
 }
 
 // validFileHost: an IP, or a name with at least two labels whose last label
-// is letters only.
+// is letters only. A home name may have a "_" inside a label ("home_assistant.lan"); any other word with one is
+// a file or a setting.
 func validFileHost(h string) bool {
 	if h == "" || len(h) > 253 {
 		return false
@@ -953,7 +1173,7 @@ func validFileHost(h string) bool {
 		}
 		for k := 0; k < len(l); k++ {
 			c := l[k]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' && k > 0 && hasHomeSuffix(h)) {
 				return false
 			}
 		}
@@ -978,8 +1198,8 @@ func parsePort(s string) int {
 	return p
 }
 
-// pathCollector gathers the unique path-like words ("/pgadmin4"), at most
-// maxFilePathWords, chunk by chunk. A trailing "*" or "/" is dropped. File
+// pathCollector gathers the unique paths a file's settings name (fileNamedPathsRe: "/pgadmin4"), at most
+// maxFilePathWords, piece by piece. A trailing "*" or "/" is dropped. File
 // paths (deeper than two segments, or under a system folder like /etc) are
 // skipped.
 type pathCollector struct {
@@ -1041,16 +1261,20 @@ func nmapWebAddress(host string, port int, service string) (FileAddress, bool) {
 }
 
 func isFileWebPort(port int) bool {
-	if tlsExpectedPorts[port] {
-		return true
-	}
-	for _, p := range lightActivePorts {
-		if p == port {
-			return true
+	return tlsExpectedPorts[port] || slices.Contains(lightActivePorts, port) || builtInPorts()[port]
+}
+
+// builtInPorts are the ports HOPS's built-in detectors look for their apps on: every scan tries them too
+// (effectivePortsForScan).
+var builtInPorts = sync.OnceValue(func() map[int]bool {
+	ports := map[int]bool{}
+	for _, d := range BuiltInDefinitions() {
+		for _, p := range d.Ports {
+			ports[p] = true
 		}
 	}
-	return false
-}
+	return ports
+})
 
 func nmapHost(addr string) (string, bool) {
 	a, err := netip.ParseAddr(strings.TrimSpace(addr))
@@ -1383,137 +1607,48 @@ func homeAddrIP(a netip.Addr) bool {
 	return IsHomeIP(net.IP(a.Unmap().AsSlice())) && !netguard.Blocked(a)
 }
 
-type nameVerdict int
-
-const (
-	verdictNotLookedUp nameVerdict = iota
-	verdictHome
-	verdictNotHome
-	verdictFailed
-	verdictNoAddress
-)
-
-// KeepHome keeps the addresses on the home network: home IPs, names with a
-// home suffix (no lookup), and any other name whose lookup gives at least one
-// home IP. Everything else is Ignored, in input order.
-//
-// Lookups run 16 at a time for at most 10,000 distinct names. The file check's
-// lookup asks two DNS questions per name (IPv4 and IPv6), each after a turn
-// on the shared home-DNS pacer (15 questions a second), so 10,000 names can
-// take about 22 minutes. Run it in a background scan, never
-// inside a request.
-//
-// Two counters say which Ignored addresses were never judged on a lookup
-// answer; the caller must show them, as they are NOT "not on your home
-// network":
-//   - LookupFailed: the name's lookup failed or timed out ("couldn't look it up");
-//   - NoAddress: the lookup answered, with no address at all;
-//   - NotLookedUp: the lookup never ran: the name was past the 10,000-name cap,
-//     or ctx ended (scan stopped or out of time) before its turn.
-func KeepHome(ctx context.Context, in []FileAddress, lookup func(context.Context, string) ([]net.IP, error)) KeepResult {
-	// The names that need a lookup, unique, in first-seen order.
-	verdict := map[string]nameVerdict{}
-	var names []string
-	for _, a := range in {
-		if _, isIP := netguard.ParseIP(a.Host); isIP || hasHomeSuffix(a.Host) {
-			continue
-		}
-		if _, ok := verdict[a.Host]; !ok {
-			verdict[a.Host] = verdictNotLookedUp
-			if len(names) < maxFileLookupNames {
-				names = append(names, a.Host)
-			}
-		}
-	}
-
-	results := make([]nameVerdict, len(names))
-	jobs := make(chan int)
+// lookUpNames runs lookup for each name, 16 at a time, and returns when all are done. When ctx ends, the names whose
+// turn hasn't come are never passed to lookup: the caller says of those that they weren't looked up. The pacing and
+// the time limit per DNS question live in the lookup itself (pacedLookup), so a wait for a turn never eats into a
+// question's time.
+func lookUpNames(ctx context.Context, names []string, lookup func(context.Context, string)) {
+	jobs := make(chan string)
 	var wg sync.WaitGroup
 	for range min(fileLookupWorkers, len(names)) {
 		wg.Go(func() {
-			for i := range jobs {
-				results[i] = lookupVerdict(ctx, names[i], lookup)
+			for name := range jobs {
+				if ctx.Err() == nil {
+					lookup(ctx, name)
+				}
 			}
 		})
 	}
 feed:
-	for i := range names {
+	for _, name := range names {
 		select {
-		case jobs <- i:
+		case jobs <- name:
 		case <-ctx.Done():
 			break feed
 		}
 	}
 	close(jobs)
 	wg.Wait()
-	for i, n := range names {
-		verdict[n] = results[i]
-	}
-
-	var res KeepResult
-	for _, a := range in {
-		if keepFileAddress(a, verdict) {
-			res.Kept = append(res.Kept, a)
-			continue
-		}
-		res.Ignored = append(res.Ignored, a)
-		switch verdict[a.Host] {
-		case verdictFailed:
-			res.LookupFailed++
-		case verdictNoAddress:
-			res.NoAddress++
-		case verdictNotLookedUp:
-			if _, isName := verdict[a.Host]; isName {
-				res.NotLookedUp++
-			}
-		}
-	}
-	return res
-}
-
-func keepFileAddress(a FileAddress, verdict map[string]nameVerdict) bool {
-	if ip, ok := netguard.ParseIP(a.Host); ok {
-		return homeAddrIP(ip)
-	}
-	if netguard.CheckHost(a.Host) != nil {
-		return false
-	}
-	if hasHomeSuffix(a.Host) {
-		return true
-	}
-	return verdict[a.Host] == verdictHome
-}
-
-// lookupVerdict judges one name on its lookup. The pacing and the time limit
-// per DNS question live in the lookup itself (pacedLookup), so a wait for a
-// turn never eats into a question's time.
-func lookupVerdict(ctx context.Context, name string, lookup func(context.Context, string) ([]net.IP, error)) nameVerdict {
-	if ctx.Err() != nil {
-		return verdictNotLookedUp
-	}
-	ips, err := lookup(ctx, name)
-	if err != nil {
-		if ctx.Err() != nil {
-			return verdictNotLookedUp // the whole check ended, not this name
-		}
-		return verdictFailed
-	}
-	if len(ips) == 0 {
-		return verdictNoAddress // reached, and it has no address: not "public"
-	}
-	for _, ip := range ips {
-		if a, ok := netip.AddrFromSlice(ip); ok && homeAddrIP(a) {
-			return verdictHome
-		}
-	}
-	return verdictNotHome
 }
 
 // FileAddressCount is how many addresses ex read from its file (a favourite that isn't a website is one, and so is
 // a site the proxy turns off), and how many it didn't (NotRead): what the upload's answer and the check's counts
 // call the file's addresses.
 func FileAddressCount(ex Extracted) int {
-	return len(ex.Addresses) + copiesOf(ex.Copies) + len(ex.Favourites) + len(ex.TurnedOff) + ex.NotRead
+	return len(ex.Addresses) + copiesOf(ex.Copies) + notWebsites(ex.Favourites) + len(ex.TurnedOff) + ex.NotRead
+}
+
+// notWebsites is how many addresses the lines of favourites stand for.
+func notWebsites(favourites []Favourite) int {
+	n := len(favourites)
+	for _, f := range favourites {
+		n += f.More
+	}
+	return n
 }
 
 // copiesOf is how many copies counts holds in all.

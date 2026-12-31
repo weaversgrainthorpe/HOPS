@@ -22,19 +22,17 @@ const (
 // when shown (store's warningKinds); a kind added here needs its words there (the store's tests check that).
 const (
 	WarnNamesMissing           = "names-missing"             // names couldn't be looked up: Count of Total addresses
-	WarnDNSSettingsUnreadable  = "dns-settings-unreadable"   // this computer's name server settings couldn't be read (Detail)
-	WarnZonePartial            = "zone-partial"              // the name server of zone Subject stopped partway through its list
-	WarnZoneRefused            = "zone-refused"              // the name server of zone Subject wouldn't list its names (Detail)
 	WarnMDNSFailed             = "mdns-failed"               // HOPS couldn't listen for devices that announce themselves (Detail)
 	WarnMDNSPartial            = "mdns-partial"              // Count of Total questions for them couldn't be sent (Detail)
 	WarnSSDPCapped             = "ssdp-capped"               // more media devices answered than HOPS asks (Count, the most it asks)
 	WarnSSDPFailed             = "ssdp-failed"               // HOPS couldn't ask for smart TVs and media players (Detail)
 	WarnSSDPPartial            = "ssdp-partial"              // Count of Total questions for them couldn't be sent (Detail)
+	WarnSSDPUnread             = "ssdp-unread"               // HOPS couldn't find out what Count of the Total media devices that answered are
 	WarnSNMPPartial            = "snmp-partial"              // HOPS couldn't ask every printer, switch and UPS (Detail)
+	WarnSNMPNotAsked           = "snmp-not-asked"            // HOPS ran out of time before asking Count of Total addresses whether they are one
 	WarnDetectorsUnreadable    = "detectors-unreadable"      // your detectors couldn't be read (Detail)
 	WarnDetectorNothingToMatch = "detector-nothing-to-match" // your detector Subject has nothing left to match
 	WarnDetectorBadPattern     = "detector-bad-pattern"      // your detector Subject has a pattern HOPS can't use
-	WarnDomainUnusable         = "domain-unusable"           // the scan's Your domain isn't one HOPS can use
 	WarnNameLinkNotReverted    = "name-link-not-reverted"    // Count rows with a shared name couldn't go back to their address
 	WarnNameLinkAdded          = "name-link-added"           // Count rows of a tile's shared name were added
 	WarnTileNotMarked          = "tile-not-marked"           // the tile Subject couldn't be marked as having a shared name
@@ -43,12 +41,13 @@ const (
 	WarnGatewayNotSaved        = "gateway-not-saved"         // what the gateway check found couldn't be saved
 	WarnSlowHostNotSaved       = "slow-host-not-saved"       // a slow machine couldn't be saved
 	WarnProgressNotSaved       = "progress-not-saved"        // the scan's progress couldn't be saved
+	WarnCertsNotChecked        = "certs-not-checked"         // no internet site's certificate could be checked: HOPS's computer has no authorities
 	WarnFileEntriesNotSaved    = "file-entries-not-saved"    // some of the file's addresses couldn't be saved
 	WarnFileCountLost          = "file-count-lost"           // HOPS lost count of Count of the file's addresses
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSNMPPartial, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSSDPPartial, WarnSSDPUnread, WarnSNMPPartial, WarnSNMPNotAsked, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnCertsNotChecked, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (
@@ -106,7 +105,7 @@ var GatewayProblems = []string{GatewayNoRoute, GatewayUnreadable, GatewayUnsuppo
 // of time; only ports stopped answering.
 const (
 	SlowStoppedChecks = "checks" // its app checks
-	SlowStoppedPorts  = "ports"  // trying every port
+	SlowStoppedPorts  = "ports"  // reading the page of every port that answered
 )
 
 // SlowHostStops is every slow-machine stop, in the order above.
@@ -161,7 +160,7 @@ const (
 	FileNotChecked          = "not-checked"            // the check stopped first
 	FileAddressLimit        = "address-limit"          // past the most addresses HOPS checks from one file
 	FileTestBuildOnly       = "test-build"             // a dev test build opens only addresses on this computer
-	FileThisComputer        = "this-computer"          // means the computer the file was written on (127.x, ::1, localhost, host.docker.internal)
+	FileThisComputer        = "this-computer"          // means the computer the file was written on (127.x, ::1, localhost, host.docker.internal), or its name leads only to HOPS's own computer
 	FileTurnedOff           = "turned-off"             // a site the proxy's settings turn off
 	FileCopy                = "copy"                   // the same address again in the file: in the group of its first time
 	FileSamePage            = "same-page"              // opens the same page as the row with link Link (or a copy of the address Link)

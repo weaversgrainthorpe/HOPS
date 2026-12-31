@@ -64,7 +64,12 @@ type Fetch func(ctx context.Context, address string, w io.Writer) error
 
 // FetchFailed is a fetch's failure with its reason (one of RemovalReasons; any other is taken as "other",
 // its words kept as the detail) and its detail.
-type FetchFailed struct{ Reason, Detail string }
+type FetchFailed struct {
+	Reason, Detail string
+	// CertRefused: the site's security certificate isn't valid, or couldn't be checked: the picture is never asked for
+	// over http instead (fetchOne).
+	CertRefused bool
+}
 
 func (f *FetchFailed) Error() string { return f.Reason + ": " + f.Detail }
 
@@ -75,7 +80,10 @@ func (a OutsideAddresses) count() int { return len(a.Icons) + len(a.Backgrounds)
 
 // outsideFail is why a picture couldn't be copied in: its reason (one of RemovalReasons), kept for the lists, and its
 // detail, written to HOPS's log when it happens (logOutsideFail), never stored.
-type outsideFail struct{ Reason, Detail string }
+type outsideFail struct {
+	Reason, Detail string
+	certRefused    bool // FetchFailed.CertRefused
+}
 
 // logOutsideFail writes why the picture at address in list couldn't be copied in to HOPS's log, once, when it happens
 // (fix round 28: the removed-pictures list keeps only the reason).
@@ -126,14 +134,18 @@ func (o *OutsideCopies) why(list, address string) outsideFail {
 	if outsideRefused(address) {
 		return refusedFail // never handed to the fetch (FindOutside leaves it out)
 	}
+	f := outsideFail{Reason: removalOther, Detail: "HOPS didn't try to copy it"}
 	if o != nil {
 		o.mu.Lock()
 		defer o.mu.Unlock()
-		if f, ok := o.failed[outsideKeyOf(list, strings.TrimSpace(address))]; ok {
+		k := outsideKeyOf(list, strings.TrimSpace(address))
+		if f, ok := o.failed[k]; ok {
 			return f
 		}
+		o.failed[k] = f
+		logOutsideFail(list, address, f) // once: its line says the log has why
 	}
-	return outsideFail{Reason: removalOther, Detail: "HOPS didn't try to copy it"}
+	return f
 }
 
 // Close removes every temporary file of the copies. A file that can't be removed is named in the error (it
@@ -371,7 +383,8 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 }
 
 // fetchOne fetches one picture into a temporary file in dir and checks it is one HOPS can keep in list. A
-// //host address is tried as https, then as http, in the same try. Every failure removes its file.
+// //host address is tried as https, then as http, in the same try, unless the site's certificate was refused. Every
+// failure removes its file.
 func fetchOne(ctx context.Context, dir, list, address string, fetch Fetch) (*outsideCopy, *outsideFail) {
 	if outsideRefused(address) {
 		f := refusedFail // FindOutside leaves these out; never handed to fetch, whoever asks
@@ -390,6 +403,9 @@ func fetchOne(ctx context.Context, dir, list, address string, fetch Fetch) (*out
 		c, f := fetchInto(ctx, dir, list, a, fetch)
 		if f == nil {
 			return c, nil
+		}
+		if f.certRefused {
+			return nil, f // never over http then: someone in between could answer that
 		}
 		last = f
 	}
@@ -445,7 +461,7 @@ func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*ou
 	case errors.Is(err, errTooBig):
 		return fail(outsideFail{Reason: removalTooBig, Detail: fmt.Sprintf("more than %d bytes", w.max)})
 	case errors.As(err, &ff) && contains(RemovalReasons, ff.Reason):
-		return fail(outsideFail{Reason: ff.Reason, Detail: ff.Detail})
+		return fail(outsideFail{Reason: ff.Reason, Detail: ff.Detail, certRefused: ff.CertRefused})
 	case errors.As(err, &ff):
 		return fail(outsideFail{Reason: removalOther, Detail: strings.TrimSpace(ff.Reason + " " + ff.Detail)})
 	case err != nil && (errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil):

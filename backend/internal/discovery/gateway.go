@@ -61,7 +61,7 @@ const (
 	gatewayLineExcluded     = "The scan range leaves it out (with !), so HOPS didn't check it."
 	gatewayLineNotChecked   = "The scan stopped before HOPS checked it."
 	gatewayLineStopped      = "The scan stopped while HOPS was checking it, so not every port was tried."
-	gatewayLineOutOfTime    = "HOPS ran out of time checking it, so some ports may not have been tried. What it couldn't finish is under Not listed, with why."
+	gatewayLineOutOfTime    = "HOPS ran out of time checking it, so an app on it may be listed under a general name. What it couldn't finish is under Not listed, with why."
 	gatewayLineNoneAnswered = "None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer."
 )
 

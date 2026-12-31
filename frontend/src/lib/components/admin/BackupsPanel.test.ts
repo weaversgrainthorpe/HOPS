@@ -383,7 +383,7 @@ describe('BackupsPanel', () => {
   });
 
   // Owner 2026-12-05: a message about a backup names it by its time to the second (and what made it), never its file.
-  it.each([[2, 'the other 2 were deleted'], [1, 'the other was deleted']])('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file (%i more deleted)', async (count, others) => {
+  it.each([[2, 'the other 2 were deleted'], [1, 'the other one was deleted']])('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file (%i more deleted)', async (count, others) => {
     listed({
       backups: [backup],
       problems: [{
@@ -396,6 +396,34 @@ describe('BackupsPanel', () => {
     expect(p.textContent).toBe(
       `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; ${others}`
     );
+  });
+
+  it('a clean-up that deleted one old backup and not another says "the other one was deleted"', async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: '', count: 1,
+        backups: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'startup', why: "HOPS isn't allowed to change its backups folder" }] }]
+    });
+    render(BackupsPanel);
+    const p = await screen.findByText(/^Old backups couldn't be deleted/);
+    expect(p.textContent).toMatch(/its backups folder; the other one was deleted$/);
+  });
+
+  // The backup before a save is made before HOPS knows whether the save is accepted, so nothing here says it was saved.
+  it('a backup before a save that was not made never says that the save went through', async () => {
+    listed({
+      backups: [backup],
+      problems: [
+        { kind: 'backup-skipped-busy', trigger: 'before-save', at: '2026-12-05T09:00:01Z', reason: 'another backup was still being made after 10 seconds' },
+        { kind: 'backup-refused-damaged', trigger: 'before-save', at: '2026-12-05T09:00:01Z', reason: '' }
+      ]
+    });
+    render(BackupsPanel);
+    const at = formatDate('2026-12-05T09:00:01Z', 'dateTime');
+    expect((await screen.findByText(/^HOPS didn't make a backup before a save/)).textContent).toBe(
+      `HOPS didn't make a backup before a save (${at}): another backup was still being made after 10 seconds. The next save makes one.`);
+    expect(screen.getByText(/because HOPS's database is damaged/).textContent).toContain(
+      `The backup HOPS takes before each save wasn't made (${at}), because HOPS's database is damaged.`);
   });
 
   // Review R1 (round 3): a restore's notice on this page says its moment once, through the one formatter (the

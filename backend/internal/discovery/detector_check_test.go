@@ -34,7 +34,7 @@ func TestADetectorsDefinitionIsCheckedInTheDialogsWords(t *testing.T) {
 		{"a long name", func(d *scanfacts.Detector) { d.Name = strings.Repeat("x", 201) }, "its name is longer than 200 characters"},
 		{"no port", func(d *scanfacts.Detector) { d.Ports = nil }, "add at least one port in Ports"},
 		{"a page to open", func(d *scanfacts.Detector) { d.URLPath = "x" }, `the page in "Page to open" must start with /`},
-		{"an extra page", func(d *scanfacts.Detector) { d.Rules[scanfacts.RulePath] = []string{"/a/../b"} }, `and "/a/../b" doesn't`},
+		{"an extra page", func(d *scanfacts.Detector) { d.Rules[scanfacts.RulePath] = []string{"/a/../b"} }, `"/a/../b" can't be used: each page in "Extra pages to check"`},
 		{"short page text", rule(scanfacts.RuleBodyContains, "abc"), `each line in "Page text contains" needs at least 4 characters, and "abc" is shorter`},
 		{"short title", rule(scanfacts.RuleTitleContains, "ab"), `"Title contains" needs at least 3 characters`},
 		{"short certificate name", rule(scanfacts.RuleCertName, " ab "), `"Certificate names" needs at least 4 characters, and "ab" is shorter`},

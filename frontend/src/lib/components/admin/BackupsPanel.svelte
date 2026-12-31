@@ -858,7 +858,7 @@
     if (p.kind === BACKUP_PROBLEMS.rotationFailed) {
       // Each named as the rows name a backup (its time to the second, what made it), never by its file name.
       if (p.backups?.length) {
-        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${p.count ? `; ${p.count === 1 ? 'the other was' : `the other ${formatCount(p.count)} were`} deleted` : ''}`;
+        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${!p.count ? '' : p.count === 1 ? '; the other one was deleted' : `; the other ${formatCount(p.count)} were deleted`}`;
       }
       return `Old backups couldn't be deleted (${at}): ${p.reason}`;
     }
@@ -889,9 +889,9 @@
       if (!p.fileUnchecked) return `HOPS couldn't check part of its saved data ${when} (${at}): ${p.reason}. The database file itself was checked and is sound. To check again, click Check database on Settings › Database.`;
       return `HOPS couldn't check its database ${when} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === CHECK_TRIGGERS.beforeBackup ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''} To check again, click Check database on Settings › Database.`;
     }
-    if (p.kind === BACKUP_PROBLEMS.backupSkippedBusy) return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
+    if (p.kind === BACKUP_PROBLEMS.backupSkippedBusy) return `HOPS didn't make a backup before a save (${at}): ${p.reason}. The next save makes one.`;
     if (p.kind === BACKUP_PROBLEMS.backupRefused) {
-      const which = p.trigger === REASON.startup ? 'The backup HOPS takes when it starts' : p.trigger === REASON.beforeSave ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === REASON.byYou ? 'The backup you asked for' : p.trigger === REASON.beforeUpgrade ? 'The safety backup before the upgrade' : 'A backup';
+      const which = p.trigger === REASON.startup ? 'The backup HOPS takes when it starts' : p.trigger === REASON.beforeSave ? 'The backup HOPS takes before each save' : p.trigger === REASON.byYou ? 'The backup you asked for' : p.trigger === REASON.beforeUpgrade ? 'The safety backup before the upgrade' : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged. HOPS kept every older backup.`; // what the check found: in HOPS's log (review R26-3)
     }
     const what =

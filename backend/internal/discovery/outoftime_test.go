@@ -213,7 +213,8 @@ func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 		t.Fatal("the gateway's probe didn't record that it ran out of time")
 	}
 	lines := GatewayFactLines(&scanfacts.Gateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter, Ports: []int{443}}, "")
-	if !slices.Contains(lines, gatewayLineOutOfTime) {
+	// Every port is tried before its time starts (Task 9.13, A13-01), so it never says one may not have been (R13-3).
+	if !slices.Contains(lines, "HOPS ran out of time checking it, so an app on it may be listed under a general name. What it couldn't finish is under Not listed, with why.") {
 		t.Errorf("lines = %q", lines)
 	}
 	if lines := GatewayFactLines(&scanfacts.Gateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter}, ""); slices.Contains(lines, gatewayLineNoneAnswered) {

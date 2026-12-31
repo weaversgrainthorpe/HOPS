@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Fingerprint fixtures for the bundled detectors. Every fixture is a
@@ -441,6 +442,26 @@ func TestExcludeTitleVetoesMatch(t *testing.T) {
 	}
 }
 
+// Your changed copy of a built-in keeps its excluded titles: a copy of Overseerr isn't Jellyseerr too (Task 9.10,
+// R11-7). A detector of your own has none.
+func TestAChangedCopyKeepsItsExcludedTitles(t *testing.T) {
+	jellyseerr := &HTTPSnapshot{Body: []byte(html("Jellyseerr", "Overseerr"))}
+	for _, c := range []struct {
+		key  string
+		want bool
+	}{{"core/overseerr", false}, {"", true}} {
+		def := defOf(1, "My Overseerr", []int{5055}, scanfacts.RuleBodyContains, "Overseerr")
+		def.BuiltinKey = c.key
+		d, err := compileDetector(def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.(httpFingerprintDetector).matches(jellyseerr); got != c.want {
+			t.Errorf("a copy of %q matches Jellyseerr: %v, want %v", c.key, got, c.want)
+		}
+	}
+}
+
 // ---- Catalogue invariants ----
 
 // builtinCategory is the built-in category slug, and whether there is one.
@@ -499,7 +520,7 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 	}
 	// The passive answers' own icons (mDNS, SNMP, SSDP) are pointers too; mDNS names two apps.
 	for _, svc := range []string{"_homeassistant._tcp.local.", "_plex._tcp.local."} {
-		_, icon, _, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
+		_, icon, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
 		checkIconShips(t, "mDNS "+svc, icon, kept)
 	}
 	// Every icon a passive answer can be given, read from where each is chosen: a result is written into the

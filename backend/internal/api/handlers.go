@@ -403,10 +403,11 @@ func (r *Router) handleLogout(w http.ResponseWriter, req *http.Request) {
 	clearCSRFCookie(w, secure)
 
 	// The cookies are cleared either way, but if the server-side session could
-	// not be ended it is still valid until it expires: say so, never "logged out".
+	// not be ended it is still valid until it expires: say so, never "logged out". Only the reason: the page's own
+	// words go round it (auth.ts, logout and signOutPhone).
 	if logoutErr != nil {
 		slog.Error("logout: could not end the session", "component", "auth", "error", logoutErr)
-		writeJSONError(w, "Signed out in this browser, but HOPS didn't confirm it, so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't end your sign-in in its database.", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -588,8 +589,7 @@ func (r *Router) setImportWarning(w http.ResponseWriter, size int64, shape []byt
 }
 
 // handleExportConfig is GET /api/config/export: one dashboard (dashboardId=<id>) or every dashboard
-// (scope=dashboards) as the export file, JSON only, made from the tables (exportFromTables). A running HOPS always
-// has the tables open; a router without them (only a test builds one) answers a plain 500, never a panic.
+// (scope=dashboards) as the export file, JSON only, made from the tables (exportFromTables).
 func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -764,9 +764,8 @@ func untitled(name string) string {
 }
 
 // handleImportConfig is POST /api/config/import (and its preview): a HOPS export, a HOPS 2 file, or a Homer, Dashy or
-// Heimdall file, imported into the tables in one transaction (importOnTables, import_tables.go). A router without the
-// tables (only a test builds one) answers a plain 500, never a panic, after the checks every import gets first (HOPS
-// starting, the upload limit, a backup or archive named as such).
+// Heimdall file, imported into the tables in one transaction (importOnTables, import_tables.go), after the checks every
+// import gets first (HOPS starting, the upload limit, a backup or archive named as such).
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -798,7 +797,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// The whole file, read into memory once, at its size (io.ReadAll's growing copies came to twice the file).
 	fileData, err := readWhole(file, fileHeader)
 	if err != nil {
-		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
+		writeUploadUnreadable(w, err, fileHeader.Size)
 		return
 	}
 

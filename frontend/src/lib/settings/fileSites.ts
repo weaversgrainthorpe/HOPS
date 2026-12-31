@@ -160,10 +160,14 @@ export function nameNoSiteNote(r: Pick<ShownResult, 'noSiteName'>): string {
 
 /**
  * For an internet site whose security certificate isn't valid (owner ruling N1, 2026-12-12): HOPS named it by its
- * address and took nothing from its page; says so, and what to do. Else ''.
+ * address and took nothing from its page; says so, and what to do. Couldn't check isn't "isn't valid": the check's
+ * warning certs-not-checked says HOPS's computer can't check any. Else ''.
  */
-export function certNote(r: Pick<ShownResult, 'certNotValid'>): string {
-	return r.certNotValid ? "Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it." : '';
+export function certNote(r: Pick<ShownResult, 'certNotValid'>, warnings: { kind: string }[] = []): string {
+	if (!r.certNotValid) return '';
+	if (warnings.some((w) => w.kind === 'certs-not-checked'))
+		return "HOPS couldn't check its security certificate (the warnings above the results say why), so it didn't use its name or icon. Check the site before adding it.";
+	return "Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it.";
 }
 
 /** Each group's heading and what its "why" column says, in the order the page shows them. */
@@ -205,11 +209,12 @@ export function fileGroupLines(s: Pick<LatestScan, 'file' | 'fileEntries' | 'fil
 
 /**
  * How a group is listed ('' when one line stands for each address). The addresses not read are listed once per name,
- * and one name can stand for several addresses, so that says both counts: "2 names are listed (3 addresses)."
+ * and those left out beside a user name or password as one line, so one line can stand for several addresses: that says
+ * both counts, "2 lines stand for 3 addresses."
  */
 export function groupListedText(n: number | undefined, listed: number): string {
 	if (n === undefined || listed === n) return '';
-	return `${formatCount(listed)} ${listed === 1 ? 'name is' : 'names are'} listed (${addresses(n)}).`;
+	return `${formatCount(listed)} ${listed === 1 ? 'line stands' : 'lines stand'} for ${addresses(n)}.`;
 }
 
 /** The info lines about what a file held besides web addresses (not checked, so not in the count). */

@@ -82,7 +82,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	if len(ids) > MaxStatusBatch {
-		writeJSONError(w, fmt.Sprintf("Too many entry IDs: at most %d a request", MaxStatusBatch), http.StatusBadRequest)
+		writeDevRefusal(w, fmt.Sprintf("Too many entry IDs: at most %d a request", MaxStatusBatch), http.StatusBadRequest)
 		return
 	}
 	out, ok := r.statusesOrFail(w, req, ids)
@@ -107,8 +107,10 @@ func (r *Router) statusesOrFail(w http.ResponseWriter, req *http.Request, ids []
 	out, err := r.statusesOf(req.Context(), ids, admin)
 	var results *resultsUnreadable
 	switch {
+	case err != nil && pageClosed(req.Context(), err, "its tiles' status"):
+		writeJSONError(w, pageClosedText, http.StatusServiceUnavailable)
+		return nil, false
 	case errors.As(err, &results):
-		slog.Error("status lookup: cannot read the status results", "component", "api", "error", results.err)
 		writePlainErrorNext(w, http.StatusInternalServerError, statusResultsUnreadable, plainerr.ReloadAgain, results.err)
 		return nil, false
 	case err != nil:

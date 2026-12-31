@@ -24,6 +24,7 @@ import (
 //   - A detector of yours, or a built-in you changed, is stored whole (decision 9), a changed built-in with
 //     the fingerprint of the built-in it was made from: 3.1.0's, as today's StampLegacyOverrideBases gives
 //     (releases kept none), or none when that isn't known (NC3: "origin not known", shown out of date).
+//     A copy of a built-in this HOPS doesn't have becomes one of yours.
 
 // iconPointer is an old icon text as a pointer: a set icon's or an app icon's key HOPS has, or "" (with ok
 // false) when HOPS can't use it.
@@ -264,19 +265,25 @@ func (c *oldConv) detectors() error {
 	for _, r := range rows {
 		oldID := r.text("id")
 		name := strings.TrimSpace(r.text("name"))
-		_, isYours := strings.CutPrefix(oldID, "user/")
+		isYours := strings.HasPrefix(oldID, "user/")
+		_, known := builtInDetectorFingerprint(oldID)
+		ns, rest, _ := strings.Cut(oldID, "/")
+		gone := !isYours && !known && ns != "" && rest != ""
 		d, ok := c.detector(r, name)
 		if !ok {
 			continue
 		}
 		created, updated := c.moment(r.text("created_at"), "user_detectors", name), c.moment(r.text("updated_at"), "user_detectors", name)
 		var id int64
-		if isYours {
+		if isYours || gone { // a copy of a built-in this HOPS doesn't have: kept as one of yours, so a scan still runs it
 			if yours >= maxDetectorsOfYours {
 				c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: name, Reason: reasonTooMany})
 				continue
 			}
 			yours++
+			if gone {
+				c.note(Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: name, Reason: reasonBuiltInNowYours})
+			}
 			res, err := c.q.ExecContext(c.ctx, `INSERT INTO detectors (changed, name, confidence, created_at, updated_at)
 VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 			if err != nil {
@@ -288,7 +295,7 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 			if err := writeDefinition(c.ctx, c.q, id, d, "", updated); err != nil {
 				return err
 			}
-		} else if ns, rest, ok := strings.Cut(oldID, "/"); !ok || ns == "" || rest == "" {
+		} else if !known {
 			c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: name, Reason: reasonUnreadable})
 			continue
 		} else {
@@ -311,9 +318,6 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 			}
 			if err := writeDefinition(c.ctx, c.q, id, d, base, updated); err != nil {
 				return err
-			}
-			if _, known := builtInDetectorFingerprint(oldID); !known {
-				c.note(Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: name, Reason: reasonBuiltInGone})
 			}
 		}
 		if _, err := c.q.ExecContext(c.ctx, `UPDATE detectors SET created_at = ?, updated_at = ? WHERE id = ?`, created, updated, id); err != nil {

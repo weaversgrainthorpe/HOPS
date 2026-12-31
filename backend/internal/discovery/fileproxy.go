@@ -29,6 +29,7 @@ import (
 type ProxyPair struct {
 	Name     string      // the site's name, lower case
 	Upstream FileAddress // the address it forwards to (Scheme may be "", Port 0 when none was written)
+	PathOnly bool        // it is forwarded there only from a path of its own (/sonarr), never for its main page
 }
 
 // Fixed limits on reading proxy pairs (not settings), so a crafted file can't
@@ -72,7 +73,7 @@ const (
 // counts what it couldn't use, so the check can say so.
 type pairCollector struct {
 	out  []ProxyPair
-	seen map[ProxyPair]bool
+	seen map[ProxyPair]int // each pair's place in out (its PathOnly left out)
 	work int
 	// valid: each names list given to add (the same list for every
 	// reverse_proxy of one site), its site names worked out once, so a site
@@ -118,6 +119,34 @@ type pairCollector struct {
 	// offUps (at most maxFileOverflowTracked), so none of them is read, unless a site that is on uses them too.
 	turnedOff []string
 	offUps    map[string]bool
+	// notHosts: the one-word names (and ports) the settings forward to with http:// that are no site of their own, taken out of
+	// the addresses (dropNotHosts): true for a block of the same file ("http://grafana_up"), false for a container
+	// ("http://sonarr:8989"), which only the count of its names says (noAddress), so only when there are any.
+	notHosts map[FileAddress]bool // by Host and Port
+}
+
+// notHost records tok, a forwarded-to address HOPS can't use, when it is a one-word name with http:// (notHosts).
+func (c *pairCollector) notHost(tok string, block bool) {
+	a, ok := parseFileURL(strings.Trim(strings.TrimSpace(tok), `"';,`))
+	if !ok || strings.ContainsAny(a.Host, ".:") || len(c.notHosts) >= maxFileOverflowTracked {
+		return
+	}
+	if c.notHosts == nil {
+		c.notHosts = map[FileAddress]bool{}
+	}
+	at := FileAddress{Host: a.Host, Port: a.Port}
+	c.notHosts[at] = c.notHosts[at] || block
+}
+
+// dropNotHosts takes the names in notHosts out of addrs, in place: the list can be as big as the file.
+func (c *pairCollector) dropNotHosts(addrs []FileAddress) []FileAddress {
+	if len(c.notHosts) == 0 {
+		return addrs
+	}
+	return slices.DeleteFunc(addrs, func(a FileAddress) bool {
+		block, ok := c.notHosts[FileAddress{Host: a.Host, Port: a.Port}]
+		return ok && a.Scheme != "" && (block || c.sites() > 0)
+	})
 }
 
 // turnOff records a site the proxy's settings turn off: its names, and the host it forwards to ("" for none).
@@ -295,7 +324,11 @@ func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
 // add pairs each site name with each forwarded-to address: at most
 // maxProxyPerBlock of each in one call, within maxProxyPairs and
 // maxProxyWork in all. What is left unpaired is counted (notPaired).
-func (c *pairCollector) add(names []string, ups []FileAddress) {
+func (c *pairCollector) add(names []string, ups []FileAddress) { c.addFrom(names, ups, false) }
+
+// addFrom is add; fromPath: the names forward there only from a path of their own (ProxyPair.PathOnly, unless the same
+// pair is added for the main page too).
+func (c *pairCollector) addFrom(names []string, ups []FileAddress, fromPath bool) {
 	// An address on 127.x.x.x or ::1 is the proxy's own machine: like
 	// localhost, never paired (Task 164), so a name with no other address
 	// is counted in noAddress.
@@ -333,7 +366,7 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 		return
 	}
 	if c.seen == nil {
-		c.seen = map[ProxyPair]bool{}
+		c.seen = map[ProxyPair]int{}
 		c.offeredNames = map[string]bool{}
 		c.offeredUps = map[FileAddress]bool{}
 	}
@@ -376,10 +409,12 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 				return
 			}
 			p := ProxyPair{Name: n, Upstream: u}
-			if c.seen[p] {
+			if i, ok := c.seen[p]; ok {
+				c.out[i].PathOnly = c.out[i].PathOnly && fromPath
 				continue
 			}
-			c.seen[p] = true
+			c.seen[p] = len(c.out)
+			p.PathOnly = fromPath
 			c.out = append(c.out, p)
 		}
 	}
@@ -491,7 +526,7 @@ func readProxies(text string, doc any) proxyRead {
 	haproxyPairs(text, &c)
 	apachePairs(text, &c)
 	fix := func(addrs []FileAddress) []FileAddress {
-		return c.useAssembled(c.dropNotSites(c.dropLoopbackUps(addrs)))
+		return c.useAssembled(c.dropNotSites(c.dropNotHosts(c.dropLoopbackUps(addrs))))
 	}
 	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), tooDeep: deep + c.tooDeep,
 		turnedOff: c.turnedOff, sites: c.sites(), patterns: c.patterns, fix: fix}
@@ -507,7 +542,7 @@ func parseUpstream(tok string) (FileAddress, bool) {
 	}
 	if strings.Contains(tok, "://") {
 		a, ok := parseFileURL(tok)
-		if !ok || (a.Scheme != "http" && a.Scheme != "https") {
+		if !ok || a.Scheme != "http" && a.Scheme != "https" || !strings.ContainsAny(a.Host, ".:") {
 			return FileAddress{}, false
 		}
 		a.Path = ""
@@ -587,7 +622,7 @@ func fieldsUpTo(s string, n int) (fields []string, more int) {
 // FindAllStringSubmatchIndex lists them, but one at a time: a file built to hold millions of matches never holds a
 // list of them (c2c). at says whether a match may start at i where the search resumed; it is for a pattern that
 // starts with ^ (the start of s, or with (?m) of a line), which the resumed search would otherwise take as the start
-// of s. nil: any match. f returns false to stop.
+// of s. nil: any match. f returns false to stop; it may move m[1], where the search goes on.
 func eachMatch(re *regexp.Regexp, s string, at func(s string, i int) bool, f func(m []int) bool) {
 	for pos := 0; pos <= len(s); {
 		m := re.FindStringSubmatchIndex(s[pos:])
@@ -613,9 +648,69 @@ func eachMatch(re *regexp.Regexp, s string, at func(s string, i int) bool, f fun
 // atLineStart: a (?m)^ pattern may match at i only at a line's start.
 func atLineStart(s string, i int) bool { return i == 0 || s[i-1] == '\n' }
 
-// atNginxWordStart: an nginx pattern "(?:^|[\s{;])word" may match at i, past the start, only on its \s, "{" or ";".
-func atNginxWordStart(s string, i int) bool {
-	return i == 0 || strings.IndexByte(" \t\n\r\f{;", s[i]) >= 0
+// nginxSetting is a setting of an nginx block: its word, and the pattern of its value, which starts right after the word.
+type nginxSetting struct {
+	word  string
+	value *regexp.Regexp
+}
+
+// eachNginxSetting calls f with each place set stands in block with a value (the value pattern's submatch indexes in
+// block), in order, one at a time (eachMatch's way), without those in a comment. The block is read where it is: a copy
+// without its comments could be as big as the file (c2c). The word is found first and its value read only when it isn't
+// in a comment, so a file of comments that name a setting is read in step with its size.
+func eachNginxSetting(set nginxSetting, block string, f func(m []int) bool) {
+	last := strings.LastIndexByte(block, ';') // every setting ends in one: none starts past it
+	from, to := 0, 0                          // the comment last found, up to its line's end
+	for pos := 0; pos <= last; {
+		k := strings.Index(block[pos:], set.word)
+		if k < 0 || pos+k > last {
+			return
+		}
+		word := pos + k
+		pos = word + len(set.word)
+		if word > 0 && strings.IndexByte(" \t\n\r\f{;", block[word-1]) < 0 {
+			continue // the end of another word
+		}
+		for to <= word {
+			k := strings.IndexByte(block[to:], '#')
+			if k < 0 {
+				from, to = len(block)+1, len(block)+1 // no more comments
+				break
+			}
+			from = to + k
+			if to = len(block); strings.IndexByte(block[from:], '\n') >= 0 {
+				to = from + strings.IndexByte(block[from:], '\n')
+			}
+		}
+		if word >= from {
+			pos = to
+			continue
+		}
+		m := set.value.FindStringSubmatchIndex(block[pos:])
+		if m == nil {
+			continue
+		}
+		for i := range m {
+			m[i] += pos
+		}
+		if !f(m) {
+			return
+		}
+		pos = m[1]
+	}
+}
+
+// nginxWords are the words of a setting's value, which may go on over several lines, without their comments.
+func nginxWords(value string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range strings.Lines(value) {
+			for w := range strings.FieldsSeq(stripComment(line)) {
+				if !yield(w) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // stripComment cuts a "#" comment off a line.
@@ -804,8 +899,9 @@ func caddyPairs(text string, c *pairCollector) {
 	}
 	// Second pass: the site blocks.
 	type scope struct {
-		depth int
-		names []string
+		depth    int
+		names    []string
+		fromPath bool // inside a block for one path of the site (handle_path /sonarr/* {)
 	}
 	var scopes []scope
 	inProxy := -1  // depth of an open reverse_proxy { block
@@ -815,14 +911,18 @@ func caddyPairs(text string, c *pairCollector) {
 		hs, ok := matchers[block][tok]
 		return hs, ok && len(hs) > 0
 	}
-	proxyLine := func(fields []string, names []string, depth, block int) {
+	proxyFromPath := false // the open reverse_proxy block is for one path
+	proxyLine := func(fields []string, names []string, depth, block int, fromPath bool) {
 		args := fields[1:]
 		if len(args) > 0 && strings.HasPrefix(args[0], "@") {
 			if hs, ok := matcherNames(block, args[0]); ok {
 				names = hs
 			}
 			args = args[1:]
+		} else if len(args) > 0 && ownPath(args[0]) {
+			fromPath, args = true, args[1:] // reverse_proxy /sonarr/* 192.0.2.5:8989
 		}
+		proxyFromPath = fromPath
 		var ups []FileAddress
 		for _, f := range args {
 			if f == "{" {
@@ -831,21 +931,21 @@ func caddyPairs(text string, c *pairCollector) {
 			}
 			ups = upstreamInto(c, ups, f)
 		}
-		c.add(names, ups)
+		c.addFrom(names, ups, fromPath)
 	}
 	toLine := func(fields []string, names []string) {
 		var ups []FileAddress
 		for _, f := range fields[1:] {
 			ups = upstreamInto(c, ups, f)
 		}
-		c.add(names, ups)
+		c.addFrom(names, ups, proxyFromPath)
 	}
 	for ln := range caddyLines(text) {
 		if ln.depth == 0 {
 			scopes, inProxy = nil, -1
 			head := strings.TrimSpace(strings.TrimSuffix(ln.text, "{"))
 			if strings.HasSuffix(ln.text, "{") && strings.Count(ln.text, "{") == 1 && head != "" && !strings.HasPrefix(head, "(") {
-				scopes = []scope{{1, siteNames(head, c)}}
+				scopes = []scope{{1, siteNames(head, c), false}}
 			}
 			continue
 		}
@@ -858,14 +958,14 @@ func caddyPairs(text string, c *pairCollector) {
 		if inProxy > ln.depth {
 			inProxy = -1
 		}
-		names := scopes[len(scopes)-1].names
+		names, fromPath := scopes[len(scopes)-1].names, scopes[len(scopes)-1].fromPath
 		fields, more := fieldsUpTo(ln.text, maxLineFields)
 		if w := fields[0]; w == "reverse_proxy" || w == "to" && inProxy == ln.depth || w == "import" {
 			c.offeredOver += more // addresses past the most HOPS reads for one site: counted
 		}
 		switch {
 		case fields[0] == "reverse_proxy":
-			proxyLine(fields, names, ln.depth, ln.block)
+			proxyLine(fields, names, ln.depth, ln.block, fromPath)
 		case fields[0] == "to" && inProxy == ln.depth:
 			toLine(fields, names)
 		case fields[0] == "import" && len(fields) >= 2:
@@ -904,7 +1004,7 @@ func caddyPairs(text string, c *pairCollector) {
 				switch {
 				case f[0] == "reverse_proxy":
 					inProxy = -1
-					proxyLine(f, names, sl.depth, ln.block)
+					proxyLine(f, names, sl.depth, ln.block, fromPath)
 					if inProxy >= 0 {
 						snipProxy, inProxy = sl.depth+1, -1
 					}
@@ -915,11 +1015,19 @@ func caddyPairs(text string, c *pairCollector) {
 		case strings.HasSuffix(ln.text, "{") && len(fields) >= 3 && strings.HasPrefix(fields[1], "@"):
 			// handle @nas {, handle_path @nas {, route @nas {: inside, the matcher's names.
 			if hs, ok := matcherNames(ln.block, fields[1]); ok {
-				scopes = append(scopes, scope{ln.depth + 1, hs})
+				scopes = append(scopes, scope{ln.depth + 1, hs, fromPath})
 			}
+		case strings.HasSuffix(ln.text, "{") && len(fields) >= 3 && ownPath(fields[1]):
+			// handle_path /sonarr/* {, handle /sonarr* {, route /sonarr/* {: inside, one path of the site.
+			scopes = append(scopes, scope{ln.depth + 1, names, true})
 		}
 	}
 }
+
+// ownPathRe: a path that is one part of a site ("/sonarr", "/sonarr/*", nginx's "^/sonarr"), not all of it ("/", "/*").
+var ownPathRe = regexp.MustCompile(`^\^?/[A-Za-z0-9_.-]`)
+
+func ownPath(p string) bool { return ownPathRe.MatchString(p) }
 
 // firstWord is the first word of a trimmed line.
 func firstWord(l string) string {
@@ -935,7 +1043,8 @@ func firstWord(l string) string {
 func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
 	u, ok := parseUpstream(f)
 	switch {
-	case !ok: // left out
+	case !ok:
+		c.notHost(f, false) // left out
 	case len(ups) >= maxProxyPerBlock:
 		c.offeredOver++
 	default:
@@ -945,13 +1054,13 @@ func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
 }
 
 var (
-	nginxServerNameRe = regexp.MustCompile(`(?:^|[\s{;])server_name\s+([^;]+);`)
-	nginxListenRe     = regexp.MustCompile(`(?:^|[\s{;])listen\s+([^;]+);`)
-	nginxProxyPassRe  = regexp.MustCompile(`(?:^|[\s{;])proxy_pass\s+([^;\s]+)\s*;`)
-	nginxUpstreamRe   = regexp.MustCompile(`(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{`)
-	nginxUpServerRe   = regexp.MustCompile(`^\s*server\s+([^;\s]+)`)
-	// nginxSetRe: "set $upstream_app 192.0.2.5;" (SWAG) or "set $server "192.0.2.5";" (Nginx Proxy Manager).
-	nginxSetRe = regexp.MustCompile(`(?:^|[\s{;])set\s+\$([A-Za-z0-9_]+)\s+("[^"]*"|'[^']*'|[^;\s]+)\s*;`)
+	nginxServerName = nginxSetting{"server_name", regexp.MustCompile(`^\s+([^;]+);`)}
+	nginxListen     = nginxSetting{"listen", regexp.MustCompile(`^\s+([^;]+);`)}
+	nginxProxyPass  = nginxSetting{"proxy_pass", regexp.MustCompile(`^\s+([^;\s]+)\s*;`)}
+	nginxUpstreamRe = regexp.MustCompile(`(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{`)
+	nginxUpServerRe = regexp.MustCompile(`^\s*server\s+([^;\s]+)`)
+	// nginxSet: "set $upstream_app 192.0.2.5;" (SWAG) or "set $server "192.0.2.5";" (Nginx Proxy Manager).
+	nginxSet   = nginxSetting{"set", regexp.MustCompile(`^\s+\$([A-Za-z0-9_]+)\s+("[^"]*"|'[^']*'|[^;\s]+)\s*;`)}
 	nginxVarRe = regexp.MustCompile(`\$\{?([A-Za-z0-9_]+)\}?`)
 )
 
@@ -1065,12 +1174,41 @@ func isWordByte(c byte) bool {
 	return c == '_' || c == '-' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
+// nginxOwnPath tells, for places in a server block given in order, whether each is inside a location block for one path of
+// the site ("location /sonarr {").
+func nginxOwnPath(block string) func(at int) bool {
+	i, depth, open := 0, 0, -1 // open: the depth of the path's block being read, -1 outside one
+	return func(at int) bool {
+		for ; i < at; i++ {
+			switch block[i] {
+			case '#':
+				if nl := strings.IndexByte(block[i:], '\n'); nl >= 0 {
+					i += nl
+				}
+			case '{':
+				if open < 0 && isLocationOpen(block, i) {
+					f := strings.Fields(block[strings.LastIndexByte(block[:i], '\n')+1 : i])
+					if ownPath(f[len(f)-1]) {
+						open = depth
+					}
+				}
+				depth++
+			case '}':
+				if depth--; depth == open {
+					open = -1
+				}
+			}
+		}
+		return open >= 0
+	}
+}
+
 // nginxOwnSites: the names of a server block that serves its site itself (no proxy_pass), each put together with
 // every port it listens on that isn't the usual one (80, or 443 with ssl), with https when that port has ssl.
 func nginxOwnSites(block string, c *pairCollector) {
 	var ports []FileAddress
-	eachMatch(nginxListenRe, block, atNginxWordStart, func(m []int) bool {
-		f := strings.Fields(block[m[2]:m[3]])
+	eachNginxSetting(nginxListen, block, func(m []int) bool {
+		f := slices.Collect(nginxWords(block[m[2]:m[3]]))
 		if len(f) == 0 || len(ports) >= maxProxyPerBlock {
 			return true
 		}
@@ -1099,8 +1237,8 @@ func nginxOwnSites(block string, c *pairCollector) {
 		return
 	}
 	n := 0
-	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
-		for name := range strings.FieldsSeq(block[m[2]:m[3]]) {
+	eachNginxSetting(nginxServerName, block, func(m []int) bool {
+		for name := range nginxWords(block[m[2]:m[3]]) {
 			name = strings.TrimSuffix(strings.ToLower(name), ".")
 			if n >= maxProxyPerBlock || !validFileHost(name) {
 				continue // a pattern (*.example.com, ~regex), "_", or past the most HOPS reads for one site
@@ -1146,17 +1284,22 @@ func nginxTarget(target string, vars map[string]string) (string, bool) {
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairCollector) {
 	// At most maxProxyPerBlock targets, "set" values and names in one block (c2c): more targets and names are
 	// counted; a "set" past them stays unread, as a long one does (a target using it can't be read).
-	var targets []string
-	eachMatch(nginxProxyPassRe, block, atNginxWordStart, func(m []int) bool {
+	type target struct {
+		to       string
+		fromPath bool // from one path of the site only (nginxOwnPath)
+	}
+	var targets []target
+	inOwnPath := nginxOwnPath(block)
+	eachNginxSetting(nginxProxyPass, block, func(m []int) bool {
 		if len(targets) >= maxProxyPerBlock {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		} else {
-			targets = append(targets, block[m[2]:m[3]])
+			targets = append(targets, target{block[m[2]:m[3]], inOwnPath(m[2])})
 		}
 		return true
 	})
 	vars := map[string]string{}
-	eachMatch(nginxSetRe, block, atNginxWordStart, func(m []int) bool {
+	eachNginxSetting(nginxSet, block, func(m []int) bool {
 		if v := strings.Trim(block[m[4]:m[5]], `"'`); len(v) <= maxNginxSetBytes {
 			name := block[m[2]:m[3]]
 			if _, ok := vars[name]; ok || len(vars) < maxProxyPerBlock {
@@ -1171,8 +1314,8 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	_, s := vars["server"]
 	_, p := vars["port"]
 	_, f := vars["forward_scheme"]
-	if s && p && f && !slices.Contains(targets, nginxNPMPass) {
-		targets = append(targets, nginxNPMPass)
+	if s && p && f && !slices.Contains(targets, target{to: nginxNPMPass}) {
+		targets = append(targets, target{to: nginxNPMPass})
 	}
 	if len(targets) == 0 {
 		// A block that forwards nowhere has nothing to pair. When it serves its site itself on a port of its own
@@ -1181,8 +1324,8 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return
 	}
 	var names []string
-	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
-		for n := range strings.FieldsSeq(block[m[2]:m[3]]) {
+	eachNginxSetting(nginxServerName, block, func(m []int) bool {
+		for n := range nginxWords(block[m[2]:m[3]]) {
 			if len(names) >= maxProxyPerBlock {
 				c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 			} else {
@@ -1191,8 +1334,12 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		return true
 	})
-	var ups []FileAddress
-	for _, raw := range targets {
+	var mainUps, pathUps []FileAddress
+	for _, t := range targets {
+		raw, ups := t.to, &mainUps
+		if t.fromPath {
+			ups = &pathUps
+		}
 		if strings.Contains(raw, "$") {
 			// Each "$" value can add up to maxNginxSetBytes: past the file's
 			// budget, the target is counted and not built (I2).
@@ -1205,32 +1352,43 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		if !ok {
 			continue // its address is a value HOPS can't read: the names are counted (noAddress)
 		}
-		if rest, ok := strings.CutPrefix(target, "http://"); ok {
-			name := rest
+		if scheme, name, ok := strings.Cut(target, "://"); ok && (scheme == "http" || scheme == "https") {
 			if k := strings.IndexAny(name, "/:"); k >= 0 {
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
-				k := min(len(us), max(0, maxProxyPerBlock-len(ups)))
+				c.notHost(target, true)
+				k := min(len(us), max(0, maxProxyPerBlock-len(*ups)))
 				c.offeredOver += len(us) - k // past the most HOPS reads for one site: counted
-				ups = append(ups, us[:k]...)
+				for _, u := range us[:k] {
+					if scheme == "https" {
+						u.Scheme = scheme // the block's servers are written without one
+					}
+					*ups = append(*ups, u)
+				}
 				continue
 			}
 		}
 		u, ok := parseUpstream(target)
 		if !ok {
-			continue // a container name ("http://sonarr:8989"): the names are counted (noAddress)
+			// A container name ("http://sonarr:8989"): the names are counted (noAddress). A block with no site's
+			// name ("_", localhost) has none to count: its address stays and is checked.
+			if len(c.siteNamesOf(names).names) > 0 {
+				c.notHost(target, false)
+			}
+			continue
 		}
 		if target != raw && !loopbackHost(u.Host) {
 			c.assemble(u)
 		}
-		if len(ups) < maxProxyPerBlock {
-			ups = append(ups, u)
+		if len(*ups) < maxProxyPerBlock {
+			*ups = append(*ups, u)
 		} else {
 			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		}
 	}
-	c.add(names, ups)
+	c.addFrom(names, pathUps, true)
+	c.add(names, mainUps)
 }
 
 var (
@@ -1308,6 +1466,8 @@ func traefikPairs(text string, c *pairCollector) {
 						} else if len(serviceURLs[name]) < maxProxyPerBlock {
 							serviceURLs[name] = append(serviceURLs[name], u)
 						}
+					} else {
+						c.notHost(value, false)
 					}
 				}
 				return
@@ -1550,6 +1710,8 @@ type jsonDoc struct {
 	// refused: valid JSON built to use up memory, in plain words; nothing of
 	// the file is read then.
 	refused string
+	// valid: the text is valid JSON, whether or not a reader needs it decoded.
+	valid bool
 }
 
 // readJSONDoc reads text as JSON when it is shaped like it (an object
@@ -1574,7 +1736,7 @@ func readJSONDoc(text string) jsonDoc {
 		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
 	}
 	if !caddy && !npm {
-		return jsonDoc{}
+		return jsonDoc{valid: true}
 	}
 	if why := jsonTooBig(b); why != "" {
 		return jsonDoc{refused: why}

@@ -3,6 +3,8 @@ package api
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // A Discovery row's tile is checked on its own, by the checks a normal tile save runs (rowTileProblems), when the row
@@ -17,7 +19,7 @@ func rowTileRefusal(name, address, problem string) *apiError {
 // rowRefusal is the 400 for a row whose settings are refused, named by its name and address, ending with hint
 // (rowAddHint at Add, rowSaveHint at Save in Edit…, "" when problem says what to do).
 func rowRefusal(name, address, problem, hint string) *apiError {
-	where := fmt.Sprintf("%q", name)
+	where := plainerr.Quoted(name)
 	if address != "" {
 		where += " at " + address
 	}

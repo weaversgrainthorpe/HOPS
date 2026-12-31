@@ -61,3 +61,24 @@ func withPortsOnly(dets []Detector, allowed []int) []Detector {
 	}
 	return out
 }
+
+// Task 9.13, A13-08: a Thorough scan tries every port a Light one does, and more, whatever detectors are on: a port only
+// a switched-off detector names (Syncthing's 8384) is still tried. No port is there twice.
+func TestThoroughTriesEveryPortLightDoes(t *testing.T) {
+	light, full := portsForIntensity(IntensityLight), portsForIntensity(IntensityFull)
+	for _, p := range light {
+		if !slices.Contains(full, p) {
+			t.Errorf("port %d is tried by a Light scan and not by a Thorough one", p)
+		}
+	}
+	if len(full) <= len(light) {
+		t.Errorf("Thorough tries %d ports, Light %d", len(full), len(light))
+	}
+	seen := map[int]bool{}
+	for _, p := range full {
+		if seen[p] {
+			t.Errorf("port %d is in the list twice", p)
+		}
+		seen[p] = true
+	}
+}

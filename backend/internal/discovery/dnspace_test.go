@@ -2,10 +2,10 @@ package discovery
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -101,20 +101,14 @@ func TestFileLookupsPacedByQuestion(t *testing.T) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	const names = 12 // 24 questions: more than one second's worth
-	var addrs []FileAddress
-	for i := range names {
-		addrs = append(addrs, FileAddress{Host: fmt.Sprintf("n%d.example.com", i)})
-	}
-	res := KeepHome(context.Background(), addrs, func(ctx context.Context, n string) ([]net.IP, error) {
-		got, err := fileResolve(ctx, n)
-		var ips []net.IP
-		for _, a := range got {
-			ips = append(ips, net.IP(a.AsSlice()))
+	var kept atomic.Int32
+	lookUpNames(context.Background(), manyNames(names), func(ctx context.Context, n string) {
+		if got, err := fileResolve(ctx, n); err == nil && len(got) == 1 {
+			kept.Add(1)
 		}
-		return ips, err
 	})
-	if len(res.Kept) != names {
-		t.Fatalf("kept %d of %d (an IPv4 answer must keep a name even when its IPv6 question finds nothing)", len(res.Kept), names)
+	if kept.Load() != names {
+		t.Fatalf("%d of %d have an address (an IPv4 answer must keep a name even when its IPv6 question finds nothing)", kept.Load(), names)
 	}
 	if kinds["ip4"] != names || kinds["ip6"] != names {
 		t.Fatalf("questions %v, want %d IPv4 and %d IPv6", kinds, names, names)

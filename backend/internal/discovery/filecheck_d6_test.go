@@ -171,3 +171,23 @@ func TestFileCheckCopiesGoWhereTheirFirstWent(t *testing.T) {
 	}
 	addsUp(t, n.Summary)
 }
+
+// Task 9.12, A12-6: a file with an address once and another spelling of it twice: all 3 are one address, so the second
+// time of the other spelling is listed with the result too, never as not checked.
+func TestFileCheckCopyOfAnotherSpellingGoesWithTheFirst(t *testing.T) {
+	page := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<title>Wiki</title>") }))
+	first := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: page, Path: "/app"}
+	again := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: page, Path: "/app/"}
+	o, _ := newLimitsOrchestrator(t)
+	_, _, _, rows := submitPlanAndWait(t, o, &FilePlan{Addresses: []FileAddress{first, again}, Copies: []int{0, 1}})
+	n := notesOf(t, o)
+	if len(rows) != 1 || n.Summary.SamePage != 2 || n.Summary.NotChecked != 0 {
+		t.Errorf("%d results, summary %+v, want 1 result and 2 copies of it; not checked: %+v", len(rows), n.Summary, n.Groups[FileGroupNotChecked])
+	}
+	for _, e := range n.Groups[FileGroupSamePage] {
+		if e.Address != FileAddressText(again) || e.Reason != scanfacts.FileCopy {
+			t.Errorf("listed %+v, want the other spelling as a copy", e)
+		}
+	}
+	addsUp(t, n.Summary)
+}

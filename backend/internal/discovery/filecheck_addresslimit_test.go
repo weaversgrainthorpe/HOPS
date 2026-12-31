@@ -62,7 +62,7 @@ func TestFileCheckOpensAtMostTheAddressLimit(t *testing.T) {
 	addsUp(t, s)
 }
 
-// The limit is for the whole file: the second pass (addresses whose names gave no site) opens only what the
+// The limit is for the whole file: the second pass (addresses that their names don't open) opens only what the
 // first left.
 func TestFileCheckAddressLimitCoversBothPasses(t *testing.T) {
 	withAddressLimit(t, 1)
