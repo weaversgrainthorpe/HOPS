@@ -1496,12 +1496,63 @@ func TestExistingServiceGroup(t *testing.T) {
 	if _, err := Install(Options{Version: "3.2.1"}, f); err != nil {
 		t.Fatal(err)
 	}
-	if rec, _ := readRecord(f.Local("/etc/hops-helper/install.json")); !rec.CreatedGroup {
+	if rec, _, err := readRecord(f.Local("/etc/hops-helper/install.json")); err != nil || !rec.CreatedGroup {
 		t.Errorf("record %+v", rec)
 	}
 	Uninstall(f)
 	if !f.groupGone {
 		t.Error("the install's group was kept")
+	}
+}
+
+// A damaged install record: uninstall can't tell whether the group is the
+// install's, so it keeps it, says so and gives the line that removes it. An
+// update in between doesn't hide that. With no such group there is nothing
+// to say.
+func TestUninstallWithADamagedRecordNamesTheGroup(t *testing.T) {
+	for goos, line := range map[string]string{"linux": "sudo groupdel hops-helper", "darwin": "sudo dseditgroup -o delete hops-helper", "windows": ""} {
+		for _, what := range []string{"uninstall", "update first", "no group"} {
+			f := box(t, goos)
+			if _, err := Install(firstLine(), f); err != nil {
+				t.Fatal(err)
+			}
+			dir := "/etc/hops-helper/"
+			if goos == "windows" {
+				dir = `C:\ProgramData\HOPS helper\`
+			}
+			os.WriteFile(f.Local(dir+"install.json"), []byte(`{"createdGr`), 0o600)
+			if what == "update first" {
+				if _, err := Install(Options{Version: "3.2.1"}, f); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.groupExists = goos != "windows" && what != "no group"
+			_, err := Uninstall(f)
+			if !f.groupExists {
+				if err != nil {
+					t.Errorf("%s, %s: err %v", goos, what, err)
+				}
+				continue
+			}
+			want := UninstallFailedText + "removing the hops-helper group: it may still be here, as the record of whether the install made it couldn't be read. " +
+				"If you didn't make that group yourself, type this line to remove it:\n  " + line + "\n"
+			if err == nil || !strings.HasPrefix(err.Error(), want) || f.groupGone {
+				t.Errorf("%s, %s: group removed %v, err %v", goos, what, f.groupGone, err)
+			}
+		}
+	}
+}
+
+// A record an earlier helper wrote says more than is used now: it is read
+// all the same.
+func TestOlderRecordIsRead(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f.Local("/etc/hops-helper/install.json"), []byte(`{"createdGroup":true,"createdState":true}`), 0o600)
+	if _, err := Uninstall(f); err != nil || !f.groupGone {
+		t.Errorf("group removed %v, err %v", f.groupGone, err)
 	}
 }
 

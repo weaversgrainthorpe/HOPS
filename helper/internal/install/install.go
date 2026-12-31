@@ -317,19 +317,21 @@ const ServiceGroupName = "hops-helper"
 // the install made, so uninstall removes exactly that.
 type installRecord struct {
 	CreatedGroup bool `json:"createdGroup"`
-	CreatedState bool `json:"createdState"`
 }
 
 const installRecordFile = "install.json"
 
-func readRecord(file string) (installRecord, []byte) {
-	var r installRecord
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return r, nil
+// readRecord reads the record at file, and gives its bytes. One that isn't
+// there says that nothing was made; one that can't be read is an error.
+func readRecord(file string) (r installRecord, raw []byte, err error) {
+	raw, err = os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return r, nil, nil
 	}
-	json.Unmarshal(b, &r)
-	return r, b
+	if err == nil {
+		err = json.Unmarshal(raw, &r)
+	}
+	return r, raw, err
 }
 
 // layout is where the helper's files go on goos.
@@ -631,8 +633,9 @@ func install(o Options, sys Sys) (Result, error) {
 	// members, isn't taken over.
 	var rec installRecord
 	var recRaw []byte
+	var recErr error
 	if hadSettingsDir {
-		rec, recRaw = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
+		rec, recRaw, recErr = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
 	}
 	groupExists := false
 	if goos != "windows" {
@@ -736,7 +739,7 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
+		rec: rec, recRaw: recRaw, recBad: recErr != nil, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
 		left := ""
@@ -934,6 +937,7 @@ type installer struct {
 
 	rec         installRecord // what earlier installs made
 	recRaw      []byte        // the record file as it was (nil: none)
+	recBad      bool          // it couldn't be read: it is left, so Uninstall says so
 	groupExists bool
 	hadState    bool
 	hadBinDir   bool // macOS: the program's folder was there
@@ -1002,14 +1006,14 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	// What the install made, recorded at once so uninstall (or a later
 	// failure) removes exactly that.
-	rec := installRecord{CreatedGroup: in.rec.CreatedGroup || in.madeGroup,
-		CreatedState: in.rec.CreatedState || !in.hadState}
-	if b, err := json.Marshal(rec); err != nil {
-		return err
-	} else if err := writeFileAtomic(in.local(joinPath(in.goos, in.lay.SettingsDir, installRecordFile)), b, 0o600); err != nil {
-		return fmt.Errorf("recording what the install made: %w", err)
+	if !in.recBad {
+		if b, err := json.Marshal(installRecord{CreatedGroup: in.rec.CreatedGroup || in.madeGroup}); err != nil {
+			return err
+		} else if err := writeFileAtomic(in.local(joinPath(in.goos, in.lay.SettingsDir, installRecordFile)), b, 0o600); err != nil {
+			return fmt.Errorf("recording what the install made: %w", err)
+		}
+		in.wroteRecord = true
 	}
-	in.wroteRecord = true
 
 	madeState, err := in.sys.PrepareState(in.lay.StateDir, in.acct)
 	in.madeState = madeState
@@ -1364,6 +1368,7 @@ func Uninstall(sys Sys) (Result, error) {
 		return res, nil
 	}
 	var rec installRecord
+	var recErr error
 	var prev settings.Settings
 	notAsked := "its settings weren't there" // why HOPS can't be asked, when it can't
 	switch {
@@ -1387,7 +1392,7 @@ func Uninstall(sys Sys) (Result, error) {
 		default:
 			notAsked = "it had no link to HOPS in its settings"
 		}
-		rec, _ = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
+		rec, _, recErr = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
 		if rerr := removeFolder(goos, sys, lay.SettingsDir); rerr != nil {
 			errs = append(errs, fmt.Errorf("removing the settings folder %s: %w", lay.SettingsDir, rerr))
 		}
@@ -1402,6 +1407,11 @@ func Uninstall(sys Sys) (Result, error) {
 	if rec.CreatedGroup {
 		if err := sys.RemoveServiceGroup(); err != nil {
 			errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
+		}
+	} else if recErr != nil && goos != "windows" {
+		if _, _, exists, err := sys.ServiceGroup(); exists || err != nil {
+			errs = append(errs, fmt.Errorf("removing the %s group: it may still be here, as the record of whether the install made it couldn't be read. "+
+				"If you didn't make that group yourself, type this line to remove it:\n  %s", ServiceGroupName, removeGroupLine(goos)))
 		}
 	}
 	// install.sh's root folder for checking downloads (root's; a link in
