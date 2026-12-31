@@ -57,6 +57,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/words"
 )
 
 // Options are the install line's: HOPS's address for helpers and the
@@ -461,7 +462,7 @@ func installAccount(o Options, sys Sys) (Account, error) {
 	}
 	a, err := sys.LookupAccount(name)
 	if err != nil {
-		return Account{}, fmt.Errorf("%sthe account %q: %w", installFailedText, name, err)
+		return Account{}, fmt.Errorf("%sthe account %s: %w", installFailedText, words.Quoted(name), err)
 	}
 	return a, nil
 }
@@ -613,7 +614,7 @@ func install(o Options, sys Sys) (Result, error) {
 			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed.", installFailedText, folder)
 	}
 	if !absPath(goos, folder) {
-		return res, fmt.Errorf("%sthe %s %q must be a full path.", installFailedText, what, folder)
+		return res, fmt.Errorf("%sthe %s %s must be a full path.", installFailedText, what, words.Quoted(folder))
 	}
 	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary), lay.Stage} {
 		if own != "" && settings.PathWithin(goos, folder, own) {

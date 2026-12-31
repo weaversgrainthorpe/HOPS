@@ -32,6 +32,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/words"
 )
 
 // Run statuses (end.status), as in the Fixed decisions.
@@ -287,7 +288,7 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 			ru.startDetail = actions.OSErrText(err)
 			return fail(StatusCouldNotStart, actions.FolderUnreadableWords(folder, r.goos, err))
 		}
-		return fail(StatusMissingAction, fmt.Sprintf("That computer's HOPS actions folder has no script called %q.", a.Name))
+		return fail(StatusMissingAction, "That computer's HOPS actions folder has no script called "+words.Quoted(a.Name)+".")
 	}
 	path := filepath.Join(folder, a.File)
 	info, err := os.Stat(path)
