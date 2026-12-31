@@ -2209,6 +2209,12 @@
   .folder.tile-face.tabbed:focus-visible {
     outline: none;
   }
+  /* Rounded has no shape ring: the same two tones round its box, as round a tile (Entry). */
+  .folder.tile-face:not(.tabbed):focus-visible {
+    outline: 2px solid var(--ring-over);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 5px var(--ring-under);
+  }
   /* The tab: the tab allowance high, at its rect (geometry.folderTabRect); the name is real text. */
   .shape-tab {
     position: absolute;

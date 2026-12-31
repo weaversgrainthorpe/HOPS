@@ -185,17 +185,23 @@
     pointer-events: none;
     box-sizing: border-box;
   }
+  /* These lie on the dashboard's dark layer, or on a folder in the theme's colours: each has two tones (the accent
+     and the text colour on it, as a ticked tile's edge; the text colour and the page's), so one shows on both. */
   .target {
     border: 2px solid var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--on-accent);
     background: color-mix(in srgb, var(--accent-solid) 18%, transparent);
     border-radius: 0.75rem;
   }
   .target.max-preview {
     border-style: dashed;
+    box-shadow: none; /* always on its folder's own surface */
     background: color-mix(in srgb, var(--accent-solid) 8%, transparent);
   }
   .push {
-    border: 2px dashed var(--text-secondary);
+    border: 2px solid var(--bg-primary);
+    outline: 2px dashed var(--text-secondary);
+    outline-offset: -2px;
     border-radius: 0.75rem;
   }
   .ghost {
@@ -332,6 +338,7 @@
   }
   .marker {
     background: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--on-accent);
     border-radius: 2px;
   }
   .reason {

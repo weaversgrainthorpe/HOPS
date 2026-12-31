@@ -94,6 +94,11 @@
   --color-accent-indigo: #6366f1;
   --color-accent-violet: #8b5cf6;
 
+  /* The focus ring on a dashboard (tiles, tabs, closed folders): white between two black edges, the same in every
+     theme, so one of them is at least 3:1 against the dashboard's dark layer, a folder, a picture or the page. */
+  --ring-under: #000000;
+  --ring-over: #ffffff;
+
   /* Z-index layers */
   --z-navbar: 100;
   --z-dropdown: 200;

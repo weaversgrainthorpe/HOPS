@@ -1333,6 +1333,19 @@
       0 0 12px color-mix(in srgb, var(--accent-solid) 55%, transparent);
   }
 
+  /* The keyboard focus ring, in the two tones of a tile's (app.css --ring-*): within the 4px the scrolling
+     tab row leaves above a tab. */
+  .tab:focus-visible,
+  .tab.active:focus-visible {
+    outline: 2px solid var(--ring-over);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px var(--ring-under);
+  }
+  .tab.colour-unreadable:focus-visible,
+  .tab.active.colour-unreadable:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-error), 0 0 0 4px var(--ring-under);
+  }
+
   .tab-colour-note {
     margin: 0.5rem 0 0;
     font-size: var(--font-small);

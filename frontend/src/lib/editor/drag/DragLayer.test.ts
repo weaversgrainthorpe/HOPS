@@ -168,3 +168,57 @@ describe('DragLayer: its marks in every preset, light and dark', () => {
     for (const { name, t } of themes) expect(ratio(t[colour] ?? '#ffffff', t[fill]), name).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+// F2, F3: the focus ring round a tile, a closed folder and a tab, and the outlines that show where a dragged tile lands
+// and what it pushes, stand out 3 to 1 (R10) from what is behind them in all 16 presets. They lie on the dashboard's
+// own layer, which is dark in light themes too, on a folder, or on the tab bar (the page's colour once it sticks).
+const read = (path: string) => readFileSync(resolve(process.cwd(), 'src', path), 'utf8');
+const css = (path: string) => read(path).replace(/^[\s\S]*<style>/, '').replace(/\/\*[\s\S]*?\*\//g, '');
+/** The last block of the rule whose selector list has `selector`. */
+function block(path: string, selector: string): string {
+  const rules = css(path).split('}').map((r) => r.split('{'));
+  const own = rules.filter(([s]) => s.split(',').some((x) => x.trim() === selector));
+  expect(own.length, `${selector} in ${path}`).toBeGreaterThan(0);
+  return own.at(-1)![1];
+}
+const root = Object.fromEntries([...read('app.css').matchAll(/^\s*(--ring-[a-z]+):\s*(#[0-9a-f]{6});/gm)].map((m) => [m[1], m[2]]));
+/** The colours a rule draws with: its fill, borders, outlines and shadows. */
+const tones = (rule: string, t: Record<string, string>) =>
+  [...rule.matchAll(/(?:^|[\s;])(?:background|border|outline|box-shadow):[^;]*/g)]
+    .flatMap(([d]) => [...d.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => t[m[1]]))
+    .filter((c) => /^#[0-9a-f]{6}$/i.test(c ?? ''));
+
+const LAYER = '#0f172a'; // Dashboard .canvas-panel and .dashboard-header: rgba(15, 23, 42, …)
+const themes = THEME_PRESET_IDS.flatMap((id) => (['light', 'dark'] as const).map((mode) => {
+  const t = { ...root, ...themeTokens(id, mode)!, '--text-primary': TEXT_PRIMARY[mode] } as Record<string, string>;
+  return { name: `${id} ${mode}`, t, canvas: mixColours(t['--bg-primary'], LAYER, 0.7), bar: mixColours(t['--bg-primary'], LAYER, 0.8) };
+}));
+
+describe('marks on a dashboard, in all 16 presets', () => {
+  it('covers 16, and the layer is the one the dashboard draws', () => {
+    expect(themes).toHaveLength(16);
+    expect(block('lib/components/Dashboard.svelte', '.canvas-panel')).toContain('rgba(15, 23, 42, var(--overlay-opacity, 0.7))');
+    expect(block('lib/components/Dashboard.svelte', '.dashboard-header')).toContain('rgba(15, 23, 42, 0.8)');
+  });
+
+  it.each([
+    ["a tile's focus ring", 'lib/components/Entry.svelte', '.entry:focus-visible'],
+    ["a closed folder's focus ring", 'lib/components/layout/Folder.svelte', '.folder.tile-face:not(.tabbed):focus-visible'],
+    ["a tab's focus ring", 'lib/components/Dashboard.svelte', '.tab:focus-visible'],
+    ['where a dragged tile lands', 'lib/editor/drag/DragLayer.svelte', '.target'],
+    ['what it pushes', 'lib/editor/drag/DragLayer.svelte', '.push'],
+    ['the drop marker', 'lib/editor/drag/DragLayer.svelte', '.marker']
+  ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
+    const rule = block(path, selector);
+    for (const { name, t, canvas, bar } of themes)
+      for (const [where, under] of [['the canvas', canvas], ['a folder', t['--bg-secondary']], ['the tab bar', bar], ['the tab bar once it sticks', t['--bg-primary']]]) {
+        const best = Math.max(0, ...tones(rule, t).map((c) => contrastRatio(c, under)));
+        expect(best, `${name}, on ${where}`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  it("a shaped folder's own ring is in the same two colours", () => {
+    expect(block('lib/components/layout/FolderShape.svelte', '.ring-outer')).toContain('var(--ring-under)');
+    expect(block('lib/components/layout/FolderShape.svelte', '.ring-inner')).toContain('var(--ring-over)');
+  });
+});

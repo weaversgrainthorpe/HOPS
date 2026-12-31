@@ -254,10 +254,10 @@
     overflow: visible;
   }
   .ring-outer {
-    stroke: #000000;
+    stroke: var(--ring-under);
   }
   .ring-inner {
-    stroke: #ffffff;
+    stroke: var(--ring-over);
   }
   /* The focus outline follows the shape: the folder tile's keyboard focus shows the silhouette ring. */
   :global(:focus-visible) > .folder-shape > .ring-svg {

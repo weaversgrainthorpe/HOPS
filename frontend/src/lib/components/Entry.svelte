@@ -742,11 +742,12 @@
   }
 
   /* Keyboard focus ring — visible only for keyboard navigation (focus-visible),
-     not after a click. Two ring layers so it stands out on any background. */
-  .entry:focus-visible {
-    outline: 2px solid var(--accent-solid);
-    outline-offset: 3px;
-    box-shadow: 0 0 0 4px rgba(79, 140, 255, 0.15);
+     not after a click. Two tones (app.css --ring-*) so it stands out on any background. */
+  .entry:focus-visible,
+  .entry.selected:focus-visible {
+    outline: 2px solid var(--ring-over);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 5px var(--ring-under);
   }
 
   /* Note tiles: text-only, no hover lift (they don't open anything), and a
