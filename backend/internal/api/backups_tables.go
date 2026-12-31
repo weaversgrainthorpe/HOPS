@@ -653,6 +653,7 @@ func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
 		return
 	}
+	allowLongTransfer(w, info.Size()) // as a backup's own download
 	// Its picture's name, or its own: the one exception to the download namer (owner, 2026-12-10, review 3.6e-g H1,
 	// 3.6e-h J1), said safely for the header whatever its letters (mime.FormatMediaType quotes it, or encodes it as RFC
 	// 2231 asks).
