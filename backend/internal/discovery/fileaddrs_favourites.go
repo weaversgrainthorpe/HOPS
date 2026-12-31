@@ -71,7 +71,7 @@ func (r *favouriteReader) link(href, title string) {
 	case !ok:
 		r.other(title, scanfacts.FileFavouriteUnreadable, "")
 	case scheme == "http" || scheme == "https":
-		a, ok := parseFileURL(href)
+		a, ok := parseFileURL(withoutQuery(href))
 		if !ok {
 			r.other(title, scanfacts.FileFavouriteUnreadable, "")
 			return
@@ -90,6 +90,21 @@ func (r *favouriteReader) link(href, title string) {
 	default:
 		r.other(title, scanfacts.FileFavouriteOther, scheme+":")
 	}
+}
+
+// withoutQuery is a favourite's address up to its first "?" or "#", when an "@" past that is part of its page
+// ("https://mail.example.com/?authuser=me@example.com"): a browser writes every address with a "/" before them, and no
+// ":" stands before the "@", so none of it is a user name and password (signInEnds). Any other address is href itself.
+func withoutQuery(href string) string {
+	k, at := strings.IndexAny(href, "?#"), strings.LastIndexByte(href, '@')
+	if k < 0 || at < k {
+		return href
+	}
+	_, toAt, _ := strings.Cut(href[:at], "://")
+	if _, page := authorityOf(href[:k]); page == "" || strings.Contains(toAt, ":") {
+		return href
+	}
+	return href[:k]
 }
 
 // browserSchemes are the beginnings of a browser's own pages.
