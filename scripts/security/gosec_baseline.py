@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Compare gosec's JSON reports (one for each Go module) with the reviewed baseline (scripts/security/gosec-baseline.txt).
+"""Compare gosec's JSON reports (one for each build of each Go module) with the reviewed baseline
+(scripts/security/gosec-baseline.txt).
 
 Usage: gosec_baseline.py REPORT.json [REPORT.json ...] BASELINE.txt REPO_ROOT
-       gosec_baseline.py --draft REPORT.json REPO_ROOT   (prints baseline lines for the findings, reason "TODO")
+       gosec_baseline.py --draft REPORT.json [REPORT.json ...] REPO_ROOT   (prints baseline lines for the findings,
+                                                                            reason "TODO")
 
 Each finding is keyed by its rule, its file (relative to the repo) and two things that survive line moves: where it
 is (the func, or the var/const/type block, it sits in) and its line's code (spaces squeezed, a trailing // comment
-dropped). The baseline gives a count for each key and a reason.
+dropped). The baseline gives a count for each key and a reason. The builds of a module share most of its files: the
+same rule, file, line and column in several reports is one finding.
 
 Exit 0: every finding is in the baseline (stale entries, now gone, are listed: remove them).
 Exit 1: a finding is new (not in the baseline, or more of them than it counts).
 Exit 2: couldn't check: a report or the baseline can't be read, a baseline line is malformed or has no reason, or gosec
-couldn't read part of the code (a "Golang error": that code was not checked at all).
+couldn't read part of the code (a "Golang error": that code was not checked at all) or read no files. The report's name
+then says which build that is.
 Prints only repo-relative paths.
 """
 import collections
@@ -55,14 +59,18 @@ def rel(path, root):
 
 
 def read_report(path, root):
+    """The report's findings, {(rule, file, line, column): [its key, how many]}, and what gosec couldn't read."""
     with open(path, encoding='utf-8') as f:
         rep = json.load(f)
     errs = rep.get('Golang errors') or {}
     issues = rep.get('Issues')
     if issues is None:
         raise ValueError('the report has no list of findings')
+    unread = [f'{rel(k, root)}: {len(v)} error(s)' for k, v in sorted(errs.items())]
+    if not rep['Stats']['files']:
+        unread.append('it read no files')
     cache = {}
-    keys = collections.Counter()
+    found = {}
     for x in issues:
         file = x['file']
         if file not in cache:
@@ -70,8 +78,26 @@ def read_report(path, root):
                 cache[file] = f.read().split('\n')
         lines = cache[file]
         n = int(str(x['line']).split('-')[0])
-        keys[(x['rule_id'], rel(file, root), where(lines, n), code_of(lines, n))] += 1
-    return keys, {rel(k, root): len(v) for k, v in errs.items()}
+        key = (x['rule_id'], rel(file, root), where(lines, n), code_of(lines, n))
+        found.setdefault((x['rule_id'], file, x['line'], x['column']), [key, 0])[1] += 1
+    return found, unread
+
+
+def read_reports(paths, root):
+    """The findings of all the reports, as {key: how many}, and what gosec couldn't read, with the report's name."""
+    found, unread = {}, []
+    for path in paths:
+        try:
+            one, bad = read_report(path, root)
+        except (OSError, ValueError, KeyError) as e:
+            one, bad = {}, [f"its report can't be read, {type(e).__name__}"]
+        unread += [f'{b} ({os.path.basename(path)})' for b in bad]
+        for place, (key, n) in one.items():
+            found[place] = (key, max(n, found.get(place, (key, 0))[1]))
+    keys = collections.Counter()
+    for key, n in found.values():
+        keys[key] += n
+    return keys, unread
 
 
 def read_baseline(path):
@@ -97,24 +123,18 @@ def show(key):
 
 
 def main(argv):
-    if len(argv) == 3 and argv[0] == '--draft':
-        keys, _ = read_report(argv[1], argv[2])
+    if len(argv) >= 3 and argv[0] == '--draft':
+        keys, unread = read_reports(argv[1:-1], argv[-1])
         for k in sorted(keys):
             print('\t'.join(k) + f'\tx{keys[k]}\tTODO')
-        return 0
+        for u in unread:
+            print(f"gosec: couldn't read all of it: {u}", file=sys.stderr)
+        return 2 if unread else 0
     if len(argv) < 3 or argv[0].startswith('-'):
         print(__doc__, file=sys.stderr)
         return 2
     *reports, baseline, root = argv
-    found, errs = collections.Counter(), {}
-    try:
-        for report in reports:
-            keys, bad_files = read_report(report, root)
-            found += keys
-            errs.update(bad_files)
-    except (OSError, ValueError, KeyError) as e:
-        print(f"gosec: couldn't read a report ({type(e).__name__}); nothing was checked against the baseline.")
-        return 2
+    found, unread = read_reports(reports, root)
     try:
         base, _, bad = read_baseline(baseline)
     except OSError:
@@ -125,11 +145,11 @@ def main(argv):
         print(f"gosec: baseline lines {', '.join(map(str, bad))} aren't 'rule<TAB>file<TAB>where<TAB>code<TAB>xN<TAB>reason' "
               "(a reason of three words or more).")
         rc = 2
-    if errs:
+    if unread:
         print("gosec: couldn't read part of the code, so it was NOT checked (is gosec built with an older Go than "
               "backend/go.mod needs? Rebuild it with that Go):")
-        for f, n in sorted(errs.items()):
-            print(f'  {f}: {n} error(s)')
+        for u in unread:
+            print(f'  {u}')
         rc = 2
     new = [(k, found[k] - base.get(k, 0)) for k in sorted(found) if found[k] > base.get(k, 0)]
     stale = [(k, base[k] - found.get(k, 0)) for k in sorted(base) if base[k] > found.get(k, 0)]

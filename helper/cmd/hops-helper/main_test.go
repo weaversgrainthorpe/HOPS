@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"log"
@@ -288,6 +289,34 @@ func TestServiceStderr(t *testing.T) {
 	os.Stderr = old
 	if serviceStderr(p) {
 		t.Error("a terminal's standard error taken as the service's")
+	}
+}
+
+// stuckFile is a standard error that can be written to but not emptied.
+type stuckFile struct {
+	bytes.Buffer
+	truncErr, seekErr error
+}
+
+func (f *stuckFile) Truncate(int64) error           { return f.truncErr }
+func (f *stuckFile) Seek(int64, int) (int64, error) { return 0, f.seekErr }
+
+// It says that it was emptied only when it was; otherwise that it couldn't
+// be, and why.
+func TestEmptyStderrSaysWhenItCouldnt(t *testing.T) {
+	no := errors.New("operation not permitted")
+	for _, c := range []struct {
+		f    *stuckFile
+		want string
+	}{
+		{&stuckFile{}, ": emptied at 300 KB\n"},
+		{&stuckFile{truncErr: no}, ": this file is 300 KB and couldn't be emptied, so it keeps growing (operation not permitted). The HOPS helper tries again when it next starts.\n"},
+		{&stuckFile{seekErr: no}, ": this file is 300 KB and couldn't be emptied, so it keeps growing (operation not permitted). The HOPS helper tries again when it next starts.\n"},
+	} {
+		emptyStderr(c.f, 300<<10)
+		if got := c.f.String(); !strings.HasSuffix(got, c.want) || strings.Count(got, "\n") != 1 {
+			t.Errorf("wrote %q, want it to end %q", got, c.want)
+		}
 	}
 }
 

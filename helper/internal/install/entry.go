@@ -17,7 +17,7 @@ import (
 // leaves it empty. Anything else is the person's: it is kept, and the error
 // names it.
 func cleanInstallFolder(dir string) error {
-	removeTempCopies(dir)
+	stuck := removeTempCopies(dir)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -28,7 +28,20 @@ func cleanInstallFolder(dir string) error {
 	if len(entries) == 0 {
 		return os.Remove(dir)
 	}
-	return othersLeft(dir, entries, "")
+	return errors.Join(stuck, othersLeft(dir, entries, ""))
+}
+
+// removeIfEmpty removes dir unless something is in it, which is then kept
+// on purpose (it isn't the helper's). A folder that isn't there is done.
+func removeIfEmpty(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || len(entries) > 0 {
+		return err
+	}
+	return os.Remove(dir)
 }
 
 // othersLeft names what is in dir besides the file at except; nil if nothing.
@@ -47,14 +60,17 @@ func othersLeft(dir string, entries []os.DirEntry, except string) error {
 
 // removeTempCopies removes from dir .hops-helper-*.new (an install stopped
 // mid-copy) and .hops-helper-*.old (an uninstall this computer hasn't
-// restarted since).
-func removeTempCopies(dir string) {
+// restarted since). The error names each one it couldn't remove.
+func removeTempCopies(dir string) error {
+	var errs []error
 	for _, kind := range []string{"new", "old"} {
-		matches, _ := filepath.Glob(filepath.Join(dir, ".hops-helper-*."+kind))
+		matches, err := filepath.Glob(filepath.Join(dir, ".hops-helper-*."+kind))
+		errs = append(errs, err)
 		for _, m := range matches {
-			os.Remove(m)
+			errs = append(errs, os.Remove(m))
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // removeAtRestart has Windows delete the program at binary, which is running
@@ -66,7 +82,7 @@ func removeTempCopies(dir string) {
 // whatever else err says.
 func removeAtRestart(binary string, atRestart func(string) error) (goes bool, err error) {
 	dir := filepath.Dir(binary)
-	removeTempCopies(dir)
+	stuck := removeTempCopies(dir)
 	aside := filepath.Join(dir, fmt.Sprintf(".hops-helper-%d.old", os.Getpid()))
 	if err := os.Rename(binary, aside); err != nil {
 		return false, fmt.Errorf("removing %s: %w", binary, err)
@@ -76,7 +92,7 @@ func removeAtRestart(binary string, atRestart func(string) error) (goes bool, er
 	}
 	if entries, err := os.ReadDir(dir); err != nil {
 		return true, fmt.Errorf("removing %s: %w", dir, err)
-	} else if err := othersLeft(dir, entries, aside); err != nil {
+	} else if err := errors.Join(stuck, othersLeft(dir, entries, aside)); err != nil {
 		return true, fmt.Errorf("removing %s: %w", dir, err)
 	}
 	return true, nil

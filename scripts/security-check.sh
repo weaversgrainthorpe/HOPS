@@ -64,6 +64,8 @@ PATHSPEC=(':(exclude)tests/prerelease/hopsexport' ':(exclude)**/node_modules' ':
 # HOPS is 2 Go modules: HOPS itself (backend/) and the HOPS helper (helper/). Each Go step checks both, with a line
 # for each in the summary.
 GO_MODULES=(backend helper)
+# The systems both are made for (.github/workflows/release.yml, helper/scripts/build-release.sh).
+GO_SYSTEMS=(linux windows darwin)
 
 for m in "${GO_MODULES[@]}"; do
   echo "== go vet ($m)"
@@ -92,18 +94,24 @@ if need gosec "go install github.com/securego/gosec/v2/cmd/gosec@latest" gosec; 
   # Reviewed findings are in scripts/security/gosec-baseline.txt (rule, file, where, code, count, reason), or
   # excused at the line with `// #nosec Gxxx -- reason`. A finding in neither is NEW and fails this check; a
   # baseline entry no longer found is listed as stale (remove it). gosec's own output holds full paths, so it
-  # stays in the output folder; the comparison prints paths from the repo. The baseline is one list for both
-  # modules, so the 2 reports are compared with it together: a part that couldn't run fails, and nothing is compared.
-  reports=(); gosec_ran=1
+  # stays in the output folder; the comparison prints paths from the repo.
+  # gosec reads the files of one system's build at a time, so each module is read for every system HOPS and the
+  # helper are made for. The baseline is one list for them all, so the reports are compared with it together: a
+  # build that couldn't be read fails, and nothing is compared.
+  reports=(); gosec_ran=1; declare -A unread=()
   for m in "${GO_MODULES[@]}"; do
-    (cd "$m" && gosec -quiet -fmt=json -out="$OUT/gosec-$m.json" ./... ) >"$OUT/gosec-$m.log" 2>&1; rc=$?
-    if [ $rc -gt 1 ] || [ ! -s "$OUT/gosec-$m.json" ]; then
-      sed "s|$ROOT/||g" "$OUT/gosec-$m.log"; record "gosec ($m)" FAIL "?" "couldn't run (rc=$rc)"; gosec_ran=0
-    else reports+=("$OUT/gosec-$m.json"); fi
+    for goos in "${GO_SYSTEMS[@]}"; do
+      f="$OUT/gosec-$m-$goos"
+      (cd "$m" && GOOS=$goos CGO_ENABLED=0 gosec -quiet -fmt=json -out="$f.json" ./... ) >"$f.log" 2>&1; rc=$?
+      if [ $rc -gt 1 ] || [ ! -s "$f.json" ]; then
+        sed "s|$ROOT/||g" "$f.log"; unread[$m]+="${unread[$m]:+, }$goos (rc=$rc)"; gosec_ran=0
+      else reports+=("$f.json"); fi
+    done
   done
   if [ $gosec_ran -eq 0 ]; then
     for m in "${GO_MODULES[@]}"; do
-      case " ${reports[*]-} " in *"/gosec-$m.json "*) record "gosec ($m)" "NOT RUN" "?" "its findings weren't compared: the other part couldn't run" ;; esac
+      if [ -n "${unread[$m]:-}" ]; then record "gosec ($m)" FAIL "?" "couldn't read the build for: ${unread[$m]}, see above"
+      else record "gosec ($m)" "NOT RUN" "?" "its findings weren't compared: the other part couldn't run"; fi
     done
   fi
   if [ $gosec_ran -eq 1 ]; then
@@ -112,7 +120,10 @@ if need gosec "go install github.com/securego/gosec/v2/cmd/gosec@latest" gosec; 
     nst=$(grep -c '^stale' "$OUT/gosec-baseline.txt")
     for m in "${GO_MODULES[@]}"; do
       nnew=$(grep -cE "^NEW \(fails\): G[0-9]+ $m/" "$OUT/gosec-baseline.txt")
-      if [ $brc -gt 1 ]; then record "gosec ($m)" FAIL "?" "couldn't check every finding, see above"
+      # The builds gosec could only read in part: their reports' names end those lines.
+      part="$(sed -nE "s/^  .* \(gosec-$m-([a-z]+)\.json\)\$/\1/p" "$OUT/gosec-baseline.txt" | sort -u | paste -sd, - | sed 's/,/, /g')"
+      if [ -n "$part" ]; then record "gosec ($m)" FAIL "?" "couldn't read all of the build for: $part, see above"
+      elif [ $brc -gt 1 ]; then record "gosec ($m)" FAIL "?" "couldn't check every finding, see above"
       elif [ "$nnew" -gt 0 ]; then record "gosec ($m)" FAIL "$nnew" "new findings, not in the baseline"
       else record "gosec ($m)" PASS 0 "every finding reviewed (baseline)$([ "$nst" -gt 0 ] && echo "; $nst stale baseline entries to remove")"; fi
     done

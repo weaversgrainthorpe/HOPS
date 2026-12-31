@@ -317,11 +317,27 @@ func serviceStderr(path string) bool {
 		return false
 	}
 	if es.Size() > stderrCap {
-		os.Stderr.Truncate(0)
-		os.Stderr.Seek(0, io.SeekStart)
-		fmt.Fprintf(os.Stderr, "%s: emptied at %d KB\n", logfile.Stamp(time.Now()), es.Size()>>10)
+		emptyStderr(os.Stderr, es.Size())
 	}
 	return true
+}
+
+// emptyStderr empties f (size bytes) and writes in it that it did, or that
+// it couldn't and why.
+func emptyStderr(f interface {
+	io.WriteSeeker
+	Truncate(size int64) error
+}, size int64) {
+	err := f.Truncate(0)
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		fmt.Fprintf(f, "%s: this file is %d KB and couldn't be emptied, so it keeps growing (%v). The HOPS helper tries again when it next starts.\n",
+			logfile.Stamp(time.Now()), size>>10, err)
+		return
+	}
+	fmt.Fprintf(f, "%s: emptied at %d KB\n", logfile.Stamp(time.Now()), size>>10)
 }
 
 // stopsScripts: the helper itself stops the scripts still running as it

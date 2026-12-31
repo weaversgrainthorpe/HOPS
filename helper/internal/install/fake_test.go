@@ -44,22 +44,24 @@ type fakeSys struct {
 	selfIsBin    bool
 
 	// What was done as the administrator, and as the account.
-	untrusted    map[string]bool   // folders that exist but aren't the administrator's
-	gid          int               // the service group's id
-	groupMade    int               // times the group was made
-	groupExists  bool              // the hops-helper group is there
-	groupMembers []string          // its members
-	beforeSecure func()            // runs just before SecureSettings (a swap)
-	midWalk      func(p string)    // runs after each folder walkCreate makes
-	loose        map[string]string // folder -> why other accounts may change it
-	looseAsked   []string
-	groupErr     error
-	groupGone    bool              // RemoveServiceGroup was called
-	secured      map[string]string // settings folder -> account
-	securedFile  map[string]int    // settings file -> gid
-	state        map[string]string // state folder -> account
-	protected    map[string]string // actions folder -> account (Windows)
-	asAccount    []string          // "account:folder" for each AccountFolder
+	untrusted      map[string]bool   // folders that exist but aren't the administrator's
+	gid            int               // the service group's id
+	groupMade      int               // times the group was made
+	groupExists    bool              // the hops-helper group is there
+	groupMembers   []string          // its members
+	beforeSecure   func()            // runs just before SecureSettings (a swap)
+	midWalk        func(p string)    // runs after each folder walkCreate makes
+	loose          map[string]string // folder -> why other accounts may change it
+	looseAsked     []string
+	groupErr       error
+	groupGone      bool // RemoveServiceGroup was called
+	groupRemoveErr error
+	groupMakeErr   error             // it is made all the same
+	secured        map[string]string // settings folder -> account
+	securedFile    map[string]int    // settings file -> gid
+	state          map[string]string // state folder -> account
+	protected      map[string]string // actions folder -> account (Windows)
+	asAccount      []string          // "account:folder" for each AccountFolder
 }
 
 type pairCall struct {
@@ -264,9 +266,15 @@ func (f *fakeSys) ServiceGroup() (int, []string, bool, error) {
 func (f *fakeSys) CreateServiceGroup() (int, error) {
 	f.groupMade++
 	f.groupExists = true
-	return f.gid, nil
+	return f.gid, f.groupMakeErr
 }
-func (f *fakeSys) RemoveServiceGroup() error { f.groupGone, f.groupExists = true, false; return nil }
+func (f *fakeSys) RemoveServiceGroup() error {
+	if f.groupRemoveErr != nil {
+		return f.groupRemoveErr
+	}
+	f.groupGone, f.groupExists = true, false
+	return nil
+}
 func (f *fakeSys) SecureSettings(dir string, a Account, gid int) (bool, error) {
 	if f.beforeSecure != nil {
 		f.beforeSecure()
