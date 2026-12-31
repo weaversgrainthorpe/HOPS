@@ -317,10 +317,10 @@ describe('running a tile', () => {
 				new RunError('helper-uninstalled', { computer: 'pgdev' }),
 				"The HOPS helper was uninstalled from \"pgdev\", so \"Restart Plex\" can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer)."
 			],
-			['unknown', new RunError('computer-unknown'), "This tile's computer isn't set up on this HOPS."],
+			['unknown', new RunError('computer-unknown', { said: "This tile's computer isn't set up on this HOPS." }), "This tile's computer isn't set up on this HOPS."],
 			['sign-in-needed', new RunError('sign-in-needed'), "\"Restart Plex\" runs only for people signed in to HOPS. Sign in to run it."],
-			['busy', new RunError('busy-output'), 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.'],
-			['rate-limited', new RunError('rate-limited'), 'Too many runs started from here in the last minute. Wait a moment.'],
+			['busy', new RunError('busy-output', { said: 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.' }), 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.'],
+			['rate-limited', new RunError('rate-limited', { said: 'Too many runs started from here in the last minute. Wait a moment.' }), 'Too many runs started from here in the last minute. Wait a moment.'],
 			[
 				'outdated',
 				new RunError('helper-outdated', { computer: 'pgdev' }),
@@ -353,7 +353,7 @@ describe('running a tile', () => {
 		});
 
 		it('unknown computer: a signed-in admin also gets "Set it up in Settings › HOPS helpers"; a viewer does not', async () => {
-			f.deps.startRun.mockRejectedValue(new RunError('computer-unknown'));
+			f.deps.startRun.mockRejectedValue(new RunError('computer-unknown', { said: "This tile's computer isn't set up on this HOPS." }));
 			const r = createRuns(f.deps);
 			await r.run(tileInfo(tile(), 'd1'));
 			expect(get(r.runs)[KEY].error).toEqual({
@@ -403,7 +403,7 @@ describe('running a tile', () => {
 		await r.run(tileInfo(tile(), 'd1'));
 		await r.stop(KEY);
 		expect(f.deps.stopRun).toHaveBeenCalledWith(`run-${KEY}`);
-		f.deps.stopRun.mockRejectedValueOnce(new RunError('run-unknown'));
+		f.deps.stopRun.mockRejectedValueOnce(new RunError('run-unknown', { said: "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted." }));
 		await r.stop(KEY);
 		expect(get(r.runs)[KEY].stopError?.message).toBe(
 			"HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted."
@@ -866,8 +866,12 @@ describe('fix round 1', () => {
 	it('I1: a stream HOPS keeps refusing: its open pop-up says so, and it is asked again only after a wait', async () => {
 		vi.useFakeTimers();
 		let code: 'too-many-streams' | 'too-many-viewers' = 'too-many-streams';
+		const SAID = {
+			'too-many-streams': 'Too many run outputs are open from here at once. Close some and try again.',
+			'too-many-viewers': "Too many pages are following this run's output at once. Close some and try again."
+		};
 		f.deps.streamRun.mockImplementation((_runId: string, on: (e: RunEvent) => void) => {
-			queueMicrotask(() => on({ type: 'error', error: new RunError(code) }));
+			queueMicrotask(() => on({ type: 'error', error: new RunError(code, { said: SAID[code] }) }));
 			return vi.fn();
 		});
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);

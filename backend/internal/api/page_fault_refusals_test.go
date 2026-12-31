@@ -1,12 +1,16 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // A request only a fault in HOPS's own page can send is refused as one (code developer_refusal), so the page says it in
@@ -53,6 +57,8 @@ func TestRequestsOnlyAPageCanGetWrongAreMarked(t *testing.T) {
 		{"undo: no source", "POST", back, undo(map[string]any{"source": map[string]any{}})},
 		{"undo: no dashboards", "POST", back, map[string]any{"source": map[string]any{"id": "a"}, "target": map[string]any{"id": "b"}}},
 		{"undo: no such kind", "POST", back, undo(map[string]any{"kind": "tiles"})},
+		{"undo: another dashboard's id", "POST", back, undo(map[string]any{"format": store.ReadFormat, "source": map[string]any{"id": "a", "dashboard": map[string]any{"id": "z", "name": "Z", "path": "/z", "adminOnly": false, "position": 0, "revision": 1, "tabs": []any{}}}})},
+		{"delete: no revision", "DELETE", "/api/dashboards/a", nil},
 		{"status of too many tiles", "GET", "/api/status?id=" + strings.Join(ids(MaxStatusBatch+1), "&id="), nil},
 	} {
 		log := captureLog(t)
@@ -72,5 +78,20 @@ func TestRequestsOnlyAPageCanGetWrongAreMarked(t *testing.T) {
 			!strings.HasPrefix(body["error"].(string), "That's the same dashboard") {
 			t.Errorf("%s, the same dashboard: %d %v", c.path, code, body)
 		}
+	}
+}
+
+// Every refusal of a run has its own sentence here: the page shows it, and has none of its own (R28).
+func TestEveryRunRefusalHasItsSentence(t *testing.T) {
+	said := map[string]string{runErrorText("", ""): "the answer for a code nobody worded"}
+	for _, code := range []string{helpers.CodeOffline, helpers.CodeUninstalled, helpers.CodeUnknown, helpers.CodeSignIn, helpers.CodeBusy,
+		helpers.CodeRateLimited, helpers.CodeOutdated, helpers.CodeNoRun, helpers.CodeTooMany} {
+		w := httptest.NewRecorder()
+		writeRunError(w, &helpers.Error{Code: code, Computer: "pgdev"}, true)
+		var body struct{ Error, Message string }
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Error != code || body.Message == "" || said[body.Message] != "" {
+			t.Errorf("%s: %s (also %s)", code, w.Body, said[body.Message])
+		}
+		said[body.Message] = code
 	}
 }

@@ -6,7 +6,7 @@ import {
   type DetectorsReset, type DiscoveryCategoriesAnswer, type ScanAnswer, type ScanStartAnswer, type ScanCancelAnswer,
   type ScanCleared, type ResultAnswer, type Edits, type DiagnosticsAnswer, type FileCheckAnswer
 } from '#lib/generated/wire.ts';
-import { statusFallbackText, failedAnswerText, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
+import { statusFallbackText, failedAnswerText, REFUSED_AS_INVALID, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '#lib/types/index.ts';
 import type { TreeConfig, TreeDashboard } from '#lib/types/layout.ts';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -281,10 +281,7 @@ export const PAGE_OUT_OF_DATE = 'HOPS was upgraded since this page was loaded, s
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
-export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE };
-
-/** The dashboard routes' developer refusals (request shape, not the user's input): see fetchAPI. */
-const DEVELOPER_REFUSAL = /^Invalid JSON|^HOPS couldn't read that request \(it isn't valid JSON\)|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
+export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID };
 
 /**
  * fetch, for every request to HOPS's API whose failure is shown: one that never got an answer is thrown as
@@ -419,12 +416,6 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
       const refused = developerRefusalText(parsedBody, endpoint);
       if (refused) throw new Error(refused);
-      if (serverMsg && response.status === 400 && /^\/dashboards(\/|$|\?)/.test(endpoint) && DEVELOPER_REFUSAL.test(serverMsg)) {
-        // The dashboard routes' API-shape refusals are for developers: only a bug sends one. The
-        // user gets a plain sentence; the server's words go to the console.
-        console.warn(`HOPS refused ${endpoint}: ${serverMsg}`);
-        throw new Error(REFUSED_AS_INVALID);
-      }
       if (serverMsg && response.status === 400 && typeof parsedBody?.field === 'string') {
         throw new FieldError(serverMsg, parsedBody.field as string);
       }

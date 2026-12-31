@@ -202,7 +202,7 @@ describe('ScriptRunPopup: a run', () => {
 	});
 
 	it('a computer HOPS doesn\'t know: the words, and for the admin the way to Settings › HOPS helpers', async () => {
-		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-unknown'))) });
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-unknown', { said: "This tile's computer isn't set up on this HOPS." }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByTestId('run-refused');
 		expect(screen.getByTestId('run-state').textContent).toContain("This tile's computer isn't set up on this HOPS.");

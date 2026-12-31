@@ -142,23 +142,11 @@ export const visitorCantRun = (what: string): string =>
 	`${what} can't run: the computer it runs on isn't set up for it now. Tell whoever runs this HOPS.`;
 
 /**
- * This page's own words for a refusal. HOPS's answer brings its own sentence, and that is what the page shows
- * (refusal, below; R28): the words here are for what only the page knows (HOPS not reached, an answer it can't read,
- * a request it got wrong), and for the codes runs.ts words with the tile's name. A code without words here came
- * without HOPS's sentence too: the 'http' words say so.
+ * This page's own words, for what only the page knows (HOPS not reached, an answer it can't read, a request it got
+ * wrong). Every other refusal brings HOPS's own sentence, and that is what the page shows (refusal, below; R28), or
+ * runs.ts words it with the tile's name. One that came without its sentence isn't HOPS's: the 'http' words say so.
  */
 export const RUN_ERROR_MESSAGES = {
-	'computer-offline': "This tile's computer isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.",
-	'helper-uninstalled':
-		"The HOPS helper was uninstalled from this tile's computer, so its scripts can't run. To use this tile again, add the computer again (Settings › HOPS helpers › Add a computer), then choose it in the tile (in edit mode: the tile's Edit… › Computer).",
-	'computer-unknown': "This tile's computer isn't set up on this HOPS.",
-	'helper-outdated': "The HOPS helper on this tile's computer is too old for this HOPS. Update it (Settings › HOPS helpers).",
-	'sign-in-needed': 'Sign in to run this.',
-	'busy-output': 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.',
-	'too-many-viewers': "Too many pages are following this run's output at once. Close some and try again.",
-	'too-many-streams': 'Too many run outputs are open from here at once. Close some and try again.',
-	'rate-limited': 'Too many runs started from here in the last minute. Wait a moment.',
-	'run-unknown': "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted.",
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': REFUSED_AS_INVALID,
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",

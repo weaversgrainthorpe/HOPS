@@ -6,7 +6,7 @@ import { HOPS_UNREACHABLE, isBackendDownStatus } from './errors';
 /** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
 export const REFUSED_AS_INVALID = `HOPS refused that as not valid. Reload the page and try again; ${IF_IT_KEEPS_HAPPENING}.`;
 /** The code HOPS puts on a refusal only a bug in a page can cause (writeDevRefusal on the server). */
-export const DEVELOPER_REFUSAL_CODE = 'developer_refusal';
+const DEVELOPER_REFUSAL_CODE = 'developer_refusal';
 
 /**
  * The plain sentence for an answer body HOPS marked as a developer refusal (its words go to the console and

@@ -221,6 +221,6 @@ describe('the words that are given the reader', () => {
 		const gone = new RunError('stream-lost', { reason: WHY });
 		expect(shownFor(gone, { name: 'Backup' }, false, 'follow')).toEqual({ message: gone.message });
 		expect(shownFor(gone, { name: 'Backup' }, true, 'follow').reason).toBe(WHY);
-		expect(shownFor(new RunError('rate-limited'), { name: 'Backup' }, false).message).toContain('Too many runs');
+		expect(shownFor(new RunError('rate-limited', { said: 'Too many runs started from here in the last minute. Wait a moment.' }), { name: 'Backup' }, false).message).toContain('Too many runs');
 	});
 });

@@ -157,7 +157,8 @@ describe('calls', () => {
 		expect(e.reason).toBeUndefined();
 	});
 
-	it('every code has its own words', () => {
+	it('only what HOPS never words for the page has words here, each its own', () => {
+		expect(Object.keys(RUN_ERROR_MESSAGES).sort()).toEqual(['bad-request', 'csrf', 'display-failed', 'http', 'json-only', 'stream-lost', 'unreachable']);
 		const words = Object.values(RUN_ERROR_MESSAGES);
 		expect(new Set(words).size).toBe(words.length);
 	});

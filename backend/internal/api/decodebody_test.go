@@ -20,5 +20,8 @@ func TestDecodeBody_MalformedAnswersInWords(t *testing.T) {
 		if ae.Error() != invalidJSONText {
 			t.Errorf("%q: answered %q, want %q", body, ae.Error(), invalidJSONText)
 		}
+		if ae.body["code"] != devRefusalCode { // the page tells it by this mark alone
+			t.Errorf("%q: no %s mark: %v", body, devRefusalCode, ae.body)
+		}
 	}
 }

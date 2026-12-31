@@ -424,12 +424,20 @@ describe('index-plus-one and one-dashboard reads', () => {
 describe('developer refusals from the dashboard routes', () => {
   it('a 400 naming the request shape is shown plainly, the raw words only in the console', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'nodeIds must list at least one item' }), { status: 400 })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'nodeIds must list at least one item', code: 'developer_refusal' }), { status: 400 })));
     const api = await import('./api');
     const err = await api.transferNodes({ sourceId: 'a', targetId: 'b', nodeIds: [], target: { tabId: 't' } } as never).catch((e: Error) => e);
     expect((err as Error).message).toBe(api.REFUSED_AS_INVALID);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('nodeIds must list at least one item'));
     warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
+  // Task 9.44: HOPS's mark on the answer decides, never words found in it: a name can hold any of them.
+  it('a refusal the person can put right is shown whole, whatever is in the name it quotes', async () => {
+    const words = 'Not saved: every name like "nodeIds" is taken. Rename some of those dashboards, then try again.';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: words }), { status: 400 })));
+    const api = await import('./api');
+    await expect(api.duplicateDashboard('a')).rejects.toThrow(words);
     vi.unstubAllGlobals();
   });
 });
