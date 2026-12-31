@@ -398,7 +398,7 @@
 
   {#if creatingNew}
     <div class="dashboard-item card new-dashboard-form">
-      <div class="dashboard-edit-form">
+      <div class="dashboard-edit-form" inert={busy}>
         <div class="edit-fields">
           <div class="field">
             <label for="new-name">Name</label>

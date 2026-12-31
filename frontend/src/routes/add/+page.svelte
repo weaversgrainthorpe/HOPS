@@ -609,7 +609,8 @@
           {#each params.problems as p (p)}<li>{p}</li>{/each}
         </ul>
       {/if}
-      <form onsubmit={add} aria-label="Add to HOPS" novalidate>
+      <!-- Held while the tile is on its way, as the tile dialog is. -->
+      <form onsubmit={add} aria-label="Add to HOPS" novalidate inert={busy || waitingForLookup}>
         <span class="field-label" id="add-where-label">Where it goes</span>
         {#if treeReady}
           <DestinationTree

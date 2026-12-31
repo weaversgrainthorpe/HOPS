@@ -140,9 +140,12 @@ describe('DashboardList create, until HOPS answers', () => {
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: NAME })).toBeDisabled(); // it would empty the form
+    const held = () => (screen.getByLabelText('Name').closest('.dashboard-edit-form') as HTMLElement).inert === true;
+    expect(held()).toBe(true); // nothing typed meanwhile, which the new dashboard wouldn't have
     refuse(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)));
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
     expect(screen.getByRole('button', { name: NAME })).toBeEnabled();
+    expect(held()).toBe(false);
     expect(screen.getByLabelText('Name')).toHaveValue('Media');
   });
 

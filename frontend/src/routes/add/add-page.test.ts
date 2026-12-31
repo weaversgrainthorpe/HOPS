@@ -105,6 +105,7 @@ describe('Add to HOPS, Cancel', () => {
 // F5: Cancel said nothing would be added while the tile was on its way. As in the tile dialog, it is off until HOPS answers.
 describe('Add to HOPS while the tile is being added', () => {
   beforeEach(() => configLoading.set(false));
+  const held = () => (screen.getByRole('form', { name: 'Add to HOPS' }) as HTMLElement).inert === true; // (jsdom keeps only the property)
   const adding = async () => {
     let answer!: { ok: (r: unknown) => void; fail: (e: unknown) => void };
     vi.mocked(api.saveDashboard).mockImplementation(() => new Promise((ok, fail) => { answer = { ok, fail }; }) as never);
@@ -125,8 +126,10 @@ describe('Add to HOPS while the tile is being added', () => {
     const { answer } = await adding();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled();
+    expect(held()).toBe(true); // nothing typed meanwhile, which the tile on its way wouldn't have
     answer.fail(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The tile was not added: The disk is full.'));
+    expect(held()).toBe(false);
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
   });
@@ -187,6 +190,7 @@ describe('Add to HOPS while the tile is being added', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Example' } });
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled());
+    expect(held()).toBe(true);
     page.unmount();
     for (const answer of found) answer({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
     await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual(['The tile was not added: you left the Add to HOPS page first. To add it, open Add to HOPS again.']));
