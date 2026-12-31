@@ -160,11 +160,7 @@ func (a accountOps) unpackAsRoot(program string) *store.UnpackAsRoot {
 	return &store.UnpackAsRoot{
 		May: func(backup, folder fs.FileInfo) error {
 			its, where := a.owner(backup), a.owner(folder)
-			switch {
-			case its.unknown || where.unknown:
-				return &keptByRoot{"HOPS couldn't find out which account it or its folder belongs to. Nothing was changed. " +
-					"Copy the backup into a folder on this computer's own disk, then type the same line with the copy's name."}
-			case its.uid == 0 && (where.uid != 0 || folder.Mode().Perm()&0o022 != 0): // 022: its group or others may write in it
+			if its.uid == 0 && (where.uid != 0 || folder.Mode().Perm()&0o022 != 0) { // 022: its group or others may write in it
 				return &keptByRoot{"it belongs to root, and another account can change the folder it is in. Nothing was changed. " +
 					"Move it into a folder that only root can change, such as /root (on a Mac /var/root), then type the line again with its new place."}
 			}
@@ -173,7 +169,7 @@ func (a accountOps) unpackAsRoot(program string) *store.UnpackAsRoot {
 		Give: func(made *os.File, folder fs.FileInfo) error {
 			to := a.owner(folder)
 			if a.installed(program) {
-				if data, err := a.stat(selfinstall.Layout{On: a.on}.Data(), true); err == nil && !data.unknown {
+				if data, err := a.stat(selfinstall.Layout{On: a.on}.Data(), true); err == nil {
 					to = data
 				}
 			}

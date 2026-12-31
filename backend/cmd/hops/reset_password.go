@@ -67,7 +67,6 @@ type fileInfo struct {
 	uid, gid         int
 	dev, ino         uint64
 	symlink, regular bool
-	unknown          bool // the system didn't say whose it is (uid and gid are 0, and aren't root's)
 }
 
 // runResetPassword is `hops reset-password`: args are what follows the

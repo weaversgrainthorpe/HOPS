@@ -288,36 +288,6 @@ func TestUnpackBackup_RootsOwnBackupOnlyInAFolderOnlyRootCanChange(t *testing.T)
 	}
 }
 
-// noSystem is a file or folder of which the system says no owner.
-type noSystem struct{ fs.FileInfo }
-
-func (noSystem) Sys() any { return nil }
-
-// Whose the backup or its folder is couldn't be read: that is said, and never taken for root or for anybody else.
-func TestUnpackBackup_AnOwnerThatCantBeReadIsRefused(t *testing.T) {
-	const why = ": HOPS couldn't find out which account it or its folder belongs to. Nothing was changed. " +
-		"Copy the backup into a folder on this computer's own disk, then type the same line with the copy's name.\n"
-	for name, folder := range map[string]bool{"the backup": false, "its folder": true} {
-		p := packedBackup(t)
-		var to []int
-		acct := ownedByRoot(t, &to)
-		known := acct.owner
-		acct.owner = func(is fs.FileInfo) fileInfo {
-			if is.IsDir() == folder {
-				return ownerIn(noSystem{is})
-			}
-			return known(is)
-		}
-		end := <-startUnpack(p, acct)
-		if want := "Couldn't unpack " + p + why; end.code != 1 || end.said != want {
-			t.Errorf("%s: exit %d\n got %s\nwant %s", name, end.code, end.said, want)
-		}
-		if len(to) != 0 || !slices.Equal(files(t, filepath.Dir(p)), []string{filepath.Base(p)}) {
-			t.Errorf("%s: given to %v, the folder holds %v", name, to, files(t, filepath.Dir(p)))
-		}
-	}
-}
-
 // The folder's account gives root's packed file a second name there and takes it away again, over and over, while root unpacks that name.
 // Once it was taken away just after root opened it, the file had 1 name again, and what is in it was given to that account.
 func TestUnpackBackup_ASecondNameTakenAwayGivesNothingAway(t *testing.T) {
