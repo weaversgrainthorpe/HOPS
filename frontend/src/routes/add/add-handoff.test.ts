@@ -35,6 +35,8 @@ vi.mock('#lib/utils/api.ts', async () => ({
 import * as api from '#lib/utils/api.ts';
 import { config, configLoading, resetPartialLoadingForTests, configError, layoutStale } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { get } from 'svelte/store';
 import type { Config } from '#lib/types/index.ts';
 import AddPage from './+page.svelte';
 
@@ -119,5 +121,31 @@ describe('Add to HOPS hands a tile with the page\'s own icon to the tab editing 
     screen.getByRole('button', { name: 'Add' }).click();
     const words = await screen.findByText(/couldn't take the tile/);
     expect(words.textContent?.trim()).toBe(`Your other tab editing "Home" couldn't take the tile: ${said}. Nothing was added.`);
+  });
+});
+
+// Left (the browser's Back) while the other tab is asked: the tile is in that tab's unsaved changes, not on the
+// dashboard yet, and is lost unless saved there.
+describe('Add to HOPS, left while the tile goes to the tab editing the dashboard', () => {
+  const left = async (answer: unknown) => {
+    toast.clear();
+    let end!: (v: unknown) => void;
+    other.answer = new Promise((r) => { end = r; });
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
+    const page = render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Example'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(other.sent).toHaveLength(1), { timeout: 4000 });
+    page.unmount();
+    end(answer);
+    await waitFor(() => expect(get(toast)).toHaveLength(1));
+    const said = get(toast).map((t) => `${t.type}:${t.message}`)[0];
+    toast.clear();
+    return said;
+  };
+
+  it('taken: added to its unsaved changes, to be saved there', async () => {
+    expect(await left({ ok: true })).toBe('success:Added "Example" to your unsaved changes on "Home" in your other tab. Save there to keep it.');
   });
 });

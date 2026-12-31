@@ -289,7 +289,11 @@
     // Left meanwhile: how it ended is said where you are now.
     watch?.close();
     if (error) toast.error(error, 0);
-    else if (added) toast.success(`Added "${cleanName(name)}" to "${named(added.dashboardName)}".`);
+    else if (added) {
+      const what = `Added "${cleanName(name)}" to`;
+      const where = `"${named(added.dashboardName)}"`;
+      toast.success(added.how === 'handoff' ? `${what} your unsaved changes on ${where} in your other tab. Save there to keep it.` : `${what} ${where}.`);
+    }
   }
 
   async function addNow(recheck: boolean) {
