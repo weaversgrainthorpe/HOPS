@@ -6,6 +6,17 @@ import "strings"
 // another site; R a proxy's settings; N a setting's name for a password, spelled in other ways; NJ the same in JSON; H the
 // heading of a password list; L what stands after an address on its line; O ordinary files.
 var moreAttackLines = []attackLine{
+	{"N77", "password: a@b,pwd.pwd\n", "not read:an address", ""},
+	{"N78", "password: pwd@pwd,pwd.pwd\n", "not read:an address", ""},
+	{"N79", "password: pwd@pwd pwd.pwd\n", "not read:an address", ""},
+	{"N80", "password: pwd@pwd:pwd.pwd\n", "not read:an address", ""},
+	{"N81", "PASSWORD='pwd@pwd!pwd.pwd'\n", "not read:an address", ""},
+	{"N82", `password: "pwd@pwd;pwd.pwd"` + "\n", "not read:an address", ""},
+	{"N83", "api_key: me@x/pwd.pwd\n", "nothing", ""},
+	{"N84", "secret=a@b=pwd.pwd\n", "not read:an address", ""},
+	{"NJ1", `{"password":"pwd@pwd,pwd.pwd","url":"http://nas.lan/"}` + "\n", "http://nas.lan; not read:an address", ""},
+	{"NJ2", `{"password":"a@b pwd.pwd"}` + "\n", "not read:an address", ""},
+	{"NJ17", "{\"a\":\"{\\\"password\\\":\\\"pwd@pwd,pwd.pwd\\\"}\"}\n", "not read:an address", ""},
 	{"P1", "url: http://a.lan/ /pwd4711\nhttp://b.lan\n", "http://a.lan; http://b.lan", ""},
 	{"P2", "url=http://a.lan/x '/pwd4711'\nhttp://b.lan\n", "http://a.lan/x; http://b.lan", ""},
 	{"P3", "url http://a.lan/x /pwd4711\nhttp://b.lan\n", "http://a.lan/x; http://b.lan", ""},
@@ -66,4 +77,6 @@ var moreAttackLines = []attackLine{
 	{"R3", "tv.example.com {\n basicauth /x {\n  usr pwd.pwd\n }\n reverse_proxy nas.lan\n}\n", "tv.example.com; pwd.pwd; nas.lan", "shown, kept, looked up, opened, tile"},
 	{"R4", "tv.example.com {\n forward_auth http://nas.lan {\n  header_up X-Token pwd.pwd\n }\n}\n", "http://nas.lan; tv.example.com; pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"R5", "{\"proxy_hosts\":[{\"domain_names\":[\"tv.example.com\"],\"forward_host\":\"nas.lan\",\"forward_port\":80,\"advanced_config\":\"proxy_set_header Authorization \\\"pwd.pwd\\\";\",\"meta\":{\"dns_provider_credentials\":\"dns_token = pwd.pwd\"}}]}\n", "tv.example.com; nas.lan:80; pwd.pwd; not read:an address", "shown, kept, looked up, opened, tile"},
+	{"N97", "password: a@b," + strings.Repeat("y", fileScanChunk) + " pwd.pwd\n", "not read:an address", ""},
+	{"N98", "PASSWORD='a@b pwd.pwd' NAS=nas.lan\nTV=tv.lan\n", "nas.lan; tv.lan; not read:an address", ""},
 }

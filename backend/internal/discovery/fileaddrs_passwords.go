@@ -45,13 +45,15 @@ type lineCarry struct {
 	address      bool
 }
 
-// hideSecretValues blanks in chunk the value of each setting named for a password or key, to the end of its quotes or
-// line, but for the addresses written with http:// in it, and lists "an address" where one of another kind stood.
-func hideSecretValues(chunk string, validJSON bool, c *lineCarry, set *addrSet) string {
+// hideSecretValues blanks in hidden the value of each setting that chunk names for a password or key, to the end of its
+// quotes or line, but for the addresses written with http:// in it, and lists "an address" where one of another kind stood.
+// hidden is chunk without its sign-ins (hideSignIns): that blanks the name too when the password has an "@" in it, so the
+// names are looked for in chunk.
+func hideSecretValues(chunk, hidden string, validJSON bool, c *lineCarry, set *addrSet) string {
 	if !c.value && !fileSecretNameRe.MatchString(chunk) {
-		return chunk
+		return hidden
 	}
-	b, inURL := []byte(chunk), make([]bool, len(chunk))
+	b, inURL := []byte(hidden), make([]bool, len(chunk))
 	for _, u := range fileURLRe.FindAllStringIndex(chunk, -1) {
 		for k := u[0]; k < u[1]; k++ {
 			inURL[k] = true

@@ -616,8 +616,7 @@ func scanText(text string, doc any, validJSON bool) Extracted {
 	fileChunks(text, validJSON, func(chunk string, later bool) {
 		chunk = strings.ReplaceAll(chunk, `\/`, "/") // some programs (PHP) write JSON's "/" so
 		set.after = afterAddresses(chunk, validJSON, &carry)
-		chunk = hideSignIns(chunk, validJSON, later, &set)
-		chunk = hideSecretValues(chunk, validJSON, &carry, &set)
+		chunk = hideSecretValues(chunk, hideSignIns(chunk, validJSON, later, &set), validJSON, &carry, &set)
 		scanChunk(chunk, &set, &skip)
 		for _, m := range fileNamedPathsRe.FindAllStringSubmatch(fileWholeAddressRe.ReplaceAllString(chunk, "x"), -1) {
 			paths.collect(m[1])
