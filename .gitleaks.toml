@@ -87,4 +87,4 @@ targetRules = ["curl-auth-user"]
 condition = "AND"
 paths = ['''^backend/internal/selfinstall/plan_test\.go$''']
 regexTarget = "line"
-regexes = ['''/usr/bin/curl http://sam:pw@192\.0\.2\.1/x''']
+regexes = ['''/usr/bin/curl (-u sam:pw http://|http://sam:pw@)192\.0\.2\.1/x''']
