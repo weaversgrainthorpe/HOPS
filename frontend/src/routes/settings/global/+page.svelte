@@ -6,7 +6,7 @@
   import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '#lib/utils/dateTime.ts';
   import LoadError from '#lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline, errorReasonShort } from '#lib/utils/errors.ts';
-  import { flushSync, onMount, onDestroy, untrack } from 'svelte';
+  import { flushSync, onMount, onDestroy, tick, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { askUnsaved, pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
@@ -112,9 +112,12 @@
       deepLinked = true;
       const hash = decodeURIComponent(location.hash.slice(1));
       if (hash && sections.some((s) => s.id === hash)) {
-        jumpToGroup(hash, { updateHash: false, behaviour: 'auto' });
-        // The page above may still grow (the time zone map, the settings coming in): keep the group in place.
-        stopDeepLinkHold = holdDeepLink(hash, el);
+        // Opened first, and moved to once that is drawn (flushSync can't run inside an effect).
+        opened[hash] = true;
+        void tick().then(() => {
+          // The page above may still grow (the time zone map, the settings coming in): keep the group in place.
+          if (jumpToGroup(hash, { updateHash: false, behaviour: 'auto' })) stopDeepLinkHold = holdDeepLink(hash, el);
+        });
       }
     }
     const stop = watchGroups(sections, navbarH + 8);

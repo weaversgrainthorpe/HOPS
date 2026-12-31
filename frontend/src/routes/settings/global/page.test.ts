@@ -1002,6 +1002,25 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(drawn).toEqual([true]);
 	});
 
+	it('opened at Advanced (its address ends in #advanced): opened, and drawn before the page moves to it', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, IDLE_HTTP] });
+		const drawn: boolean[] = [];
+		// (jsdom has no scrollIntoView)
+		HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+			if (this.id === 'advanced') drawn.push(!!screen.queryByLabelText(/Keep an idle connection open for/));
+		};
+		location.hash = '#advanced';
+		try {
+			render(Page);
+			await waitFor(() => expect(drawn.length).toBeGreaterThan(0));
+			expect(drawn[0]).toBe(true);
+			expect(screen.getByRole('button', { name: /Hide the 1 advanced settings/ })).toHaveAttribute('aria-expanded', 'true');
+		} finally {
+			delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+			history.replaceState(null, '', location.pathname);
+		}
+	});
+
 	it('no row carries a "Default for dashboards" tag: the description says a dashboard can choose differently', async () => {
 		const SAYS = 'How often HOPS checks each tile. A dashboard can choose differently in its settings.';
 		listSettings.mockResolvedValue({ settings: [LOG, { ...INTERVAL, description: SAYS }] });
