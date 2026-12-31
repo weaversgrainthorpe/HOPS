@@ -51,6 +51,8 @@ func ownerIn(st fs.FileInfo) fileInfo {
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
 		fi.uid, fi.gid = int(sys.Uid), int(sys.Gid)
 		fi.dev, fi.ino = uint64(sys.Dev), uint64(sys.Ino) // #nosec G115 -- device numbers are not negative
+	} else {
+		fi.unknown = true
 	}
 	return fi
 }

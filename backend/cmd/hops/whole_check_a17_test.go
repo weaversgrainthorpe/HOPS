@@ -72,8 +72,13 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 				return fileInfo{}, fs.ErrNotExist
 			},
 			owner: func(is fs.FileInfo) fileInfo {
-				if folder, err := os.Stat(filepath.Dir(p)); err != nil || !os.SameFile(is, folder) {
-					t.Errorf("%s: asked whose %s is, want the backup's folder (%v)", name, is.Name(), err)
+				folder, err := os.Stat(filepath.Dir(p))
+				backup, berr := os.Stat(p)
+				if err != nil || berr != nil || !os.SameFile(is, folder) && !os.SameFile(is, backup) {
+					t.Errorf("%s: asked whose %s is, want the backup or its folder (%v, %v)", name, is.Name(), err, berr)
+				}
+				if os.SameFile(is, backup) {
+					return fileInfo{uid: 1003, gid: 1004} // asked for, and never whom the file is given to
 				}
 				return fileInfo{uid: 1001, gid: 1002}
 			},

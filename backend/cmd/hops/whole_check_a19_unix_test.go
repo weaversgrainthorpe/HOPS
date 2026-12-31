@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -127,8 +128,7 @@ func TestUnpackBackup_APipeIsRefusedAtOnce(t *testing.T) {
 	}
 }
 
-// The backup is a link to a packed file that only root may read: its content was given to the folder's account. A second name of the same
-// file (a hard link) is no different.
+// The backup is a link to a packed file that only root may read: its content was given to the folder's account.
 func TestUnpackBackup_ALinkIsRefused(t *testing.T) {
 	secret := packedBackup(t)
 	for name, c := range map[string]struct {
@@ -139,7 +139,6 @@ func TestUnpackBackup_ALinkIsRefused(t *testing.T) {
 		"a link":                {os.Symlink, secret, "it is a link to another file."},
 		"a link to nothing":     {os.Symlink, secret + "-none", "it is a link to another file."},
 		"a link in its folder":  {os.Symlink, "b.db.gz", "it is a link to another file."},
-		"a second name of it":   {os.Link, secret, "it is a link: the same file has another name on this disk."},
 		"a folder of that name": {func(_, at string) error { return os.Mkdir(at, 0o700) }, "", "it isn't a plain file."},
 	} {
 		dir := t.TempDir()
@@ -191,7 +190,7 @@ func TestUnpackBackup_AFolderSwappedLaterChangesNothingElsewhere(t *testing.T) {
 	}
 }
 
-// Only a backup that HOPS can use is given to an account: what is in another packed file isn't handed over before that is known.
+// A packed file that isn't a backup HOPS can use is given to nobody: it is looked at before the new file is handed over.
 func TestUnpackBackup_OnlyABackupIsGivenAway(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.db.gz")
 	var packed bytes.Buffer
@@ -203,5 +202,160 @@ func TestUnpackBackup_OnlyABackupIsGivenAway(t *testing.T) {
 	var given []string
 	if end := <-startUnpack(p, rootThere(&given)); end.code != 1 || len(given) != 0 || len(files(t, filepath.Dir(p))) != 1 {
 		t.Errorf("exit %d, gave away %v, the folder holds %v: %s", end.code, given, files(t, filepath.Dir(p)), end.said)
+	}
+}
+
+// ownedByRoot is acct where the system says that root owns the files and folders at paths, and account 1001 any other. to is who the
+// unpacked files were given to.
+func ownedByRoot(t *testing.T, to *[]int, paths ...string) accountOps {
+	t.Helper()
+	var roots []fs.FileInfo
+	for _, p := range paths {
+		is, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roots = append(roots, is)
+	}
+	acct := rootThere(nil)
+	acct.owner = func(is fs.FileInfo) fileInfo {
+		if slices.ContainsFunc(roots, func(r fs.FileInfo) bool { return os.SameFile(r, is) }) {
+			return fileInfo{}
+		}
+		return fileInfo{uid: 1001, gid: 1001}
+	}
+	acct.give = func(_ *os.File, uid, _ int) error { *to = append(*to, uid); return nil }
+	return acct
+}
+
+const rootsOwn = ": it belongs to root, and another account can change the folder it is in. Nothing was changed. " +
+	"Move it into a folder that only root can change, such as /root (on a Mac /var/root), then type the line again with its new place.\n"
+
+// R19-1: a backup that belongs to root is unpacked only where nobody else can have put it: an account that can write in the folder can
+// give a file that only root may read a second name there. Any other backup is unpacked, however many names it has.
+func TestUnpackBackup_RootsOwnBackupOnlyInAFolderOnlyRootCanChange(t *testing.T) {
+	const root, hops = 0, 1001
+	for name, c := range map[string]struct {
+		file, folder int
+		mode         fs.FileMode
+		second       bool // it has another name on the disk
+		refused      bool
+	}{
+		"root's in another account's folder":               {root, hops, 0o700, false, true},
+		"root's by a second name, in that folder":          {root, hops, 0o700, true, true},
+		"root's in root's folder its group may write in":   {root, root, 0o770, false, true},
+		"root's in root's folder others may write in":      {root, root, 0o707, false, true},
+		"root's in root's folder everybody may write in":   {root, root, 0o777 | fs.ModeSticky, false, true},
+		"root's in root's folder others may only look in":  {root, root, 0o755, false, false},
+		"root's in root's folder, with a second name":      {root, root, 0o700, true, false},
+		"HOPS's in HOPS's folder":                          {hops, hops, 0o700, false, false},
+		"HOPS's in HOPS's folder its group may write in":   {hops, hops, 0o770, false, false},
+		"HOPS's in HOPS's folder, with a second name":      {hops, hops, 0o700, true, false},
+		"HOPS's in root's folder that everybody can write": {hops, root, 0o777, false, false},
+	} {
+		p := packedBackup(t)
+		dir := filepath.Dir(p)
+		if err := os.Chmod(dir, c.mode); err != nil {
+			t.Fatal(err)
+		}
+		if c.second {
+			if err := os.Link(p, filepath.Join(t.TempDir(), "other")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var roots []string
+		if c.file == root {
+			roots = append(roots, p)
+		}
+		if c.folder == root {
+			roots = append(roots, dir)
+		}
+		var to []int
+		end := <-startUnpack(p, ownedByRoot(t, &to, roots...))
+		unpacked := "unpacked-" + strings.TrimSuffix(filepath.Base(p), ".gz")
+		if !c.refused {
+			if end.code != 0 || !slices.Equal(to, []int{c.folder}) || !slices.Equal(files(t, dir), []string{filepath.Base(p), unpacked}) {
+				t.Errorf("%s: exit %d, given to %v, the folder holds %v: %s", name, end.code, to, files(t, dir), end.said)
+			}
+			continue
+		}
+		if want := "Couldn't unpack " + p + rootsOwn; end.code != 1 || end.said != want {
+			t.Errorf("%s: exit %d\n got %s\nwant %s", name, end.code, end.said, want)
+		}
+		if len(to) != 0 || !slices.Equal(files(t, dir), []string{filepath.Base(p)}) {
+			t.Errorf("%s: given to %v, the folder holds %v", name, to, files(t, dir))
+		}
+	}
+}
+
+// noSystem is a file or folder of which the system says no owner.
+type noSystem struct{ fs.FileInfo }
+
+func (noSystem) Sys() any { return nil }
+
+// Whose the backup or its folder is couldn't be read: that is said, and never taken for root or for anybody else.
+func TestUnpackBackup_AnOwnerThatCantBeReadIsRefused(t *testing.T) {
+	const why = ": HOPS couldn't find out which account it or its folder belongs to. Nothing was changed. " +
+		"Copy the backup into a folder on this computer's own disk, then type the same line with the copy's name.\n"
+	for name, folder := range map[string]bool{"the backup": false, "its folder": true} {
+		p := packedBackup(t)
+		var to []int
+		acct := ownedByRoot(t, &to)
+		known := acct.owner
+		acct.owner = func(is fs.FileInfo) fileInfo {
+			if is.IsDir() == folder {
+				return ownerIn(noSystem{is})
+			}
+			return known(is)
+		}
+		end := <-startUnpack(p, acct)
+		if want := "Couldn't unpack " + p + why; end.code != 1 || end.said != want {
+			t.Errorf("%s: exit %d\n got %s\nwant %s", name, end.code, end.said, want)
+		}
+		if len(to) != 0 || !slices.Equal(files(t, filepath.Dir(p)), []string{filepath.Base(p)}) {
+			t.Errorf("%s: given to %v, the folder holds %v", name, to, files(t, filepath.Dir(p)))
+		}
+	}
+}
+
+// The folder's account gives root's packed file a second name there and takes it away again, over and over, while root unpacks that name.
+// Once it was taken away just after root opened it, the file had 1 name again, and what is in it was given to that account.
+func TestUnpackBackup_ASecondNameTakenAwayGivesNothingAway(t *testing.T) {
+	const most = 5000 // tries; with its names counted, it was given away within a few
+	secret := packedBackup(t)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.db.gz")
+	var to []int
+	acct := ownedByRoot(t, &to, secret)
+	stop, stopped := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				stopped <- nil
+				return
+			default:
+			}
+			if err := errors.Join(os.Link(secret, p), os.Remove(p)); err != nil {
+				stopped <- err
+				return
+			}
+		}
+	}()
+	tries, met := 0, 0
+	for ; tries < most && len(to) == 0; tries++ {
+		if end := <-startUnpack(p, acct); strings.HasSuffix(end.said, rootsOwn) {
+			met++
+		}
+	}
+	close(stop)
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if len(to) != 0 {
+		t.Errorf("root's file was given to %v at try %d", to, tries)
+	}
+	if met == 0 && len(to) == 0 {
+		t.Errorf("in %d tries the file was never there when it was opened, so this shows nothing", tries)
 	}
 }
