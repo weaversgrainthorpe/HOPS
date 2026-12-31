@@ -372,7 +372,7 @@ check "--dev-only with no dev box named: it ends with 1" test "$rc" = 1
 check "--dev-only with no dev box named: it builds nothing and reaches no computer" did_nothing
 
 echo "== security-check.sh looks at HOPS and at the HOPS helper, and fails when any step of either fails"
-security_tree() { # go vet, govulncheck and gosec find nothing, unless a file named <program>-<module> says what they do
+security_tree() { # go vet, govulncheck and gosec find nothing, unless a file named <program>-<module> says what they do (gosec: for the build in $GOOS)
   new_tree scripts/security-check.sh
   mkdir -p "$TREE/scripts/security"
   cp "$REPO/scripts/security/gosec_baseline.py" "$TREE/scripts/security/"
@@ -382,9 +382,12 @@ security_tree() { # go vet, govulncheck and gosec find nothing, unless a file na
   stand_in go "[[ \$1 == vet ]] || exit 0; $as"
   stand_in govulncheck "$as; echo 'No vulnerabilities found.'"
   stand_in gosec 'for a in "$@"; do [[ $a != -out=* ]] || report="${a#-out=}"; done
-found() { echo "{\"Golang errors\": {}, \"Issues\": [{\"rule_id\": \"G104\", \"file\": \"$PWD/a.go\", \"line\": \"1\"}]}" > "$report"; exit 1; }
+GOOS="${GOOS:-its own}"; did "gosec-$(basename "$PWD") for $GOOS"
+says() { echo "{\"Golang errors\": {$1}, \"Issues\": [$2], \"Stats\": {\"files\": ${3:-1}}}" > "$report"; }
+at() { echo "{\"rule_id\": \"G104\", \"file\": \"$PWD/a.go\", \"line\": \"1\", \"column\": \"$1\"}"; }
+found() { says "" "$(at 1)"; exit 1; }
 [[ $PWD != */backend ]] || { did gosec-backend; [[ ! -e "$TREE/gosec-backend" ]] || . "$TREE/gosec-backend"; found; }
-echo "{\"Golang errors\": {}, \"Issues\": []}" > "$report"; '"$as"
+says "" ""; '"$as"
   stand_in gitleaks 'exit 0'
 }
 security() { run 20 ./scripts/security-check.sh --quick --no-npm-audit; }
@@ -415,6 +418,30 @@ security_tree; echo 'found' > "$TREE/gosec-helper"; security
 check "security-check.sh: a new finding in the helper: it ends with 1" test "$rc" = 1
 check "security-check.sh: a new finding in the helper: the summary says so" in_summary "gosec \\(helper\\)" FAIL
 check "security-check.sh: a new finding in the helper: HOPS's own reviewed one still passes" in_summary "gosec \\(backend\\)" PASS
+
+security_tree; security
+for m in backend helper; do for goos in linux windows darwin; do
+  check "security-check.sh: gosec read the $goos build of $m/" did "gosec-$m for $goos"
+done; done
+not_blamed() { grep -E "^gosec \($1\) +(NOT RUN|FAIL) " "$OUT" | grep -qv windows; }
+one_line() { [[ $(grep -c "^gosec ($1) " "$OUT") == 1 ]]; }
+security_tree; echo '[[ $GOOS != windows ]] || found' > "$TREE/gosec-helper"; security
+check "security-check.sh: a finding only in the Windows build: it ends with 1" test "$rc" = 1
+check "security-check.sh: a finding only in the Windows build: the summary counts it" in_summary "gosec \\(helper\\)" "FAIL +1"
+check "security-check.sh: a finding only in the Windows build: one line for the module" one_line helper
+security_tree; echo 'says "" "$(at 1), $(at 9)"; exit 1' > "$TREE/gosec-helper"; security
+check "security-check.sh: 2 findings on one line, in all 3 builds, are counted once each" says "gosec: 3 findings: 1 in the baseline, 2 new;"
+for m in backend helper; do
+  [[ $m == backend ]] && other=helper || other=backend
+  # The build can't run; part of its code can't be read; it has no code at all; its report is cut short.
+  for how in 'rm -f "$report"; exit 2' 'says "\"$PWD/a.go\": [{\"error\": \"no\"}]" ""; exit 1' 'says "" "" 0; exit 0' 'echo cut-short > "$report"; exit 1'; do
+    security_tree; echo "[[ \$GOOS != windows ]] || { $how; }" > "$TREE/gosec-$m"; security
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): it ends with 1" test "$rc" = 1
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): the summary says which" in_summary "gosec \\($m\\)" "FAIL +[?] +.*windows.*"
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): one line for the module" one_line "$m"
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): $other/ doesn't pass, and isn't blamed" not_blamed "$other"
+  done
+done
 
 echo "== the pre-push hook reads every commit and tag it sends, and asks about the approvals in them once"
 in_push() { git -C "$TREE" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null "$@"; }

@@ -1,15 +1,31 @@
 # gosec findings reviewed and accepted (Task 5.A4a). scripts/security-check.sh fails on any finding not listed here,
 # and lists an entry no longer found as stale. One line per finding key, TAB-separated:
 #   rule  file (from the repo root)  where (its func or block)  its code (spaces squeezed, no trailing comment)  xN  reason
-# Draft the keys for new findings with: scripts/security/gosec_baseline.py --draft REPORT.json REPO_ROOT; every reason is written by hand.
+# A finding that the Linux, Windows and Mac builds share counts once, and its reason has to hold in each of them.
+# Draft the keys for new findings with: scripts/security/gosec_baseline.py --draft REPORT.json [REPORT.json ...] REPO_ROOT; every
+# reason is written by hand.
 G101	backend/cmd/hops/start.go	func howByHand	const password = "; if a line asks for a password, type your Mac's: nothing shows as you type it)"	x1	on-screen words that say what to type when a Mac asks for a password; no password is in them
 G101	backend/internal/status/shown.go	const (block)	shownSecretLeftOut = "HOPS leaves a password or key in a tile's address out of its checks, so the site may have asked it to sign in."	x1	the sentence a tile's status shows; it only names a password or key, and holds none
 G101	backend/internal/store/scrub.go	const (block)	keepWithParent = "one row per entry of its parent row, and goes with it (ON DELETE CASCADE)"	x1	a plain-words description of a table keep rule, not a credential
 G101	backend/internal/store/scrub.go	var keepRules	var keepRules = map[string]string{	x1	a plain-words description of a table keep rule, not a credential
+G103	backend/internal/discovery/gateway_windows.go	func systemGateway	defer windows.FreeMibTable(unsafe.Pointer(table))	x1	gives the table back to Windows, which made it, once and after its last use
+G103	backend/internal/hopsfind/winjobs_windows.go	func SettingsOfService	set := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&b[0]))	x1	a buffer of the size Windows is told, read as the kind of answer this call gives, and only after Windows says it filled it
+G103	backend/internal/hopsfind/winproc_windows.go	func argumentsOf	if err = windows.NtQueryInformationProcess(h, windows.ProcessCommandLineInformation, unsafe.Pointer(&answer[0]), size, &size); err != nil {	x1	hands Windows a buffer with its true size, which is the size Windows itself asked for
+G103	backend/internal/hopsfind/winproc_windows.go	func argumentsOf	words := commandWords((*windows.NTUnicodeString)(unsafe.Pointer(&answer[0])).String())	x1	the answer Windows just filled, read as the kind this call gives; its text is in the same buffer, which is kept until it is read
+G103	backend/internal/selfinstall/win_ports_windows.go	func tcpTable	code, _, _ := getExtendedTCPTable.Call(uintptr(unsafe.Pointer(&table[0])), uintptr(unsafe.Pointer(&size)), 0, family, listening, 0)	x2	hands Windows a buffer and that buffer's true size; Windows says so when it is too small, and a larger one is made
+G103	backend/internal/selfinstall/win_service_windows.go	func describe	return windows.ChangeServiceConfig2(s, windows.SERVICE_CONFIG_DESCRIPTION, (*byte)(unsafe.Pointer(&windows.SERVICE_DESCRIPTION{Description: text})))	x1	hands Windows the one kind of value this call takes, with a text made on the line above
+G103	helper/internal/install/sys_windows.go	func s.LooseWhy	sid := (*windows.SID)(unsafe.Pointer(&e.SidStart))	x1	reads the account from an entry of a folder's permissions that Windows itself just gave; an entry of a kind laid out otherwise never counts as allowed
+G103	helper/internal/runner/kill_windows.go	func setKillOnClose	uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))	x1	hands Windows the kind of value this call takes, with that value's own size
+G103	helper/internal/runner/rights_windows.go	func elevated	if err := windows.GetTokenInformation(t, windows.TokenElevation, (*byte)(unsafe.Pointer(&e)), uint32(unsafe.Sizeof(e)), &n); err != nil {	x1	hands Windows a 32-bit number to fill, which is what this question is answered with, and its size
+G103	helper/internal/runner/rights_windows.go	func makeOrdinary	if err := windows.SetTokenInformation(tok, windows.TokenDefaultDacl, (*byte)(unsafe.Pointer(&dacl)), uint32(unsafe.Sizeof(dacl))); err != nil {	x1	hands Windows the kind of value this call takes, with that value's own size
+G103	helper/internal/runner/rights_windows.go	func makeOrdinary	if err := windows.SetTokenInformation(tok, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {	x1	hands Windows the kind of value this call takes, with that value's own size
+G103	helper/internal/runner/rights_windows.go	func makeOrdinary	if err := windows.SetTokenInformation(tok, windows.TokenOwner, (*byte)(unsafe.Pointer(&owner)), uint32(unsafe.Sizeof(owner))); err != nil {	x1	hands Windows the kind of value this call takes, with that value's own size
+G103	helper/internal/runner/rights_windows.go	func ordinaryToken	if ok, _, err := procCreateRestrictedToken.Call(uintptr(self), luaToken, 0, 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(&tok))); ok == 0 {	x1	hands Windows the place for the token it makes, which is used only when the call says it worked
 G104	backend/internal/converters/heimdall_sqlite.go	func checkHeimdallSchema	crows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/converters/heimdall_sqlite.go	func checkHeimdallSchema	rows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/converters/heimdall_sqlite.go	func queryHeimdall	irows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/converters/heimdall_sqlite.go	func queryHeimdall	trows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
+G104	backend/internal/hopsfind/datafind_windows.go	func nssmServices	k.Close()	x2	closes a registry key that was only read; each read has already given its result
 G104	backend/internal/packedfs/packedfs.go	func FS.Open	file.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/selfinstall/linux_words.go	func decider.inContainer	p.WriteString(d.couldntLook(""))	x1	the screen is a strings.Builder in memory, whose WriteString never fails
 G104	backend/internal/selfinstall/linux_words.go	func s.oldService	p.WriteString(" " + hopsfind.Shown(l.text) + "\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
@@ -52,13 +68,19 @@ G104	helper/internal/install/install.go	func installer.copyBinary	os.Remove(name
 G104	helper/internal/install/service_schtasks.go	func taskXML	xml.EscapeText(&b, []byte(s))	x1	it writes to a strings.Builder in memory, which never fails
 G104	helper/internal/install/service_systemd.go	func writeFileAtomic	os.Remove(name)	x1	tidies the temporary file after a failure that is already being returned
 G104	helper/internal/install/service_systemd.go	func writeFileAtomic	tmp.Close()	x1	tidies the temporary file after a failure that is already being returned
+G104	helper/internal/install/sys_windows.go	func s.LookupAccount	k.Close()	x1	closes a registry key that was only read; the read has already given its result
 G104	helper/internal/instance/instance.go	func Acquire	f.Close()	x1	the lock file was only opened, not written, and the failure to lock it is returned
 G104	helper/internal/instance/lock_unix.go	func unlockFile	func unlockFile(f *os.File) { syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }	x1	Release closes the file on its next line and returns that result; closing it gives the lock up by itself
+G104	helper/internal/instance/lock_windows.go	func unlockFile	windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, new(windows.Overlapped))	x1	Release closes the file on its next line and returns that result; closing it gives the lock up by itself
 G104	helper/internal/link/link.go	func Client.report	io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))	x1	HOPS has already said it took the report; what is left of its answer is only read so that the connection can be used again
 G104	helper/internal/link/link.go	func refusal	json.Unmarshal(body, &e)	x1	an answer that isn't HOPS's JSON leaves both fields empty, and the error then gives the web status instead
 G104	helper/internal/logfile/logfile.go	func Log.Write	l.f.Close()	x1	each line's own write has already given its result; this lets the full log go before it is moved aside
 G104	helper/internal/logfile/logfile.go	func Log.open	f.Close()	x1	nothing was written yet, and the failure to look at the file is returned
 G104	helper/internal/logfile/logfile.go	func tee.Write	t.also.Write(p)	x1	standard error is only a second copy of the log, and a service may have none; the log file's own result is returned
+G104	helper/internal/runner/kill_windows.go	func resumeProcess	windows.CloseHandle(th)	x1	closes a thread's handle once it was used; whether the thread was resumed is checked on the next line
+G104	helper/internal/runner/kill_windows.go	func startTree	windows.CloseHandle(job)	x3	closes the script's empty or ended job after a failure that is being returned
+G104	helper/internal/runner/kill_windows.go	func startTree	windows.CloseHandle(ph)	x1	closes a process's handle once it was used; whether the script joined its job is checked on the next line
+G104	helper/internal/runner/rights_windows.go	func ordinaryToken	tok.Close()	x1	closes a token that won't be used, after a failure that is being returned
 G104	helper/internal/settings/settings.go	func writeAtomic	d.Close()	x1	the settings file itself is already synced and in place, with errors returned; syncing its folder is an extra some systems don't allow
 G104	helper/internal/settings/settings.go	func writeAtomic	d.Sync()	x1	the settings file itself is already synced and in place, with errors returned; syncing its folder is an extra some systems don't allow
 G104	helper/internal/settings/settings.go	func writeAtomic	os.Remove(name)	x1	tidies the temporary file after a failure that is already being returned
@@ -68,8 +90,10 @@ G115	backend/internal/api/syslog.go	func Router.syslogNotice	text += " " + count
 G115	backend/internal/api/syslog.go	func waitingText	s += ", " + counted.Text(int(st.Dropped)) + " dropped"	x1	a count of syslog lines shown on screen: never near the int limit
 G115	backend/internal/discovery/gateway.go	func hexLEIPv4	return net.IPv4(byte(v), byte(v>>8), byte(v>>16), byte(v>>24)).String(), true	x3	ParseUint with bitSize 32 bounds v to 32 bits; each byte() takes one octet on purpose
 G115	backend/internal/hopsfind/datafind.go	func unescaped	return string([]byte{byte(ch)}), len(s) - len(rest)	x1	UnquoteChar says multibyte for anything it reads as a character; what is left is one byte (0 to 255) from \x, an octal escape or one like \n
+G115	backend/internal/hopsfind/winproc_windows.go	func programFile	size := uint32(len(path))	x1	the length of a buffer that is always 32,768 long
 G115	backend/internal/icodecode/decode.go	func decodeDIB	h := int(int32(binary.LittleEndian.Uint32(pic[8:]))) / 2	x1	the DIB header's width and height are signed 32-bit by the format; the next line refuses <= 0 or > 256
 G115	backend/internal/icodecode/decode.go	func decodeDIB	w := int(int32(binary.LittleEndian.Uint32(pic[4:])))	x1	the DIB header's width and height are signed 32-bit by the format; the next line refuses <= 0 or > 256
+G115	backend/internal/selfinstall/sys_windows.go	func s.ProgramName	size := uint32(len(path))	x1	the length of a buffer that is always 32,768 long
 G115	backend/internal/store/backup_archive.go	func BackupService.readArchive	if f.UncompressedSize64 > uint64(lim.Total)-total {	x1	lim.Total is checked positive in AddFromFile and total never passes it, so neither the conversion nor the subtraction wraps (Task 5.A4b)
 G115	backend/internal/store/backup_archive.go	func BackupService.readArchive	if int64(f.UncompressedSize64) != listed[name].Size {	x1	a size above the int64 range only fails the equality, which leaves the picture out as changed or damaged
 G115	backend/internal/store/backup_archive.go	func extractChecked	if f.UncompressedSize64 > uint64(limit) {	x1	limit is a positive Settings value, so the uint64 conversion keeps it
@@ -77,6 +101,9 @@ G115	helper/internal/install/service_schtasks.go	func utf16File	b[2+2*i], b[3+2*
 G115	helper/internal/install/sys_unix.go	func accountCommand	Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}	x2	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
 G115	helper/internal/install/sys_unix.go	func groupsFor	groups = []uint32{uint32(gid)}	x1	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
 G115	helper/internal/install/sys_unix.go	func groupsFor	groups = append(groups, uint32(n))	x1	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
+G115	helper/internal/runner/console_windows.go	func consoleText	if _, err := windows.MultiByteToWideChar(oemCodePage, 0, &b[0], int32(len(b)), &u[0], n); err != nil {	x1	the length of one printed line, which the helper splits at 64 KB
+G115	helper/internal/runner/console_windows.go	func consoleText	n, err := windows.MultiByteToWideChar(oemCodePage, 0, &b[0], int32(len(b)), nil, 0)	x1	the length of one printed line, which the helper splits at 64 KB
+G115	helper/internal/runner/kill_windows.go	func startTree	pid := uint32(cmd.Process.Pid)	x1	Windows's own number for the process, which is 32-bit there
 G115	helper/tools/checkres/main.go	func numeric	v[i] = uint16(n)	x1	a build tool, not part of the helper: the version's text must match exactly too, so a number that wrapped can't pass
 G117	helper/internal/settings/settings.go	func Store.commitLocked	raw, err := json.MarshalIndent(next, "", " ")	x1	this is the helper's settings file, where its secret is kept: made for its owner alone (0600), then root's and read by the helper's group; on Windows its folder's permissions let only administrators change it and the account read it
 G202	backend/internal/store/backup_make.go	func copyKept	if _, err := tx.ExecContext(ctx, `INSERT INTO hops_copy.`+quoted+` SELECT * FROM main.`+quoted); err != nil {	x1	a table's name read from HOPS's own database, quoted with double quotes doubled; SQLite takes no parameter for a table's name
@@ -130,6 +157,7 @@ G304	helper/internal/runner/runner.go	func readable	f, err := os.Open(folder)	x1
 G304	helper/internal/settings/settings.go	func Load	raw, err := os.ReadFile(path)	x1	the settings file that the helper's service or its install names; nothing from the network reaches the path
 G304	helper/internal/settings/settings.go	func writeAtomic	if d, err := os.Open(dir); err == nil {	x1	the settings file's own folder, opened only to make the save last through a power cut
 G306	backend/cmd/twinsgen/main.go	func Write	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {	x1	a developer tool run by hand on the checked-in source, not part of HOPS
+G702	backend/cmd/hops/restart_windows.go	func restartSelf	cmd := exec.Command(exe, os.Args[1:]...)	x1	starts this same program again with the arguments it was itself started with; nothing from the network is in them
 G703	backend/internal/api/backups_tables.go	func Router.downloadBackupLeftover	f, err := os.Open(path)	x1	the name is checked against the backups' strict pattern (validBackupName) and joined to the backups folder
 G703	backend/internal/api/backups_tables.go	func Router.handleDownloadBackupTables	f, err := os.Open(path)	x1	the path is BuildArchive's own temporary file, for a backup found by its checked name
 G703	backend/internal/api/db_check.go	func addFileToZip	f, err := os.Open(path)	x1	a damaged copy's path, from a name checked against its strict pattern in the data folder
