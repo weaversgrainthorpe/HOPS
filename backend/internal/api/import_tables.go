@@ -83,7 +83,9 @@ type importTablesClash struct {
 // importOnTables is the import (or its preview) of data, the uploaded file named fileName, on the tables.
 func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data []byte, fileName string, matchIcons bool) {
 	if importPreviewOnly(req) || req.FormValue("preview") == "true" {
-		markNothingChanged(req) // preview=true sent in the form, not the address: the backup made for it goes
+		// In the form: a page of HOPS 3.1.0, left open while HOPS was upgraded, asks for its preview there. It
+		// must never become an import; the backup made for it goes.
+		markNothingChanged(req)
 		r.importPreviewTables(w, req, data)
 		return
 	}
