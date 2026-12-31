@@ -228,6 +228,14 @@ describe('marks on a dashboard, in all 16 presets', () => {
     for (const { name, t } of themes) expect(contrastRatio(t['--text-secondary'], t['--bg-secondary']), name).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("a tab's \"colour can't be read\" note is a banner, its words at least 4.5 to 1", () => {
+    expect(read('lib/components/Dashboard.svelte')).toContain('<p class="status-banner boxed tone-error tab-colour-note"');
+    expect(block('app.css', '.status-banner')).toContain('color-mix(in srgb, var(--banner-tone) 15%, var(--bg-secondary))');
+    const red = /--color-error: (#[0-9a-f]{6});/.exec(read('app.css'))![1]; // the same in every preset
+    for (const { name, t } of themes)
+      expect(contrastRatio(t['--text-primary'], mixColours(t['--bg-secondary'], red, 0.15)), name).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("a shaped folder's own ring is in the same two colours", () => {
     expect(block('lib/components/layout/FolderShape.svelte', '.ring-outer')).toContain('var(--ring-under)');
     expect(block('lib/components/layout/FolderShape.svelte', '.ring-inner')).toContain('var(--ring-over)');
