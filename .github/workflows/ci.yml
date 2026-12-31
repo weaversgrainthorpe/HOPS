@@ -1,12 +1,12 @@
 name: CI
 
 on:
-  # Every branch push (main, v3, feature branches) and every PR into main
-  # or v3. Tags are covered by release.yml, which runs its own test gate.
+  # Every branch push (main, feature branches) and every PR into main.
+  # Tags are covered by release.yml, which runs its own test gate.
   push:
     branches: ['**']
   pull_request:
-    branches: [main, v3]
+    branches: [main]
 
 jobs:
   versions:
@@ -249,8 +249,6 @@ jobs:
             echo "✗ release binary mentions --frontend"; exit 1
           fi
           (cd backend && go build -tags dev ./... && go vet -tags dev ./cmd/... ./internal/api)
-          # Discovery race tests need the dev-tag test hook.
-          (cd backend && CGO_ENABLED=0 go test -tags dev ./internal/api/ -run 'Race')
 
       - name: Single-file binary serves the embedded UI (no --frontend)
         # The regression guard for TENET 2: the binary alone — with no

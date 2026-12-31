@@ -15,6 +15,21 @@ updates:
       - dependencies
       - go
 
+  # Go modules in helper/ (the HOPS helper is a Go module of its own)
+  - package-ecosystem: gomod
+    directory: /helper
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(go)"
+    labels:
+      - dependencies
+      - go
+
   # npm packages in frontend/
   - package-ecosystem: npm
     directory: /frontend
