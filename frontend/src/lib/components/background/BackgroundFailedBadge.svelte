@@ -25,11 +25,13 @@
   const failed = $derived(editing ? failedFor(background, $failedBackgroundPictures) : []);
   // It couldn't be loaded, and where to choose another (barNoteTexts.ts).
   const text = $derived(backgroundNote(failed, level, label ?? ''));
+  // HOPS's own note, where it has one: then the browser's pop-up would be a second one.
+  const note = $derived(reveal && placement === 'inline' ? { text, danger: true } : null);
 </script>
 
 {#if failed.length > 0}
-  <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status" title={text}
-    use:revealNote={reveal && placement === 'inline' ? { text, danger: true } : null}>{text}</span
+  <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status" title={note ? undefined : text}
+    use:revealNote={note}>{text}</span
   >
 {/if}
 
