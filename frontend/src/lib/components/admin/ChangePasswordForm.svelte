@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, isSignedOut } from '#lib/utils/errors.ts';
   import Icon from '@iconify/svelte';
   import Button from '#lib/components/shared/Button.svelte';
   import PasswordField from '#lib/components/shared/PasswordField.svelte';
@@ -69,7 +69,9 @@
           onDone();
         }, 1500);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : `The password wasn't changed: ${errorReason(err)}`;
+      error = err instanceof Error && err.message && !isSignedOut(err) ? err.message : `The password wasn't changed: ${errorReason(err)}`;
+      // Signed out, Settings takes this form away and asks for the password: said beside it, so it's known which one.
+      if (isSignedOut(err)) toast.error(error);
     } finally {
       isSubmitting = false;
     }
