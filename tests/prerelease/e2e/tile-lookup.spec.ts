@@ -62,11 +62,13 @@ test('a new link tile: Tab follows the field order, and leaving the Address fill
   await expect(dlg.locator('#name')).toHaveValue('Pi-hole');
   await expect(dlg.getByTestId('icon-summary-text')).toHaveText(/^Dashboard icon: Pi.?hole$/i);
 
-  // The address changes: HOPS's own suggestion is replaced by the page title (the icon is left).
+  // The address changes: HOPS's own suggestion is replaced by the page title, and the icon it found at the
+  // address before goes, as this site has none.
   await dlg.locator('#url').fill(`${base}/titled`);
   await dlg.locator('#url').press('Enter');
-  await expect(status).toHaveText('Name filled in from the page title');
+  await expect(status).toHaveText('Name filled in from the page title. This site has no icon HOPS can use. Pick one under Icon below.');
   await expect(dlg.locator('#name')).toHaveValue('Fixture NAS');
+  await expect(dlg.getByTestId('icon-summary-text')).not.toHaveText(/Pi.?hole/i);
 
   // The admin types a name: a later lookup keeps it, and says so.
   await dlg.locator('#name').fill('My storage');
@@ -78,7 +80,7 @@ test('a new link tile: Tab follows the field order, and leaving the Address fill
   // Reached, nothing recognised.
   await dlg.locator('#url').fill(`${base}/empty`);
   await dlg.locator('#url').press('Tab');
-  await expect(status).toHaveText("Reached 127.0.0.1 but didn't recognise it");
+  await expect(status).toHaveText("Reached 127.0.0.1 but didn't recognise it. This site has no icon HOPS can use. Pick one under Icon below.");
 
   // Couldn't reach: said, nothing filled.
   await dlg.locator('#url').fill(`http://127.0.0.1:${closedPort}/`);
