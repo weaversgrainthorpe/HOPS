@@ -197,6 +197,17 @@ describe('databaseCheck parts', () => {
     expect(checkView(part)).toBe('couldnt');
   });
 
+  it('two backups made in the same second before a change are told apart by what each was made before, as the backup list names them', () => {
+    const at = '2026-11-01T08:37:10Z';
+    const text = checkedLines(parseCheckStatus({ running: false, last: last({ trigger: 'button', parts: [
+      { part: 'backups', state: 'couldnt', problems: 0, backupsChecked: 5, reason: "HOPS couldn't check 2 of the backups", uncheckedBackups: [
+        { createdAt: at, kind: 'before-save', beforeChange: 'saving "Home"', why: 'a' },
+        { createdAt: at, kind: 'before-save', beforeChange: 'deleting "Lab"', why: 'b' }
+      ] }] }) }).last!, 'named').find((l) => l.part === 'backups')?.text;
+    expect(text).toContain(`the backup from ${backupTime(at, 'named')} (Before saving "Home") (a)`);
+    expect(text).toContain(`the backup from ${backupTime(at, 'named')} (Before deleting "Lab") (b)`);
+  });
+
   it('backups HOPS couldn\'t all check are named by THE backup time (seconds, always), in the Date and time style, and keep the damaged count (review F11, R2-1; owner 2026-12-05)', () => {
     const at = (parts: unknown[], style: 'named' | 'iso' = 'named') =>
       checkedLines(parseCheckStatus({ running: false, last: last({ trigger: 'button', parts }) }).last!, style).find((x) => x.part === 'backups');

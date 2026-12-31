@@ -7,6 +7,7 @@
 import { readable } from 'svelte/store';
 import { browser } from '$app/env';
 import type { Backdrop } from '#lib/icons/iconVariant.ts';
+import { themePresets } from './themeColours';
 
 const read = (): Backdrop => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 
@@ -15,5 +16,16 @@ export const themeBackdrop = readable<Backdrop>('dark', (set) => {
 	set(read());
 	const mo = new MutationObserver(() => set(read()));
 	mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+	return () => mo.disconnect();
+});
+
+const readSurface = (): string => document.documentElement.style.getPropertyValue('--bg-secondary').trim() || themePresets.default[read()].secondary;
+
+/** The theme's own tile surface (--bg-secondary), as the page shows it now: every preset has its own, light and dark. */
+export const themeSurface = readable<string>(themePresets.default.dark.secondary, (set) => {
+	if (!browser) return;
+	set(readSurface());
+	const mo = new MutationObserver(() => set(readSurface()));
+	mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
 	return () => mo.disconnect();
 });

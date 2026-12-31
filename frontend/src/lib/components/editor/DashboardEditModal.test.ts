@@ -62,7 +62,7 @@ function saved(revision: number, settings: Record<string, unknown> = {}) {
 }
 
 function serverSettings(overrides = {}, eff = effective) {
-	return { overrides: { ...allNull, ...overrides }, effective: eff, revision: 4 };
+	return { overrides: { ...allNull, ...overrides }, effective: eff, inherited: eff, revision: 4 };
 }
 
 const draft = () => get(session)!.draft as TreeDashboard & { header?: unknown; background?: unknown };
@@ -377,6 +377,13 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		await screen.findByText('Wait for an answer for');
 		expect((screen.getByLabelText('Wait for an answer for') as HTMLInputElement).value).toBe('25');
 		expect(screen.getByText('Global setting: 6 minutes')).toBeInTheDocument();
+	});
+
+	it('a global length of time reads as on Settings › Global settings: 60 minutes is "1 hour" (A37-8)', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), inherited: { ...effective, statusCheckIntervalMinutes: 60 } } as never);
+		open();
+		await section('Settings');
+		expect(await screen.findByText('Global setting: 1 hour')).toBeInTheDocument();
 	});
 
 	it('a tab dialog\'s status row follows the dashboard gate in the draft (Disabled there before Save)', async () => {

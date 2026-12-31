@@ -11,6 +11,6 @@ export function aboutCount(n: number): string {
 	return formatCount(Math.round(n / 10) * 10);
 }
 
-/** "About 15,270" built-in icons in all. */
+/** "About 16,940" built-in icons in all. */
 export const ICON_TOTAL_ABOUT = `About ${aboutCount(BUILT_IN_COUNTS.total)}`;
 

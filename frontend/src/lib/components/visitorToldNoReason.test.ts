@@ -6,7 +6,7 @@ import { get, writable } from 'svelte/store';
 // signed-in admin reads the reason; one who must first choose a new password doesn't yet. Every place a dashboard can
 // show such a reason is here (a dashboard that couldn't load at all: DashboardLoadFailed.test.ts).
 const nav = vi.hoisted(() => ({ goto: vi.fn(async () => {}) }));
-vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: vi.fn(), afterNavigate: vi.fn(), snapshot: vi.fn() }));
 import { setPage } from '../../test/mocks/app/page.svelte';
 setPage({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' } });
 const { getBackendVersion } = vi.hoisted(() => ({ getBackendVersion: vi.fn(async () => ({ version: '3.2.0' }) as unknown) }));

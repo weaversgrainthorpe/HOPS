@@ -32,6 +32,9 @@ describe('a good answer to a save that this page could not read', () => {
     vi.stubGlobal('fetch', vi.fn(async () => cutOff()));
     expect((await caught(createDashboard('N', '/n'))).message).toBe("HOPS may have made the dashboard, but this page couldn't read its answer, so it can't tell. Reload the page to check.");
     expect((await caught(reorderDashboards(['d']))).message).toBe(MAYBE);
+    // A reverse proxy's own page instead of HOPS's answer: the order was said as saved.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>hello</html>', { status: 200 })));
+    expect((await caught(reorderDashboards(['d']))).message).toBe(MAYBE);
   });
 
   it("no answer at all is still can't be reached; a refusal is still not saved", async () => {

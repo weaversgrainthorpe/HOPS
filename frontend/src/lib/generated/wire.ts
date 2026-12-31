@@ -395,6 +395,12 @@ export interface CategoryDeleted {
   warning?: string;
 }
 
+/** Go: store.CategoryNotEmpty */
+export interface CategoryNotEmpty {
+  error: string;
+  inCategory: number;
+}
+
 /** Go: store.PictureChanged */
 export interface PictureChanged {
   ok: boolean;

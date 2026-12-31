@@ -167,4 +167,33 @@ describe('withNameLabel', () => {
 			Number(parse(withNameLabel(qr, name)).documentElement.querySelector('text[data-qr-name]')!.getAttribute('font-size'));
 		expect(size('A very long dashboard name for the downstairs wall tablet')).toBeLessThan(size('Home'));
 	});
+
+	// Task 9.31 (A31-5) and 9.31b (R31-2): the font is the reader's. Each name with its width in ems, measured in the
+	// widest of the usual ones (DejaVu Sans Bold; Chinese letters are 1em in any font): it fits there, so it fits in
+	// the narrower ones, and it is never stretched or squeezed (no textLength).
+	it('a name of any length and any script fits the code width, in its natural shape', async () => {
+		const qr = await buildQrSvg(URL_);
+		const label = (name: string) => {
+			const root = parse(withNameLabel(qr, name)).documentElement;
+			const text = root.querySelector('text[data-qr-name]')!;
+			const width = Number(root.getAttribute('viewBox')!.split(' ')[2]);
+			expect(text.hasAttribute('textLength'), name).toBe(false);
+			return Number(text.getAttribute('font-size')) / width;
+		};
+		const ems: Record<string, number> = {
+			'HOME NETWORK DASHBOARD': 16.88, 'MEDIA AND DOWNLOADS': 14.16, 'MEDIA SERVER': 8.4, WWWWWWWWW: 9.93,
+			'Home network and servers': 15.21, 'Modem backup': 8.54, 'Homework hub': 8.5, 'Living room lights': 10.19,
+			'Little utilities': 7.62, 'Домашняя сеть': 8.94, 'הבית והמשפחה של': 8.88, '家庭网络服务器面板': 9,
+			// Tamil's vowel signs stand beside the letter, with room of their own (DejaVu has no Tamil: FreeSerif Bold).
+			'வீட்டு ஊடக சேவையகம்': 9.81
+		};
+		for (const [name, wide] of Object.entries(ems)) {
+			expect(label(name) * wide, name).toBeLessThan(0.98);
+			expect(label(name) * wide, `${name}: not needlessly small`).toBeGreaterThan(0.7);
+		}
+		// A short name has the full size, whatever it is made of: a family emoji is one picture, not 3.
+		for (const name of ['Home', 'HOME', 'Living room', 'Kids \u{1F468}\u200D\u{1F469}\u200D\u{1F467}']) expect(label(name), name).toBeCloseTo(0.12);
+		// A letter of another script counts as a small letter does, not as a Chinese one.
+		expect(label('הביתוהמשפחהשלי')).toBeCloseTo(label('aaaaaaaaaaaaaa'));
+	});
 });

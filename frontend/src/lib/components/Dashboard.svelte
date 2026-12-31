@@ -14,7 +14,7 @@
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '#lib/stores/easterEggs.ts';
   import { config, layoutStale, loadConfig, configError, stickyBarsFor } from '#lib/stores/config.ts';
-  import { toldWhy } from '#lib/stores/auth.ts';
+  import { isAuthenticated, toldWhy } from '#lib/stores/auth.ts';
   import { drawnIcon, entryLists, provideIconEntries } from '#lib/icons/iconPointer.ts';
   import { provideBackgroundEntries } from '#lib/backgrounds/backgroundPointer.ts';
   import { stickyBars, stuckHeight } from '#lib/layout/stickyBars.ts';
@@ -48,6 +48,7 @@
   import { drawnIconName } from '#lib/icons/iconSets.ts';
   import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
+  import { snapshot } from '$app/navigation';
   import { toast } from '#lib/stores/toast.ts';
   import { reportBackgroundError, markBackgroundLoaded } from '#lib/stores/backgroundErrors.ts';
   import { reducedMotion } from '#lib/stores/backgroundAnimation.ts';
@@ -126,13 +127,24 @@
   // A reload, entering edit mode, or any new tabs array keeps the ACTIVE TAB
   // ID, not its index: when the tab moved, follow it. An explicit index change
   // (tab click, add, reveal) always wins, even in the same flush as new tabs.
+  // Another dashboard (the route draws every dashboard with this one component) opens on its first tab.
+  let heldDashboard = untrack(() => dashboard.id);
   let heldTabs: unknown = undefined;
   let heldIndex = -1;
   let heldTabId: string | undefined = undefined;
   $effect.pre(() => {
+    const id = dashboard.id;
     const tabs = barTabs;
     const idx = activeTabIndex;
     untrack(() => {
+      if (id !== heldDashboard) {
+        heldDashboard = id;
+        heldTabs = tabs;
+        heldIndex = 0;
+        heldTabId = tabs[0]?.id;
+        activeTabIndex = 0;
+        return;
+      }
       if (tabs !== heldTabs && idx === heldIndex && heldTabId !== undefined && tabs[idx]?.id !== heldTabId) {
         const j = tabs.findIndex((t) => t.id === heldTabId);
         if (j !== -1) {
@@ -146,6 +158,17 @@
       heldIndex = idx;
       heldTabId = tabs[idx]?.id;
     });
+  });
+
+  // The browser's Back and Forward return to the tab that was open there. Only within one load of the page: a reload
+  // opens the first tab.
+  snapshot({
+    id: 'dashboard-tab',
+    capture: () => ({ tab: activeTabId, load: performance.timeOrigin }),
+    restore: (was) => {
+      const i = was.load === performance.timeOrigin ? barTabs.findIndex((t) => t.id === was.tab) : -1;
+      if (i !== -1) activeTabIndex = i;
+    }
   });
 
   // Keep the active index in range when tabs disappear (e.g. a reload or a deleted tab).
@@ -191,14 +214,17 @@
       if (taken) void reveal(taken);
     });
   });
+  /** What it asked for, in the reader's words. */
+  const wanted = (req: RevealRequest) => req.kind ?? 'tile';
   function draftNeverCame() {
     draftWait = null;
     draftWaitFor = null;
     if (!(editing && draft === null)) return;
-    if (!takeReveal(dashboard.id)) return;
+    const req = takeReveal(dashboard.id);
+    if (!req) return;
     toast.error(
-      "Couldn't show that tile: edit mode is on, but editing this dashboard hasn't started. " +
-        'Turn edit mode off with the pencil in the top bar, then choose Locate again.'
+      `Couldn't show that ${wanted(req)}: edit mode is on, but editing this dashboard hasn't started. ` +
+        'Turn edit mode off with the pencil in the top bar, then try again.'
     );
   }
 
@@ -229,10 +255,10 @@
       // Deleted in this draft but still saved: say so, and how to get it back (never "gone" for good).
       if (draft && dashboard.tabs.some((t) => t.id === req.tabId)) {
         toast.error(
-          "Couldn't show that tile: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back."
+          `Couldn't show that ${wanted(req)}: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back.`
         );
       } else {
-        toast.error("Couldn't show that tile: its tab is no longer on this dashboard");
+        toast.error(`Couldn't show that ${wanted(req)}: its tab is no longer on this dashboard.`);
       }
       return;
     }
@@ -272,7 +298,7 @@
     }
     if (!el) {
       clearPageReveal();
-      toast.error("Couldn't show that tile: it may have been moved or removed — reload and try again");
+      toast.error(`Couldn't show that ${wanted(req)}: it may have been moved or removed — reload and try again.`);
       return;
     }
     // After the folder's own focus-on-open (next frame), focus the tile.
@@ -669,6 +695,7 @@
    *  Alt+Left / Alt+Right moves the focused tab one place. */
   function handleTabKey(e: KeyboardEvent, index: number) {
     if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); // Space would also scroll the page
       handleTabClick(index);
       return;
     }
@@ -960,17 +987,20 @@
       </div>
     {/if}
   {:else}
+    <!-- Signed in: where to add one, as an empty tab says it (TabCanvas). A visitor is only told there are none. -->
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
-      <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+      {#if $phoneScreen || $isAuthenticated}
+        <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+      {/if}
       {#if $phoneScreen}
-        <!-- A narrow screen has no Settings (Task 92). -->
+        <!-- A narrow screen can't edit (Task 92). -->
         <p class="hint">To add tabs, use a tablet or computer.</p>
-      {:else if $editTooNarrow}
-        <!-- Nor has a window narrower than 720 px (Task 109). -->
+      {:else if $isAuthenticated && $editTooNarrow}
+        <!-- Nor can a window narrower than 720 px (Task 109). -->
         <p class="hint">{EDIT_TOO_NARROW_TEXT}</p>
-      {:else}
-        <a class="btn btn-primary" href="/settings">Open settings</a>
+      {:else if $isAuthenticated}
+        <p class="hint">To add one, click the pencil in the top bar, then Add your first tab.</p>
       {/if}
     </div>
   {/if}

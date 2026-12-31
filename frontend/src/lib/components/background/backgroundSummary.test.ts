@@ -7,4 +7,12 @@ describe('backgroundSummary', () => {
     expect(backgroundSummary({ kind: 'slideshow', images: ['preset:a.jpg', 'preset:b.jpg'] } as never, 'None')).toBe('Slideshow (2 backgrounds)');
     expect(backgroundSummary({ kind: 'slideshow', images: ['preset:a.jpg'] } as never, 'None')).toBe('Slideshow (1 background)');
   });
+
+  // Ruling R4 (owner, 2026-11-25): "No colour code is shown in a message or a label" (Task 9.39, A39-5).
+  it("names a colour as the colour picker does, never by its code; one that isn't a swatch is just a colour", () => {
+    const colour = (color?: string, more = {}) => backgroundSummary({ kind: 'colour', color, ...more } as never, 'None');
+    expect(colour('#ef4444')).toBe('Colour: Red');
+    expect(colour('#EF4444', { opacity: 0.5 })).toBe('Colour: Red, 50% opacity');
+    for (const own of ['#1e293b', 'rebeccapurple', undefined]) expect(colour(own)).toBe('Colour');
+  });
 });

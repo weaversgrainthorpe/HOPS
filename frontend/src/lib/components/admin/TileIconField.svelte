@@ -9,7 +9,7 @@
    */
   import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
   import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
-  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { colourBehind, iconBackdrop } from '#lib/icons/iconVariant.ts';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
@@ -199,7 +199,7 @@
       {:else if curUrl}
         <img use:chosenIconOnError={curUrl} src={iconSrc(curUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
       {:else if curIcon}
-        <ColoredIcon icon={curIcon} width="32" />
+        <ColoredIcon icon={curIcon} width="32" behind={colourBehind({ iconBgColor })} />
       {:else}
         <ColoredIcon icon="mdi:application-outline" width="32" />
       {/if}

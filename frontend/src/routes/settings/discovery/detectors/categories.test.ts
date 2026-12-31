@@ -31,8 +31,8 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
-import { toast } from '#lib/stores/toast.ts';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
+import { hopsRefusesCategoryDelete } from '../../../../test/categoryInUse';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -218,16 +218,24 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenCalledWith('yours:1', { moveTo: 'other' }));
   });
 
-  it("one that gained uses since the list was read: the server's refusal is said, and nothing is deleted", async () => {
-    const error = vi.spyOn(toast, 'error');
-    m.deleteDiscoveryCategory.mockRejectedValueOnce(new Error("Couldn't make the change, nothing was changed: it has 2 scan results. Choose where they go, then delete the category."));
+  it("one that gained uses since the list was read: HOPS refuses, and the dialog asks where they go", async () => {
+    const { deleteDiscoveryCategory } = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
+    m.deleteDiscoveryCategory.mockImplementationOnce(deleteDiscoveryCategory);
     confirmMock.mockResolvedValue(true);
     render(Page);
     await section();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-    await waitFor(() => expect(error).toHaveBeenCalledWith(
-      `Couldn't delete "Spare": Couldn't make the change, nothing was changed: it has 2 scan results. Choose where they go, then delete the category.`));
-    error.mockRestore();
+    hopsRefusesCategoryDelete(2, '2 scan results');
+    let dlg: HTMLElement;
+    try {
+      await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+      dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(dlg.textContent).toContain('"Spare" is used by 2 detectors and scan results. They are never deleted with their category: choose where they go.');
+    m.deleteDiscoveryCategory.mockResolvedValue(undefined);
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move them and delete' }));
+    await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenLastCalledWith('yours:2', { moveTo: 'other' }));
   });
 
   it("a list that couldn't be read shows LoadError with Retry, never an empty section", async () => {

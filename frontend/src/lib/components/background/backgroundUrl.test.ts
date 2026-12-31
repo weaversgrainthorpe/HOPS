@@ -14,10 +14,11 @@ describe('cssUrl', () => {
 });
 
 describe('isSafeBackgroundUrl', () => {
-  it.each(['/presets/x.jpg', '/pictures/' + 'ab'.repeat(32) + '.jpg', 'https://a.example/x.jpg', 'http://a.example/x (1).jpg'])('allows %j', (u) => {
+  it.each(['/presets/x.jpg', '/pictures/' + 'ab'.repeat(32) + '.jpg'])('allows %j', (u) => {
     expect(isSafeBackgroundUrl(u)).toBe(true);
   });
-  it.each(['/api/config', '/', '/backgrounds/x.jpg', '/backgroundsx/a.jpg', '/backgrounds/../api/x', '/presets/%2e%2e/api', '/pictures/../hops.db', '//a.example/x.jpg', 'javascript:alert(1)', ' /backgrounds/a.jpg', 'data:image/png;base64,AA'])('refuses %j', (u) => {
+  // A web address too: HOPS only ever sends /pictures/… and /presets/… (Task 9.39, A39-10).
+  it.each(['https://a.example/x.jpg', 'http://a.example/x (1).jpg', '/api/config', '/', '/backgrounds/x.jpg', '/backgroundsx/a.jpg', '/backgrounds/../api/x', '/presets/%2e%2e/api', '/pictures/../hops.db', '//a.example/x.jpg', 'javascript:alert(1)', ' /backgrounds/a.jpg', 'data:image/png;base64,AA'])('refuses %j', (u) => {
     expect(isSafeBackgroundUrl(u)).toBe(false);
   });
 });

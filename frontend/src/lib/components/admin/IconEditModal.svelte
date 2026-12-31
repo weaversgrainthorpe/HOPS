@@ -2,7 +2,7 @@
   import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
   import { iconSrc, chosenIconOnError } from '#lib/utils/packagedIcon.ts';
   import { themeBackdrop } from '#lib/stores/themeBackdrop.ts';
-  import { iconBackdrop } from '#lib/icons/iconVariant.ts';
+  import { colourBehind, iconBackdrop } from '#lib/icons/iconVariant.ts';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
   import { iconSetIncluded } from '#lib/icons/iconSets.ts';
@@ -561,7 +561,7 @@
           <div class="icon-preview"
                class:has-bg={iconBgColor}
                style:background-color={iconBgColor}>
-            <ColoredIcon icon={previewName} width="32" />
+            <ColoredIcon icon={previewName} width="32" behind={colourBehind({ iconBgColor })} />
           </div>
         {/if}
         {#if hasActive}

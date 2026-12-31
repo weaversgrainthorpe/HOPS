@@ -160,6 +160,25 @@ describe('revealNote with a fix (owner K2: a folder too small, in the tightest t
     expect(pops()).toHaveLength(0);
   });
 
+  it('a mouse press on the button in Safari or macOS Firefox (they focus no button, so focus goes nowhere) still runs the fix', () => {
+    const { node, other, run } = mkFix();
+    node.focus();
+    node.click();
+    const btn = fixBtn()!;
+    btn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    node.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    expect(pops()).toHaveLength(1);
+    btn.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(pops()).toHaveLength(0);
+    // The same with focus inside the popup (on its button); a press elsewhere still closes it.
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixBtn()!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    expect(pops()).toHaveLength(1);
+    other.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(pops()).toHaveLength(0);
+  });
+
   it('from the keyboard: Enter opens it with focus on the fix; Escape closes it and focus goes back', () => {
     const { node } = mkFix();
     node.focus();

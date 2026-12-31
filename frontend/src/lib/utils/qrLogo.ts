@@ -69,6 +69,22 @@ function escapeXml(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 }
 
+// Joined pictures, and marks that take no room of their own, count with what they belong to: a family emoji is one picture.
+const NAME_PARTS = /\p{Extended_Pictographic}(?:[\p{M}\p{Emoji_Modifier}]|\u200D\p{Extended_Pictographic})*|[^\p{Mn}\p{Me}\p{Cf}]/gu;
+
+/**
+ * How wide a name is at most, in ems. The font is the reader's, so each kind of letter counts as in the widest usual
+ * bold one (DejaVu Sans Bold).
+ */
+function nameEms(name: string): number {
+	return (name.match(NAME_PARTS) ?? []).reduce((sum, c) => {
+		if (/^\p{Extended_Pictographic}/u.test(c)) return sum + 1.25;
+		if (/[mwMW&@%#+=<>\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u.test(c)) return sum + 1.05;
+		if (/[fijlrtI\s\p{P}]/u.test(c)) return sum + 0.5;
+		return sum + (/\p{Lu}/u.test(c) ? 0.84 : 0.72);
+	}, 0);
+}
+
 /**
  * A downloadable copy of a QR code SVG labelled with its dashboard's name above it, on white, so a
  * printed code says what it opens. The code itself (with its bunny) is unchanged; the name is text,
@@ -81,8 +97,8 @@ export function withNameLabel(qrSvg: string, name: string): string {
 	if (!open || !vb || vb[1] !== vb[2]) throw new Error('Unexpected QR code SVG');
 	const n = Number(vb[1]);
 	const label = n * 0.2; // the band above the code
-	// About 0.55em per character in a sans-serif; never larger than the band allows.
-	const fontSize = Math.min(label * 0.6, (n * 0.92) / Math.max(1, name.length * 0.55));
+	// The band allows no larger; a longer name is drawn smaller, never stretched or squeezed.
+	const fontSize = Math.min(label * 0.6, (n * 0.92) / nameEms(name));
 	const total = n + label;
 	const inner =
 		open[0]

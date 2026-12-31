@@ -71,11 +71,12 @@
     currentPath === '/settings' || currentPath.startsWith('/settings/') ||
     currentPath === '/admin' || currentPath.startsWith('/admin/')
   );
-  // True only when the current page is an actual dashboard (i.e. somewhere
-  // that has tiles to edit). "/" only forwards to a dashboard (or says there
-  // is none) and the admin pages have their own UI — on neither does
-  // dashboard edit-mode make sense, so the navbar's Edit toggle hides there.
+  // Every page but "/" (it only forwards to a dashboard, or says there is none) and the admin pages (they
+  // have their own UI): a dashboard, or Add to HOPS, whose bar keeps the menu of dashboards.
   let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage);
+  // Add to HOPS has no dashboard to edit: the pencil hides there, as on "/" and the admin pages, unless an edit
+  // was left open behind it (the pencil is the way out).
+  let onAddPage = $derived(currentPath === '/add');
   let showThemePicker = $state(false);
   let showExport = $state(false);
   let showHelp = $state(false);
@@ -107,18 +108,20 @@
     if (phone) untrack(() => (loginPath = null));
   });
 
-  // "Show the edit and Settings buttons when signed out" off: a tidier bar for viewers, nothing
+  // "Show the edit and Settings buttons to visitors" off: a tidier bar for viewers, nothing
   // more (the /settings address still asks for the password). A session the last check couldn't
   // settle counts as a way in still needed, and a session that ended mid-edit keeps its pencil,
   // the way out of edit mode.
   let buttonsHidden = $derived($signedOutButtonsHidden && !$isAuthenticated && !$sessionUnsettled);
-  let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode) && !(tooNarrow && $isAuthenticated));
+  let showPencil = $derived(
+    isDashboardPage && ((!buttonsHidden && !onAddPage) || $editMode) && !(tooNarrow && $isAuthenticated)
+  );
   // The gear's hover and screen-reader name: signed in, it says so, as its green dot does (Task 181).
   let gearName = $derived($isAuthenticated ? "Settings (you're signed in)" : 'Settings');
 
   // Signed in on a dashboard in a window too narrow to edit: the note, in the pencil's place. (Settings and
   // Add to HOPS show the same words as their page, NeedsBiggerScreen; there is no note there.)
-  let showTooNarrowNote = $derived(isDashboardPage && tooNarrow && $isAuthenticated);
+  let showTooNarrowNote = $derived(isDashboardPage && !onAddPage && tooNarrow && $isAuthenticated);
   // A click or tap on the note says its words in the usual short message (a touch screen has no hover).
   // Once at a time: a second press while it shows adds no second copy.
   function sayTooNarrow() {
@@ -191,12 +194,11 @@
     $visibleDashboards.map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path), adminOnly: d.adminOnly === true }))
   );
 
-  // ---- the dashboard switcher: signed in, the title is a menu button listing every
-  // dashboard, the current one marked; choosing one navigates (a plain link, so the unsaved-changes
-  // guard in +layout applies). Enter, Space or ArrowDown opens it on the current dashboard (ArrowUp on
+  // ---- the dashboard switcher: the title is a menu button listing every dashboard the reader
+  // can open, signed in or not (showSwitcher), the current one marked; choosing one navigates (a plain link,
+  // so the unsaved-changes guard in +layout applies). Enter, Space or ArrowDown opens it on the current dashboard (ArrowUp on
   // the last); the arrows, Home and End move (wrapping); Escape closes it and focus returns to the title;
-  // Tab or a press outside closes it. Signed out: a plain title, no switcher (no users or roles). On a narrow
-  // screen it is the switcher for everyone (Task 92), and there is none when the title is hidden.
+  // Tab or a press outside closes it.
   let switcherOpen = $state(false);
   let switcherBtn = $state<HTMLButtonElement | null>(null);
   let switcherMenu = $state<HTMLElement | null>(null);
@@ -675,9 +677,8 @@
       <BackendStatus quietWhenOk={!showLeft || !!leftText} />
     </div>
 
-    <!-- The title, centred. Signed in, it is the dashboard switcher; with the title
-         hidden, a compact "Dashboards ▾" switcher takes its place. On a narrow screen it is the switcher
-         for everyone, and with the title hidden nothing is there (Task 92). -->
+    <!-- The title, centred: on a dashboard it is the switcher for everyone, signed in or not. With the title hidden, a
+         signed-in admin on a computer gets a compact "Dashboards ▾" switcher in its place; anyone else gets none. -->
     {#snippet switcherButton(label: string, compactLabel: boolean)}
       <button
         type="button"
@@ -988,7 +989,7 @@
     text-overflow: ellipsis;
   }
 
-  /* Signed in: the title is the switcher's button — the title's own look, plus a chevron. */
+  /* The title as the switcher's button: the title's own look, plus a chevron. */
   .switcher-btn {
     display: inline-flex;
     align-items: center;

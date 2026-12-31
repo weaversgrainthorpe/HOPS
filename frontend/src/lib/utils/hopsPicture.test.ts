@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isHopsPicture, cleanAddress } from './hopsPicture';
-import { isDrawableBackground, isSafeBackgroundUrl } from '#lib/components/background/backgroundUrl.ts';
+import { isSafeBackgroundUrl } from '#lib/components/background/backgroundUrl.ts';
 
 // Task 166 (owner, NE17): only HOPS's own pictures are ever drawn.
 describe('isHopsPicture', () => {
@@ -31,10 +31,9 @@ describe('isHopsPicture', () => {
 		expect(cleanAddress('\u0085x')).toBe('\u0085x');
 	});
 	it('a web-address background is never drawn', () => {
-		expect(isSafeBackgroundUrl('https://example.com/a.jpg')).toBe(true);
-		expect(isDrawableBackground('https://example.com/a.jpg')).toBe(false);
-		expect(isDrawableBackground('/pictures/a.jpg')).toBe(true);
+		expect(isSafeBackgroundUrl('https://example.com/a.jpg')).toBe(false);
+		expect(isSafeBackgroundUrl('/pictures/a.jpg')).toBe(true);
 		// HOPS's old backgrounds folder (Task 3.12 b9): nothing names it since 3.11, so it is never drawn.
-		expect(isDrawableBackground('/backgrounds/a.jpg')).toBe(false);
+		expect(isSafeBackgroundUrl('/backgrounds/a.jpg')).toBe(false);
 	});
 });

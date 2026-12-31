@@ -61,12 +61,13 @@ import { config } from '#lib/stores/config.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 import { showOnDashboard } from '#lib/utils/showIt.ts';
 import { BACKGROUND_CATEGORIES, BACKGROUND_PRESETS } from '#lib/generated/backgrounds.ts';
-import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '#lib/utils/api.ts';
+import { ConflictError, EditLeaseError } from '#lib/utils/api.ts';
 import { get } from 'svelte/store';
 import * as editSession from '#lib/stores/editSession.ts';
 import * as configStore from '#lib/stores/config.ts';
 import { goto } from '$app/navigation';
 import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
+import { hopsRefusesCategoryDelete } from '../../../test/categoryInUse';
 
 // Your two backgrounds' files, and a built-in one (Dark server racks).
 const A = '/pictures/aaaa.jpg';
@@ -786,7 +787,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(dlg));
 		const again = await waitFor(() => {
 			const d = screen.getByRole('dialog', { name: 'Tab background' });
-			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour #112233');
+			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour)');
 			return d;
 		});
 		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
@@ -1123,13 +1124,19 @@ describe('Settings › Backgrounds: Manage categories', () => {
 
 	it('a category that gained backgrounds since the list was read: the server refuses and the dialog asks', async () => {
 		withMine();
-		api.deletePictureCategory.mockRejectedValueOnce(new CategoryNotEmptyError('This category has 2 backgrounds; choose where they go before deleting it.', 2));
+		const { deletePictureCategory } = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
+		api.deletePictureCategory.mockImplementationOnce(deletePictureCategory);
 		confirmMock.mockResolvedValue(true);
 		render(Page);
 		await cats();
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
-		expect(dlg.textContent).toContain('"Spare" has 2 backgrounds.');
+		hopsRefusesCategoryDelete(2, '2 backgrounds');
+		try {
+			await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+			const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
+			expect(dlg.textContent).toContain('"Spare" has 2 backgrounds.');
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('the button sits after Upload and From address; there is no categories section on the page; built-ins are read-only in the dialog', async () => {

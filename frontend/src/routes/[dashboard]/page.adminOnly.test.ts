@@ -8,7 +8,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/sv
 // An admin who signs out on an Admin only dashboard goes to the first one a viewer may open.
 
 import { setPage } from '../../test/mocks/app/page.svelte';
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn(), snapshot: vi.fn() }));
 vi.mock('#lib/utils/api.ts', async (orig) => ({
   ...(await orig<typeof import('#lib/utils/api.ts')>()),
   getConfig: vi.fn(() => new Promise(() => {})),

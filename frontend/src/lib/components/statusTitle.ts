@@ -14,11 +14,10 @@ export function statusTitle(s: StatusInfo, disabledText: string): string {
                s.status === 'error' ? 'Answering with an error' :
                'Not checked yet';
   const timed = s.status === 'up' && s.responseTime ? `${base} (${s.responseTime} ms)` : base;
-  const answered = s.status === 'up' || s.status === 'down' || s.status === 'error';
   if (!s.detail) return timed;
-  // A "Not checked: …" sentence says why on its own, answered or not ("Not checked: HOPS doesn't check this tile's
+  // A "Not checked: …" sentence says why on its own ("Not checked: HOPS doesn't check this tile's
   // address."); any other reason follows the badge's word, even one starting with HOPS's name (b4w B2).
   // Known by the server's own lead (status.NotCheckedLead, generated; R28), never a second copy of the words.
   if (s.detail.startsWith(NOT_CHECKED_LEAD)) return s.detail;
-  return answered ? `${timed}: ${s.detail}` : timed;
+  return `${timed}: ${s.detail}`;
 }

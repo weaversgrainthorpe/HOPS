@@ -15,15 +15,9 @@
 
   let { url, title, onClose }: Props = $props();
 
-  // Defence-in-depth: the rendered anchors' href is set only if the URL
-  // passes scheme validation (no javascript:/data:/vbscript:). If invalid,
-  // href falls back to "#" so a click can never navigate into a dangerous
-  // scheme even if the onclick handler somehow doesn't fire (right-click
-  // open-in-new-tab, ctrl-click, prefetch, etc.). The visible URL text in
-  // the modal still shows whatever the admin typed.
-  // The popup offers only http(s) addresses.
-  let webUrl = $derived(safeFrameUrl(url));
-  let safeHref = $derived(webUrl ?? '#');
+  // The tile's web address (http or https), or null: any other is never a link here and opens nothing. The tile checks
+  // the same address before it opens this window, and says so there (Entry.svelte).
+  let safeHref = $derived(safeFrameUrl(url));
 
   let dialogEl = $state<HTMLElement>();
   // Escape: the content element handles it (dialogKeys); window is the fallback for focus outside.
@@ -32,13 +26,13 @@
   }
 
   function openInNewTab() {
-    if (webUrl) safeOpenUrl(webUrl, '_blank');
+    if (safeHref) safeOpenUrl(safeHref, '_blank');
     onClose();
   }
 
   function open(target: '_blank' | '_self', e: MouseEvent) {
     e.preventDefault();
-    if (webUrl) safeOpenUrl(webUrl, target);
+    if (safeHref) safeOpenUrl(safeHref, target);
     onClose();
   }
 </script>
@@ -75,9 +69,6 @@
         <div>
           <p><strong>Opening:</strong> {title}</p>
           <p class="url">{url}</p>
-          {#if !webUrl}
-            <p role="alert" style="margin-top: 0.5rem;">This address can't be opened from here: only web addresses (http:// or https://) can. Edit the tile and set "When clicked, open" to In a new tab.</p>
-          {/if}
         </div>
       </div>
 

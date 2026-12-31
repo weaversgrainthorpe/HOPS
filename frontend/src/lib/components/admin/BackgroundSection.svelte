@@ -36,7 +36,7 @@
   import { BACKGROUND_HINTS } from '#lib/components/background/backgroundCapabilities.ts';
   import AmountField from '#lib/components/shared/AmountField.svelte';
   import { amountProblem, unitText } from '#lib/settings/units.ts';
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import { isSafeBackgroundUrl, cssUrl } from '#lib/components/background/backgroundUrl.ts';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '#lib/components/background/backgroundTransitions.ts';
   import { config } from '#lib/stores/config.ts';
@@ -247,7 +247,11 @@
   let previewLayer2KenBurns = $state(1);
   // For curtain effect - track the previous image for the splitting overlay
   let curtainPreviousImage = $state('');
-  let curtainAnimating = $state(false);
+  /** Curtain's halves, or Fade black's black, are over the preview for the time of a change (as in BackgroundLayer). */
+  let coverShown = $state(false);
+  /** Random's new effect is being laid out at rest (BackgroundLayer's swapTo). */
+  let settling = $state(false);
+  let previewEl = $state<HTMLElement | null>(null);
 
   // The picture list (Settings › Backgrounds' own, in choose mode).
   let pictureList = $state<PictureList | null>(null);
@@ -407,7 +411,12 @@
         // Must do this BEFORE checking effectiveTransition below so the curtain
         // detection picks up the freshly-rolled value.
         if (transitionEffect === 'random') {
-          currentRandomTransition = randomTransition();
+          currentRandomTransition = randomTransition(currentRandomTransition);
+          // Laid out at rest in the new effect first, or the change would start from the old one's look.
+          settling = true;
+          flushSync();
+          void previewEl?.offsetWidth;
+          settling = false;
         }
 
         previewIndex = (previewIndex + 1) % slideshowImages.length;
@@ -421,13 +430,13 @@
           previewLayer1KenBurns = (previewLayer1KenBurns + 2) % 4;
         }
 
-        // Trigger curtain animation if curtain effect is currently in use
+        // Trigger the cover if curtain or fade black is currently in use
         // (configured directly OR rolled by random this cycle).
-        if (effectiveTransition === 'curtain') {
+        if (effectiveTransition === 'curtain' || effectiveTransition === 'fade-black') {
           curtainPreviousImage = currentImage;
-          curtainAnimating = true;
+          coverShown = true;
           setTimeout(() => {
-            curtainAnimating = false;
+            coverShown = false;
           }, clampDuration(transitionDuration) * 1000);
         }
 
@@ -793,6 +802,8 @@
         <div
           class="preview-layer layer-1 transition-{effectiveTransition}"
           class:visible={previewLayer1Visible}
+          class:settling
+          bind:this={previewEl}
           class:kenburns-0={effectiveTransition === 'kenburns' && previewLayer1KenBurns === 0}
           class:kenburns-1={effectiveTransition === 'kenburns' && previewLayer1KenBurns === 1}
           class:kenburns-2={effectiveTransition === 'kenburns' && previewLayer1KenBurns === 2}
@@ -803,6 +814,7 @@
         <div
           class="preview-layer layer-2 transition-{effectiveTransition}"
           class:visible={!previewLayer1Visible}
+          class:settling
           class:kenburns-0={effectiveTransition === 'kenburns' && previewLayer2KenBurns === 0}
           class:kenburns-1={effectiveTransition === 'kenburns' && previewLayer2KenBurns === 1}
           class:kenburns-2={effectiveTransition === 'kenburns' && previewLayer2KenBurns === 2}
@@ -811,7 +823,7 @@
           style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"
         ></div>
         <!-- Curtain overlay: shows the previous image splitting apart -->
-        {#if effectiveTransition === 'curtain' && curtainAnimating}
+        {#if effectiveTransition === 'curtain' && coverShown}
           <div
             class="curtain-overlay"
             style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"
@@ -825,6 +837,12 @@
               style:background-image={curtainPreviousImage ? cssUrl(curtainPreviousImage) : 'none'}
             ></div>
           </div>
+        {/if}
+        <!-- Fade black: black over both layers, made anew for each change -->
+        {#if effectiveTransition === 'fade-black' && coverShown}
+          {#key previewLayer1Visible}
+            <div class="black-overlay" style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"></div>
+          {/key}
         {/if}
       </div>
     </div>
@@ -1208,6 +1226,12 @@
     opacity: 0;
   }
 
+  /* Random's new effect at rest: laid out once like this, so the change starts from it (BackgroundLayer). */
+  .preview-layer.settling {
+    transition: none !important;
+    animation: none !important;
+  }
+
   .preview-layer.transition-crossfade {
     transition: opacity var(--transition-duration, 1.5s) cubic-bezier(0.4, 0, 0.2, 1);
   }
@@ -1267,18 +1291,26 @@
   }
 
   .preview-layer.transition-fade-black {
-    transition: opacity calc(var(--transition-duration, 1.5s) / 2) ease-in-out;
+    transition: opacity 0s linear calc(var(--transition-duration, 1.5s) / 2);
   }
 
   .preview-layer.transition-fade-black.visible {
     opacity: 1;
-    animation: fadeBlackPreview var(--transition-duration, 1.5s) ease-in-out;
   }
 
-  @keyframes fadeBlackPreview {
+  .black-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    background: #000;
+    opacity: 0;
+    animation: throughBlack var(--transition-duration, 1.5s) ease-in-out;
+  }
+
+  @keyframes throughBlack {
     0% { opacity: 0; }
-    40% { opacity: 0; }
-    100% { opacity: 1; }
+    50% { opacity: 1; }
+    100% { opacity: 0; }
   }
 
   .preview-layer.transition-blur {
@@ -1312,15 +1344,22 @@
     transform: rotate(0deg) scale(1);
   }
 
+  /* The old background stays whole underneath, and goes when the wipe is over */
   .preview-layer.transition-wipe {
-    opacity: 1;
-    clip-path: inset(0 100% 0 0);
-    transition: clip-path var(--transition-duration, 1.5s) ease-in-out;
+    z-index: 1;
+    transition: opacity 0s linear var(--transition-duration, 1.5s);
   }
 
   .preview-layer.transition-wipe.visible {
+    z-index: 2;
     opacity: 1;
-    clip-path: inset(0 0 0 0);
+    transition: none;
+    animation: wipe var(--transition-duration, 1.5s) ease-in-out forwards;
+  }
+
+  @keyframes wipe {
+    0% { clip-path: inset(0 100% 0 0); }
+    100% { clip-path: inset(0 0 0 0); }
   }
 
   /* Curtain: The actual transition is handled by the curtain overlay */
@@ -1453,7 +1492,7 @@
   }
 
   .preview-layer.transition-kenburns {
-    transition: opacity 1.5s ease-in-out;
+    transition: opacity var(--transition-duration, 1.5s) ease-in-out;
   }
 
   .preview-layer.transition-kenburns.visible {

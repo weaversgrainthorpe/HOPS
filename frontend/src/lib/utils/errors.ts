@@ -45,8 +45,10 @@ export const UNREACHABLE_SHORT = "HOPS couldn't be reached";
 export const HOPS_UNREACHABLE = `${UNREACHABLE_SHORT}. Check that it's running and your network is up, then try again.`;
 /** HOPS answered, but the connection went before all of its answer came. */
 export const ANSWER_CUT_OFF = "HOPS's answer was cut off before it all arrived. Try again.";
+/** An answer that isn't one this page knows, as a clause (as UNREACHABLE_SHORT is). */
+const ANSWER_UNREADABLE_SHORT = "HOPS sent an answer this page can't read";
 /** HOPS's answer came whole, but isn't one this page knows (a proxy's page, say). */
-export const ANSWER_UNREADABLE = "HOPS sent an answer this page can't read. Reload the page, then try again.";
+export const ANSWER_UNREADABLE = `${ANSWER_UNREADABLE_SHORT}. Reload the page, then try again.`;
 /**
  * An upload with no answer. HOPS may refuse a file over the limit before reading it all, and the browser then reports
  * only a dropped connection, so both causes are named.
@@ -82,10 +84,11 @@ export function errorReasonInline(e: unknown): string {
 }
 
 /**
- * errorReasonInline for a reason in brackets, or in a message that itself goes on to say what to do: HOPS out of reach
- * is then only that clause. Takes a kept reason (configError) as well as the error.
+ * errorReasonInline for a reason in brackets, or in a message that itself goes on to say what to do: HOPS out of reach,
+ * and an answer this page can't read, are then only that clause. Takes a kept reason (configError) as well as the error.
  */
 export function errorReasonShort(e: unknown): string {
+  if (errorReason(e) === ANSWER_UNREADABLE) return ANSWER_UNREADABLE_SHORT;
   return e instanceof HopsUnreachableError || e === HOPS_UNREACHABLE ? UNREACHABLE_SHORT : errorReasonInline(e);
 }
 

@@ -218,6 +218,94 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 	});
 
+	// A29-2: what this page never got is never told as "It printed nothing."
+	const NOT_GOT = "This page didn't get what it printed.";
+	const refusedOrLost = async (code: 'too-many-viewers' | 'too-many-streams' | 'stream-lost', over: Partial<RunsDeps> = {}) => {
+		const s = setup(over);
+		await s.runs.run(tileInfo(tile(), 'd1'));
+		s.streams.get('r1')!({ type: 'error', error: new RunError(code) });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost contact\./));
+		return s;
+	};
+	it.each(['too-many-viewers', 'too-many-streams', 'stream-lost'] as const)('no output reached this page (%s): it says so, never that nothing was printed', async (code) => {
+		await refusedOrLost(code);
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
+	it("the end comes later, from HOPS's list: still said as not got", async () => {
+		const end: EndInfo = { status: 'finished', exitCode: 0, durationMs: 2300 };
+		const { runs } = await refusedOrLost('too-many-viewers', {
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
+	// R29-1: HOPS itself lost the computer (or its Stop got no answer), so nobody knows what it printed.
+	it.each(['offline', 'lost', 'no-answer'] as const)('HOPS ended the run without seeing its end (%s), with no lines: said as not got', async (status) => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'end', seq: 1, status, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^(Ended early|Lost contact)\./));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe(NOT_GOT);
+	});
+	// R29-2: some lines came, then the connection dropped: "It worked." above them never passes them off as all of it.
+	it("lines arrived, the connection dropped and the end comes from HOPS's list: the rest is said to be missing", async () => {
+		const end: EndInfo = { status: 'finished', exitCode: 0, durationMs: 2300 };
+		const { runs, streams } = setup({
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		streams.get('r1')!({ type: 'error', error: new RunError('stream-lost') });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost contact\./));
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex');
+		expect(screen.getByTestId('run-output-missed').textContent).toBe("This page lost contact before the end, so it didn't get anything printed after the last line above.");
+	});
+	it('lines arrived and this page followed the run to its end: nothing is said to be missing', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		streams.get('r1')!({ type: 'end', seq: 2, status: 'finished', exitCode: 0, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
+		expect(screen.queryByTestId('run-output-missed')).toBeNull();
+	});
+	// R29b-3: a script that never started printed nothing to get or to miss: the bar says why, and no output is spoken of.
+	it.each(['could-not-start', 'missing-action'] as const)('the script never started (%s): nothing is said of its output, whether its end came here or from HOPS\'s list', async (status) => {
+		const end: EndInfo = { status, durationMs: 0, reason: 'Permission denied.' };
+		const { runs } = await refusedOrLost('stream-lost', {
+			activeRuns: vi.fn(async () => [{ runId: 'r1', tileId: 't1', action: 'restart-plex', computer: 'h1', computerName: 'pgdev', startedAt: '2026-12-30T10:00:00Z', state: 'finished' as const, end }])
+		});
+		await runs.refresh('d1');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.queryByRole('log')).toBeNull();
+		expect(text()).not.toMatch(/what it printed|printed nothing/);
+		document.body.innerHTML = '';
+		const direct = setup();
+		await direct.runs.run(tileInfo(tile(), 'd1'));
+		direct.streams.get('r1')!({ type: 'end', seq: 1, ...end });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.queryByRole('log')).toBeNull();
+	});
+	// R29c-1: the helper can stop a script it had started and end the run as not started: what it printed stays.
+	it.each(['could-not-start', 'missing-action'] as const)('a line came before the run ended as not started (%s): it stays on screen', async (status) => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'out', seq: 1, line: 'Stopping Plex' });
+		await waitFor(() => expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex'));
+		streams.get('r1')!({ type: 'end', seq: 2, status, durationMs: 0, reason: 'Permission denied.' });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe("Couldn't start. Permission denied."));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('Stopping Plex');
+	});
+	it('a run this page followed to its end, with no lines: it printed nothing', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		streams.get('r1')!({ type: 'end', seq: 1, status: 'finished', exitCode: 0, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
+		expect(screen.getByRole('log', { name: 'Output' }).textContent).toBe('It printed nothing.');
+	});
+
 	it('Close leaves the script running', async () => {
 		const { runs, deps } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
@@ -257,6 +345,17 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 });
 
 describe('ScriptRunPopup: trimming', () => {
+	// A29-7 (R30): the counts and sizes of the notes have commas, as every count in HOPS.
+	it('the counts and sizes in the trim notes are written in the one number style', async () => {
+		const { runs, streams } = setup({ maxLines: 2 });
+		await runs.run(tileInfo(tile(), 'd1'));
+		const on = streams.get('r1')!;
+		for (let i = 1; i <= 1502; i++) on({ type: 'out', seq: i, line: 'x'.repeat(1023) });
+		await waitFor(() => expect(screen.getByTestId('run-window-trimmed').textContent).toContain('trimmed here: 1,500 lines, about 1,500 KB (this window keeps the last 2 lines)'));
+		on({ type: 'out', seq: 2000, line: 'q'.repeat(64 * 1024 + 1200 * 1024) });
+		on({ type: 'out', seq: 2001, line: 'q'.repeat(64 * 1024 + 1024) });
+		await waitFor(() => expect(screen.getByTestId('run-line-cut').textContent?.trim()).toBe("2 lines longer than 64 KB were cut here: about 1,201 KB of them isn't shown."));
+	});
 	it('the trim notes name what trimmed: lines, size, cut lines', async () => {
 		const { runs, streams } = setup({ maxLines: 2, maxBytes: 65_000 });
 		await runs.run(tileInfo(tile(), 'd1'));

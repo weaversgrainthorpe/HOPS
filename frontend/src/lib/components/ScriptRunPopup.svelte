@@ -8,7 +8,7 @@
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, type Runs } from '#lib/helper/runs.ts';
   import { formatElapsed, hopsNow } from '#lib/utils/dateTime.ts';
-  import { formatCount } from '#lib/utils/formatCount.ts';
+  import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -34,6 +34,16 @@
   });
   /** The status bar: a bold first word, then the rest. Its words change between phases only (never every second). */
   const status = $derived(run ? runStatus(run) : null);
+  /**
+   * With no lines here, what the script printed isn't known: this page lost its output, or HOPS itself lost the
+   * computer (or its Stop got no answer) and never saw the end. Never told as "It printed nothing."
+   */
+  const outputUnknown = $derived(!!run && (run.phase === 'lost' || !!run.outputMissed || ['offline', 'lost', 'no-answer'].includes(run.end?.status ?? '')));
+  /**
+   * The script never started, or was stopped before it printed anything: there is no output to speak of, and the bar
+   * says why. (The helper stops a script it can't keep a record of, which may have printed a line by then: that stays.)
+   */
+  const noOutput = $derived(run?.phase === 'failed-to-start' || (['could-not-start', 'missing-action'].includes(run?.end?.status ?? '') && run?.lines.length === 0));
   /** Run again: once the run is over (not while this page lost touch with one that may still be going). */
   const canAgain = $derived(!!run && !active && run.phase !== 'lost' && runs.canRunAgain(run.key));
 
@@ -124,16 +134,16 @@
 
       {#if !run.showOutput}
         <p class="muted">This tile is set not to show what the script prints. You get a message when it starts and when it ends.</p>
-      {:else if run.phase !== 'failed-to-start'}
+      {:else if !noOutput}
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
           <p class="note" data-testid="run-window-trimmed">
-            … earlier output trimmed here: {run.hiddenLines} line{run.hiddenLines === 1 ? '' : 's'}, about {Math.max(1, Math.round(run.hiddenBytes / 1024))} KB (this window keeps {keepsText}).
+            … earlier output trimmed here: {countWords(run.hiddenLines, 'line')}, about {formatCount(Math.max(1, Math.round(run.hiddenBytes / 1024)))} KB (this window keeps {keepsText}).
           </p>
         {/if}
         {#if run.cutLines > 0}
           <p class="note" data-testid="run-line-cut">
-            {run.cutLines} line{run.cutLines === 1 ? '' : 's'} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {Math.max(1, Math.round(run.cutChars / 1024))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
+            {countWords(run.cutLines, 'line')} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {formatCount(Math.max(1, Math.round(run.cutChars / 1024)))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
           </p>
         {/if}
         <!-- aria-live off: a flood of lines would drown a screen reader; the status bar above says the end.
@@ -143,9 +153,12 @@
           {#each run.lines as l (l.id)}
             <div class="line" class:err={l.kind === 'err'}>{#if l.kind === 'err'}<span class="sr-only">Error output: </span>{/if}{l.text}</div>
           {:else}
-            <p class="muted empty">{active ? 'Nothing printed yet.' : 'It printed nothing.'}</p>
+            <p class="muted empty">{active ? 'Nothing printed yet.' : outputUnknown ? "This page didn't get what it printed." : 'It printed nothing.'}</p>
           {/each}
         </div>
+        {#if run.outputMissed && run.lines.length > 0}
+          <p class="note" data-testid="run-output-missed">This page lost contact before the end, so it didn't get anything printed after the last line above.</p>
+        {/if}
       {/if}
       {#if active}<p class="muted keeps-running" data-testid="run-keeps-running">Closing this leaves the script running.</p>{/if}
     </div>

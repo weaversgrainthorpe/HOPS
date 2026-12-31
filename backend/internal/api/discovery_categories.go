@@ -41,13 +41,13 @@ func categoryDeleteBusyWords(job string) string {
 	return "A scan or check is running. Delete this category when it finishes."
 }
 
-// discoveryCategoryError is a store error as the answer: a refusal in its plain words (400), anything else a plain
+// discoveryCategoryError is a store error as the answer: a refusal in its plain words (writeRefused), anything else a plain
 // failure (500). The technical words go to the log only (R4).
 func discoveryCategoryError(w http.ResponseWriter, err error, what string) {
 	var refused *store.Refused
 	if errors.As(err, &refused) {
 		slog.Info("a Discovery category change was refused", "component", "discovery", "detail", refused.Detail())
-		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		writeRefused(w, refused)
 		return
 	}
 	var failure *store.Failure

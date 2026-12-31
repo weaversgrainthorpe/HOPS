@@ -30,7 +30,7 @@
   import { noteMigrationFailure } from '#lib/stores/config.ts';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '#lib/editor/statusChecks.ts';
-  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '#lib/settings/units.ts';
+  import { unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '#lib/settings/units.ts';
   import SettingRow from '#lib/components/shared/SettingRow.svelte';
 
   interface Props {
@@ -105,7 +105,7 @@
         [...ROWS.map((r) => r.key), 'statusChecksEnabled'].map((k) => [k, from[k] ?? null])
       ) as unknown as DashboardSettings;
       // A row without an override shows (and, ticked, starts from) the value it inherits.
-      effective = resp.inherited ?? resp.effective;
+      effective = resp.inherited;
       const en: Record<string, boolean> = {};
       const vals: Record<string, Value> = {};
       for (const r of ROWS) {
@@ -150,7 +150,7 @@
   function display(r: Row, v: unknown): string {
     if (r.kind === 'bool') return v === true || v === 'true' ? 'On' : 'Off';
     if (r.zeroOff && Number(v) === 0) return 'Off';
-    return r.unit ? withUnit(r.unit, Number(v)) : String(v);
+    return r.unit ? bigAmount(r.unit, Number(v)) : String(v);
   }
 
   // A tick-box row's amount while it is unticked, so ticking it again brings it back; with nothing to

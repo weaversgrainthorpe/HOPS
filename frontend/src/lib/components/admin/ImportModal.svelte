@@ -84,9 +84,11 @@
       if (seq !== checkSeq) return;
       const status = httpStatusOf(err);
       const reason = err instanceof Error && err.message ? err.message : errorReason(err);
+      // The sign-in ended before HOPS looked at the file: not the file's fault, and importing it wouldn't work either.
+      if (status === 401) error = reason;
       // HOPS answered and refused the file: it can't be imported. Anything else (no answer, or HOPS
       // failed) is a preview that couldn't be made, never "nothing to import".
-      if (status !== undefined && status >= 400 && status < 500) refused = reason;
+      else if (status !== undefined && status >= 400 && status < 500) refused = reason;
       else previewFailed = reason;
     } finally {
       if (seq === checkSeq) checking = false;
@@ -144,7 +146,8 @@
       onImportSuccess?.(); // show what was saved
     } catch (err) {
       error = err instanceof Error && err.message ? err.message : `Not imported: ${errorReason(err)}`;
-      toast.error('Not imported — see the message in the Import dialog.');
+      // Signed out, HOPS's sign-in page has just taken this dialog's place: the toast says why itself.
+      toast.error(httpStatusOf(err) === 401 ? `Not imported: ${errorReason(err)}` : 'Not imported — see the message in the Import dialog.');
     } finally {
       importing = false;
     }

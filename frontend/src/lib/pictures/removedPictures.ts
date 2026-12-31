@@ -1,8 +1,8 @@
 /**
- * Task 195: the pictures HOPS removed because it couldn't copy them in (Settings › Database › Removed
- * pictures). When old data arrives (the first start after an update or a restore, or an import), HOPS
- * tries once to copy each icon or background picture at a web address on another site into HOPS; those
- * it couldn't copy were removed. This module words the list and builds its downloads (a text file and a
+ * Task 195: the pictures HOPS couldn't keep, and so removed (Settings › Database › Removed pictures).
+ * When old data arrives (the first start after an update or a restore, or an import), HOPS tries once to
+ * copy each icon or background picture at a web address on another site into HOPS; those it couldn't copy
+ * were removed, and so were pictures of the admin's own whose file was missing or couldn't be used. This module words the list and builds its downloads (a text file and a
  * CSV). Every time in a file is written as the downloaded log writes it (isoStamp): in the HOPS time zone,
  * with that zone's offset (tenet 13).
  */
@@ -16,12 +16,7 @@ import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '#lib/icons/iconManage.t
 /** The page, for links and words. */
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
-/**
- * What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". A pass whose
- * event this page doesn't know (the database takes only these three, so only a database changed outside HOPS has one)
- * says so in the same shape, rather than giving a reason that may be wrong (its time is still shown); the words read
- * before its time in the heading and before "HOPS removed these pictures" in the Delete button's question (W11, w312b).
- */
+/** What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". */
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
 		case 'upgrade':
@@ -30,8 +25,6 @@ export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 			return 'When a backup was restored';
 		case 'import':
 			return rec.file ? `When "${rec.file}" was imported` : 'When a file was imported';
-		default:
-			return "When HOPS did something this list doesn't name";
 	}
 }
 
@@ -45,25 +38,20 @@ export function summaryLine(rec: RemovedRecord): string {
 		const where = [rec.copiedIcons > 0 ? UPLOADS_PLACE : '', rec.copiedBackgrounds > 0 ? BACKGROUND_UPLOADS_PLACE : ''].filter(Boolean);
 		parts.push(`Copied ${pictures(copied)} into HOPS, to ${where.join(' and ')}.`);
 	}
-	parts.push(rec.removed > 0 ? `Removed ${pictures(rec.removed)}.` : 'Nothing was removed.');
-	if (rec.removed > rec.rows.length) {
-		parts.push(`The first ${formatCount(rec.rows.length)} are listed here; HOPS lists at most that many for one pass.`);
-	}
+	parts.push(`Removed ${pictures(rec.removed)}.`);
 	return parts.join(' ');
 }
 
-/** A list whose stored rows HOPS can't read (review F8). */
-export const DAMAGED_LIST = "This list is damaged, so HOPS can't show which pictures it holds. Delete it if you no longer need it.";
-
 /**
- * What a removed picture's places show now: with no icon chosen a tile shows HOPS's plain icon, and anything else (a
- * folder, a tab, a note, a category) has no icon. A place since deleted, or a 'tile' that may be a note, is said both ways.
+ * What the removal left a picture's places with: a tile got HOPS's plain icon, and anything else (a folder, a tab, a
+ * note, a category) was left with no icon. A place since deleted, or a 'tile' that may be a note, is said both ways.
+ * Said of when it happened, never of today: the admin may have chosen another since, and the list can't know.
  */
-export function nowShows(row: RemovedPicture): string {
-	if (row.picture === 'background') return "It shows what's behind it now.";
+export function afterRemoval(row: RemovedPicture): string {
+	if (row.picture === 'background') return "What's behind it showed instead; a slideshow went on with its other backgrounds.";
 	const uses = row.uses ?? [];
-	if (uses.length > 0 && uses.every((u) => u.now && u.now.kind !== 'tile')) return 'What used it has no icon now.';
-	return "Tiles that used it show HOPS's plain icon now, and anything else that did has no icon.";
+	if (uses.length > 0 && uses.every((u) => u.now && u.now.kind !== 'tile')) return 'What used it was left with no icon.';
+	return "Tiles that used it got HOPS's plain icon, and anything else that did was left with no icon.";
 }
 
 /** Where a removed picture was used, as THE places list shows places (Locate where the place is still there). */
@@ -90,9 +78,10 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 	return out;
 }
 
-/** One place in words, for the downloads: its name, then what and where it is. */
+/** One place in words, for the downloads: its name, then what and where it is. One since deleted ('record') is named by
+ *  its place as it was then, which holds its own quotes. */
 export function whereText(p: UsagePlace): string {
-	return `"${p.name}" (${p.path})`;
+	return p.kind === 'record' ? `${p.name} (${p.path})` : `"${p.name}" (${p.path})`;
 }
 
 /** The kind of picture, in words. */
@@ -103,20 +92,16 @@ const fileTime = (at: string) => (isKnownTime(at) ? isoStamp(at) : at);
 
 /** The text file: one block per pass, newest first, each picture with why and where. */
 export function removedText(records: readonly RemovedRecord[], fetchedAt: string): string {
-	const lines = [`HOPS: pictures removed because HOPS couldn't copy them in. Fetched at ${fileTime(fetchedAt)}.`, ''];
+	const lines = [`HOPS: pictures that couldn't be kept. Fetched at ${fileTime(fetchedAt)}.`, ''];
 	if (records.length === 0) lines.push('No removed pictures.', '');
 	for (const rec of records) {
-		if (rec.damaged) {
-			lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, DAMAGED_LIST, '');
-			continue;
-		}
-		lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, summaryLine(rec), ...(rec.notes ?? []), '');
+		lines.push(`${eventWords(rec)}, ${fileTime(rec.at)}`, summaryLine(rec), '');
 		rec.rows.forEach((row, i) => {
 			lines.push(`${i + 1}. ${pictureWord(row)}: ${row.address}`);
 			lines.push(`   Why: ${row.why ?? ''}`);
 			const places = placesOf(row);
 			lines.push(`   Where it was used: ${places.length ? places.map(whereText).join('; ') : 'nowhere'}`);
-			lines.push(`   ${nowShows(row)}`);
+			lines.push(`   ${afterRemoval(row)}`);
 		});
 		lines.push('');
 	}
@@ -133,10 +118,6 @@ function csvField(v: string): string {
 export function removedCsv(records: readonly RemovedRecord[]): string {
 	const rows = [['When', 'What happened', 'Picture', 'Address', 'Why', 'Where it was used'].map(csvField).join(',')];
 	for (const rec of records) {
-		if (rec.damaged) {
-			rows.push([fileTime(rec.at), eventWords(rec), '', '', DAMAGED_LIST, ''].map(csvField).join(','));
-			continue;
-		}
 		for (const row of rec.rows) {
 			rows.push(
 				[fileTime(rec.at), eventWords(rec), pictureWord(row), row.address, row.why ?? '', placesOf(row).map(whereText).join('; ')].map(csvField).join(',')

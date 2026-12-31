@@ -3,7 +3,7 @@
   import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { endSentence, errorReason } from '#lib/utils/errors.ts';
   import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '#lib/utils/backupRetention.ts';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '#lib/generated/lists.ts';
   import { globalSettingsPath } from '#lib/settings/globalGroups.ts';
@@ -345,7 +345,7 @@
         "HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Changes made since you clicked Restore aren't included. Everyone is signed out: sign in again once HOPS is back.",
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
-    });
+    }, { restoring: true });
     if (!ok || restartRefused()) return;
     clearSaid();
     restart = { phase: 'restarting' };
@@ -577,7 +577,8 @@
         await loadBackups({ quiet: true });
         return;
       }
-      actionWarning = led(`Couldn't check which pictures the download of ${label} includes`, err);
+      // What stopped the check may have answered the download too (a proxy's sign-in page, saved under the backup's name).
+      actionWarning = `${endSentence(led(`Couldn't check which pictures the download of ${label} includes`, err))} If your browser saved a file, it may not be the backup: if it doesn't open as a .zip file, delete it.`;
     }
   }
 

@@ -68,7 +68,7 @@ describe('BackendStatus header dot', () => {
 		const dot = screen.getByRole('button', { name: "Can't reach HOPS" });
 		expect(dot.getAttribute('data-status')).toBe('offline');
 		await fireEvent.click(dot);
-		expect(screen.getByRole('tooltip').textContent).toMatch(/Can't reach the HOPS server/);
+		expect(screen.getByRole('tooltip').textContent).toContain("Can't reach the HOPS server. Check that it's running, then click Retry.");
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 		await settle();
@@ -83,7 +83,8 @@ describe('BackendStatus header dot', () => {
 		expect(dot.getAttribute('data-status')).toBe('error');
 		expect(dot.querySelector('svg[data-glyph="degraded"]')).toBeTruthy();
 		await fireEvent.click(dot);
-		expect(screen.getByRole('tooltip').textContent).toMatch(/answered with an error/i);
+		// The one button here is Retry, so the words send nobody to reload the page (A28-13).
+		expect(screen.getByRole('tooltip').textContent).toContain('HOPS answered with an error. Click Retry in a minute; if it keeps happening,');
 		expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 	});
 
@@ -152,7 +153,7 @@ describe('BackendStatus header dot', () => {
 			expect(dot.getAttribute('data-status')).toBe('slow');
 			await fireEvent.click(dot);
 			const tip = screen.getByRole('tooltip').textContent ?? '';
-			expect(tip).toMatch(/No reply in 15 seconds/);
+			expect(tip).toContain('No reply in 15 seconds. Click Retry in a minute.');
 			expect(tip).not.toMatch(/Can't reach the HOPS server|answered with an error/i);
 			expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 		});

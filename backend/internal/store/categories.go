@@ -152,7 +152,9 @@ func DeleteCategory(ctx context.Context, db *sql.DB, list, ref, moveTo string) (
 		}
 		if n > 0 {
 			if moveTo == "" {
-				return refusedChange(categoryHasUses(n, what), fmt.Sprintf("%d uses, no category to move them to", n))
+				r := refusedChange(categoryHasUses(n, what), fmt.Sprintf("%d uses, no category to move them to", n))
+				r.InCategory = n
+				return r
 			}
 			to, ok, err := resolveCategory(ctx, q, list, moveTo)
 			switch {

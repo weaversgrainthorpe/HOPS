@@ -1,5 +1,5 @@
-// Slideshow timing bounds. Stored values are never rejected (an odd value must not
-// block an import or prod's v2→v3 migration); they are clamped here, where they are used — the
+// Slideshow timing bounds. HOPS keeps a transition's time only within them, but any whole number of seconds
+// from 1 up between backgrounds (an older slideshow's); both are clamped here, where they are used — the
 // renderer's timers and styles, and the picker, which shows the clamped value.
 //
 // v2 defaults: interval 30 s, transition 1.5 s; the v2 picker offered 0.5–5 s transitions.

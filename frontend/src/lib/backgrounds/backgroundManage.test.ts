@@ -31,6 +31,12 @@ describe('backgroundManage', () => {
 		expect(sizeText(1_572_864)).toBe('1.5 MB');
 		expect(sizeText(2048)).toBe('2 KB');
 		expect(sizeText(500)).toBe('500 bytes');
+		// Task 9.39 (A39-15): the one number style (R30), and GB from 1 GB up.
+		expect(sizeText(1_034_000)).toBe('1,010 KB');
+		expect(sizeText(1_048_000)).toBe('1,023 KB');
+		expect(sizeText(1010 * 1024 ** 2)).toBe('1,010.0 MB');
+		expect(sizeText(2 * 1024 ** 3)).toBe('2.0 GB');
+		expect(sizeText(1.5 * 1024 ** 4)).toBe('1,536.0 GB');
 		// One byte is said as one (Task 5.A3c, item E), through the one counted noun.
 		expect(sizeText(1)).toBe('1 byte');
 		expect(sizeText(0)).toBe('0 bytes');

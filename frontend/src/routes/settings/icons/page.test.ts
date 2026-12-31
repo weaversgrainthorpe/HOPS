@@ -66,7 +66,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Page from './+page.svelte';
-import { PictureInUseError, CategoryNotEmptyError } from '#lib/utils/api.ts';
+import { PictureInUseError } from '#lib/utils/api.ts';
 import { showOnDashboard } from '#lib/utils/showIt.ts';
 import { goto } from '$app/navigation';
 import { setPage } from '../../../test/mocks/app/page.svelte';
@@ -74,6 +74,7 @@ import { setPage } from '../../../test/mocks/app/page.svelte';
 const setUrl = (u: string) => setPage({ url: new URL(u) });
 import { config } from '#lib/stores/config.ts';
 import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
+import { hopsRefusesCategoryDelete } from '../../../test/categoryInUse';
 
 const cats: ListCategory[] = [
 	listCategory('uploads', 'Uploads'),
@@ -856,12 +857,18 @@ describe('/settings/icons', () => {
 	});
 
 	it('a category that gained icons since loading asks where they go', async () => {
-		api.deletePictureCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
+		const { deletePictureCategory } = await vi.importActual<typeof import('#lib/utils/api.ts')>('#lib/utils/api.ts');
+		api.deletePictureCategory.mockImplementationOnce(deletePictureCategory);
 		render(Page);
 		await openManager();
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		expect(dlg.textContent).toContain('"Spare" has 4 icons');
+		hopsRefusesCategoryDelete(4, '4 icons');
+		try {
+			await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+			const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+			expect(dlg.textContent).toContain('"Spare" has 4 icons');
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('uploads go to the built-in Uploads category (no category is sent: the server puts every upload there)', async () => {

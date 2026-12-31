@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { isOffline, offlineSinceLabel, checkConnectionNow } from '#lib/stores/network.ts';
+  import { offlineSinceLabel, checkConnectionNow } from '#lib/stores/network.ts';
   import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
   import { backendStatus } from '#lib/stores/backendStatus.ts';
+  import { noAnswer } from '#lib/stores/noAnswer.ts';
   import { config, configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '#lib/stores/config.ts';
   import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '#lib/utils/dateTime.ts';
   import { pageUnsaved, session } from '#lib/stores/editSession.ts';
@@ -12,7 +13,7 @@
     await retryLoadForPage();
   }
 
-  // The banner and the navbar dot look at once, so they never disagree after a Retry.
+  // Retry: both look at once (network.ts's check also reads the dashboards again once HOPS answers).
   async function reach() {
     await Promise.all([checkConnectionNow(), backendStatus.check()]);
   }
@@ -39,8 +40,8 @@
   );
 </script>
 
-{#if $isOffline}
-  <ConnectionNotice bar role="status" title="Can't reach the HOPS server" detail={offlineDetail} onretry={reach} />
+{#if $noAnswer}
+  <ConnectionNotice bar role="status" title={$noAnswer === 'cant-reach' ? "Can't reach the HOPS server" : 'HOPS is slow to answer'} detail={offlineDetail} onretry={reach} />
 {:else if $showingKept}
   <!-- The server answers (or hasn't failed a probe yet), but this page is still a saved copy.
        Open edits are never re-read under the person making them (see outageRecovery): no Retry then. -->

@@ -51,11 +51,31 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     const r = applyLookup({ name: '', icon: 'mdi:nas' }, null, title);
     expect(r.fields).toEqual({ name: 'My NAS', icon: 'mdi:nas' });
     expect(r.filled).toEqual({ name: true, icon: false });
-    // An icon HOPS suggested earlier stays (and stays HOPS's, so a later app match may replace it).
+  });
+
+  // Task 9.30, A30-4: as Add to HOPS (settleAddLookup): an icon HOPS filled in for the address before never stays for
+  // another site that has none, and the line says to pick one.
+  it("an icon HOPS filled in for the address before goes when the new site has none, and the line says so", () => {
+    const nas: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title', iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
+    const printer: LookupResult = { host: 'printer.lan', reached: true, name: 'Printer', nameSource: 'title' };
+    const says = `Name filled in from the page title. ${ICON_NONE_USABLE}`;
+    for (const before of [nas, app]) {
+      const first = applyLookup(empty, null, before);
+      const r = applyLookup(first.fields, first.suggested, printer);
+      expect(r.fields).toEqual({ name: 'Printer', icon: '' });
+      expect(r.suggested).toEqual({ name: 'Printer' });
+      expect(lookupMessage(printer, r.filled)).toBe(says);
+      expect(settleAddLookup(first.fields, first.fields, printer).fields).toEqual(r.fields); // the same by both routes
+    }
+    // The new site is an app HOPS knows but has no icon for: never "your icon was kept".
+    const own: LookupResult = { host: 'x.lan', reached: true, name: 'Lab', nameSource: 'app', app: 'Lab' };
     const first = applyLookup(empty, null, app);
-    const r2 = applyLookup(first.fields, first.suggested, host);
-    expect(r2.fields).toEqual({ name: 'Nas', icon: 'app:pi-hole' });
-    expect(r2.suggested.icon).toBe('app:pi-hole');
+    expect(lookupMessage(own, applyLookup(first.fields, first.suggested, own).filled)).toBe(`Name filled in from x.lan (Lab). ${ICON_NONE_USABLE}`);
+    const named = { ...first.fields, name: 'Mine' };
+    expect(lookupMessage(own, applyLookup(named, first.suggested, own).filled)).toBe(`Lab recognised at x.lan; your name was kept. ${ICON_NONE_USABLE}`);
+    // Not reached: nothing changes. One the admin picked: kept.
+    expect(applyLookup(first.fields, first.suggested, down).fields).toEqual(first.fields);
+    expect(applyLookup({ name: 'My NAS', icon: 'mdi:nas' }, { name: 'My NAS', icon: 'app:pi-hole' }, printer).fields).toEqual({ name: 'Printer', icon: 'mdi:nas' });
   });
 
   it('a public site with a shipped icon (google.com) fills the icon too, never over a picked one', () => {

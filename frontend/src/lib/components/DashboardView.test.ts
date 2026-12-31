@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
 import { setPage } from '../../test/mocks/app/page.svelte';
+import { snapshots } from '../../test/mocks/app/navigation';
 
 import Dashboard from './Dashboard.svelte';
 import Navbar from './Navbar.svelte';
@@ -363,6 +364,80 @@ describe('the Showcase (free layout) is editable like every dashboard', () => {
     expect(screen.getByText('FancyTile')).toBeInTheDocument();
     expect(screen.queryByText(/view-only/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit dashboard' })).toBeNull();
+  });
+});
+
+describe('another dashboard, drawn by the same component as the route draws it', () => {
+  const three = (id: string, name: string): TreeDashboard => ({
+    ...layoutD1, id, name, path: `/${id}`,
+    tabs: [1, 2, 3].map((n) => ({ id: `${id}-t${n}`, name: `${name} ${n}`, stopsStatusChecks: false, items: [tile(`${id}-m${n}`, `${name} tile ${n}`)] }))
+  });
+  const home = three('home', 'Home');
+  const net = three('net', 'Network');
+  const shownTab = (c: HTMLElement) => c.querySelector('.tab-canvas')?.getAttribute('data-tab-id');
+  const openThird = async (name: string) => {
+    await fireEvent.click(screen.getByRole('tab', { name: `Switch to ${name} 3 tab` }));
+    await tick();
+  };
+  beforeEach(() => config.set(cfg([home, net])));
+
+  it('opens on its first tab, whichever tab the last dashboard was on (A28-1)', async () => {
+    const { container, rerender } = render(Dashboard, { dashboard: home });
+    await tick();
+    await openThird('Home');
+    expect(shownTab(container)).toBe('home-t3');
+    await rerender({ dashboard: net });
+    await tick();
+    expect(shownTab(container)).toBe('net-t1');
+    expect(screen.getByRole('tab', { name: 'Switch to Network 1 tab' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('Locate or search on it still shows the tab it asked for (A28-1)', async () => {
+    const { container, rerender } = render(Dashboard, { dashboard: home });
+    await tick();
+    await openThird('Home');
+    requestReveal({ dashboardId: 'net', tabId: 'net-t2', folderIds: [], tileId: 'net-m2' });
+    await rerender({ dashboard: net });
+    await waitFor(() => expect(shownTab(container)).toBe('net-t2'));
+  });
+
+  it("the browser's Back returns to the tab you came from; a reload still opens the first (A28-1)", async () => {
+    const { container, rerender } = render(Dashboard, { dashboard: home });
+    await tick();
+    await openThird('Home');
+    expect(snapshots.size).toBe(1);
+    const [entry] = snapshots;
+    const left = entry.capture();
+    await rerender({ dashboard: net });
+    await openThird('Network');
+    // SvelteKit gives the page's kept value back once it has drawn the page Back went to.
+    await rerender({ dashboard: home });
+    entry.restore(left);
+    await tick();
+    expect(shownTab(container)).toBe('home-t3');
+
+    // The value of an earlier load of the page (a reload) isn't used.
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Home 1 tab' }));
+    entry.restore({ ...(left as object), load: 1 });
+    await tick();
+    expect(shownTab(container)).toBe('home-t1');
+
+    // Its tab has gone since: the first tab stays.
+    entry.restore({ ...(left as object), tab: 'gone' });
+    await tick();
+    expect(shownTab(container)).toBe('home-t1');
+  });
+});
+
+describe('the tab row and the page (A28-4)', () => {
+  it('Space on a tab opens it and never scrolls the page as well', async () => {
+    const { container } = render(Dashboard, { dashboard: legacy });
+    await tick();
+    const second = screen.getByRole('tab', { name: 'Switch to Second tab' });
+    // fireEvent says false when the page stopped the key's own action (Space: scroll down a screen).
+    expect(await fireEvent.keyDown(second, { key: ' ' })).toBe(false);
+    await tick();
+    expect(container.querySelector('.tab-canvas[data-tab-id="t2"]')).not.toBeNull();
   });
 });
 
@@ -853,5 +928,22 @@ describe('coloured tabs: hover and unreadable colours', () => {
     expect(tab.getAttribute('aria-describedby')).toBe(note.id);
     // Not in view mode, and not for a readable colour.
     expect(container.querySelector('[data-tab-button="t2"]')?.hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+// Task 9.28, A28-5: it sent the admin to Settings, where no tab can be added.
+describe('a dashboard with no tabs says where to add one', () => {
+  const TITLE = 'No tabs yet on this dashboard';
+  const said = (container: HTMLElement) => [...container.querySelectorAll('.empty-dashboard p, .empty-dashboard a')].map((e) => e.textContent?.trim());
+  const show = () => said(render(Dashboard, { dashboard: { ...layoutD1, tabs: [] } }).container);
+  const HINT = 'Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).';
+
+  it('signed in: the clicks that add one, and no way to Settings', () => {
+    isAuthenticated.set(true);
+    expect(show()).toEqual([TITLE, HINT, 'To add one, click the pencil in the top bar, then Add your first tab.']);
+  });
+
+  it('a visitor is only told it has none', () => {
+    expect(show()).toEqual([TITLE]);
   });
 });

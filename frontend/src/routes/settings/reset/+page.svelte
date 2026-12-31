@@ -4,7 +4,7 @@
   import { toast } from '#lib/stores/toast.ts';
   import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
   import { isBackendOffline } from '#lib/stores/backendStatus.ts';
-  import { resetConfig, EditLeaseError } from '#lib/utils/api.ts';
+  import { resetConfig, EditLeaseError, outcomeUnknown } from '#lib/utils/api.ts';
   import { loadConfig, configError, refreshServerNotices } from '#lib/stores/config.ts';
   import { confirmWithAlsoAffected } from '#lib/settings/alsoAffected.ts';
 
@@ -43,8 +43,9 @@
       const msg = errorReasonInline(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
-      // The server's sentence may already say nothing was changed ("…so nothing was reset: …").
-      toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Couldn't do the factory reset: ${msg}. Nothing was changed.`, 0);
+      // The server's sentence may already say nothing was changed ("…so nothing was reset: …"). With no answer of HOPS's
+      // own, whether it did the reset isn't known, so nothing is said about that.
+      toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Couldn't do the factory reset: ${msg}.${outcomeUnknown(e) ? '' : ' Nothing was changed.'}`, 0);
       // A failed safety backup is also a Settings notice until a backup works.
       void refreshServerNotices();
       return;

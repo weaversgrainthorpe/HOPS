@@ -90,7 +90,8 @@ function seedOf(r: ShownResult): DetectorSeed {
     name: r.name || `Service on ${r.host}`,
     category: r.categoryNote ? '' : r.category,
     ports: r.port ? [r.port] : [],
-    rules: { 'title-contains': titleWords(r), 'header-key': r.server ? ['server'] : [] },
+    // Never "a Server header is present": nearly every web server on that port sends one.
+    rules: { 'title-contains': titleWords(r) },
     confidence: 'high'
   };
 }

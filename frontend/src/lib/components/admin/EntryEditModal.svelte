@@ -18,7 +18,7 @@
   import { OPEN_MODES } from '#lib/generated/lists.ts';
   import { OPEN_MODE_WORDS } from '#lib/utils/openModeWords.ts';
   import { tileSizeOf, type TileSize } from '#lib/editor/editorActions.ts';
-  import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '#lib/utils/ssh.ts';
+  import { isSshUrl, parseSshUrl, buildSshUrl, sshAwayFieldsHold, sshFieldsHold, validateSsh, SSH_DEFAULT_PORT } from '#lib/utils/ssh.ts';
   import { awayUrlProblem, linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
@@ -30,7 +30,7 @@
   import { safeFrameUrl } from '#lib/utils/url.ts';
   import { addPictureEntry } from '#lib/stores/editSession.ts';
   import { NO_ICON, hasIcon, type PageIconChoice } from '#lib/icons/iconPointer.ts';
-  import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '#lib/utils/addressLookup.ts';
+  import { applyLookup, foundIcon as pagesOwnIcon, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '#lib/utils/addressLookup.ts';
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '#lib/utils/tileType.ts';
   import { getHelperComputers, getHelperActions } from '#lib/utils/api.ts';
   import type { Computer, ActionsView } from '#lib/helper/computers.ts';
@@ -219,12 +219,13 @@
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
   // Host/Port/User), Remote script (kind script: runs a script on a computer through the HOPS helper there) or Note.
-  // A link tile whose URL starts with ssh:// opens as SSH.
+  // A link tile whose URL starts with ssh:// opens as SSH when the SSH fields hold both its addresses in full;
+  // otherwise as a Link, where both show as they are and nothing is lost at Save.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: TileItem): Kind {
     if (e.kind === 'note') return 'note';
     if (e.kind === 'script') return 'script';
-    return isSshUrl(e.link?.url) ? 'ssh' : 'link';
+    return sshFieldsHold(e.link?.url, e.link?.awayUrl) ? 'ssh' : 'link';
   }
 
   // --- Remote script fields (kind script, its script part). No time limit is stored as absent; the rest is always
@@ -404,6 +405,9 @@
   const sshAwayErrors = $derived(
     sshAwayHost.trim() ? validateSsh({ host: sshAwayHost, port: sshAwayPort, user: sshUser }) : {}
   );
+  // SSH chosen by hand: the away address the tile had, when the SSH fields can't hold it as it is. Said before Save.
+  let awayBeforeSsh = $state('');
+  const sshAwayLost = $derived(!sshAwayFieldsHold(awayBeforeSsh, sshUser));
   // A link tile's away address: optional, checked like any tile address.
   // A saved address HOPS doesn't open (rdp:, vnc: … kept from v2) says so as soon as the dialog
   // opens: the tile can't be saved with it, and Cancel leaves it as it is.
@@ -464,12 +468,16 @@
         { takesPageIcon: !forRow }
       );
       // No icon is the admin's choice: a lookup never puts an icon over it.
-      if (editedEntry.icon === NO_ICON) r.filled.icon = false;
-      if (r.filled.name) editedEntry.name = r.fields.name;
-      if (r.filled.icon) {
-        editedEntry.icon = r.fields.icon;
-        foundIcon = r.fields.found ?? '';
+      if (editedEntry.icon === NO_ICON) {
+        r.filled.icon = false;
+        delete r.filled.iconCleared;
       }
+      if (r.filled.name) editedEntry.name = r.fields.name;
+      if (r.filled.icon || r.filled.iconCleared) {
+        editedEntry.icon = r.fields.icon;
+      }
+      // Whichever icon the tile shows: the page's own icon held is this address's, for when the admin's is cleared.
+      if (res.reached) foundIcon = forRow ? '' : pagesOwnIcon(res);
       suggested = r.suggested;
       lookupFailed = !res.reached;
       lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon }, { takesPageIcon: !forRow });
@@ -574,11 +582,13 @@
       if (!editedEntry.icon) editedEntry.icon = 'mdi:console';
       const af = parseSshUrl(awayUrlText);
       if (af) { sshAwayHost = af.host; sshAwayPort = af.port; }
+      awayBeforeSsh = sshAwayFieldsHold(awayUrlText, sshUser) ? '' : awayUrlText;
     } else if (kind === 'link' && sshHost.trim() && Object.keys(sshErrors).length === 0
       && (!link.url || isSshUrl(link.url))) {
       // SSH -> Link keeps what was typed, as the URL.
       link.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
-      if (sshAwayHost.trim() && Object.keys(sshAwayErrors).length === 0 && (!awayUrlText.trim() || isSshUrl(awayUrlText))) {
+      // An away address the SSH fields couldn't hold stays as it was, as the note under them says.
+      if (!sshAwayLost && sshAwayHost.trim() && Object.keys(sshAwayErrors).length === 0 && (!awayUrlText.trim() || isSshUrl(awayUrlText))) {
         awayUrlText = buildSshUrl({ host: sshAwayHost, port: sshAwayPort, user: sshUser });
       }
     }
@@ -954,6 +964,9 @@
         </div>
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
+          {#if sshAwayLost}
+            <p class="alert-warning" role="status" data-testid="ssh-away-lost">An SSH tile can't keep this tile's away address as it is. Save keeps only what Away host and Away port say, with the User above. To keep the address, choose Link under Tile type.</p>
+          {/if}
         </div>
       {:else if isScript}
         <!-- Remote script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its

@@ -64,9 +64,9 @@ export type AddRoute =
  * changes (preferring a live session over a parked draft); a direct save that tells a CLEAN
  * editing tab; or a plain direct save.
  */
-export function chooseRoute(dashboardId: string, editingHere: string | null, presence: Presence | null): AddRoute {
+export function chooseRoute(dashboardId: string, editingHere: string | null, presence: Presence): AddRoute {
 	if (dashboardId === editingHere) return { kind: 'draft-here' };
-	const edits = presence?.get(dashboardId) ?? [];
+	const edits = presence.get(dashboardId) ?? [];
 	const dirtyOne = edits.find((e) => e.dirty && !e.parked) ?? edits.find((e) => e.dirty);
 	if (dirtyOne) return { kind: 'handoff', tabKey: dirtyOne.tabKey };
 	if (edits.length) {
@@ -186,10 +186,6 @@ const liveDeps: EditorDeps = {
 };
 
 /**
- * This tab answers presence questions, announces its edit state when it changes, takes tiles
- * handed over from /add in another tab, and follows a direct save made there. Returns a stop function.
- */
-/**
  * The dashboards an edit in another tab protects: unsaved changes, a draft kept from a sign-out, or
  * an open edit session holding HOPS's edit lease (the server refuses writes to it from anywhere
  * else, so this browser says so in its own words before sending).
@@ -204,60 +200,13 @@ const protects = (e: EditInfo) => e.dirty || !!e.parked || !!e.lease;
 
 /** How often this tab asks the others again, so a tab that closed without saying so is dropped. */
 export const PRESENCE_REFRESH_MS = 20_000;
-/** The fallback's entries (no BroadcastChannel): older than this, the tab is taken as gone. */
-const STORAGE_PREFIX = 'hops.editPresence.';
-const STORAGE_STALE_MS = 60_000;
 
 /**
- * Fallback for a browser without BroadcastChannel: each tab keeps its edits in localStorage (renewed
- * every PRESENCE_REFRESH_MS, removed when the page goes), and reads the others' there.
+ * This tab answers presence questions, announces its edit state when it changes, takes tiles
+ * handed over from /add in another tab, and follows a direct save made there. Returns a stop function.
  */
-export function initStoragePresence(tabKey: string): () => void {
-	const key = STORAGE_PREFIX + tabKey;
-	const write = () => {
-		try {
-			localStorage.setItem(key, JSON.stringify({ at: Date.now(), edits: liveEdits() }));
-		} catch {
-			// nsf: allow With no storage, other tabs can't be seen; changes made elsewhere are still caught at Save.
-		}
-	};
-	setOtherTabsEditing(() => {
-		const out = new Set<string>();
-		try {
-			for (let i = 0; i < localStorage.length; i++) {
-				const k = localStorage.key(i);
-				if (!k || !k.startsWith(STORAGE_PREFIX) || k === key) continue;
-				const v = JSON.parse(localStorage.getItem(k) ?? 'null') as { at?: number; edits?: EditInfo[] } | null;
-				if (!v || typeof v.at !== 'number' || Date.now() - v.at > STORAGE_STALE_MS) continue;
-				for (const e of v.edits ?? []) if (protects(e)) out.add(e.dashboardId);
-			}
-		} catch {
-			// nsf: allow An unreadable record means nothing is known about other tabs; changes made elsewhere are still caught at Save.
-		}
-		return out;
-	});
-	const unsubs = [session.subscribe(write), dirty.subscribe(write), parkedDraft.subscribe(write)];
-	const timer = setInterval(write, PRESENCE_REFRESH_MS);
-	const gone = () => {
-		try {
-			localStorage.removeItem(key);
-		} catch {
-			// nsf: allow With no storage, other tabs can't be seen; changes made elsewhere are still caught at Save.
-		}
-	};
-	window.addEventListener('pagehide', gone);
-	return () => {
-		unsubs.forEach((u) => u());
-		clearInterval(timer);
-		window.removeEventListener('pagehide', gone);
-		gone();
-		setOtherTabsEditing(null);
-	};
-}
-
 export function initEditPresence(): () => void {
 	const tabKey = newId();
-	if (typeof BroadcastChannel === 'undefined') return initStoragePresence(tabKey);
 	const ch = new BroadcastChannel(CHANNEL);
 	const handled = new Map<string, Msg>();
 	// What the other tabs are editing: their announcements as they come, and the answers to this
@@ -326,8 +275,8 @@ export function foldPresence(p: Presence, msg: Msg, reqId?: string): boolean {
 }
 
 export interface PresenceWatch {
-	/** Ask every tab again; resolves with the answers after `waitMs` (null: this browser can't ask). */
-	query(waitMs?: number): Promise<Presence | null>;
+	/** Ask every tab again; resolves with the answers after `waitMs`. */
+	query(waitMs?: number): Promise<Presence>;
 	/** Hand `tile` to tab `tabKey`; resolves with its answer, or 'timeout' with none within `waitMs`. */
 	handOff(
 		o: { addId: string; tabKey: string; dashboardId: string; tile: TileItem; to: AddTo; icons?: PictureEntry[] },
@@ -339,8 +288,7 @@ export interface PresenceWatch {
 }
 
 /** /add's channel: live presence (`onChange` on every update) plus querying and hand-offs. */
-export function watchPresence(onChange: (p: Presence) => void): PresenceWatch | null {
-	if (typeof BroadcastChannel === 'undefined') return null;
+export function watchPresence(onChange: (p: Presence) => void): PresenceWatch {
 	const ch = new BroadcastChannel(CHANNEL);
 	let current: Presence = new Map();
 	let pendingReq: { reqId: string; p: Presence } | null = null;

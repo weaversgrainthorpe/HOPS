@@ -111,4 +111,17 @@ describe('confirmWithAlsoAffected', () => {
     closeConfirmModal(false);
     expect(await answer).toBe(false);
   });
+
+  // A37-5: Restart HOPS on a waiting restore applies it, so its question warns as the Restore question does.
+  it('a question that applies a restore says a running script may stop; any other says it goes on', async () => {
+    const load = async () => ({ otherSignIns: [], editing: [], runningScripts: [{ action: 'backup', computerName: 'nas' }] });
+    const stops = 'If the backup is from before "nas" was added to HOPS, the script stops.';
+    for (const restoring of [true, false]) {
+      const answer = confirmWithAlsoAffected({ title: 'Restart HOPS?', message: 'm' }, { load, restoring });
+      await vi.waitFor(() => expect(notes()![0]).toContain('"backup" on "nas" is running'));
+      expect(notes()![0].includes(stops)).toBe(restoring);
+      closeConfirmModal(false);
+      await answer;
+    }
+  });
 });

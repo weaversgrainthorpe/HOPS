@@ -11,6 +11,7 @@ const FOCUSABLE_SELECTORS = [
   'select:not([disabled])',
   'textarea:not([disabled])',
   'a[href]',
+  'iframe',
   '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 

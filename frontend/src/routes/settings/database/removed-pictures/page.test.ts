@@ -54,6 +54,25 @@ describe('Removed pictures', () => {
 		);
 	});
 
+	// Task 9.39 (A39-2): the list also holds picture files of the admin's own, which no other site had.
+	it("says that the admin's own pictures are listed too, when their file was gone or couldn't be used", async () => {
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [], fetchedAt: '2026-11-27T15:00:00Z' });
+		const { container } = render(Page);
+		const lede = container.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(lede).toContain("and so was any picture of yours whose file was missing or couldn't be used. All of them are listed here");
+		expect((await screen.findByText(/No removed pictures yet\./)).textContent!.replace(/\s+/g, ' ').trim()).toBe(
+			"No removed pictures yet. A picture HOPS couldn't keep, when older data arrived, is listed here."
+		);
+	});
+
+	// Task 9.39 (R39-1): a slideshow that lost a background plays on, as that picture's own line says.
+	it('says what shows where a background was removed, a slideshow that goes on included', () => {
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [], fetchedAt: '2026-11-27T15:00:00Z' });
+		const { container } = render(Page);
+		const lede = container.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(lede).toContain("; where a background was removed, what's behind it shows, or a slideshow goes on with its other backgrounds. To use a picture again,");
+	});
+
 	it('lists each pass with each picture, why and where; downloads text and CSV', async () => {
 		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [rec], fetchedAt: '2026-11-27T15:00:00Z' });
 		render(Page);
@@ -61,7 +80,7 @@ describe('Removed pictures', () => {
 		expect(list.querySelector('h3')?.textContent).toMatch(/^When HOPS was updated, .*2026/);
 		expect(list.textContent).toContain('Copied 1 picture into HOPS, to Uploads in Settings › Icons. Removed 1 picture.');
 		expect(list.textContent).toContain('https://192.0.2.10/logo.png');
-		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. What used it has no icon now.");
+		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. What used it was left with no icon.");
 		expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Download text' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
@@ -106,21 +125,6 @@ describe('Removed pictures', () => {
 		expect(vi.mocked(confirm).mock.calls[0][0].message).toContain("This can't be undone.");
 		await waitFor(() => expect(deleteRemovedPictures).toHaveBeenCalledWith(7));
 		expect(await screen.findByText(/No removed pictures yet\./)).toBeTruthy();
-	});
-
-	// Review F8: a damaged list is said as damaged, with its time through the formatter and Delete; the
-	// others are listed as usual; the downloads say it is damaged.
-	it('a damaged list is said, can be deleted, and hides nothing else', async () => {
-		const damaged: RemovedRecord = { id: 9, at: '2026-11-26T10:00:00Z', event: 'restore', copiedIcons: 0, copiedBackgrounds: 0, removed: 3, rows: [], damaged: true };
-		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [damaged, rec], fetchedAt: 'x' });
-		render(Page);
-		const bad = await screen.findByText(/This list is damaged/);
-		expect(bad.closest('section')?.querySelector('h3')?.textContent).toMatch(/^When a backup was restored, .*2026/);
-		expect(bad.closest('section')?.textContent).not.toContain('2026-11-26T10:00:00Z');
-		expect(screen.getAllByRole('button', { name: /^Delete the list from / })).toHaveLength(2);
-		expect(screen.getByText('https://192.0.2.10/logo.png')).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Download text' }));
-		expect(await (vi.mocked(downloadBlob).mock.calls[0][0] as Blob).text()).toContain('This list is damaged');
 	});
 
 	it("a list that can't be read is said with Retry, never as empty", async () => {

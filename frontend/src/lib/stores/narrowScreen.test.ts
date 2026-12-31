@@ -11,7 +11,7 @@ import { tick } from 'svelte';
 //  - Editing can't start on a narrow screen, and the edit toolbar never shows there.
 import { setPage } from '../../test/mocks/app/page.svelte';
 setPage({ url: new URL('http://localhost/home'), params: { dashboard: 'home' }, route: { id: '/[dashboard]' } });
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), snapshot: vi.fn() }));
 vi.mock('#lib/utils/api.ts', async () => ({
 	...(await vi.importActual<object>('#lib/utils/api.ts')),
 	logout: vi.fn(async () => {}),

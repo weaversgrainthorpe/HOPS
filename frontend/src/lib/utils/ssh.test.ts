@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { buildSshUrl, parseSshUrl, validateSsh, isSshUrl } from './ssh';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { buildSshUrl, parseSshUrl, sshFieldsHold, validateSsh, isSshUrl } from './ssh';
+import { isValidUrl } from './url';
 
 describe('isSshUrl', () => {
 	it('spots ssh:// in any case', () => {
@@ -68,5 +69,32 @@ describe('validateSsh', () => {
 		for (const user of ['a b', 'a@b', 'a:b', 'a/b', 'a;b', '%20']) {
 			expect(validateSsh({ ...ok, user }).user, user).toBeTruthy();
 		}
+	});
+});
+
+// Task 9.31b: browsers older than about Chrome 130 (HOPS builds for 107 and later) read an address whose scheme isn't
+// one of the web's own as a path with no host.
+describe('in a browser that reads no host in an ssh:// address', () => {
+	const RealURL = URL;
+	afterEach(() => vi.unstubAllGlobals());
+	const olderBrowser = () =>
+		vi.stubGlobal('URL', class extends RealURL {
+			constructor(url: string | URL, base?: string | URL) {
+				super(/^ssh:/i.test(String(url)) ? String(url).replace(/^(ssh:)\/\//i, '$1') : url, base);
+			}
+		});
+
+	it('the fields, their check and the address are read as in any other', () => {
+		olderBrowser();
+		expect(new URL('ssh://nas.lan').host).toBe('');
+		expect(parseSshUrl('ssh://pi@10.0.0.5:2222')).toEqual({ host: '10.0.0.5', port: '2222', user: 'pi' });
+		expect(parseSshUrl('SSH://root@[fd00::1]')).toEqual({ host: '[fd00::1]', port: '22', user: 'root' });
+		expect(parseSshUrl('ssh://nas.lan:80')?.port).toBe('80');
+		expect(validateSsh({ host: '[fd00::1]', port: '22', user: '' })).toEqual({});
+		expect(validateSsh({ host: '[fd00:::1]', port: '22', user: '' }).host).toBeTruthy();
+		expect(sshFieldsHold('ssh://pi@nas.lan', 'ssh://pi@nas.example.net:2222')).toBe(true);
+		for (const url of ['ssh://nas.lan/x', 'ssh://pi:pw@nas.lan', 'ssh://nas.lan?x', 'ssh://']) expect(sshFieldsHold(url, undefined), url).toBe(false);
+		for (const url of ['ssh://nas.lan', 'ssh://pi@10.0.0.5:2222', 'ssh://[fd00::1]']) expect(isValidUrl(url), url).toBe(true);
+		for (const url of ['ssh://', 'ssh:///x', 'ssh://pi@', 'ssh://:22', 'ssh://?x']) expect(isValidUrl(url), url).toBe(false);
 	});
 });

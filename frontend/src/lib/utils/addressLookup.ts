@@ -6,7 +6,8 @@ import { DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
  *
  * - It never overwrites what the admin typed or picked. Name is filled only when it is empty or still
  *   holds HOPS's previous suggestion; the icon likewise (a recognised app's icon, or a shipped icon
- *   named after a public site such as google.com).
+ *   named after a public site such as google.com, or the page's own); when the new address's site has no icon, one HOPS
+ *   put there for the address before goes, as in Add to HOPS (settleAddLookup).
  * - It always says what happened, in a status line under the Address: never silent, and "couldn't
  *   reach" is never mixed up with "reached, nothing recognised".
  */
@@ -61,7 +62,8 @@ export interface LookupResult {
 /**
  * Said when the site's icon couldn't be got or read (LookupResult.iconProblem 'unfetched' or
  * 'unreadable') and the Icon field is empty, so the message points at the Icon section (its button says Choose an icon or Edit icon, so it names neither). Not said when an
- * icon (or No icon) is already set: there is nothing to choose.
+ * icon (or No icon) is already set: there is nothing to choose. Said too when the icon HOPS had put there for another
+ * address went (Filled.iconCleared).
  */
 export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one under Icon below.';
 
@@ -171,6 +173,16 @@ export function lookupStillApplies(kind: string, url: string | undefined, looked
 const blank = (s: string | undefined) => !(s ?? '').trim();
 
 /**
+ * What a lookup did to the fields. `iconCleared`: it took away the icon HOPS had put there for another address, as this
+ * site was reached and has none (the line then says to pick one).
+ */
+interface Filled {
+  name: boolean;
+  icon: boolean;
+  iconCleared?: true;
+}
+
+/**
  * Applies a lookup to the dialog's fields under the overwrite rule. Returns the new fields, what was
  * filled, and what now counts as HOPS's own suggestion.
  */
@@ -179,7 +191,7 @@ export function applyLookup(
   prev: Suggested | null,
   res: LookupResult,
   opts: LookupOptions = {}
-): { fields: LookupFields; filled: { name: boolean; icon: boolean }; suggested: Suggested } {
+): { fields: LookupFields; filled: Filled; suggested: Suggested } {
   const out = { ...fields };
   const nameIsOurs = blank(fields.name) || (prev?.name !== undefined && fields.name === prev.name);
   const hadSuggestedIcon = !!prev?.icon;
@@ -195,18 +207,24 @@ export function applyLookup(
     if (newIcon) delete out.found;
     else out.found = newFound;
   }
+  // The site was reached and has no icon: the one HOPS put there for another address isn't this site's.
+  const clearIcon = res.reached && iconIsOurs && !fillIcon && (!blank(fields.icon) || !!fields.found);
+  if (clearIcon) {
+    out.icon = '';
+    delete out.found;
+  }
   const suggested: Suggested = {};
   if (fillName) suggested.name = newName;
   else if (prev?.name !== undefined && fields.name === prev.name) suggested.name = prev.name;
   if (fillIcon && newIcon) suggested.icon = out.icon;
-  else if (hadSuggestedIcon && iconIsOurs) suggested.icon = prev!.icon;
-  return { fields: out, filled: { name: fillName, icon: fillIcon }, suggested };
+  else if (hadSuggestedIcon && iconIsOurs && !clearIcon) suggested.icon = prev!.icon;
+  return { fields: out, filled: { name: fillName, icon: fillIcon, ...(clearIcon ? { iconCleared: true } : {}) }, suggested };
 }
 
 /** The status line for a finished lookup. */
 export function lookupMessage(
   res: LookupResult,
-  filled: { name: boolean; icon: boolean; iconSet?: boolean },
+  filled: Filled & { iconSet?: boolean },
   opts: LookupOptions = {}
 ): string {
   const host = res.host;
@@ -219,7 +237,10 @@ export function lookupMessage(
   } else if (res.nameSource === 'app') {
     const app = res.app ?? res.name;
     if (filled.name && filled.icon) msg = `Name and icon filled in from ${host}`;
-    else if (filled.name) msg = `Name filled in from ${host} (${app}); your icon was kept`;
+    else if (filled.iconCleared) {
+      msg = filled.name ? `Name filled in from ${host} (${app})` : `${app} recognised at ${host}; your name was kept`;
+      msg += `. ${ICON_NONE_USABLE}`;
+    } else if (filled.name) msg = `Name filled in from ${host} (${app}); your icon was kept`;
     else if (filled.icon) msg = `Icon filled in from ${host} (${app}); your name was kept`;
     else msg = `${app} recognised at ${host}; your name and icon were kept`;
   } else {
@@ -235,7 +256,7 @@ export function lookupMessage(
     const notTaken = opts.takesPageIcon === false && found && lookupIcon(res) === '' && empty;
     const problem = notTaken
       ? PAGE_ICON_NOT_FOR_ROW
-      : (res.iconProblem || pageIconOnly(res)) && empty ? ICON_NONE_USABLE : '';
+      : (res.iconProblem || pageIconOnly(res) || filled.iconCleared) && empty ? ICON_NONE_USABLE : '';
     const kept = !filled.icon && hasIcon && !notTaken;
     const iconPart = (filled.icon ? filledWhat : kept ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {

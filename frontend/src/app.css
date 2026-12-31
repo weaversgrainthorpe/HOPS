@@ -39,12 +39,13 @@
   --status-offline: #fca5a5;
   --status-checking: #cbd5e1;
   --status-glyph: #0f172a;
-  /* A tile's status dot (the corner badge): a dark disc, the same in both themes since it sits on
-     tiles of any colour; grey for "not known / couldn't say" (never a real state). */
-  --tile-dot-backdrop: rgba(0, 0, 0, 0.4);
+  /* A tile's status dot (the corner badge) sits on a disc that darkens the tile under it, whatever its colour, so
+     light and dark themes share these (tileDots.test.ts: each dot >= 3:1 on its disc, on a white tile too). Grey for
+     "not known / couldn't say" (never a real state). */
+  --tile-dot-backdrop: rgba(0, 0, 0, 0.8);
   --tile-dot-unsure: rgba(148, 163, 184, 0.85);
   /* The badge's own colour while it checks or is off (the theme's status colours are the others). */
-  --tile-dot-grey: #6b7280;
+  --tile-dot-grey: #7c8493;
 
   /* Border and shadow */
   --border: #475569;

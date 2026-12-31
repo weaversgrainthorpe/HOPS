@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), snapshot: vi.fn() }));
 import { setPage as movePage } from '../../test/mocks/app/page.svelte';
 const setPage = (params: Record<string, string>) =>
   movePage({ url: new URL('http://localhost/'), params, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
@@ -21,6 +21,8 @@ import { editMode } from '#lib/stores/editMode.ts';
 import { revealRequest } from '#lib/stores/reveal.ts';
 import { folderViewFor, resetFolderViewsForTests } from '#lib/stores/folderView.ts';
 import { openInPlaceFor, resetOpenInPlaceForTests } from '#lib/stores/openInPlace.ts';
+import { toast } from '#lib/stores/toast.ts';
+import { loadRecent } from '#lib/utils/recentTiles.ts';
 import type { Config } from '#lib/types/index.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 
@@ -238,6 +240,28 @@ describe('SearchModal closing', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // A29-6: as every other window (utils/focusTrap).
+  it('Tab stays inside Search, and closing it puts the focus back where it was', async () => {
+    const from = document.createElement('button');
+    document.body.appendChild(from);
+    from.focus();
+    const { unmount } = render(SearchModal, { onClose: () => {} });
+    const input = screen.getByRole('textbox', { name: /search/i });
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    await fireEvent.input(input, { target: { value: 'tile' } });
+    await tick();
+    const buttons = [...document.querySelectorAll<HTMLElement>('.search-panel button')];
+    const last = document.querySelector<HTMLElement>('.search-results li:last-child button')!;
+    last.focus();
+    await fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(buttons[0]);
+    await fireEvent.keyDown(buttons[0], { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    unmount();
+    expect(document.activeElement).toBe(from);
+    from.remove();
+  });
+
   it('Escape does not close search under a dialog opened on top of it', async () => {
     const onClose = vi.fn();
     render(SearchModal, { onClose });
@@ -286,6 +310,38 @@ describe('SearchModal open vs show', () => {
     expect(get(revealRequest)).toMatchObject({ tileId: 's1', kind: 'tile', activate: true });
   });
 
+  // A29-1: the upgrade keeps a 2.x tile's address HOPS doesn't open, and a tile may have none: Enter says so, as a click does.
+  it.each([
+    ['rdp://pc.lan', "its address isn't a web, FTP, SSH or email address. Edit the tile and fix its address"],
+    ['ssh://', "its address isn't a web, FTP, SSH or email address. Edit the tile and fix its address"],
+    ['', 'it has no address yet. Edit the tile and add one']
+  ])('Enter on a tile that can\'t open (address "%s") shows it with its own message, and it isn\'t counted as used', async (url, why) => {
+    const said = vi.spyOn(toast, 'error');
+    const doc = { ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('old', 'Old PC', { link: { url, statusCheck: false } })] }] };
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [doc] } as Config);
+    render(Dashboard, { dashboard: doc });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('old');
+    await key({ key: 'Enter' });
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(`"Old PC" didn't open: ${why}.`));
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    expect(loadRecent('d1')).toEqual([]);
+    said.mockRestore();
+  });
+
+  it('Enter and Escape that end a word being composed (Japanese, Chinese) open and close nothing', async () => {
+    const onClose = vi.fn();
+    render(SearchModal, { onClose });
+    await tick();
+    await type('deep');
+    await key({ key: 'Enter', isComposing: true });
+    await key({ key: 'Escape', isComposing: true });
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('Shift+Enter shows it: tab, folder chain and tile in the reveal request', async () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
@@ -305,6 +361,29 @@ describe('SearchModal open vs show', () => {
     expect(get(revealRequest)).toMatchObject({ kind: 'folder', folderIds: ['outer', 'mid', 'inner'], tileId: 'inner' });
   });
 
+  // A29-3: type a name and press Enter opens the best match, wherever the highlight or the mouse was before.
+  const highlighted = () => [...document.querySelectorAll('.search-results li')].findIndex((li) => li.classList.contains('selected'));
+  it('typing on puts the highlight back on the best match', async () => {
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('t');
+    await key({ key: 'ArrowDown' });
+    expect(highlighted()).toBe(1);
+    await type('e');
+    expect(document.querySelectorAll('.search-results li').length).toBeGreaterThan(1);
+    expect(highlighted()).toBe(0);
+  });
+  it('results drawn under a mouse that rests move no highlight; moving the mouse does', async () => {
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('t');
+    const row = document.querySelectorAll('.search-results li')[1].querySelector('button')!;
+    await fireEvent.mouseEnter(row);
+    expect(highlighted()).toBe(0);
+    await fireEvent.mouseMove(row);
+    expect(highlighted()).toBe(1);
+  });
+
   it('arrow keys move the selection', async () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
@@ -312,6 +391,27 @@ describe('SearchModal open vs show', () => {
     await key({ key: 'ArrowDown' });
     const selected = document.querySelector('.search-results li.selected');
     expect(selected).toBe(document.querySelectorAll('.search-results li')[1]);
+  });
+  // A29-4: the highlight is what Enter opens, so it is always in sight.
+  it('an arrow key scrolls the highlighted result into view', async () => {
+    const scrolled: { row: Element; to: unknown }[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, to?: unknown) { scrolled.push({ row: this, to }); };
+    try {
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await type('t');
+      const rows = document.querySelectorAll('.search-results li');
+      await key({ key: 'ArrowDown' });
+      await tick();
+      expect(scrolled).toEqual([{ row: rows[1], to: { block: 'nearest' } }]);
+      await key({ key: 'ArrowUp' });
+      await key({ key: 'ArrowUp' }); // from the first to the last
+      await tick();
+      expect(scrolled.at(-1)).toEqual({ row: rows[rows.length - 1], to: { block: 'nearest' } });
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
   });
 });
 

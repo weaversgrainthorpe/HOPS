@@ -313,8 +313,8 @@ func TestTablesBackgroundCategoriesAndCategoryIcons(t *testing.T) {
 	if code, b := uploadTo(t, h, "/api/backgrounds", "dog.png", "image/png", solidPNG(t, color.RGBA{200, 10, 10, 255}), map[string]string{"name": "Dog", "category": ref}, session, csrf); code != http.StatusOK {
 		t.Fatalf("upload into it: %d %v", code, b)
 	}
-	if code, b := send(t, h, http.MethodDelete, "/api/backgrounds/categories/"+ref, nil, session, csrf); code != http.StatusBadRequest ||
-		!strings.Contains(b["error"].(string), "1 background") {
+	if code, b := send(t, h, http.MethodDelete, "/api/backgrounds/categories/"+ref, nil, session, csrf); code != http.StatusConflict ||
+		b["inCategory"] != float64(1) || !strings.Contains(b["error"].(string), "1 background") {
 		t.Fatalf("delete with a background in it, nowhere to move: %d %v", code, b)
 	}
 }

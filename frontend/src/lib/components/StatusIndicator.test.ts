@@ -189,6 +189,21 @@ describe('status badge reason (detail)', () => {
     await tick();
     expect(badge(container)?.getAttribute('title')).toBe('Status unavailable — showing the last known value. Last known: Offline: the service hit a problem (500)');
   });
+
+  // A29-9: the page's first read failed: there is no last known value to show, and none is claimed.
+  it('a first read that failed says only that, and why to the admin', async () => {
+    statusStore.set(new Map());
+    isAuthenticated.set(true);
+    getStatus.mockRejectedValue(new Error('HOPS hit an error'));
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Status unavailable (HOPS hit an error).'));
+    expect(badge(container)?.getAttribute('aria-label')).toBe('Status unavailable (HOPS hit an error).');
+    config.update((c) => c && { ...c, signedOutView: true });
+    isAuthenticated.set(false);
+    await tick();
+    expect(badge(container)?.getAttribute('title')).toBe('Status unavailable.');
+    statusStore.set(new Map());
+  });
 });
 
 // Task 30: the tooltip shows the server's plain cause; a whole sentence stands alone, and the

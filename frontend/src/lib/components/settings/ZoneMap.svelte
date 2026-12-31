@@ -173,8 +173,8 @@
     map?.bands.forEach((b, i) => b.groups.forEach((g) => g.zones.forEach((z) => out.set(z, i))));
     return out;
   });
-  /** Why a zone can't be picked here, or '' when it can (asked on a click only). Never names the zone. */
-  const whyNot = (zone: string) => whyNotZone(zone, known, listed);
+  /** Why a zone can't be picked on the map, or '' when it can (asked on a click only). Never names the zone. */
+  const whyNot = (zone: string) => whyNotZone(zone, known, false);
 
   /** The chosen hour: the row's zone's (UTC is the UTC hour); -1 when it has none. */
   const chosenBand = $derived(map && value ? bandIndexOf(map, value) : -1);
@@ -204,7 +204,7 @@
     return h ? `${offsetText(h.std)} isn't an hour on the map, so nothing is shaded.` : "The time zone in use isn't one on the map, so nothing is shaded.";
   });
 
-  /** A click that picked nothing or can't be picked, said. */
+  /** A click on the map that picked nothing or can't be picked, said under it (the page says the drop-down's). */
   let problem = $state('');
 
   let svgEl = $state<SVGSVGElement | null>(null);
@@ -243,7 +243,7 @@
    *  on the map that may stand for it; said, and nothing chosen, when no place on the map keeps that hour. */
   function pickHour(band: number): boolean {
     if (!map) return false;
-    const r = chooseHourZone(map, band, known, listed);
+    const r = chooseHourZone(map, band, known, false);
     if ('problem' in r) {
       problem = r.problem;
       return false;
@@ -294,9 +294,10 @@
   const inUse = (std: number) => !!map?.bands.some((b) => b.std === std);
 
   /** Left and Right: the next hour west or east, chosen at once (with its most common rules), as a list's arrow keys
-   *  do; from no hour, UTC. The row's label and its read-out say the hour. */
+   *  do; from no hour, UTC. The row's label and its read-out say the hour. With Alt, Ctrl or Command held the key is the
+   *  browser's own (Alt+Left is Back). */
   function onkeydown(e: KeyboardEvent) {
-    if (!map) return;
+    if (!map || e.altKey || e.ctrlKey || e.metaKey) return;
     const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[e.key];
     if (!step) return;
     e.preventDefault();
@@ -326,9 +327,6 @@
          and the lines under it stay. No map data is drawn, so no credit. -->
     {#if unshaded}
       <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
-    {/if}
-    {#if problem}
-      <p class="field-error" role="alert" data-testid="zone-map-problem">{problem}</p>
     {/if}
     {@render below?.()}
   {:else}

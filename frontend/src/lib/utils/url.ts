@@ -29,7 +29,8 @@ export function isValidUrl(url: string): boolean {
   if (TILE_SAFE_SCHEMES.some(protocol => lowerUrl.startsWith(protocol))) {
     try {
       // "http://" or "ssh://" with no host can never open.
-      return new URL(trimmedUrl).host !== '' || lowerUrl.startsWith('mailto:');
+      // Browsers older than Chrome 130 find no host in any ssh:// address, so that one is looked for here too.
+      return new URL(trimmedUrl).host !== '' || /^(mailto:|ssh:\/\/([^@/?#]*@)?[^:@/?#][^@/?#]*([/?#]|$))/.test(lowerUrl);
     } catch {
       return false;
     }
@@ -79,7 +80,8 @@ function looksLikeHostPort(s: string): boolean {
 }
 
 /**
- * Normalizes a URL for opening, adding https:// if no protocol is specified.
+ * An address isValidUrl has passed, ready to open: https:// goes in front of a bare host, with or without a port.
+ * "nas.lan:5000" only looks like it has a scheme, so what counts as one is the list of schemes HOPS opens.
  */
 function normalizeUrl(url: string): string {
   if (!url || typeof url !== 'string') {
@@ -92,7 +94,8 @@ function normalizeUrl(url: string): string {
   }
 
   // Already has a protocol
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmedUrl)) {
+  const lowerUrl = trimmedUrl.toLowerCase();
+  if (TILE_SAFE_SCHEMES.some(protocol => lowerUrl.startsWith(protocol))) {
     return trimmedUrl;
   }
 

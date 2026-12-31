@@ -118,6 +118,28 @@ test('a page opened with the server down shows the app and the banner, then upda
   }
 });
 
+test('after one visit, About HOPS says ready only once the dashboards are kept, and they open with the server down', async ({ browser }) => {
+  const ctx = await newContext(browser);
+  try {
+    const page = await ctx.newPage();
+    await page.goto('/sample-3-2');
+    await page.getByRole('button', { name: 'About HOPS' }).click();
+    await expect(page.getByTestId('offline-copy')).toContainText('ready. If the HOPS server is down, this browser can still open your dashboards.');
+    // At once, with no wait: what "ready" promises must already hold.
+    expect(await page.evaluate(async () => !!(await caches.match('/api/config')))).toBe(true);
+    await page.close();
+
+    stopServer();
+
+    const later = await ctx.newPage();
+    await later.goto('/sample-3-2');
+    await expect(later.getByRole('status').filter({ hasText: "Can't reach the HOPS server" })).toBeVisible();
+    await expect(later.getByRole('button', { name: /^Open / }).first()).toBeVisible();
+  } finally {
+    await closeContext(ctx);
+  }
+});
+
 test("a signed-in admin opening Settings with the server down isn't asked to sign in", async ({ browser }) => {
   const ctx = await newContext(browser);
   try {

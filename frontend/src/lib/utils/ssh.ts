@@ -37,7 +37,7 @@ function validIPv6Bracketed(h: string): boolean {
 	if (!/^\[[0-9a-f:.]+\]$/i.test(h) || !h.includes(':')) return false;
 	try {
 		// The URL parser is the authority on what an IPv6 literal is.
-		return new URL(`ssh://${h}`).hostname.length > 2;
+		return new URL(`http://${h}`).hostname.length > 2;
 	} catch {
 		return false;
 	}
@@ -80,19 +80,43 @@ export function buildSshUrl(f: SshFields): string {
 	return `ssh://${user ? `${user}@` : ''}${host}${p}`;
 }
 
+// user[:password]@, host, :port. Read here, not with URL: browsers older than Chrome 130 find no host in ssh://.
+const SSH_ADDRESS = /^ssh:\/\/(?:([^:@/?#]*)(?::[^@/?#]*)?@)?(\[[^\]/?#]+\]|[^:@/?#[\]\s]+)(?::(\d*))?(?=$|[/?#])/i;
+
 /** The fields behind an ssh:// URL, or null when it isn't one (or can't be read). */
 export function parseSshUrl(url: string): SshFields | null {
-	if (!isSshUrl(url)) return null;
+	const m = SSH_ADDRESS.exec(url.trim());
+	if (!m) return null;
 	try {
-		const u = new URL(url.trim());
-		return {
-			host: u.hostname,
-			port: u.port || SSH_DEFAULT_PORT,
-			user: decodeURIComponent(u.username)
-		};
+		return { host: m[2], port: m[3] || SSH_DEFAULT_PORT, user: decodeURIComponent(m[1] ?? '') };
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * The fields behind an ssh:// URL that says nothing more than they do (no password, path, ? or #) and holds nothing
+ * they refuse (validateSsh), or null.
+ */
+function wholeSshFields(url: string): SshFields | null {
+	const f = parseSshUrl(url);
+	if (!f || Object.keys(validateSsh(f)).length > 0) return null;
+	return /^ssh:\/\/([^:@/?#]*@)?[^@/?#]*\/?$/i.test(url.trim()) ? f : null;
+}
+
+/**
+ * True when the tile dialog's SSH fields (a host and port at home, a host and port away, one user) hold a tile's
+ * addresses in full, so that saving the fields loses nothing.
+ */
+export function sshFieldsHold(url: string | undefined, awayUrl: string | undefined): boolean {
+	const home = wholeSshFields(url ?? '');
+	return home !== null && sshAwayFieldsHold(awayUrl, home.user);
+}
+
+/** The same for the away address alone, on an SSH tile that signs in as `user`. */
+export function sshAwayFieldsHold(awayUrl: string | undefined, user: string): boolean {
+	if (!awayUrl || awayUrl.trim() === '') return true;
+	return wholeSshFields(awayUrl)?.user === user.trim();
 }
 
 /**

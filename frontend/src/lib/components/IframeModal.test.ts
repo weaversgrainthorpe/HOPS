@@ -35,4 +35,19 @@ describe('Inside HOPS window', () => {
     expect(backdrop.parentElement).toBe(document.body);
     expect(host.contains(backdrop)).toBe(false);
   });
+
+  // Task 9.30, A30-5: the frame was left out of what Tab can reach, so the last button sent the focus back to the first
+  // and the site could be looked at but not used from the keyboard.
+  it('Tab goes from the last button into the site, and Shift+Tab from Close goes there too', async () => {
+    render(IframeModal, { url: 'https://nas.example.lan/', title: 'NAS', onClose: vi.fn(), onNewTab: vi.fn() });
+    const last = screen.getByRole('button', { name: 'Open in a new tab' });
+    last.focus();
+    // Left to the browser, whose next stop after the last button is the frame (fireEvent: false = the page stopped it).
+    expect(await fireEvent.keyDown(last, { key: 'Tab' })).toBe(true);
+    expect(document.activeElement).toBe(last);
+    const close = screen.getByRole('button', { name: /close/i });
+    close.focus();
+    await fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByTitle('NAS'));
+  });
 });

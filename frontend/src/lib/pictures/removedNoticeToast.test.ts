@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { get } from 'svelte/store';
 import { toast } from '#lib/stores/toast.ts';
 import { tellRemovedPictures, resetRemovedToast, forgetPageState, REMOVED_TOAST_TEXT } from './removedNoticeToast';
@@ -26,6 +28,14 @@ describe('tellRemovedPictures', () => {
 		expect(go).toHaveBeenCalledWith('/settings/database/removed-pictures');
 		tellRemovedPictures(notices, true, true, '/home', go);
 		expect(get(toast)).toHaveLength(1);
+	});
+
+	// Task 9.39 (A39-2): the notice's own words (store notices.go, "pictures-removed"): the list also holds picture files
+	// of the admin's own that were gone or damaged, and those came from no other site.
+	it("says what the notice in Settings says, never that they came from other sites", () => {
+		expect(REMOVED_TOAST_TEXT).toBe("Some pictures couldn't be kept. See which, where they were used and why on Settings › Database › Removed pictures.");
+		const go = readFileSync(resolve(process.cwd(), '../backend/internal/store/notices.go'), 'utf8');
+		expect(go).toContain(`"${REMOVED_TOAST_TEXT.split('.')[0]}"`);
 	});
 
 	// Review 2, N2: every full page load starts "signed out, not checked yet": that is never a sign-out.

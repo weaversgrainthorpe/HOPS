@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { isValidUrl, safeOpenUrl, safeFrameUrl, tileUrlProblem } from './url';
 import { openSshInPlace } from './ssh';
+import { TILE_SAFE_SCHEMES } from '#lib/generated/lists.ts';
 
 describe('isValidUrl', () => {
 	it('accepts standard https URLs', () => {
@@ -83,6 +84,23 @@ describe('safeOpenUrl', () => {
 		expect(openSpy).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
 	});
 
+	// Task 9.31 (A31-1): "nas.lan:" looks like a scheme, but it is a host and its port, typed without https://
+	// (an away address above all). A scheme HOPS opens is kept as it is, even with only digits after it.
+	it('opens a host name with a port as https, and keeps every scheme HOPS opens', () => {
+		const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+		const opened = (u: string) => {
+			openSpy.mockClear();
+			expect(safeOpenUrl(u), u).toBe(true);
+			return openSpy.mock.calls[0][0];
+		};
+		expect(opened('nas.lan:5000')).toBe('https://nas.lan:5000');
+		expect(opened(' nas.my-tailnet.ts.net:5001 ')).toBe('https://nas.my-tailnet.ts.net:5001');
+		expect(opened('localhost:8080/x?y=1#z')).toBe('https://localhost:8080/x?y=1#z');
+		expect(opened('192.168.1.5:8080')).toBe('https://192.168.1.5:8080');
+		for (const scheme of TILE_SAFE_SCHEMES) expect(opened(`${scheme}123`), scheme).toBe(`${scheme}123`);
+		expect(opened('HTTPS://NAS.LAN:5000')).toBe('HTTPS://NAS.LAN:5000');
+	});
+
 	it('navigates same tab when target is _self', () => {
 		// jsdom doesn't allow setting window.location.href directly in newer versions,
 		// so we just verify the function returns success without throwing.
@@ -125,6 +143,7 @@ describe('open helpers refuse unsafe schemes', () => {
 		expect(safeFrameUrl('https://nas.lan/x')).toBe('https://nas.lan/x');
 		expect(safeFrameUrl('http://10.0.0.1:8080')).toBe('http://10.0.0.1:8080');
 		expect(safeFrameUrl('nas.lan')).toBe('https://nas.lan');
+		expect(safeFrameUrl('nas.lan:5000/x')).toBe('https://nas.lan:5000/x'); // Task 9.31 (A31-1)
 		expect(safeFrameUrl('/local')).toBe('/local');
 		for (const u of [...unsafe, 'ssh://me@nas', 'ftp://files', 'mailto:a@b.c', 'file:///etc/passwd', '', null, undefined]) {
 			expect(safeFrameUrl(u as string), String(u)).toBeNull();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import CloseButton from '#lib/components/shared/CloseButton.svelte';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
@@ -14,9 +14,10 @@
   import { toldWhy } from '#lib/stores/auth.ts';
   import { showOnDashboard } from '#lib/utils/showIt.ts';
   import { portal } from '#lib/utils/portal.ts';
+  import { focusTrap } from '#lib/utils/focusTrap.ts';
   import { backdropClose } from '#lib/utils/backdropClose.ts';
   import { named } from '#lib/utils/untitled.ts';
-  import { safeOpenUrl, isValidUrl } from '#lib/utils/url.ts';
+  import { safeOpenUrl, tileUrlProblem } from '#lib/utils/url.ts';
   import { isSshUrl, openSshInPlace } from '#lib/utils/ssh.ts';
   import { buildSearchIndex, rankSearch, SEARCH_KINDS, type SearchItem, type SearchKind, type DashboardGrouping } from '#lib/utils/searchIndex.ts';
   import { loadKinds, saveKinds, toggleKind, allKinds, allOn, lastKindReason, noMatchParts, kindFilterNote, KIND_LABEL } from '#lib/utils/searchFilter.ts';
@@ -159,11 +160,6 @@
     if (selectedIndex >= results.length) selectedIndex = 0;
   });
 
-  onMount(async () => {
-    await tick();
-    inputEl?.focus();
-  });
-
   // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close. A click on a
   // result locates it (owner 2026-11-24); Enter opens it.
   // A tab: switches to it (Shift+Enter also marks its tab briefly).
@@ -182,9 +178,11 @@
     if (e.kind === 'script' || e.link?.openMode === 'iframe' || e.link?.openMode === 'popup') return showResult(r, true);
     // Home/Away: the same address a click would open (tileUrl.ts).
     const url = tileOpenUrl(e, get(awayMode));
+    // One that can't open is clicked on its dashboard too, so its own message says why; not a use of it (A29-1).
+    if (tileUrlProblem(url)) return showResult(r, true);
     recordTileOpen(r.dashboardId, e.id);
     if (isSshUrl(url)) {
-      if (isValidUrl(url)) openSshInPlace(url);
+      openSshInPlace(url);
       onClose();
       return;
     }
@@ -192,7 +190,15 @@
     onClose();
   }
 
+  /** ↑ and ↓: the highlight moves by one, round the ends, and stays in sight. */
+  function moveSelection(by: 1 | -1) {
+    if (results.length === 0) return;
+    selectedIndex = (selectedIndex + by + results.length) % results.length;
+    void tick().then(() => panelEl?.querySelector('.search-results li.selected')?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
   function handleKeydown(e: KeyboardEvent) {
+    if (e.isComposing) return; // the key belongs to the word being composed, as in dialogKeys
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
@@ -200,12 +206,12 @@
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (results.length > 0) selectedIndex = (selectedIndex + 1) % results.length;
+      moveSelection(1);
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (results.length > 0) selectedIndex = (selectedIndex - 1 + results.length) % results.length;
+      moveSelection(-1);
       return;
     }
     if (e.key === 'Enter') {
@@ -234,6 +240,7 @@
     aria-modal="true"
     aria-labelledby="search-title"
     tabindex="-1"
+    use:focusTrap={{ initialFocus: 'input' }}
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => dialogContentKeydown(e, onClose)}
   >
@@ -282,7 +289,10 @@
         type="text"
         placeholder="Name, address or description…"
         aria-labelledby="search-title search-input-desc"
-        oninput={() => (refusedKind = null)}
+        oninput={() => {
+          refusedKind = null;
+          selectedIndex = 0; // Enter opens the best match of what is typed now
+        }}
         onkeydown={handleKeydown}
       />
     </div>
@@ -331,7 +341,7 @@
       <ul class="search-results">
         {#each results as r, i (r.dashboardId + '·' + r.tabId + '·' + r.kind + '·' + r.id)}
           <li class:selected={i === selectedIndex} data-kind={r.kind}>
-            <button type="button" onclick={() => showResult(r, false, true)} onmouseenter={() => selectedIndex = i}>
+            <button type="button" onclick={() => showResult(r, false, true)} onmousemove={() => selectedIndex = i}>
               <div class="result-icon">
                 {#if r.kind === 'tab'}
                   <Icon icon="mdi:tab" width="20" />

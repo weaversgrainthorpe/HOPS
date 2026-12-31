@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('#lib/utils/api.ts', () => ({
@@ -49,6 +51,15 @@ const ABOUT_FEATURES = [
 ];
 
 const ABOUT_GROUPS = ['Build', 'Look', 'Find and check', 'Keep and share'];
+
+// What HOPS is built with: the numbers in frontend/package.json, so an update can't leave this line behind (A28-7).
+it('names the versions HOPS is built with', () => {
+  const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+  const major = (name: string) => /\d+/.exec(pkg.devDependencies?.[name] ?? pkg.dependencies?.[name])![0];
+  render(AboutModal, { onClose: () => {} });
+  expect(screen.getByText(/^Built with /).textContent).toBe(
+    `Built with SvelteKit ${major('@sveltejs/kit')}, Svelte ${major('svelte')}, Go, and SQLite`);
+});
 
 describe('AboutModal features', () => {
   it("lists 3.2's features in four groups, and nothing about shapes or the upgrade", () => {

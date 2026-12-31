@@ -26,6 +26,19 @@ export async function dropKeptConfigReads(store: CacheStorage | null = globalThi
 }
 
 /**
+ * Whether this browser keeps a copy of the dashboards: the whole config, which answers for every dashboard's page
+ * (offlineFallbackFor). One that can't be read is the same as none.
+ */
+export async function dashboardsKept(store: CacheStorage | null = globalThis.caches ?? null): Promise<boolean> {
+  try {
+    return !!(await store?.match('/api/config'));
+  } catch (e) {
+    console.warn('HOPS could not look for its offline copy of the dashboards', e);
+    return false;
+  }
+}
+
+/**
  * The API reads the service worker keeps (network first, the cached copy offline) so a dashboard
  * still renders offline. The config reads are kept per address: the whole config, the
  * index-plus-one form (`/api/config?dashboard=…`) and the one-dashboard read

@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
 import { KEPT_HEADER, isKept, keptTime } from './swCache';
+import { ANSWER_UNREADABLE } from './errors';
+
+type Api = typeof import('./api');
 
 describe('getCSRFToken', () => {
 	beforeEach(() => {
@@ -596,7 +599,7 @@ describe('getHelperActions', () => {
 	it('anything else is unreadable, never an empty list', async () => {
 		for (const body of [{}, { listing: null, at: null }, { listing: { folder: '' } }, { problem: '' }, []]) {
 			answer(body);
-			await expect(getHelperActions('h1')).rejects.toThrow("HOPS's answer isn't readable.");
+			await expect(getHelperActions('h1')).rejects.toThrow(ANSWER_UNREADABLE);
 		}
 	});
 });
@@ -623,5 +626,29 @@ describe('removeHelperComputer', () => {
 		expect(err.tiles).toBe(12);
 		expect(err.uses).toEqual([{ dashboard: 'Home', place: 'the remote script tile "Back up" in the "Main" tab' }]);
 		expect(err.moreUses).toBe(11);
+	});
+});
+
+// Task 9.30, A30-2: an upload made after the sign-in ran out is a sign-in that ended, as for every other call: the words
+// that say so and what to do, its status (Import tells a refused file from it), and the page is told. HOPS's bare
+// "Unauthorized" was shown as the reason.
+describe('an upload after the sign-in ran out', () => {
+	beforeEach(() => vi.resetModules()); // the page is told once a second (noteSessionExpired): each test starts afresh
+	afterEach(() => vi.unstubAllGlobals());
+	const file = () => new File(['x'], 'x.png', { type: 'image/png' });
+	it.each([
+		['Import', (api: Api) => api.previewImport(file())],
+		['Upload icons and Upload backgrounds', (api: Api) => api.uploadPicture('icon', file())],
+		['Replace picture', (api: Api) => api.replacePicture('background', 'yours:3', file())],
+		['Add a backup from a file', (api: Api) => api.uploadBackup(file())]
+	])('%s says so, and the page is told', async (_what, upload) => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Unauthorized"}', { status: 401 })));
+		const expired = vi.fn();
+		const api = await import('./api');
+		api.setSessionExpiredHandler(expired);
+		const err = await upload(api).catch((e: unknown) => e);
+		expect((err as Error).message).toBe(api.SIGNED_OUT_TEXT);
+		expect(api.httpStatusOf(err)).toBe(401);
+		expect(expired).toHaveBeenCalledTimes(1);
 	});
 });

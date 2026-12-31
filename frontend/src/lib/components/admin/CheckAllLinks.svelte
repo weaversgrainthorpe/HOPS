@@ -3,7 +3,7 @@
   import { named } from '#lib/utils/untitled.ts';
   import ProgressBar from '#lib/components/shared/ProgressBar.svelte';
   import SearchField from '#lib/components/shared/SearchField.svelte';
-  import { errorReason, errorReasonInline, notSaved, NO_REASON, NO_REASON_SHORT } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, notSaved, NO_REASON, NO_REASON_SHORT } from '#lib/utils/errors.ts';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -54,7 +54,8 @@
   let check = $state<LinkCheck | null>(null);
   let startError = $state('');
   let starting = $state(false);
-  let pollError = $state('');
+  let pollError = $state(''); // shown in brackets
+  const shortReason = (e: unknown) => (errorReason(e, '') ? errorReasonShort(e) : NO_REASON_SHORT);
   let pollFailures = $state(0);
   let lostContact = $state(false);
   let cancelling = $state(false);
@@ -100,7 +101,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
-      pollError = errorReason(e, NO_REASON_SHORT);
+      pollError = shortReason(e);
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
@@ -195,7 +196,7 @@
       check = await cancelLinkCheck(c.id);
       now = new Date(hopsNow());
     } catch (e) {
-      pollError = errorReason(e, NO_REASON_SHORT);
+      pollError = shortReason(e);
       toast.error(`Couldn't cancel the check: ${errorReasonInline(e)}.`);
     } finally {
       cancelling = false;

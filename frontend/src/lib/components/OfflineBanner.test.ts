@@ -9,7 +9,22 @@ import { pageUnsaved } from '#lib/stores/editSession.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import * as network from '#lib/stores/network.ts';
 import { backendStatus } from '#lib/stores/backendStatus.ts';
+import * as api from '#lib/utils/api.ts';
 import OfflineBanner from './OfflineBanner.svelte';
+
+/** What HOPS's answer to the dot's check is: the bar and the dot both follow it. */
+async function dotSays(answer: 'online' | 'offline' | 'slow' | 'error') {
+  const probe = vi.spyOn(api, 'getBackendVersion');
+  if (answer === 'online') probe.mockResolvedValue({ version: '3.2.0' });
+  else probe.mockRejectedValue(
+    answer === 'offline' ? new TypeError('Failed to fetch')
+    : answer === 'slow' ? new api.ProbeTimeoutError()
+    : new api.HttpStatusError('Server error (500)', 500)
+  );
+  await backendStatus.check();
+  probe.mockRestore();
+  await tick();
+}
 
 describe('OfflineBanner', () => {
   beforeEach(() => {
@@ -19,6 +34,7 @@ describe('OfflineBanner', () => {
     keptFailure.set(null);
     keptAt.set(null);
     pageUnsaved.set(false);
+    backendStatus.reset();
   });
 
   it('a lasting failure over a saved copy gives its reason and a Retry', async () => {
@@ -43,8 +59,39 @@ describe('OfflineBanner', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
+  // A28-2: one check (the dot's) decides what both say; this page's own shorter one gives up after 5 seconds.
+  it("a HOPS that takes longer than this page's own check never has \"Can't reach\" over a green dot", async () => {
+    render(OfflineBanner);
+    isOffline.set(true);
+    await dotSays('online');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('an answer that is an error is not "Can\'t reach": the dot says what it is', async () => {
+    render(OfflineBanner);
+    isOffline.set(true);
+    await dotSays('error');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('no answer in time: the bar says what the dot says, with Retry', async () => {
+    render(OfflineBanner);
+    isOffline.set(true);
+    await dotSays('slow');
+    expect(screen.getByRole('status')).toHaveTextContent('HOPS is slow to answer');
+    expect(screen.getByRole('status')).not.toHaveTextContent("Can't reach");
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it("the dot can't reach HOPS: the bar says so at once, before this page's own check has noticed", async () => {
+    render(OfflineBanner);
+    await dotSays('offline');
+    expect(screen.getByRole('status')).toHaveTextContent("Can't reach the HOPS server");
+  });
+
   it('speaks of the tiles below only when the page has dashboards to show', async () => {
     isOffline.set(true);
+    await dotSays('offline');
     configStore.config.set(null);
     render(OfflineBanner);
     expect(screen.getByRole('status').textContent).toContain("Can't reach the HOPS server");
@@ -62,11 +109,12 @@ describe('OfflineBanner', () => {
 
   it('a saved copy is still said when the server is back, until a fresh read lands', async () => {
     isOffline.set(true);
+    await dotSays('offline');
     showingKept.set(true);
     render(OfflineBanner);
     expect(screen.getByRole('status').textContent).toContain("Can't reach the HOPS server");
     isOffline.set(false);
-    await tick();
+    await dotSays('online');
     expect(screen.getByRole('status').textContent).toContain('saved copy');
     showingKept.set(false);
     await tick();
@@ -132,6 +180,7 @@ describe('OfflineBanner', () => {
   });
 
   it('offline: Retry looks at once (the banner and the navbar dot together), busy until both answer (review M6)', async () => {
+    await dotSays('offline');
     let probeDone!: () => void;
     let checkDone!: () => void;
     const probe = vi.spyOn(network, 'checkConnectionNow').mockImplementation(() => new Promise<void>((r) => (probeDone = r)));

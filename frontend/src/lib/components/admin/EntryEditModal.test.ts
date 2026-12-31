@@ -192,6 +192,115 @@ describe('EntryEditModal URL check', () => {
   });
 });
 
+// Task 9.31 (A31-2): the SSH fields hold a host, a port and one user. A tile with an ssh:// address they can't hold in
+// full (made as a Link tile) opens as a Link, so changing something else on it never drops or rewrites an address.
+describe('EntryEditModal: a tile with an ssh:// address keeps both its addresses', () => {
+  const type = () => document.querySelector<HTMLSelectElement>('#entry-type')!.value;
+
+  /** Opens the tile, changes only its name and saves: the Tile type shown and the addresses saved. */
+  async function rename(url: string, awayUrl?: string) {
+    const { onSave } = open({ ...entry, link: { url, awayUrl, statusCheck: false } });
+    await tick();
+    const shown = type();
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
+    await save();
+    expect(onSave).toHaveBeenCalledOnce();
+    const link = (onSave.mock.calls[0][0] as TileItem).link!;
+    cleanup();
+    return { shown, url: link.url, awayUrl: link.awayUrl };
+  }
+
+  it('an away address that is a web page, or that signs in as another user, is kept', async () => {
+    for (const away of ['https://guac.example.com', 'ssh://admin@nas.example.net', 'ssh://nas.example.net']) {
+      expect(await rename('ssh://pi@nas.lan', away)).toEqual({ shown: 'link', url: 'ssh://pi@nas.lan', awayUrl: away });
+    }
+  });
+
+  it('an ssh:// address with more in it than a host, a port and a user is kept whole', async () => {
+    for (const url of ['ssh://nas.lan/x', 'ssh://pi:pw@nas.lan', 'ssh://nas.lan?x=1', 'ssh://nas.lan#x']) {
+      expect(await rename(url)).toEqual({ shown: 'link', url, awayUrl: undefined });
+    }
+    expect(await rename('ssh://nas.lan', 'ssh://nas.example.net/x')).toEqual({ shown: 'link', url: 'ssh://nas.lan', awayUrl: 'ssh://nas.example.net/x' });
+  });
+
+  it('an address whose host or user the SSH fields refuse opens as a Link, and a new name is saved', async () => {
+    for (const url of ['ssh://pi@my_nas.lan', 'ssh://me%40corp.lan@nas.lan']) {
+      expect(await rename(url)).toEqual({ shown: 'link', url, awayUrl: undefined });
+    }
+    expect(await rename('ssh://pi@nas.lan', 'ssh://pi@my_nas.lan')).toEqual({ shown: 'link', url: 'ssh://pi@nas.lan', awayUrl: 'ssh://pi@my_nas.lan' });
+  });
+
+  it('a tile the SSH fields hold in full still opens as SSH', async () => {
+    expect(await rename('ssh://pi@nas.lan:2222', 'ssh://pi@nas.example.net')).toEqual({ shown: 'ssh', url: 'ssh://pi@nas.lan:2222', awayUrl: 'ssh://pi@nas.example.net' });
+    expect(await rename('ssh://nas.lan')).toEqual({ shown: 'ssh', url: 'ssh://nas.lan', awayUrl: undefined });
+    // Port 22 written out, or a lone / at the end, says nothing the fields don't.
+    expect((await rename('ssh://pi@nas.lan:22/')).shown).toBe('ssh');
+  });
+});
+
+// Task 9.31b: choosing SSH by hand on a tile whose away address the SSH fields can't hold says so before Save.
+describe("EntryEditModal: choosing SSH on a tile whose away address it can't keep", () => {
+  const LOST =
+    "An SSH tile can't keep this tile's away address as it is. Save keeps only what Away host and Away port say, with the User above. To keep the address, choose Link under Tile type.";
+  const note = () => screen.queryByTestId('ssh-away-lost')?.textContent ?? null;
+  const pick = (value: string) => fireEvent.change(document.querySelector('#entry-type')!, { target: { value } });
+
+  it('says so before Save, and choosing Link again keeps the address', async () => {
+    for (const away of ['https://guac.example.com', 'ssh://admin@nas.example.net', 'ssh://pi@nas.example.net/x', 'ssh://pi@my_nas.example.net']) {
+      const { onSave } = open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: away, statusCheck: false } });
+      await tick();
+      expect(note(), away).toBeNull();
+      await pick('ssh');
+      expect(note(), away).toBe(LOST);
+      await pick('link');
+      expect(note(), away).toBeNull();
+      await save();
+      expect((onSave.mock.calls[0][0] as TileItem).link!.awayUrl).toBe(away);
+      cleanup();
+    }
+  });
+
+  // R31b-3: the note's words hold whatever the boxes hold: none, a host with another user or with a path, or one refused.
+  it('saved as SSH, it keeps only what Away host and Away port say, with the User above', async () => {
+    for (const [away, host, saved] of [
+      ['https://guac.example.com', '', undefined],
+      ['ssh://admin@nas.example.net', 'nas.example.net', 'ssh://pi@nas.example.net'],
+      ['ssh://pi@nas.example.net/x', 'nas.example.net', 'ssh://pi@nas.example.net'],
+      ['ssh://pi@my_nas.example.net', 'my_nas.example.net', null] // refused: nothing is saved
+    ] as const) {
+      const { onSave } = open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: away, statusCheck: false } });
+      await tick();
+      await pick('ssh');
+      expect((screen.getByLabelText(/^Away host/) as HTMLInputElement).value, away).toBe(host);
+      expect(note(), away).toBe(LOST);
+      await save();
+      if (saved === null) {
+        expect(onSave).not.toHaveBeenCalled();
+        expect(document.querySelector('#ssh-away-host-error')?.textContent).toMatch(/^Not a valid hostname/);
+      } else expect((onSave.mock.calls[0][0] as TileItem).link!.awayUrl, away).toBe(saved);
+      cleanup();
+    }
+  });
+
+  it('says nothing when nothing is lost: no away address, one the fields hold, or an SSH tile given another user', async () => {
+    open({ ...entry, link: { url: 'https://nas.lan', statusCheck: false } });
+    await pick('ssh');
+    expect(note()).toBeNull();
+    cleanup();
+    // The address is a web page, the away address an SSH one: the user typed for the first is the away one's too.
+    open({ ...entry, link: { url: 'https://nas.lan', awayUrl: 'ssh://pi@nas.example.net', statusCheck: false } });
+    await pick('ssh');
+    expect(note()).toBe(LOST);
+    await fireEvent.input(screen.getByLabelText('User'), { target: { value: 'pi' } });
+    expect(note()).toBeNull();
+    cleanup();
+    open({ ...entry, link: { url: 'ssh://pi@nas.lan', awayUrl: 'ssh://pi@nas.example.net', statusCheck: false } });
+    await tick();
+    await fireEvent.input(screen.getByLabelText('User'), { target: { value: 'root' } });
+    expect(note()).toBeNull();
+  });
+});
+
 // Item 19: the tile dialog matches the folder dialog's sections, order and words; tiles get Text
 // colour (the same control and warning) and a Duplicate button.
 describe('EntryEditModal sections, words and Text colour', () => {

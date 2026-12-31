@@ -8,7 +8,7 @@
    */
   import { drag, crumbAction } from './dragController';
   import { session } from '#lib/stores/editSession.ts';
-  import { portal } from '#lib/utils/overlayActions.ts';
+  import { portal } from '#lib/utils/portal.ts';
   import { named } from '#lib/utils/untitled.ts';
 
   interface Crumb {

@@ -33,7 +33,7 @@
   });
   import { session } from '#lib/stores/editSession.ts';
   import { minimisedPlacement, nodeBox, type NodeBox } from '#lib/layout/geometry.ts';
-  import { portal } from '#lib/utils/overlayActions.ts';
+  import { portal } from '#lib/utils/portal.ts';
   import { findIn } from '../editorActions';
 
   const live = $derived($drag);

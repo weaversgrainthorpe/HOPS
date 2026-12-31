@@ -106,13 +106,13 @@ export class ConflictError extends Error {
 /**
  * 409 from a write to a dashboard that is being edited in another browser (HOPS's edit lease). The
  * message is the server's sentence (""Lab" is being edited in another browser (Chrome on Windows,
- * since 10:42). Save or discard there first."), with the time in this browser's clock.
+ * since 10:42). Save or discard there first."), with the time in the HOPS time zone.
  */
 export class EditLeaseError extends Error {
   dashboardId: string;
   dashboardName: string;
   holderLabel: string;
-  /** Since when that browser has edited it, HH:MM in this browser's clock ('' when unknown). */
+  /** Since when that browser has edited it, in the HOPS time zone: HH:MM today, else the date and time ('' when unknown). */
   since: string;
   /** This browser's own edit was taken over by another browser (the words say so). */
   takenOver: boolean;
@@ -137,14 +137,14 @@ function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLea
     String(body.dashboardId ?? ''),
     String(body.dashboardName ?? ''),
     String(body.holderLabel ?? ''),
-    localClock(body.since),
+    sinceWords(body.since),
     body.takenOver === true,
     body.sameBrowser === true
   );
 }
 
-/** The moment in this browser's clock: the time today, else the date and time ('' when unreadable). */
-function localClock(v: unknown): string {
+/** The moment in the HOPS time zone: the time today, else the date and time ('' when unreadable). */
+function sinceWords(v: unknown): string {
   return typeof v === 'string' && isKnownTime(v) ? formatTimeOrDateTime(v) : '';
 }
 
@@ -205,16 +205,15 @@ export class MigrationFailedError extends Error {
 }
 
 /**
- * 409 from DELETE /api/icon-categories/{id} or /api/backgrounds/categories/{id} (the old code's): it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
+ * 409 from a category's DELETE (an icon, background or Discovery category): things are in it (CategoryNotEmpty, as HOPS
+ * sends it), so the page asks where they go. `count` is how many.
  */
 export class CategoryNotEmptyError extends Error {
   count: number;
-  iconCount: number;
   constructor(message: string, count: number) {
     super(message);
     this.name = 'CategoryNotEmptyError';
     this.count = count;
-    this.iconCount = count;
   }
 }
 
@@ -293,6 +292,20 @@ async function readAnswer<T>(read: () => Promise<T>, where: string, signal?: Abo
   } catch (e) {
     throw noAnswer(e, where, signal, () => new Error(e instanceof SyntaxError ? ANSWER_UNREADABLE : ANSWER_CUT_OFF));
   }
+}
+
+/**
+ * Refuses a web page in a download's place (a reverse proxy whose own sign-in ended answers with its sign-in page), so
+ * it is never saved as the file: HOPS sends no download as a web page.
+ */
+function refuseWebPage(response: Response): void {
+  if (/^text\/html\b/i.test(response.headers.get('Content-Type') ?? '')) throw new Error(ANSWER_UNREADABLE);
+}
+
+/** A download's file, from a good answer. */
+function readFile(response: Response, where: string): Promise<Blob> {
+  refuseWebPage(response);
+  return readAnswer(() => response.blob(), where);
 }
 
 /** What to throw for a failed answer with no words of HOPS's: a proxy that says HOPS is down is HOPS out of reach. */
@@ -381,11 +394,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(parsedBody.places as unknown[]).every(isIconUse)) throw new Error(PLACES_UNREADABLE);
         throw new PictureInUseError(serverMsg || 'It is in use.', parsedBody.places as UsePlace[]);
       }
-      if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
-      }
-      if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
+      if (response.status === 409 && typeof parsedBody?.inCategory === 'number') {
+        throw new CategoryNotEmptyError(serverMsg, parsedBody.inCategory);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
@@ -423,12 +433,16 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   // as text/plain even though the body is JSON. Try-parse is safer.
   const text = await readAnswer(() => response.text(), endpoint, options.signal);
   if (!text) return null;
+  let answer: any;
   try {
-    const answer = JSON.parse(text);
-    return response.headers?.get(KEPT_HEADER) ? noteKept(answer, momentStamp(response.headers.get('Date'))) : answer;
-  } catch {
-    return null;
+    answer = JSON.parse(text);
+  } catch (e) {
+    // Not HOPS's answer (a reverse proxy's own sign-in page, say): HOPS may never have seen the request, so it is
+    // never read as an empty answer, which a change with nothing to say back takes as done.
+    console.warn(`HOPS's answer isn't readable (${endpoint}):`, e);
+    throw new Error(ANSWER_UNREADABLE);
   }
+  return response.headers?.get(KEPT_HEADER) ? noteKept(answer, momentStamp(response.headers.get('Date'))) : answer;
 }
 
 // Public API calls
@@ -471,7 +485,7 @@ export class HttpStatusError extends Error {
   }
 }
 
-/** How long the status probe waits for an answer before the server counts as unreachable. */
+/** How long the status probe waits for an answer before it says "no reply in time" (ProbeTimeoutError: slow, not unreachable). */
 export const BACKEND_PROBE_TIMEOUT_MS = 15_000;
 
 /**
@@ -491,7 +505,7 @@ export class ProbeTimeoutError extends Error {
  */
 export async function getBackendVersion(): Promise<{ version?: string; database?: { connected?: boolean; busy?: boolean } }> {
   // A probe that is accepted but never answered must not leave the dot "checking" (hidden, on a header
-  // without the logo) for minutes: past this it is a failure to reach the server, offline, which shows.
+  // without the logo) for minutes: past this it is a ProbeTimeoutError, which the dot shows as slow.
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -687,27 +701,18 @@ function readConfigDocument(resp: any, what: string): Config {
         picturesRemoved?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
-      let linesGroupUnknown = 0;
       const lines = rawLines.filter(
         (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
       ).map((l) => {
         // A line keeps only the fields this page shows (owner, 2026-12-08: no Details on a list).
         const rl = l as { text: string; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown; topic?: unknown };
-        // The upgrade's two groups (look at / nothing to do, review 3.6c list): a line whose group this build doesn't
-        // know goes under "You may want to look at" (the safe side: it may ask something of the reader), is counted,
-        // so the notice says so (review 3.6c list fixes, M8), and is written here for whoever looks into it.
-        let group = (LINE_GROUPS as readonly unknown[]).includes(rl.group) ? (rl.group as LineGroup) : undefined;
-        if (rl.group !== undefined && group === undefined) {
-          console.error(`${what}: unknown notice line group`, rl.group);
-          group = 'look-at';
-          linesGroupUnknown++;
-        }
         return {
           text: rl.text,
           ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {}),
           // A line about one backup: when it was made, shown as a backup's time is (with its seconds; review L16).
           ...(typeof rl.backupAt === 'string' && typeof rl.backupAtText === 'string' ? { backupAt: rl.backupAt, backupAtText: rl.backupAtText } : {}),
-          ...(group ? { group } : {}),
+          // The upgrade's two groups (look at / nothing to do); the banner shows a line with none among those to look at.
+          ...((LINE_GROUPS as readonly unknown[]).includes(rl.group) ? { group: rl.group as LineGroup } : {}),
           // A report's small heading in its group ("Backups"), which the line's words don't say again.
           ...(typeof rl.topic === 'string' && rl.topic ? { topic: rl.topic } : {})
         };
@@ -736,7 +741,6 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(links.length > 0 ? { links } : {}),
         ...(lines.length > 0 ? { lines } : {}),
         ...(linesUnreadable > 0 ? { linesUnreadable } : {}),
-        ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {}),
         // An upgrade's or a restore's one report (round 29): Show the report and Download (its file's name is in its words).
         ...(raw.report === true ? { report: true } : {}),
         // It tells that HOPS removed pictures (Task 195): signed in outside Settings, the admin is told so at once.
@@ -769,7 +773,7 @@ export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; na
   }
   if (!response.ok) throw await failedAnswer(response);
   const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '');
-  return { blob: await readAnswer(() => response.blob(), 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
+  return { blob: await readFile(response, 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
 }
 
 /** At most this many tiles in one batch status read (the server's api.MaxStatusBatch, generated). */
@@ -930,28 +934,37 @@ function warningOf(resp: { warning?: unknown } | null | undefined): { warning?: 
 export async function duplicateDashboard(
   id: string
 ): Promise<{ id: string; name: string; path: string; revision: number; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
-  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
-    throw new Error("HOPS didn't confirm the copy. Reload the page to check it's there.");
-  }
+  const resp = await confirmedAnswer(
+    fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
+    (r) => !!r && typeof r.id === 'string' && r.id !== '' && typeof r.name === 'string' && typeof r.path === 'string',
+    "HOPS didn't confirm the copy. Reload the page to check it's there."
+  );
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
 /**
- * HOPS's good answer to a dashboard write. One cut off on its way, or that isn't what `good` takes, doesn't mean the
- * write failed (HOPS had said yes): `maybe` says so, and what to do.
+ * HOPS's good answer to a write that must not simply be tried again. One cut off on its way, that isn't HOPS's, or that
+ * isn't what `good` takes, doesn't mean the write failed: `unsure` says so, and what to do.
  */
-async function writeAnswer(asked: Promise<any>, good: (r: any) => boolean, maybe: string): Promise<any> {
-  const unsure = () => new Error(`${maybe} Reload the page to check.`);
+async function confirmedAnswer(asked: Promise<any>, good: (r: any) => boolean, unsure: string): Promise<any> {
   let resp: any;
   try {
     resp = await asked;
   } catch (e) {
-    throw e instanceof Error && e.message === ANSWER_CUT_OFF ? unsure() : e;
+    throw e instanceof Error && (e.message === ANSWER_CUT_OFF || e.message === ANSWER_UNREADABLE) ? new Error(unsure) : e;
   }
-  if (!good(resp)) throw unsure();
+  if (!good(resp)) throw new Error(unsure);
   return resp;
 }
+
+/** confirmedAnswer for a dashboard write: `maybe` (MAYBE_SAVED, MAYBE_CREATED), and to reload the page to check. */
+const writeAnswer = (asked: Promise<any>, good: (r: any) => boolean, maybe: string) =>
+  confirmedAnswer(asked, good, `${maybe} Reload the page to check.`);
+
+/** A save (as a new dashboard, a move or copy to another, its Undo) whose answer says nothing this page can use. */
+const SAVE_NOT_CONFIRMED = "HOPS didn't confirm the save. Reload the page to check your change is there.";
+/** A move's, a copy's and an Undo's answer: both dashboards' new revisions. */
+const bothRevisions = (r: any) => typeof r?.sourceRevision === 'number' && typeof r.targetRevision === 'number';
 
 /** Create a dashboard: POST /api/dashboards {name, path} (409 path_taken when the path is used). */
 export async function createDashboard(
@@ -983,13 +996,11 @@ export async function saveDashboardAsNew(
       'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings; reload the page while signed in, then make your change again.'
     );
   }
-  const resp = await fetchAPI('/dashboards', {
-    method: 'POST',
-    body: JSON.stringify({ format: READ_FORMAT, dashboard: savedDashboard(dashboard) })
-  });
-  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  const resp = await confirmedAnswer(
+    fetchAPI('/dashboards', { method: 'POST', body: JSON.stringify({ format: READ_FORMAT, dashboard: savedDashboard(dashboard) }) }),
+    (r) => !!r && typeof r.id === 'string' && r.id !== '' && typeof r.name === 'string' && typeof r.path === 'string',
+    SAVE_NOT_CONFIRMED
+  );
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -1094,14 +1105,11 @@ export async function transferNodes(
     body = { ...rest, target };
   }
   // format: the wire form this page sends, as saveDashboard's; the server refuses another.
-  const resp = await fetchAPI('/dashboards/transfer', {
+  const resp = await confirmedAnswer(fetchAPI('/dashboards/transfer', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
     body: JSON.stringify({ ...body, format: READ_FORMAT }),
-  });
-  if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  }), bothRevisions, SAVE_NOT_CONFIRMED);
   // A copy's new ids (items or tabs, in the order sent): what the editor offers to show.
   const newIds = Array.isArray(resp.newIds) && resp.newIds.every((x: unknown) => typeof x === 'string') ? (resp.newIds as string[]) : undefined;
   return {
@@ -1129,15 +1137,12 @@ export async function undoTransfer(req: {
   /** 'tabs': the undo of a move of whole tabs (the tab strips differ by those tabs). Default: items. */
   kind?: 'tabs';
 }, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string; newIds?: string[] } & FreshLayout> {
-  const resp = await fetchAPI('/dashboards/transfer/undo', {
+  const resp = await confirmedAnswer(fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
     // format: as transferNodes's.
     body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), format: READ_FORMAT }),
-  });
-  if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
+  }), bothRevisions, SAVE_NOT_CONFIRMED);
   return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
 }
 
@@ -1226,8 +1231,8 @@ export interface EffectiveDashboardSettings {
 export interface DashboardSettingsResponse {
   overrides: DashboardSettings;
   effective: EffectiveDashboardSettings;
-  /** Each setting without this dashboard's override (the global values). Absent from an older server. */
-  inherited?: EffectiveDashboardSettings;
+  /** Each setting without this dashboard's override (the global values). */
+  inherited: EffectiveDashboardSettings;
   revision: number;
 }
 
@@ -1268,6 +1273,7 @@ export async function exportConfig(
     // with "Couldn't export", unless the reason already does.
     throw await failedAnswer(response);
   }
+  refuseWebPage(response);
 
   const missing = missingAssetsFromHeader(response.headers.get(MISSING_ASSETS_HEADER));
   const importWarning = importWarningFromHeader(response.headers.get(IMPORT_WARNING_HEADER));
@@ -1317,6 +1323,19 @@ export async function importConfig(
   return postImport(file, fields, `?fileName=${encodeURIComponent(file.name)}`) as Promise<ImportResult>;
 }
 
+/**
+ * sendUpload, for each of the uploads below. A sign-in that ended while the page was open is said as it is for every
+ * other call (SIGNED_OUT_TEXT, and the page is told), never as the file refused with HOPS's bare "Unauthorized".
+ */
+async function askUpload(url: string, init: RequestInit): Promise<Response> {
+  const response = await sendUpload(url, init);
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  return response;
+}
+
 async function postImport(file: File, fields: Record<string, string>, query = ''): Promise<unknown> {
   // A file over the import limit is refused before it is sent, naming the limit and its size.
   // Marked 413, as HOPS would answer: a refusal, not a failure to reach HOPS (the Import dialog's
@@ -1327,7 +1346,7 @@ async function postImport(file: File, fields: Record<string, string>, query = ''
   formData.append('file', file);
   for (const [k, v] of Object.entries(fields)) formData.append(k, v);
 
-  const response = await sendUpload(`${API_BASE}/config/import${query}`, {
+  const response = await askUpload(`${API_BASE}/config/import${query}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
@@ -1383,14 +1402,14 @@ export async function getPictureList(kind: PictureKind, ask: PictureListAsk = {}
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(ask)) if (v !== undefined && v !== '' && v !== 0) q.set(k, String(v));
   const r = (await fetchAPI(`${PICTURES[kind].list}${q.size ? `?${q}` : ''}`)) as PictureList | null;
-  if (!r || !Array.isArray(r.rows) || !Array.isArray(r.sources) || !Array.isArray(r.categories)) throw new Error('HOPS sent a list it could not read');
+  if (!r || !Array.isArray(r.rows) || !Array.isArray(r.sources) || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
 /** GET …/usage: every used entry's places (an entry not listed is used nowhere). A failure throws. */
 export async function getPictureUsage(kind: PictureKind): Promise<PictureUsage> {
   const r = (await fetchAPI(`${PICTURES[kind].list}/usage`)) as PictureUsage | null;
-  if (!r || typeof r.fetchedAt !== 'string' || !Array.isArray(r.uses)) throw new Error('HOPS sent an answer it could not read');
+  if (!r || typeof r.fetchedAt !== 'string' || !Array.isArray(r.uses)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -1406,7 +1425,7 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
   if (opts.name) formData.append('name', opts.name);
   if (opts.tileName) formData.append('tileName', opts.tileName);
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}${PICTURES[kind].upload}`, {
+  const response = await askUpload(`${API_BASE}${PICTURES[kind].upload}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
@@ -1461,7 +1480,7 @@ export async function replacePicture(kind: PictureKind, ref: string, file: File,
     if (edit.categoryName) formData.append('categoryName', edit.categoryName);
   }
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}${PICTURES[kind].list}/replace-picture/${encodeURIComponent(ref)}`, {
+  const response = await askUpload(`${API_BASE}${PICTURES[kind].list}/replace-picture/${encodeURIComponent(ref)}`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'PUT'),
@@ -1496,7 +1515,7 @@ export async function deletePicture(kind: PictureKind, ref: string, opts: { clea
 /** GET /api/icon-categories or /api/backgrounds/categories: HOPS's built-in categories, then yours. */
 export async function getPictureCategories(kind: PictureKind): Promise<CategoryList> {
   const r = (await fetchAPI(PICTURES[kind].categories)) as CategoryList | null;
-  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  if (!r || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -1511,7 +1530,7 @@ export async function editPictureCategory(kind: PictureKind, ref: string, change
   sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(change) })) as PictureChanged);
 }
 
-/** DELETE: one of your categories; what is in it moves to `moveTo` (refused, in words, when it holds any and none is given). */
+/** DELETE: one of your categories; what is in it moves to `moveTo` (refused, CategoryNotEmptyError, when it holds any and none is given). */
 export async function deletePictureCategory(kind: PictureKind, ref: string, moveTo = ''): Promise<CategoryDeleted> {
   const q = moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '';
   return sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}${q}`, { method: 'DELETE' })) as CategoryDeleted);
@@ -1578,7 +1597,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     if (isBackendDownStatus(response.status)) throw new HopsUnreachableError();
     throw new Error(`HOPS isn't answering properly (error ${response.status}). Try again in a moment.`);
   }
-  if (response.status !== 204 && body === null) throw new Error("HOPS's answer isn't readable.");
+  if (response.status !== 204 && body === null) throw new Error(ANSWER_UNREADABLE);
   return body;
 }
 
@@ -1595,14 +1614,14 @@ export async function getHelperInstallInfo(): Promise<InstallInfo> {
 /** PUT /api/helpers/address: the HOPS address for helpers (as HOPS saved it). */
 export async function setHelperAddress(helperAddress: string): Promise<string> {
   const b = (await fetchHelpersAPI('/helpers/address', { method: 'PUT', body: JSON.stringify({ helperAddress }) })) as { helperAddress?: unknown };
-  if (typeof b?.helperAddress !== 'string') throw new Error("HOPS's answer isn't readable.");
+  if (typeof b?.helperAddress !== 'string') throw new Error(ANSWER_UNREADABLE);
   return b.helperAddress;
 }
 
 /** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
 export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt?: string }> {
   const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown; mintedAt?: unknown };
-  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error("HOPS's answer isn't readable.");
+  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error(ANSWER_UNREADABLE);
   return { code: b.code, expiresAt: b.expiresAt, mintedAt: typeof b.mintedAt === 'string' ? b.mintedAt : undefined };
 }
 
@@ -1648,7 +1667,7 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
   if (b && typeof b === 'object' && b.listing && typeof b.listing === 'object' && typeof b.at === 'string') {
     return { listing: b.listing, at: b.at };
   }
-  throw new Error("HOPS's answer isn't readable.");
+  throw new Error(ANSWER_UNREADABLE);
 }
 
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
@@ -1672,8 +1691,8 @@ export async function getDatabaseCheck(): Promise<CheckStatus> {
  * started, and the status says since when.
  */
 export async function startDatabaseCheck(): Promise<{ started: boolean; status: CheckStatus }> {
-  const resp = await fetchAPI('/backups/check', { method: 'POST' });
-  if (!resp || typeof resp.started !== 'boolean') throw new Error("HOPS didn't say whether the check started. Reload the page.");
+  const resp = await confirmedAnswer(fetchAPI('/backups/check', { method: 'POST' }), (r) => typeof r?.started === 'boolean',
+    "HOPS didn't say whether the check started. Reload the page.");
   return { started: resp.started, status: parseCheckStatus(resp.status) };
 }
 
@@ -1688,7 +1707,7 @@ export async function downloadDamagedCopy(name: string, raw: boolean): Promise<B
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
 /** Delete a damaged copy (the page asks first). */
@@ -1722,11 +1741,11 @@ export async function deleteOldFile(file: OldFile): Promise<void> {
  * take hundreds of requests). HOPS answers how many went, how many were already gone, and each it couldn't delete.
  */
 export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<LeftoversDeleted> {
-  const resp = await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.pictureFile, names: files.map((f) => f.name) }) });
-  if (!resp || typeof resp.deleted !== 'number' || typeof resp.gone !== 'number' || !Array.isArray(resp.failed)) {
-    throw new Error("HOPS didn't say which leftover pictures it deleted. Reload the page to check.");
-  }
-  return resp as LeftoversDeleted;
+  return confirmedAnswer(
+    fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.pictureFile, names: files.map((f) => f.name) }) }),
+    (r) => !!r && typeof r.deleted === 'number' && typeof r.gone === 'number' && Array.isArray(r.failed),
+    "HOPS didn't say which leftover pictures it deleted. Reload the page to check."
+  );
 }
 
 /** The pictures a backup uses whose files can't be found: its download would be without them. */
@@ -1743,7 +1762,6 @@ export async function discardPendingRestore(): Promise<void> {
   await fetchAPI('/backups/pending-restore', { method: 'DELETE' });
 }
 
-/** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
 /** A backup file HOPS has no details of, as it is in the backups folder (to add it back with Add a backup from a file). */
 export async function downloadBackupLeftover(name: string): Promise<Blob> {
   const response = await askHops(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
@@ -1752,7 +1770,7 @@ export async function downloadBackupLeftover(name: string): Promise<Blob> {
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
 /**
@@ -1766,9 +1784,10 @@ export async function downloadOldFile(file: OldFile): Promise<Blob> {
     throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
   }
   if (!response.ok) throw await failedAnswer(response);
-  return readAnswer(() => response.blob(), 'download');
+  return readFile(response, 'download');
 }
 
+/** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
 export function backupDownloadUrl(name: string): string {
   return `${API_BASE}/backups/${encodeURIComponent(name)}`;
 }
@@ -1787,8 +1806,8 @@ export async function previewBackupCleanup(): Promise<BackupCleanupPlan> {
  * failure is thrown with the server's reason, never reported as done.
  */
 export async function confirmBackupCleanup(names: string[]): Promise<BackupCleanupDone> {
-  const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
-  if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
+  const resp = await confirmedAnswer(fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) }),
+    (r) => Array.isArray(r?.deleted), "HOPS didn't confirm what was deleted. Reload the page to check.");
   if (Array.isArray(resp.failed) && resp.failed.length > 0) {
     // Each backup named as the page names one (its time to the second, what made it), never by its file name.
     const failed = resp.failed as BackupNotDeleted[];
@@ -1813,7 +1832,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}/backups/upload`, {
+  const response = await askUpload(`${API_BASE}/backups/upload`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
@@ -1971,7 +1990,7 @@ const discoveryCategoryAddress = (ref: string) => `/discovery/categories/${encod
  */
 export async function getDiscoveryCategories(): Promise<DiscoveryCategoriesAnswer> {
   const r = (await fetchAPI('/discovery/categories')) as DiscoveryCategoriesAnswer | null;
-  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  if (!r || !Array.isArray(r.categories)) throw new Error(ANSWER_UNREADABLE);
   return r;
 }
 
@@ -1988,7 +2007,7 @@ export async function updateDiscoveryCategory(ref: string, change: CategoryChang
 
 /**
  * DELETE …/{ref}: one of your categories; what uses it (detectors and the latest scan's results) moves to `moveTo`
- * (refused, in words, when anything uses it and none is given).
+ * (refused, CategoryNotEmptyError, when anything uses it and none is given).
  */
 export async function deleteDiscoveryCategory(ref: string, opts: { moveTo?: string } = {}): Promise<CategoryDeleted> {
   const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
@@ -2077,10 +2096,8 @@ export async function addResults(
   target: PromoteTarget,
   ids: number[]
 ): Promise<{ promoted: number; dashboardPath?: string; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI('/discovery/scan/add', { method: 'POST', body: JSON.stringify({ target, ids }) });
-  if (!resp || typeof resp.promoted !== 'number') {
-    throw new Error("HOPS didn't confirm that the tiles were added. Reload the page to check.");
-  }
+  const resp = await confirmedAnswer(fetchAPI('/discovery/scan/add', { method: 'POST', body: JSON.stringify({ target, ids }) }),
+    (r) => typeof r?.promoted === 'number', "HOPS didn't confirm that the tiles were added. Reload the page to check.");
   return {
     promoted: resp.promoted,
     ...(typeof resp.dashboardPath === 'string' ? { dashboardPath: resp.dashboardPath } : {}),
@@ -2226,7 +2243,7 @@ export async function previewBackgroundFromAddress(url: string): Promise<{ dataU
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
-/** One picture HOPS removed because it couldn't copy it in (Task 195). `address` never holds a password or key. */
+/** One picture HOPS couldn't keep, and so removed (Task 195). `address` never holds a password or key. */
 export interface RemovedPicture {
   address: string;
   /** Why it was removed, in plain words. */
@@ -2257,13 +2274,9 @@ export interface RemovedRecord {
   file?: string;
   copiedIcons: number;
   copiedBackgrounds: number;
-  /** Every one removed: `rows` may hold fewer (the list keeps at most 2,000 a pass). */
+  /** How many it removed (never 0): each is in `rows`. */
   removed: number;
   rows: RemovedPicture[];
-  /** What the pass couldn't finish after its write, in plain words (entries of Your backgrounds left). */
-  notes?: string[];
-  /** Its stored rows can't be read: shown as damaged, still deletable (the others are read as usual). */
-  damaged?: boolean;
 }
 
 /** GET /api/pictures/removed: every record, newest first. */
@@ -2367,9 +2380,7 @@ export interface LinkCheckFailure {
   path: string[];
   /** The tile badge's words: "Offline: the site didn't answer, as nothing is listening at that address"… */
   reason: string;
-  /** Only in an older kept check: the full error. Never shown. */
-  detail?: string;
-  /** The Reason filter's group, from HOPS: timeout, connect, http4, http5 or other. */
+  /** The Reason filter's group, sent with every tile that didn't answer (an Inside HOPS row has none). */
   kind?: 'timeout' | 'connect' | 'http4' | 'http5' | 'other';
   /** An ssh:// address, tested by connecting to its port. */
   ssh: boolean;
@@ -2435,7 +2446,7 @@ function linkCheckOf(resp: unknown): LinkCheck {
   const v = resp as LinkCheck | null;
   if (!v || typeof v.id !== 'string' || typeof v.state !== 'string' || !Array.isArray(v.failed) || !v.notChecked ||
     !v.insideHops || !Array.isArray(v.insideHops.refused) || !Array.isArray(v.insideHops.unknown)) {
-    throw new Error('the server sent an unreadable answer');
+    throw new Error(ANSWER_UNREADABLE);
   }
   return v;
 }
@@ -2447,7 +2458,7 @@ export async function startLinkCheck(): Promise<LinkCheck> {
 /** The server's latest check (kept until a new one or a restart), or null: no check since HOPS started. */
 export async function getLastLinkCheck(): Promise<LinkCheck | null> {
   const resp = (await fetchAPI('/dead-links/check-all')) as { last?: unknown } | null;
-  if (!resp || typeof resp !== 'object' || !('last' in resp)) throw new Error('the server sent an unreadable answer');
+  if (!resp || typeof resp !== 'object' || !('last' in resp)) throw new Error(ANSWER_UNREADABLE);
   return resp.last === null ? null : linkCheckOf(resp.last);
 }
 
@@ -2471,6 +2482,6 @@ export interface FrameVerdict {
 /** The tile dialog's check (POST /api/frame-check): HOPS asks the site once and reads its answer's headers. */
 export async function checkFrame(url: string): Promise<FrameVerdict> {
   const v = (await fetchAPI('/frame-check', { method: 'POST', body: JSON.stringify({ url }) })) as FrameVerdict | null;
-  if (!v || (v.state !== 'opens' && v.state !== 'refuses' && v.state !== 'unknown')) throw new Error('the server sent an unreadable answer');
+  if (!v || (v.state !== 'opens' && v.state !== 'refuses' && v.state !== 'unknown')) throw new Error(ANSWER_UNREADABLE);
   return v;
 }

@@ -34,9 +34,6 @@ export function withUnit(unit: UnitWord, n: number): string {
 	return `${formatCount(n)} ${unitText(unit, n)}`;
 }
 
-/** Each time unit and how many of it make the next one up. */
-const BIGGER: Partial<Record<UnitWord, [UnitWord, number]>> = { second: ['minute', 60], minute: ['hour', 60], hour: ['day', 24] };
-
 /** Each time unit's length in milliseconds. */
 const UNIT_MS: Partial<Record<UnitWord, number>> = { second: 1000, minute: 60_000, hour: 3_600_000, day: 86_400_000 };
 
@@ -53,13 +50,7 @@ export function isCountUnit(unit: UnitWord): boolean {
 export function bigAmount(unit: UnitWord, n: number): string {
 	const ms = UNIT_MS[unit];
 	if (ms !== undefined && Number.isFinite(n) && n > 0) return formatDuration(n * ms);
-	let u = unit;
-	let v = n;
-	for (let up = BIGGER[u]; up && v > 0 && v % up[1] === 0; up = BIGGER[u]) {
-		v /= up[1];
-		u = up[0];
-	}
-	return withUnit(u, v);
+	return withUnit(unit, n);
 }
 
 export type AmountParse = { ok: true; value: number } | { ok: false; error: string };

@@ -4,7 +4,7 @@
  * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
  */
 
-import { countWords } from '#lib/utils/formatCount.ts';
+import { countWords, formatCount } from '#lib/utils/formatCount.ts';
 
 const KINDS = ['dashboard', 'tab', 'folder'] as const;
 
@@ -62,10 +62,17 @@ export function rowSizeText(row: { bytes?: number; width?: number; height?: numb
 /** Said in a picture's facts when its size in pixels couldn't be read (it may be damaged; R3.4 review S3). */
 export const SIZE_UNREAD = "size in pixels couldn't be read";
 
+/** "2.0", "1,010.5": one decimal, in the one number style. */
+function oneDecimal(n: number): string {
+	const [whole, tenth] = n.toFixed(1).split('.');
+	return `${formatCount(Number(whole))}.${tenth}`;
+}
+
 export function sizeText(bytes: number): string {
 	if (bytes < 1024) return countWords(bytes, 'byte'); // "1 byte", "500 bytes": the one counted noun
-	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	if (bytes < 1024 ** 2) return `${formatCount(Math.round(bytes / 1024))} KB`;
+	if (bytes < 1024 ** 3) return `${oneDecimal(bytes / 1024 ** 2)} MB`;
+	return `${oneDecimal(bytes / 1024 ** 3)} GB`;
 }
 
 /** A background's bigger view on hover (PreviewThumb's largeSize): about 320 px wide, at its own proportions. */

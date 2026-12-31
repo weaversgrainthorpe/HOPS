@@ -47,11 +47,12 @@ vi.mock('#lib/stores/confirmModal.ts', async () => {
 });
 vi.mock('#lib/stores/config.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/config.ts')>()), refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('#lib/stores/editSession.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/editSession.ts')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
+import { get } from 'svelte/store';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '#lib/settings/restartHops.ts';
 import BackupsPanel from './BackupsPanel.svelte';
 import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
-import { confirm } from '#lib/stores/confirmModal.ts';
+import { confirm, confirmModalState } from '#lib/stores/confirmModal.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
 import { downloadDamagedCopy, withHttpStatus } from '#lib/utils/api.ts';
@@ -814,6 +815,20 @@ describe('BackupsPanel', () => {
       listed({ backups: [backup], problems: [] });
     });
 
+    it('its question warns that a running script may stop, as the Restore question does (A37-5)', async () => {
+      listed({ backups: [backup], problems: [], pendingRestore: true });
+      vi.mocked(getAlsoAffected).mockResolvedValueOnce({ otherSignIns: [], editing: [], runningScripts: [{ action: 'backup', computerName: 'nas' }] });
+      vi.mocked(confirm).mockImplementationOnce(async (options) => {
+        confirmModalState.set({ isOpen: true, options, resolve: null });
+        return false;
+      });
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+      await vi.waitFor(() => expect(get(confirmModalState).options!.notes![0]).toContain('If the backup is from before "nas" was added to HOPS, the script stops.'));
+      confirmModalState.set({ isOpen: false, options: null, resolve: null });
+      listed({ backups: [backup], problems: [] });
+    });
+
     it('reads the state again when the page is shown again, so a stale banner goes', async () => {
       listed({ backups: [backup], problems: [], pendingRestore: true });
       render(BackupsPanel);
@@ -845,6 +860,23 @@ describe('BackupsPanel', () => {
     const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
+  });
+
+  // R29-3, R29b-1: what stopped the picture check may have answered the download too, or left no file at all, so the
+  // warning never says there is one, nor asks for a download that can't be had.
+  it.each([
+    ["a proxy's sign-in page answered", "HOPS sent an answer this page can't read. Reload the page, then try again."],
+    ["HOPS couldn't be reached", "HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    ['the backup is gone', 'That backup is no longer there. Reload the page.']
+  ])('the picture check failed (%s): a file the browser saved may not be the backup, and how to tell', async (_why, reason) => {
+    vi.mocked(checkBackupImages).mockRejectedValueOnce(new Error(reason));
+    render(BackupsPanel);
+    const link = await screen.findByRole('link', { name: /^Download the backup from / });
+    link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
+    await fireEvent.click(link);
+    const warn = await screen.findByText(/^Couldn't check which pictures the download of /);
+    expect(warn.textContent).toBe(`Couldn't check which pictures the download of the backup from ${backupTime(backup.createdAt)} includes: ${reason} If your browser saved a file, it may not be the backup: if it doesn't open as a .zip file, delete it.`);
+    expect(warn.closest('[role="alert"]')).toBeTruthy();
   });
 
   it('shows the warning for a legacy upload with no images', async () => {
