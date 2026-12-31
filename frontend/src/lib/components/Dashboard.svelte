@@ -1062,6 +1062,8 @@
   :global([data-search-hit]) {
     outline: 3px solid var(--accent-solid);
     outline-offset: 3px;
+    /* The second tone, in the gap, as where a dragged tile lands: the dashboard's layer is dark in light themes too. */
+    box-shadow: 0 0 0 3px var(--on-accent);
     border-radius: 0.5rem;
     z-index: 5;
   }

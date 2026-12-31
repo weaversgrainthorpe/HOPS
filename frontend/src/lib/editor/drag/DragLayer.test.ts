@@ -207,7 +207,8 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ["a tab's focus ring", 'lib/components/Dashboard.svelte', '.tab:focus-visible'],
     ['where a dragged tile lands', 'lib/editor/drag/DragLayer.svelte', '.target'],
     ['what it pushes', 'lib/editor/drag/DragLayer.svelte', '.push'],
-    ['the drop marker', 'lib/editor/drag/DragLayer.svelte', '.marker']
+    ['the drop marker', 'lib/editor/drag/DragLayer.svelte', '.marker'],
+    ["a search's found item", 'lib/components/Dashboard.svelte', ':global([data-search-hit])']
   ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
     const rule = block(path, selector);
     for (const { name, t, canvas, bar } of themes)
