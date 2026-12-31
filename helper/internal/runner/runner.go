@@ -391,7 +391,8 @@ func leftProgramWords(goos, file string) string {
 	case goos == "windows" && strings.EqualFold(filepath.Ext(file), ".ps1"):
 		how = "Start-Process <program>"
 	case goos == "windows":
-		how = `start "" /b <program> > nul 2>&1` // the "" is the window's title, which a quoted path would be taken for
+		// Not start: a program it starts keeps hold of the script's output, wherever its own is sent.
+		how = `powershell -Command "Start-Process '<program>'"`
 	}
 	return "The script left a program running. What that program prints isn't read any more, which can stop it. In the script, send what it prints elsewhere (for example: " + how + ")."
 }

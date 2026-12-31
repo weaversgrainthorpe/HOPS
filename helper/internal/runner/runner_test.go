@@ -416,11 +416,11 @@ func TestProgramLeftRunningIsSaid(t *testing.T) {
 
 // Each kind of script gets an example that works in it (R21-5): in a .bat a
 // quoted path after "start" is a window's title unless "" stands before it,
-// and "start /b" isn't PowerShell.
+// and a .bat needs PowerShell to start one that lets go of the script's output.
 func TestLeftProgramExamplesFitTheScript(t *testing.T) {
 	for file, want := range map[string]string{
-		"serve.bat": `(for example: start "" /b <program> > nul 2>&1).`,
-		"serve.cmd": `(for example: start "" /b <program> > nul 2>&1).`,
+		"serve.bat": `(for example: powershell -Command "Start-Process '<program>'").`,
+		"serve.cmd": `(for example: powershell -Command "Start-Process '<program>'").`,
 		"serve.PS1": `(for example: Start-Process <program>).`,
 	} {
 		if got := leftProgramWords("windows", file); !strings.HasSuffix(got, want) {

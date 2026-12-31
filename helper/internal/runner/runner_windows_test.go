@@ -212,12 +212,14 @@ func TestWindowsLeftProgramExamplesWork(t *testing.T) {
 	dir := t.TempDir()
 	const ps = `\System32\WindowsPowerShell\v1.0\powershell.exe"`
 	batPid, ps1Pid := filepath.Join(dir, "bat.pid"), filepath.Join(dir, "ps1.pid")
+	batChild := filepath.Join(dir, "child.ps1")
+	winScript(t, dir, "child.ps1", "Set-Content -LiteralPath '"+batPid+"' -Value $PID; Start-Sleep 300\r\n")
 	for _, c := range []struct {
 		action  actions.Action
 		pidFile string
 	}{
 		{winScript(t, dir, "left.bat", bat("@echo off", `cd /d "%SystemRoot%"`,
-			`start "" /b "%SystemRoot%`+ps+` -NoProfile -Command "Set-Content -LiteralPath '`+batPid+`' -Value $PID; Start-Sleep 300" > nul 2>&1`)), batPid},
+			`powershell -Command "Start-Process '%SystemRoot%`+strings.TrimSuffix(ps, `"`)+`' -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File `+batChild+`'"`)), batPid},
 		{winScript(t, dir, "left too.ps1", "Set-Location $env:SystemRoot\r\n"+
 			`Start-Process "$env:SystemRoot`+ps+` -ArgumentList '-NoProfile -Command "Set-Content -LiteralPath ''`+ps1Pid+`'' -Value $PID; Start-Sleep 300"'`+"\r\n"), ps1Pid},
 	} {
