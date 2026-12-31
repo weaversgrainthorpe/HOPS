@@ -119,19 +119,22 @@ describe('Add to HOPS while the tile is being added', () => {
     return { page, answer };
   };
   const done = { id: 'a', revision: 4, layout: whole() };
+  const UNSURE = `HOPS couldn't tell whether the tile was added. Open "Home" and look before you click Add again.`;
 
   it('Cancel is off and Add says Adding…; a refusal turns both on again with the reason', async () => {
     const { answer } = await adding();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled();
-    answer.fail(new Error('The disk is full.'));
+    answer.fail(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The tile was not added: The disk is full.'));
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
   });
 
   it.each([
-    ["HOPS can't be reached", new HopsUnreachableError(), "The tile was not added: HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    // HOPS may have added it: never "not added", or adding it again makes a second one.
+    ['no answer came', new HopsUnreachableError(), `No clear answer came back from HOPS. ${UNSURE}`],
+    ['a proxy answered', api.withHttpStatus(new Error('Bad gateway'), 502), `An error came from between this browser and HOPS, not from HOPS itself. ${UNSURE}`],
     ['signed out meanwhile', new Error(SIGNED_OUT_TEXT), 'You were signed out, so the tile was not added. Sign in and click Add again.']
   ])('%s: said over the buttons, which are on again', async (_what, why, words) => {
     const { answer } = await adding();
@@ -139,16 +142,18 @@ describe('Add to HOPS while the tile is being added', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(words));
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+    // Not known: the dashboards are read again, so a look at them shows what is there now.
+    expect(vi.mocked(api.getConfig).mock.calls.length > 0).toBe(words.endsWith(UNSURE));
   });
 
   it.each([
     ['added', (a: { ok: (r: unknown) => void }) => a.ok(done), 'success:Added "Example" to "Home".'],
-    ["HOPS can't be reached", (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), "error:The tile was not added: HOPS couldn't be reached. Check that it's running and your network is up, then try again."]
+    ['no answer came', (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), `error:No clear answer came back from HOPS. ${UNSURE}`]
   ])('the page was left meanwhile (the browser\'s Back): how it ended is still said: %s', async (_what, end, words) => {
     const { page, answer } = await adding();
     page.unmount();
     end(answer as never);
-    await waitFor(() => expect(get(toast).map((t) => `${t.type}:${t.message}`).filter((t) => /Example|not added/.test(t))).toEqual([words]), { timeout: 1500 });
+    await waitFor(() => expect(get(toast).map((t) => `${t.type}:${t.message}`).filter((t) => /Example|not added|was added/.test(t))).toEqual([words]), { timeout: 1500 });
     toast.clear();
   });
 

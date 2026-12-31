@@ -36,7 +36,7 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '#lib/stores/config.ts';
   import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboard, lookupAddress, addFoundIcon, foundIconFailed, ConflictError } from '#lib/utils/api.ts';
+  import { saveDashboard, lookupAddress, addFoundIcon, foundIconFailed, noClearAnswer, outcomeUnknown, ConflictError } from '#lib/utils/api.ts';
   import type { PictureEntry } from '#lib/generated/wire.ts';
   import TileIconField from '#lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
@@ -422,6 +422,9 @@
         error = 'You were signed out, so the tile was not added. Sign in and click Add again.';
       } else if (mayBeDone(err)) {
         error = `${MAYBE_ADDED} Open "${target.name}" and look before you click Add again.`;
+      } else if (outcomeUnknown(err)) {
+        error = `${noClearAnswer(err)} HOPS couldn't tell whether the tile was added. Open "${named(target.name)}" and look before you click Add again.`;
+        void loadConfig({ background: true });
       } else {
         error = `The tile was not added: ${errorReason(err)}`;
       }
