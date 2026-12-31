@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests for 7 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
-# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh, scripts/check-versions.sh and
-# scripts/deploy-local.sh. From any folder, in about 20 seconds:
+# Tests for 8 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh, scripts/check-versions.sh,
+# scripts/deploy-local.sh and scripts/security-check.sh. From any folder, in about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
-# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx, node, ssh and scp are the stand-ins
-# below. So nothing is built or downloaded, no HOPS is started, no other computer is reached, and ports 8080 and 5173
+# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx, node, ssh, scp and the security
+# scanners are the stand-ins below. So nothing is built or downloaded, no HOPS is started, no other computer is reached, and ports 8080 and 5173
 # are never used.
 set -uo pipefail
 
@@ -361,6 +361,51 @@ check "--dev-only, and the dev box answers degraded: it says so" says "✗ dev-h
 deploy_tree "" ok; run 20 ./scripts/deploy-local.sh --dev-only
 check "--dev-only with no dev box named: it ends with 1" test "$rc" = 1
 check "--dev-only with no dev box named: it builds nothing and reaches no computer" did_nothing
+
+echo "== security-check.sh looks at HOPS and at the HOPS helper, and fails when any step of either fails"
+security_tree() { # go vet, govulncheck and gosec find nothing, unless a file named <program>-<module> says what they do
+  new_tree scripts/security-check.sh
+  mkdir -p "$TREE/scripts/security"
+  cp "$REPO/scripts/security/gosec_baseline.py" "$TREE/scripts/security/"
+  printf 'G104\tbackend/a.go\tfile top\tgo()\tx1\ta made-up reviewed finding\n' > "$TREE/scripts/security/gosec-baseline.txt"
+  local m; for m in backend helper; do echo "go 1.0.0" > "$TREE/$m/go.mod"; echo 'go()' > "$TREE/$m/a.go"; done
+  local as='what="$(basename "$0")-$(basename "$PWD")"; did "$what"; [[ ! -e "$TREE/$what" ]] || { . "$TREE/$what"; }'
+  stand_in go "[[ \$1 == vet ]] || exit 0; $as"
+  stand_in govulncheck "$as; echo 'No vulnerabilities found.'"
+  stand_in gosec 'for a in "$@"; do [[ $a != -out=* ]] || report="${a#-out=}"; done
+found() { echo "{\"Golang errors\": {}, \"Issues\": [{\"rule_id\": \"G104\", \"file\": \"$PWD/a.go\", \"line\": \"1\"}]}" > "$report"; exit 1; }
+[[ $PWD != */backend ]] || { did gosec-backend; [[ ! -e "$TREE/gosec-backend" ]] || . "$TREE/gosec-backend"; found; }
+echo "{\"Golang errors\": {}, \"Issues\": []}" > "$report"; '"$as"
+  stand_in gitleaks 'exit 0'
+}
+security() { run 20 ./scripts/security-check.sh --quick --no-npm-audit; }
+in_summary() { grep -qE "^$1 +$2 " "$OUT"; } # <the check, as a pattern> <its result>
+
+security_tree; security
+check "security-check.sh: nothing found ends with 0" test "$rc" = 0
+for m in backend helper; do
+  for what in "go vet" govulncheck gosec; do
+    check "security-check.sh: $what looked at $m/" did "${what/ vet/}-$m"
+    check "security-check.sh: $what has a line for $m/ in the summary" in_summary "$what \\($m\\)" PASS
+  done
+  security_tree; echo 'echo "a.go:1: vet says no"; exit 1' > "$TREE/go-$m"; security
+  check "security-check.sh: go vet fails in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: go vet fails in $m/: the summary says so" in_summary "go vet \\($m\\)" FAIL
+  security_tree; echo 'echo "Vulnerability #1: GO-0000-0001"; exit 3' > "$TREE/govulncheck-$m"; security
+  check "security-check.sh: a vulnerability in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: a vulnerability in $m/: the summary says so" in_summary "govulncheck \\($m\\)" FAIL
+  security_tree; echo 'rm -f "$report"; exit 2' > "$TREE/gosec-$m"; security
+  check "security-check.sh: gosec can't run in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: gosec can't run in $m/: the summary says so" in_summary "gosec \\($m\\)" FAIL
+  [[ $m == backend ]] && other=helper || other=backend
+  check "security-check.sh: gosec can't run in $m/: the summary says $other/ wasn't compared either" in_summary "gosec \\($other\\)" "NOT RUN"
+  security_tree # back to nothing found, for the other module's lines
+  security
+done
+security_tree; echo 'found' > "$TREE/gosec-helper"; security
+check "security-check.sh: a new finding in the helper: it ends with 1" test "$rc" = 1
+check "security-check.sh: a new finding in the helper: the summary says so" in_summary "gosec \\(helper\\)" FAIL
+check "security-check.sh: a new finding in the helper: HOPS's own reviewed one still passes" in_summary "gosec \\(backend\\)" PASS
 
 echo
 echo "$pass passed, $failn failed"

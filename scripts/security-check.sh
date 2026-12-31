@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HOPS security check: vulnerability, static, dependency and secrets scans.
+# HOPS security check: vulnerability, static, dependency and secrets scans, of HOPS and of the HOPS helper.
 # Local and offline where possible. Only two steps use the network, each for its advisory list alone:
 # govulncheck reads Go's vulnerability list (vuln.go.dev), and npm audit sends the dependency list to the npm
 # registry (both approved by the owner). Go modules come only from the local module cache (GOPROXY=off).
@@ -60,21 +60,30 @@ need() { # tool, install hint, check name
 EXCL_RE='(^|/)(node_modules|\.git|hopsexport|data|dist|build|\.svelte-kit)/'
 PATHSPEC=(':(exclude)tests/prerelease/hopsexport' ':(exclude)**/node_modules' ':(exclude)*package-lock.json')
 
-echo "== go vet"
-if (cd backend && go vet ./... ) >"$OUT/vet.txt" 2>&1; then record "go vet" PASS 0
-else n=$(grep -c . "$OUT/vet.txt"); cat "$OUT/vet.txt"; record "go vet" FAIL "$n"; fi
+# HOPS is 2 Go modules: HOPS itself (backend/) and the HOPS helper (helper/). Each Go step checks both, with a line
+# for each in the summary.
+GO_MODULES=(backend helper)
+
+for m in "${GO_MODULES[@]}"; do
+  echo "== go vet ($m)"
+  if (cd "$m" && go vet ./... ) >"$OUT/vet-$m.txt" 2>&1; then record "go vet ($m)" PASS 0
+  else n=$(grep -c . "$OUT/vet-$m.txt"); cat "$OUT/vet-$m.txt"; record "go vet ($m)" FAIL "$n"; fi
+done
 
 echo "== govulncheck"
 if need govulncheck "go install golang.org/x/vuln/cmd/govulncheck@latest" govulncheck; then
-  (cd backend && govulncheck ./...) >"$OUT/govulncheck.txt" 2>&1; rc=$?
-  cat "$OUT/govulncheck.txt"
-  n=$(grep -c '^Vulnerability #' "$OUT/govulncheck.txt")
-  if [ $rc -eq 0 ] && grep -q 'No vulnerabilities found' "$OUT/govulncheck.txt"; then record govulncheck PASS 0
-  elif [ $rc -eq 0 ]; then record govulncheck FAIL "?" "ended well but didn't say it found none"
-  elif [ "$n" -gt 0 ]; then record govulncheck FAIL "$n" "vulnerabilities HOPS's code reaches"
-  elif grep -qiE 'vuln\.go\.dev|dial tcp|no such host|connection refused|i/o timeout|TLS handshake' "$OUT/govulncheck.txt"; then
-    record govulncheck "NOT RUN" "?" "couldn't reach Go's vulnerability list (vuln.go.dev)"
-  else record govulncheck FAIL "?" "couldn't run (rc=$rc), see above"; fi
+  for m in "${GO_MODULES[@]}"; do
+    echo "== govulncheck ($m)"
+    (cd "$m" && govulncheck ./...) >"$OUT/govulncheck-$m.txt" 2>&1; rc=$?
+    cat "$OUT/govulncheck-$m.txt"
+    n=$(grep -c '^Vulnerability #' "$OUT/govulncheck-$m.txt")
+    if [ $rc -eq 0 ] && grep -q 'No vulnerabilities found' "$OUT/govulncheck-$m.txt"; then record "govulncheck ($m)" PASS 0
+    elif [ $rc -eq 0 ]; then record "govulncheck ($m)" FAIL "?" "ended well but didn't say it found none"
+    elif [ "$n" -gt 0 ]; then record "govulncheck ($m)" FAIL "$n" "vulnerabilities the code in $m/ reaches"
+    elif grep -qiE 'vuln\.go\.dev|dial tcp|no such host|connection refused|i/o timeout|TLS handshake' "$OUT/govulncheck-$m.txt"; then
+      record "govulncheck ($m)" "NOT RUN" "?" "couldn't reach Go's vulnerability list (vuln.go.dev)"
+    else record "govulncheck ($m)" FAIL "?" "couldn't run (rc=$rc), see above"; fi
+  done
 fi
 
 echo "== gosec"
@@ -82,19 +91,34 @@ if need gosec "go install github.com/securego/gosec/v2/cmd/gosec@latest" gosec; 
   # Reviewed findings are in scripts/security/gosec-baseline.txt (rule, file, where, code, count, reason), or
   # excused at the line with `// #nosec Gxxx -- reason`. A finding in neither is NEW and fails this check; a
   # baseline entry no longer found is listed as stale (remove it). gosec's own output holds full paths, so it
-  # stays in the output folder; the comparison prints paths from the repo.
-  (cd backend && gosec -quiet -fmt=json -out="$OUT/gosec.json" ./... ) >"$OUT/gosec.log" 2>&1; rc=$?
-  if [ $rc -gt 1 ] || [ ! -s "$OUT/gosec.json" ]; then
-    sed "s|$ROOT/||g" "$OUT/gosec.log"; record gosec FAIL "?" "couldn't run (rc=$rc)"
-  else
-    python3 scripts/security/gosec_baseline.py "$OUT/gosec.json" scripts/security/gosec-baseline.txt "$ROOT" >"$OUT/gosec-baseline.txt" 2>&1; brc=$?
+  # stays in the output folder; the comparison prints paths from the repo. The baseline is one list for both
+  # modules, so the 2 reports are compared with it together: a part that couldn't run fails, and nothing is compared.
+  reports=(); gosec_ran=1
+  for m in "${GO_MODULES[@]}"; do
+    (cd "$m" && gosec -quiet -fmt=json -out="$OUT/gosec-$m.json" ./... ) >"$OUT/gosec-$m.log" 2>&1; rc=$?
+    if [ $rc -gt 1 ] || [ ! -s "$OUT/gosec-$m.json" ]; then
+      sed "s|$ROOT/||g" "$OUT/gosec-$m.log"; record "gosec ($m)" FAIL "?" "couldn't run (rc=$rc)"; gosec_ran=0
+    else reports+=("$OUT/gosec-$m.json"); fi
+  done
+  if [ $gosec_ran -eq 0 ]; then
+    for m in "${GO_MODULES[@]}"; do
+      case " ${reports[*]-} " in *"/gosec-$m.json "*) record "gosec ($m)" "NOT RUN" "?" "its findings weren't compared: the other part couldn't run" ;; esac
+    done
+  fi
+  if [ $gosec_ran -eq 1 ]; then
+    python3 scripts/security/gosec_baseline.py "${reports[@]}" scripts/security/gosec-baseline.txt "$ROOT" >"$OUT/gosec-baseline.txt" 2>&1; brc=$?
     cat "$OUT/gosec-baseline.txt"
-    nnew=$(grep -c '^NEW' "$OUT/gosec-baseline.txt"); nst=$(grep -c '^stale' "$OUT/gosec-baseline.txt")
-    case $brc in
-      0) record gosec PASS 0 "every finding reviewed (baseline)$([ "$nst" -gt 0 ] && echo "; $nst stale baseline entries to remove")" ;;
-      1) record gosec FAIL "$nnew" "new findings, not in the baseline" ;;
-      *) record gosec FAIL "?" "couldn't check every finding, see above" ;;
-    esac
+    nst=$(grep -c '^stale' "$OUT/gosec-baseline.txt")
+    for m in "${GO_MODULES[@]}"; do
+      nnew=$(grep -cE "^NEW \(fails\): G[0-9]+ $m/" "$OUT/gosec-baseline.txt")
+      if [ $brc -gt 1 ]; then record "gosec ($m)" FAIL "?" "couldn't check every finding, see above"
+      elif [ "$nnew" -gt 0 ]; then record "gosec ($m)" FAIL "$nnew" "new findings, not in the baseline"
+      else record "gosec ($m)" PASS 0 "every finding reviewed (baseline)$([ "$nst" -gt 0 ] && echo "; $nst stale baseline entries to remove")"; fi
+    done
+    # A new finding counted under neither module would otherwise leave 2 passes.
+    if [ $brc -eq 1 ] && ! grep -qE "^NEW \(fails\): G[0-9]+ (backend|helper)/" "$OUT/gosec-baseline.txt"; then
+      record gosec FAIL "?" "new findings outside backend/ and helper/, see above"
+    fi
   fi
 fi
 

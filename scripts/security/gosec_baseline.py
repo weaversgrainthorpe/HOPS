@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare gosec's JSON report with the reviewed baseline (scripts/security/gosec-baseline.txt).
+"""Compare gosec's JSON reports (one for each Go module) with the reviewed baseline (scripts/security/gosec-baseline.txt).
 
-Usage: gosec_baseline.py REPORT.json BASELINE.txt REPO_ROOT
+Usage: gosec_baseline.py REPORT.json [REPORT.json ...] BASELINE.txt REPO_ROOT
        gosec_baseline.py --draft REPORT.json REPO_ROOT   (prints baseline lines for the findings, reason "TODO")
 
 Each finding is keyed by its rule, its file (relative to the repo) and two things that survive line moves: where it
@@ -10,7 +10,7 @@ dropped). The baseline gives a count for each key and a reason.
 
 Exit 0: every finding is in the baseline (stale entries, now gone, are listed: remove them).
 Exit 1: a finding is new (not in the baseline, or more of them than it counts).
-Exit 2: couldn't check: the report or baseline can't be read, a baseline line is malformed or has no reason, or gosec
+Exit 2: couldn't check: a report or the baseline can't be read, a baseline line is malformed or has no reason, or gosec
 couldn't read part of the code (a "Golang error": that code was not checked at all).
 Prints only repo-relative paths.
 """
@@ -102,14 +102,18 @@ def main(argv):
         for k in sorted(keys):
             print('\t'.join(k) + f'\tx{keys[k]}\tTODO')
         return 0
-    if len(argv) != 3:
+    if len(argv) < 3 or argv[0].startswith('-'):
         print(__doc__, file=sys.stderr)
         return 2
-    report, baseline, root = argv
+    *reports, baseline, root = argv
+    found, errs = collections.Counter(), {}
     try:
-        found, errs = read_report(report, root)
+        for report in reports:
+            keys, bad_files = read_report(report, root)
+            found += keys
+            errs.update(bad_files)
     except (OSError, ValueError, KeyError) as e:
-        print(f"gosec: couldn't read its report ({type(e).__name__}); nothing was checked against the baseline.")
+        print(f"gosec: couldn't read a report ({type(e).__name__}); nothing was checked against the baseline.")
         return 2
     try:
         base, _, bad = read_baseline(baseline)
