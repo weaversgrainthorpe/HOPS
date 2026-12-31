@@ -97,14 +97,14 @@ func TestImportTablesPreviewWritesNothing(t *testing.T) {
 	if resp["kind"] != "A HOPS 3.2.0 export" {
 		t.Errorf("kind %v", resp["kind"])
 	}
-	// The same with preview in the form, as the page of HOPS 3.1.0 asks for it: one left open while HOPS was
-	// upgraded still only looks (Task 9.09, A09-6).
+	// The same with preview in the form, after the file, as the page of HOPS 3.1.0 asks for it: one left open while HOPS
+	// was upgraded, and signed in again in that browser, still only looks (Task 9.09, A09-6).
 	file = bytes.ReplaceAll(bytes.ReplaceAll(file, []byte(`"Home"`), []byte(`"Shed"`)), []byte(`"/home"`), []byte(`"/shed"`))
 	var form bytes.Buffer
 	mw := multipart.NewWriter(&form)
-	_ = mw.WriteField("preview", "true")
 	fw, _ := mw.CreateFormFile("file", "import.json")
 	_, _ = fw.Write(file)
+	_ = mw.WriteField("preview", "true")
 	_ = mw.Close()
 	code, body := c.raw(http.MethodPost, "/api/config/import", form.Bytes(), mw.FormDataContentType())
 	if code != http.StatusOK || !strings.Contains(string(body), `"preview":true`) {
