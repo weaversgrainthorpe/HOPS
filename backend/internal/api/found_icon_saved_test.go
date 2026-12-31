@@ -80,7 +80,7 @@ func TestAnIconTheLookupOffersCanBeSaved(t *testing.T) {
 func TestFromAddressPreviewRefusesWhatAddWould(t *testing.T) {
 	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	for _, svg := range []string{svgCut, `<!DOCTYPE svg [<!ENTITY a "b">]>` + svgWhole} {
+	for _, svg := range []string{svgCut, `<!DOCTYPE svg [<!ENTITY a SYSTEM "a.txt">]>` + svgWhole} {
 		site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/svg+xml")
 			_, _ = w.Write([]byte(svg))
