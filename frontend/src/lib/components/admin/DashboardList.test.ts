@@ -35,6 +35,7 @@ import { config, saveConflict } from '#lib/stores/config.ts';
 import { confirmModalState, closeConfirmModal, confirmChoice } from '#lib/stores/confirmModal.ts';
 import { resetEditSessionForTests, guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '#lib/stores/editSession.ts';
 import { startSession } from '#lib/components/editor/editorTestKit.ts';
+import { HopsUnreachableError, SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import type { Config } from '#lib/types/index.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
@@ -143,6 +144,23 @@ describe('DashboardList create, until HOPS answers', () => {
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
     expect(screen.getByRole('button', { name: NAME })).toBeEnabled();
     expect(screen.getByLabelText('Name')).toHaveValue('Media');
+  });
+
+  it.each([
+    ["HOPS can't be reached", () => new HopsUnreachableError(), "Not created: HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    ['signed out meanwhile', () => api.withHttpStatus(new Error(SIGNED_OUT_TEXT), 401), 'Not created: You were signed out.'],
+    ['HOPS refuses', () => new Error('/home is already the address of "Home"; choose another.'), 'Not created: /home is already the address of "Home"; choose another.']
+  ])('%s: said, and the form stays with what was typed', async (_what, why, words) => {
+    vi.mocked(api.createDashboard).mockRejectedValue(why());
+    toast.clear();
+    render(DashboardList);
+    await fireEvent.click(screen.getByRole('button', { name: NAME }));
+    await tick();
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(get(toast).map((t) => t.message)).toEqual([words]));
+    expect(screen.getByLabelText('Name')).toHaveValue('Media');
+    toast.clear();
   });
 });
 
@@ -271,6 +289,25 @@ describe('DashboardList single Delete, until HOPS answers', () => {
     expect(dims('Fancy')).toBe(false);
     expect(get(toast).map((t) => t.message)).toEqual(['Not deleted: The disk is full.']);
     expect(api.deleteDashboard).toHaveBeenCalledTimes(1);
+    toast.clear();
+  });
+});
+
+describe('DashboardList single Delete: signed out, or an error from between', () => {
+  it.each([
+    ['signed out meanwhile', () => api.withHttpStatus(new Error(SIGNED_OUT_TEXT), 401), 'Not deleted: You were signed out.'],
+    ['a proxy that gave up waiting for a slow HOPS', () => api.withHttpStatus(new HopsUnreachableError(), 504),
+      'An error came from between this browser and HOPS, not from HOPS itself. HOPS couldn\'t tell whether "Fancy" was deleted, so the dashboards are being reloaded to show what is there now.']
+  ])('%s: said, and Delete can be clicked again', async (_what, why, words) => {
+    vi.mocked(api.deleteDashboard).mockRejectedValue(why());
+    vi.mocked(api.getConfig).mockResolvedValue(cfg() as never);
+    toast.clear();
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Delete Fancy' }));
+    await confirmYes();
+    await vi.waitFor(() => expect(get(toast).map((t) => t.message)).toEqual([words]));
+    await vi.waitFor(() => expect(row('Fancy').getByRole('button', { name: 'Delete Fancy' })).toBeEnabled());
     toast.clear();
   });
 });

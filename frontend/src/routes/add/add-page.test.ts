@@ -131,6 +131,17 @@ describe('Add to HOPS while the tile is being added', () => {
   });
 
   it.each([
+    ["HOPS can't be reached", new HopsUnreachableError(), "The tile was not added: HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    ['signed out meanwhile', new Error(SIGNED_OUT_TEXT), 'You were signed out, so the tile was not added. Sign in and click Add again.']
+  ])('%s: said over the buttons, which are on again', async (_what, why, words) => {
+    const { answer } = await adding();
+    answer.fail(why);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(words));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+  });
+
+  it.each([
     ['added', (a: { ok: (r: unknown) => void }) => a.ok(done), 'success:Added "Example" to "Home".'],
     ["HOPS can't be reached", (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), "error:The tile was not added: HOPS couldn't be reached. Check that it's running and your network is up, then try again."]
   ])('the page was left meanwhile (the browser\'s Back): how it ended is still said: %s', async (_what, end, words) => {
