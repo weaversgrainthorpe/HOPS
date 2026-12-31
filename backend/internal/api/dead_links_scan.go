@@ -391,7 +391,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 				s.inside.Checked++
 				switch o.Frame.State {
 				case status.FrameRefuses:
-					s.inside.Refused = append(s.inside.Refused, row(o.Frame.Reason, "")) // "": the site's own refusal
+					s.inside.Refused = append(s.inside.Refused, row("", "")) // no reason: always the site's own refusal
 				case status.FrameOpens:
 				default:
 					s.inside.Unknown = append(s.inside.Unknown, row(o.Frame.Reason, ""))

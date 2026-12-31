@@ -2416,7 +2416,7 @@ export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
 
 /**
  * Whether a site opens Inside HOPS: opens (as far as HOPS can tell), refuses, or HOPS couldn't check. `reason`, a
- * lower-case clause in plain words: why HOPS couldn't check, or why it won't open when it isn't the site's own refusal.
+ * lower-case clause in plain words: why HOPS couldn't check.
  */
 export interface FrameVerdict {
   state: 'opens' | 'refuses' | 'unknown';

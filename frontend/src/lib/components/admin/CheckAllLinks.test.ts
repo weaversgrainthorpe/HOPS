@@ -526,16 +526,14 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
     );
   });
 
-  it("a tile that won't open for another reason (HOPS over https, its site over http) says so, and so does each row beside it", async () => {
-    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({
-      insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '' }, { ...failure('b'), reason: 'you opened HOPS with https://' }] })
-    }));
+  it("a site only some browsers show (HOPS over https, the site over http) is never listed as one that won't open", async () => {
+    const reason = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too";
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ insideHops: inside({ checked: 1, unknown: [{ ...failure('a'), reason }] }) }));
     render(CheckAllLinks);
-    const group = (await screen.findByText("Won't open inside HOPS")).closest('[data-inside-group]') as HTMLElement;
-    expect(group.textContent).toContain('their windows stay blank (the reason is under each)');
-    expect([...group.querySelectorAll('[data-reason]')].map((r) => r.textContent)).toEqual([
-      "Won't open, because the site doesn't let other pages show it.", "Won't open, because you opened HOPS with https://."
-    ]);
+    const group = (await screen.findByText("Couldn't check whether these open inside HOPS")).closest('[data-inside-group]') as HTMLElement;
+    expect(group.querySelector('[data-reason]')?.textContent).toBe(`Couldn't check, because ${reason}.`);
+    expect(document.body.textContent).not.toMatch(/won't open/i);
+    expect(document.body.textContent).not.toContain('opens there');
   });
 
   it('no Inside HOPS tiles: no group and no line', async () => {

@@ -26,7 +26,6 @@ export function frameLine(v: FrameVerdict): FrameLine {
     case 'opens':
       return { text: 'As far as HOPS can tell, this site opens inside HOPS.', warn: false };
     case 'refuses':
-      if (v.reason) return { text: `This site won't open inside HOPS, because ${v.reason}, so its window stays blank. To open it, ${FIX}.`, warn: true };
       return { text: `This site doesn't let other pages show it, so Inside HOPS shows a blank window. To open it, ${FIX}.`, warn: true };
   }
   return { text: `Couldn't check whether this site opens inside HOPS, because ${because(v)}. If its window stays blank, ${FIX}.`, warn: true };
@@ -51,10 +50,7 @@ export function frameNotice(name: string, v: FrameVerdict): string {
   const tile = `"${named(name)}"`;
   const edit = 'edit the tile and set "When clicked, open" to In a new tab or In this tab';
   if (v.state === 'opens') return '';
-  if (v.state === 'refuses') {
-    if (v.reason) return `${tile} won't open inside HOPS, because ${v.reason}, so its window stays blank. To fix it, ${edit}.`;
-    return `${tile} won't open inside HOPS: its site doesn't let other pages show it, so its window stays blank. To fix it, ${edit}.`;
-  }
+  if (v.state === 'refuses') return `${tile} won't open inside HOPS: its site doesn't let other pages show it, so its window stays blank. To fix it, ${edit}.`;
   return `Couldn't check whether ${tile} opens inside HOPS, because ${because(v)}. If its window stays blank, ${edit}.`;
 }
 
@@ -63,23 +59,12 @@ export function frameAskFailedNotice(name: string, why: string): string {
   return `Couldn't check whether "${named(name)}" opens inside HOPS. ${askWhy(why)} If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.`;
 }
 
-/**
- * Check all links now: the group of tiles whose site won't open inside HOPS, its explanation. `reasons`: a site in it
- * won't open for another reason than not letting other pages show it, so each row says its own (insideRefusedRow).
- */
-export function insideRefusedText(n: number, reasons = false): string {
+/** Check all links now: the group of tiles whose site won't open inside HOPS, its explanation. */
+export function insideRefusedText(n: number): string {
   const they = n === 1 ? 'This tile is' : 'These tiles are';
-  if (reasons) {
-    return `${they} set to open Inside HOPS, but ${n === 1 ? 'its window stays blank (the reason is under it)' : 'their windows stay blank (the reason is under each)'}. Click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
-  }
   const its = n === 1 ? "its site doesn't" : "their sites don't";
   const window = n === 1 ? 'its window stays' : 'their windows stay';
   return `${they} set to open Inside HOPS, but ${its} let other pages show ${n === 1 ? 'it' : 'them'}, so ${window} blank. Click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
-}
-
-/** Check all links now: a row of the "won't open" group, its reason as a sentence ('': the site's own refusal). */
-export function insideRefusedRow(reason: string): string {
-  return `Won't open, because ${reason.trim() || "the site doesn't let other pages show it"}.`;
 }
 
 /** Check all links now: the group whose answer couldn't be read. */

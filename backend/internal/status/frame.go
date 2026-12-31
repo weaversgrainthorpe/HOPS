@@ -21,7 +21,7 @@ import (
 // status checker's own guarded probe, checkEntryCtx, with one GET whose body
 // is never read) and reads those two headers of the final answer, the way a
 // browser does (the HTML standard's X-Frame-Options check; CSP 3's
-// frame-ancestors). And no browser shows an http site inside an https page,
+// frame-ancestors). And some browsers don't show an http site inside an https page,
 // whatever its headers say (httpInHTTPS). Three answers, never collapsed: it opens (as far as HOPS
 // can tell), it refuses, or HOPS couldn't check (and why).
 
@@ -36,8 +36,7 @@ const (
 type FrameVerdict struct {
 	State string `json:"state"`
 	// Reason: for FrameUnknown, why HOPS couldn't tell, as a lower-case
-	// clause in plain words ("HOPS couldn't reach it: no answer within 10 seconds"); for
-	// FrameRefuses, why when it isn't the site's own refusal (frameHTTPInHTTPS).
+	// clause in plain words ("HOPS couldn't reach it: no answer within 10 seconds").
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -55,9 +54,10 @@ const (
 	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )
 
-// frameHTTPInHTTPS is why an http site won't open when HOPS is open over https: a clause the page joins with "because",
-// as the reasons above.
-const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page"
+// frameHTTPInHTTPS is why HOPS can't tell for an http site when HOPS is open over https: Firefox leaves the window blank,
+// Chromium shows some of them (by the site's address). A clause the page joins with "because", as the reasons above: the
+// one source for the tile dialog, the notice after Save and Check all links now.
+const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too"
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
 
@@ -171,8 +171,8 @@ func judgeFrame(h http.Header, site *url.URL, hops string) FrameVerdict {
 }
 
 // httpInHTTPS: the page at hops was opened over https, and one of the addresses the window would load (the tile's own,
-// and the one a redirect ended at) is http: the browser blocks it as mixed content and the window stays blank. Not for the
-// browser's own computer (localhost, 127.x, ::1), which browsers allow.
+// and the one a redirect ended at) is http: mixed content, which some browsers block, and the window then stays blank. Not for the
+// browser's own computer (localhost, 127.x, ::1), which they all allow.
 func httpInHTTPS(hops string, sites ...*url.URL) bool {
 	if hu, err := url.Parse(hops); err != nil || !strings.EqualFold(hu.Scheme, "https") {
 		return false

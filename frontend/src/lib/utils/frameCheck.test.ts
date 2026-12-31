@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { errorReasonShort, SIGNED_OUT_TEXT } from './errors';
 import {
-  frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, insideRefusedRow, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText
+  frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText
 } from './frameCheck';
 
 // R3.6-IH: three answers, never collapsed, each saying what to do; one sentence joined with "because", never chained
@@ -44,24 +44,19 @@ describe('Inside HOPS check wording', () => {
     );
   });
 
-  // A19-5: HOPS over https, the site over http: the reason isn't that the site doesn't let other pages show it.
-  it("a site that won't open for another reason than its own refusal says that reason, everywhere", () => {
-    const reason = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page";
-    expect(frameLine({ state: 'refuses', reason })).toEqual({
-      text: `This site won't open inside HOPS, because ${reason}, so its window stays blank. To open it, choose In a new tab or In this tab.`,
-      warn: true
-    });
-    expect(frameNotice('NAS', { state: 'refuses', reason })).toBe(
-      `"NAS" won't open inside HOPS, because ${reason}, so its window stays blank. To fix it, edit the tile and set "When clicked, open" to In a new tab or In this tab.`
-    );
-    expect(insideRefusedText(1, true)).toBe(
-      'This tile is set to open Inside HOPS, but its window stays blank (the reason is under it). Click Edit… and set "When clicked, open" to In a new tab or In this tab.'
-    );
-    expect(insideRefusedText(2, true)).toBe(
-      'These tiles are set to open Inside HOPS, but their windows stay blank (the reason is under each). Click Edit… and set "When clicked, open" to In a new tab or In this tab.'
-    );
-    expect(insideRefusedRow(reason)).toBe(`Won't open, because ${reason}.`);
-    expect(insideRefusedRow('')).toBe("Won't open, because the site doesn't let other pages show it.");
+  // F6: HOPS over https, the site over http: some browsers show it, so nothing says it won't open.
+  it('a site that only some browsers show says so, and what to do if its window stays blank', () => {
+    const reason = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too";
+    const said = [
+      frameLine({ state: 'unknown', reason }).text,
+      frameNotice('NAS', { state: 'unknown', reason }),
+      insideUnknownRow(reason)
+    ];
+    expect(said).toEqual([
+      `Couldn't check whether this site opens inside HOPS, because ${reason}. If its window stays blank, choose In a new tab or In this tab.`,
+      `Couldn't check whether "NAS" opens inside HOPS, because ${reason}. If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.`,
+      `Couldn't check, because ${reason}.`
+    ]);
   });
 
   it("Check all links now's groups, rows and summary", () => {

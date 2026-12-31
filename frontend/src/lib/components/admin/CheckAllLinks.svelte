@@ -42,7 +42,7 @@
   import { deleteReportTiles, whereIsTile, reportPath } from '#lib/editor/reportActions.ts';
   import type { RowChange } from './ReportRowActions.svelte';
   import ReportRow from '#lib/components/shared/ReportRow.svelte';
-  import { insideRefusedRow, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText } from '#lib/utils/frameCheck.ts';
+  import { insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText } from '#lib/utils/frameCheck.ts';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 
@@ -405,8 +405,6 @@
   const where = (f: LinkCheckFailure) => reportPath(f.path);
   const inside = $derived(check?.insideHops);
   const insideSummary = $derived(inside && check ? insideSummaryText(inside, check.state === 'done') : '');
-  /** A tile in the "won't open" group won't for another reason than its site's own refusal: then each row says its reason. */
-  const insideReasons = $derived(!!inside?.refused.some((f) => f.reason));
 
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
@@ -689,10 +687,9 @@
     {/if}
 
     <!-- Tiles set to open Inside HOPS (R3.6-IH): the same request read the site's answer. Those whose site doesn't let
-         other pages show it (or that can't open in this page for another reason, said on its row), then those HOPS
-         couldn't tell about; each group only when it has a tile. -->
+         other pages show it, then those HOPS couldn't tell about (the reason on each row); each group only when it has a tile. -->
     {#if inside && inside.refused.length > 0}
-      {@render insideGroup("Won't open inside HOPS", insideRefusedText(inside.refused.length, insideReasons), inside.refused, 'refused')}
+      {@render insideGroup("Won't open inside HOPS", insideRefusedText(inside.refused.length), inside.refused, 'refused')}
     {/if}
     {#if inside && inside.unknown.length > 0}
       {@render insideGroup("Couldn't check whether these open inside HOPS", insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
@@ -710,8 +707,7 @@
         <ReportRow name={f.name} path={where(f)} tile={f} address={f.url} gone={goneWhy(f)} onchanged={rowChanged} faded={!!f.gone}
           data-inside-row={f.id}>
           <span class="detail"><code>{f.url}</code></span>
-          {#if kind === 'unknown'}<span class="detail" data-reason>{insideUnknownRow(f.reason)}</span>
-          {:else if insideReasons}<span class="detail" data-reason>{insideRefusedRow(f.reason)}</span>{/if}
+          {#if kind === 'unknown'}<span class="detail" data-reason>{insideUnknownRow(f.reason)}</span>{/if}
           {#if f.gone}
             <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit or delete.</span>
           {/if}
