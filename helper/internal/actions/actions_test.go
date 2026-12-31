@@ -207,6 +207,15 @@ func testListDuplicateNamesWindows(t *testing.T) {
 	if wig["Backup.bat"] != dup || wig["backup.ps1"] != dup {
 		t.Errorf("windows ignored = %v", wig)
 	}
+	// The number said is how many there are.
+	write(t, wdir, "backup.cmd", 0o644)
+	write(t, wdir, "backup.exe", 0o644)
+	wig = ignoredMap(List(wdir, "windows"))
+	for _, f := range []string{"Backup.bat", "backup.ps1", "backup.cmd", "backup.exe"} {
+		if wig[f] != "4 files have this name" {
+			t.Errorf("4 files with one name: %s is left out as %q", f, wig[f])
+		}
+	}
 }
 
 func TestListMissingFolder(t *testing.T) {

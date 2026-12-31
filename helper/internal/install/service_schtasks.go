@@ -22,9 +22,11 @@ import (
 //     Windows keeps no password for it. For an administrator's account Windows
 //     gives it full rights all the same, so the helper starts each script with
 //     the ordinary ones (runner/rights_windows.go).
-//   - RestartOnFailure: a failed run is started again every minute (the
-//     shortest Windows allows). "run" exits 0 when HOPS removed the helper,
-//     which isn't a failure, so it then stays stopped.
+//   - RestartOnFailure: a start that Windows itself couldn't make is tried
+//     again every minute (the shortest it allows). A helper that did start
+//     and then ended, however it ended, is not started again (seen on
+//     Windows 11): it stays stopped until the computer restarts or the task
+//     is run.
 //   - No time limit, not stopped on batteries or idle end; IgnoreNew so
 //     only one copy ever runs; normal priority (5) for the scripts it runs.
 func taskXML(spec ServiceSpec) string {

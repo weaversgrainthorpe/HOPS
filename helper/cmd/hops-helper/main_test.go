@@ -84,7 +84,15 @@ func TestRunByHandRefused(t *testing.T) {
 	}
 }
 
+// noLockWait: the other copy stays, so waiting for it to go shows nothing (instance has its own test of the wait).
+func noLockWait(t *testing.T) {
+	old := lockWait
+	lockWait = 0
+	t.Cleanup(func() { lockWait = old })
+}
+
 func TestSecondStartRefused(t *testing.T) {
+	noLockWait(t)
 	dir := t.TempDir()
 	lock, err := instance.Acquire(filepath.Join(dir, "helper.lock"))
 	if err != nil {
@@ -162,6 +170,7 @@ func TestWindowsServiceChecksItsLogFolder(t *testing.T) {
 	}
 
 	// A second copy is refused as ever.
+	noLockWait(t)
 	lock, err := instance.Acquire(filepath.Join(state, "helper.lock"))
 	if err != nil {
 		t.Fatal(err)

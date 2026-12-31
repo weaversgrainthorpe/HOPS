@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSecondInstanceRefused(t *testing.T) {
@@ -26,4 +27,24 @@ func TestSecondInstanceRefused(t *testing.T) {
 		t.Fatalf("Acquire after Release = %v", err)
 	}
 	again.Release()
+}
+
+// A helper started again at once waits for the one being stopped to go (Windows ends a task's program a moment after
+// it says so), and still refuses a second copy beside one that stays.
+func TestAcquireWithinWaitsForTheOldOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "helper.lock")
+	old, err := Acquire(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcquireWithin(path, 50*time.Millisecond); !errors.Is(err, ErrRunning) {
+		t.Fatalf("beside one that stays: %v, want ErrRunning", err)
+	}
+	gone := time.AfterFunc(300*time.Millisecond, func() { old.Release() })
+	defer gone.Stop()
+	next, err := AcquireWithin(path, 30*time.Second)
+	if err != nil {
+		t.Fatalf("once the old one goes: %v", err)
+	}
+	next.Release()
 }

@@ -420,9 +420,18 @@ func (osSys) AccountFolder(binary string, a Account, folder string, _ bool) (Fol
 				names = append(names, strconv.Itoa(int(g)))
 			}
 		}
-		err = fmt.Errorf("%w (macOS let this step have only %s's first %d groups, not %s)", err, a.Name, macMaxGroups, strings.Join(names, ", "))
+		err = withGroupsNote(err, a.Name, names)
 	}
 	return fr, err
+}
+
+// withGroupsNote adds the groups macOS left out of the folder step to a refused permission, which they may be the
+// cause of; any other reason is left as it is. The reason comes from another process, so only its words tell.
+func withGroupsNote(err error, account string, dropped []string) error {
+	if !strings.Contains(err.Error(), syscall.EACCES.Error()) && !strings.Contains(err.Error(), syscall.EPERM.Error()) {
+		return err
+	}
+	return fmt.Errorf("%w (macOS let this step have only %s's first %d groups, not %s)", err, account, macMaxGroups, strings.Join(dropped, ", "))
 }
 
 // groupsFor is the account's group list for the folder step: its own group

@@ -58,6 +58,21 @@ func TestGroupsFor(t *testing.T) {
 	}
 }
 
+// The groups macOS left out are named only where a permission was refused: they can't be why a file is in the way.
+func TestGroupsNoteOnlyForARefusedPermission(t *testing.T) {
+	names := []string{"media", "backup"}
+	for _, reason := range []string{"mkdir /Users/sam/x: permission denied", "open /Volumes/nas/x: operation not permitted"} {
+		want := reason + " (macOS let this step have only sam's first 16 groups, not media, backup)"
+		if got := withGroupsNote(errors.New(reason), "sam", names).Error(); got != want {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
+	}
+	other := errors.New("it isn't a folder")
+	if got := withGroupsNote(other, "sam", names); got != other {
+		t.Errorf("a reason that isn't a permission: %q", got)
+	}
+}
+
 // L2: the Mac's log folder is made for the account, 0700; a link in its
 // place is refused and nothing is done through it; the account's own
 // files are kept; a parent that isn't root's alone is refused.

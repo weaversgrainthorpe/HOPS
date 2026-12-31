@@ -35,7 +35,7 @@ import (
 const (
 	ReasonNotScript = "not a script type HOPS runs"
 	ReasonHidden    = "hidden file"
-	ReasonDuplicate = "2 files have this name"
+	reasonSameName  = "%d files have this name" // with how many there are
 	// ReasonUnreadable: an entry the helper can't look at (a broken link, a
 	// permission error). The OS's own error is in Ignored.Detail, for the
 	// helper's log (on macOS its privacy hint follows the reason).
@@ -119,8 +119,8 @@ func List(folder, goos string) Listing {
 		byName[nameKey(name, goos)]++
 	}
 	for _, c := range cands {
-		if byName[nameKey(c.name, goos)] > 1 {
-			l.Ignored = append(l.Ignored, Ignored{File: c.file, Reason: ReasonDuplicate})
+		if n := byName[nameKey(c.name, goos)]; n > 1 {
+			l.Ignored = append(l.Ignored, Ignored{File: c.file, Reason: fmt.Sprintf(reasonSameName, n)})
 			continue
 		}
 		l.Actions = append(l.Actions, Action{Name: c.name, File: c.file})

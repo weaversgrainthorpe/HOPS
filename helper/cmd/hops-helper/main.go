@@ -43,6 +43,9 @@ var version = "dev"
 // outputCap is how much output each run keeps (see runner.New).
 const outputCap = 1 << 20
 
+// lockWait is how long a helper that starts waits for the one before it to go (instance.AcquireWithin).
+var lockWait = 10 * time.Second
+
 const usage = `Usage:
   hops-helper run           run the HOPS helper (its service does this)
   hops-helper install ...   install it on this computer as a service (use the command from HOPS: Settings › HOPS helpers › Add a computer)
@@ -218,7 +221,7 @@ func serve(args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
-	lock, err := instance.Acquire(lockPath)
+	lock, err := instance.AcquireWithin(lockPath, lockWait)
 	if err != nil {
 		msg := fmt.Sprintf("The HOPS helper can't start: %v", err)
 		if errors.Is(err, instance.ErrRunning) {

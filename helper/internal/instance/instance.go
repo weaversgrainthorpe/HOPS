@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // ErrRunning means another copy of the helper holds the lock.
@@ -33,6 +34,17 @@ func Acquire(path string) (*Lock, error) {
 		return nil, err
 	}
 	return &Lock{f: f}, nil
+}
+
+// AcquireWithin is Acquire, trying again for up to wait while another copy holds the lock: a helper started again at
+// once meets the old one, which may still be going (Windows says a task has ended a moment before its program is gone).
+func AcquireWithin(path string, wait time.Duration) (*Lock, error) {
+	for until := time.Now().Add(wait); ; time.Sleep(100 * time.Millisecond) {
+		l, err := Acquire(path)
+		if !errors.Is(err, ErrRunning) || !time.Now().Before(until) {
+			return l, err
+		}
+	}
 }
 
 // Release gives the lock up.
