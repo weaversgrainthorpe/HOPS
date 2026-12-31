@@ -489,7 +489,7 @@ var attackLines = []attackLine{
 	{"D69", "http://usr:4711 pwd='data:x,pwd@nas.lan'\n", "http://usr:4711", "shown, kept, looked up, opened, tile"},
 	{"E70", "\ufeffhttp://usr:4711 pwd@nas.lan\n", "not read:an address", ""},
 	{"E71", "\ufeff{\"url\":\"http://usr:4711 pwd@nas.lan\"}\n", "not read:an address", ""},
-	{"E72", "NAS,\"http://nas.lan/\",\"usr\",\"pwd\npwd.pwd\n\"\n", "http://nas.lan; not read:an address", ""},
+	{"E72", "NAS,\"http://nas.lan/\",\"usr\",\"pwd\npwd.pwd\n\"\n", "http://nas.lan; pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"E73", "NAS,\"http://nas.lan/\",\"usr\",\"4711\nhttp://pwd.pwd\"\n", "http://nas.lan; http://pwd.pwd", "shown, kept, looked up, opened, tile"},
 	{"E74", "name,url,username,password,note\nNAS,http://nas.lan/,usr,pwd.pwd,\n", "http://nas.lan; not read:an address", ""},
 	{"E75", "name,url,username,password,note\nNAS,http://nas.lan/,usr,http://pwd.pwd,\n", "http://nas.lan; http://pwd.pwd", "shown, kept, looked up, opened, tile"},

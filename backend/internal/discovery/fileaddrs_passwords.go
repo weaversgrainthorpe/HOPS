@@ -23,20 +23,40 @@ var (
 	passwordColumnRe = regexp.MustCompile(`(?i)^[^:={/.]{0,12}(?:password|passwort|passwd|pwd)[^:={/.]{0,12}$`)
 )
 
-// passwordHeading: a line in the first 1,024 bytes of text is the heading of a password list: columns with a ",", ";",
-// tab or "|" between them, one of them for passwords.
+// passwordHeading: a line in the first 1,024 bytes of text is the heading of a password list: 2 columns or more that
+// aren't empty, with a ",", ";", tab or "|" between them, one of them for passwords, and the next line that isn't empty
+// has as many. So nginx's "auth_basic "Password";" and a command's "--password" are none.
 func passwordHeading(text string) bool {
 	for at := 0; at < min(len(text), 1024); {
 		end := lineEnd(text, at, false)
 		line := strings.Trim(text[at:min(end, at+4096)], " \t|")
 		for _, sep := range []string{",", ";", "\t", "|"} {
-			if cols := strings.Split(line, sep); len(cols) > 1 && slices.ContainsFunc(cols, passwordColumnRe.MatchString) {
+			cols := strings.Split(line, sep)
+			empty := 0
+			for _, c := range cols {
+				if strings.TrimSpace(c) == "" {
+					empty++
+				}
+			}
+			if len(cols)-empty > 1 && slices.ContainsFunc(cols, passwordColumnRe.MatchString) && strings.Count(nextLine(text, end), sep) >= len(cols)-1 {
 				return true
 			}
 		}
 		at = end + 1
 	}
 	return false
+}
+
+// nextLine is the first line of text after i, where a line ends, that isn't empty ("" for none).
+func nextLine(text string, i int) string {
+	for i < len(text) {
+		end := lineEnd(text, i+1, false)
+		if line := text[i+1 : end]; strings.TrimSpace(line) != "" {
+			return line
+		}
+		i = end
+	}
+	return ""
 }
 
 // lineCarry is what a line too long for one piece of the text carries to the next: a password or key's value that isn't

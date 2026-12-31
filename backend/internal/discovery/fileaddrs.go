@@ -167,8 +167,9 @@ var (
 	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){},;\\^` + "`" + `|]*`)
 	// The heading of a password list saved as CSV, as browsers and password
 	// managers write it ("name,url,username,password,note"): the file's first
-	// line, with a column whose name ends in "password".
-	passwordListRe = regexp.MustCompile(`(?i)^\x{FEFF}?(?:[^\r\n]*[,;\t])?[^\r\n,;\t]*password["']?[ \t]*(?:[,;][^\r\n]*)?(?:[\r\n]|$)`)
+	// line, with a column whose name ends in "password", and not only an
+	// empty one after it (nginx's "auth_basic "Password";").
+	passwordListRe = regexp.MustCompile(`(?i)^\x{FEFF}?(?:[^\r\n]*[,;\t])?[^\r\n,;\t]*password["']?[ \t]*(?:[,;][^\r\n]*[^\r\n\t ,;][^\r\n]*)?(?:[\r\n]|$)`)
 	// A bracketed IPv6 literal with an optional port, outside a URL.
 	fileV6Re = regexp.MustCompile(`\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?`)
 	// A name or IPv4 with an optional port. Its neighbours are checked in
