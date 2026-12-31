@@ -190,20 +190,20 @@
   <div class="controls">
     <div class="group">
       <Button variant="secondary" size="small" class="tb" aria-label="Add tile" title="Add tile" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:plus" width="16" /><span class="label-folds">Add tile</span>
+        <Icon icon="mdi:plus" width="16" /><span>Add tile</span>
       </Button>
       <Button variant="secondary" size="small" class="tb" aria-label="Add folder" title="Add folder" onclick={() => openDialog({ kind: 'folder', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:folder-plus" width="16" /><span class="label-folds">Add folder</span>
+        <Icon icon="mdi:folder-plus" width="16" /><span>Add folder</span>
       </Button>
       <Button variant="secondary" size="small" class="tb" aria-label="Add tab" title="Add tab" onclick={onAddTab}>
-        <Icon icon="mdi:tab-plus" width="16" /><span class="label-folds">Add tab</span>
+        <Icon icon="mdi:tab-plus" width="16" /><span>Add tab</span>
       </Button>
     </div>
     {#if onEditDashboard}
       <div class="group">
         <!-- The dashboard's own edit button: a pencil and "Dashboard", the same button as its neighbours. -->
         <Button variant="secondary" size="small" class="tb" onclick={onEditDashboard} aria-label="Edit dashboard" title="Edit dashboard">
-          <Icon icon="mdi:pencil" width="16" /><span class="label-folds">Dashboard</span>
+          <Icon icon="mdi:pencil" width="16" /><span>Dashboard</span>
         </Button>
       </div>
     {/if}
@@ -223,13 +223,13 @@
       </span>
       <Button variant="secondary" size="small" class="tb" aria-label={ACTIONS.undo.label} onclick={undo} disabled={!canUndo || !!$sessionBusy}
         title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
-        <Icon icon={ACTIONS.undo.icon} width="16" /><span class="label-folds">{ACTIONS.undo.label}</span>
+        <Icon icon={ACTIONS.undo.icon} width="16" /><span>{ACTIONS.undo.label}</span>
       </Button>
       <Button variant="secondary" size="small" class="tb" aria-label={ACTIONS.redo.label} onclick={redo} disabled={!canRedo || !!$sessionBusy} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
-        <Icon icon={ACTIONS.redo.icon} width="16" /><span class="label-folds">{ACTIONS.redo.label}</span>
+        <Icon icon={ACTIONS.redo.icon} width="16" /><span>{ACTIONS.redo.label}</span>
       </Button>
       <Button variant="secondary" size="small" class="tb" aria-label={ACTIONS.discard.label} onclick={() => discard()} disabled={!$dirty || saving} title="Discard all unsaved changes">
-        <Icon icon={ACTIONS.discard.icon} width="16" /><span class="label-folds">{ACTIONS.discard.label}</span>
+        <Icon icon={ACTIONS.discard.icon} width="16" /><span>{ACTIONS.discard.label}</span>
       </Button>
       <span class="save-slot">
         <!-- While a save is in flight it says so (a big dashboard on a small server takes seconds). Both
@@ -334,7 +334,7 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   }
   .edit-toolbar :global(.tb:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   .label-stack {
@@ -391,30 +391,8 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  /* Narrow screens (the phone width, 480 px and under: rulebook 61): the less-used buttons become icon-only
-     (app.css .label-folds; their name stays their accessible name and tip), Save keeps its word, and the
-     row wraps rather than scrolling sideways, so every button, Save above all, is always fully in view. */
-  @media (max-width: 480px) {
-    .edit-toolbar {
-      left: 0.5rem;
-      right: 0.5rem;
-      bottom: 0.5rem;
-      transform: none;
-      width: auto;
-      max-width: none;
-      padding: 0.4rem 0.5rem;
-    }
-    .controls {
-      gap: 0.4rem 0.5rem;
-    }
-    /* Comfortable touch targets on phones. */
-    /* "Unsaved changes" keeps no reserved room here: it goes on a row of its own when it shows. */
-    .unsaved-slot::before,
-    .unsaved-slot::after {
-      content: none;
-    }
-  }
-  /* Comfortable touch targets wherever a finger is the pointer: phones, and portrait tablets too. */
+  /* Comfortable touch targets wherever a finger is the pointer: a tablet, upright too (never a phone: editing needs
+     720 px, so this bar isn't drawn there). */
   @media (pointer: coarse) {
     .edit-toolbar :global(.tb) {
       min-height: 2.5rem;

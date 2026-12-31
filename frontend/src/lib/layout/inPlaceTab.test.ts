@@ -78,6 +78,15 @@ describe('inPlaceTab: a tab-shape folder open in place keeps its tab, in the row
 });
 
 describe('inPlaceTab (fix round 1)', () => {
+  it('the arrows have the room the close button leaves, its 1 px clear gap counted (A38-7: as the bar counts it)', () => {
+    for (const c of [16, 25, 38]) {
+      const widthPx = 20 * c, m = innerBarMetrics(c);
+      const r = inPlaceTab({ ...base, widthPx, cellPx: c, nav: { page: 0, pages: 3, budgetPx: 400 } })!;
+      // The close as Folder.svelte draws it (.inplace-header .folder-controls): its button and its two margins.
+      const close = m.ctlMarginPx + 1 + m.ctlPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+      expect(r.navBudgetPx!, `${c} px cells`).toBeCloseTo(widthPx - 2 - r.padLeftPx - r.padRightPx - close);
+    }
+  });
   it('bodyTopPx: the bar and the body\'s top padding (Folder.svelte .cells)', () => {
     for (const c of [16, 30]) expect(inPlaceTab({ ...base, cellPx: c, widthPx: 16 * c })!.bodyTopPx).toBeCloseTo(c * 0.75 - 1 + c * 0.125 - 0.5);
   });

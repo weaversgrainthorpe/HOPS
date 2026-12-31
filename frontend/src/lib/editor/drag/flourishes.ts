@@ -8,7 +8,7 @@
  * - The same cancel registry: cancelDropAnimations() stops every flourish too. It runs on drag start,
  *   on navigation and when the editor's canvas goes away. A flourish also stops when the setting
  *   changes so that it is no longer allowed.
- * - Transforms and opacity only, run through the Web Animations API. Each one is applied to an element
+ * - Transforms, opacity, corner rounding and a stroke's dashes only, run through the Web Animations API. Each one is applied to an element
  *   that is already drawn in its final state, or to a detached copy for a delete. The change it
  *   decorates is made first and is never delayed. Nothing is read back from an animation.
  * - Cheap (Pi Zero, Tenet 4). Boxes are measured once before a change is drawn and once after it,
@@ -444,7 +444,7 @@ function deleteGhost(el: HTMLElement, box: Box, hideItems = false): HTMLElement 
   return wrap;
 }
 
-/** The innermost drawn node around `el` (not `el` itself). */
+/** Every drawn node around `el`, innermost first (not `el` itself). */
 function enclosingNodeIds(el: HTMLElement): string[] {
   const out: string[] = [];
   let at = el.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null;
@@ -458,14 +458,13 @@ function enclosingNodeIds(el: HTMLElement): string[] {
 
 let stopEditFlourish: (() => void) | null = null;
 
-/** Every node by id, as its own JSON (a folder without its contents: a change inside it is its items'). */
+/** Every node by id, as its own JSON (a folder with its items' ids alone: their order is its own, a change to one is that item's). */
 function shallowNodes(d: TreeDashboard): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
-      const { content: _content, ...own } = n as unknown as Record<string, unknown>;
-      out.set(n.id, JSON.stringify(own));
+      out.set(n.id, JSON.stringify(n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: n.folder?.items?.map((x) => x?.id) } } : n));
       if (n.kind === 'folder') walk(n.folder?.items);
     }
   };

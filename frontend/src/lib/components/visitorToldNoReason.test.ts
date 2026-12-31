@@ -83,7 +83,7 @@ describe.each(['visitor', 'an admin who must first choose a new password'] as co
 		dashboardFetches.set({ d2: { error: WHY } });
 		render(SearchModal, { onClose: () => {} });
 		await settle();
-		expect(words(screen.getByRole('button', { name: 'Retry loading Lab' }).closest('[role="status"]')!.querySelector('span'))).toBe("Not searched (couldn't load): Lab. Click Retry in a minute.");
+		expect(words(screen.getByRole('button', { name: 'Retry loading Lab' }).closest('[role="status"]')!.querySelector('span'))).toBe('Not searched (couldn\'t load): "Lab". Click Retry in a minute.');
 		expect(document.body.textContent).not.toContain(WHY);
 	});
 
@@ -163,7 +163,7 @@ describe('the signed-in admin is still told why', () => {
 		dashboardFetches.set({ d2: { error: WHY } });
 		render(SearchModal, { onClose: () => {} });
 		await settle();
-		expect(document.body.textContent).toContain(`Not searched (couldn't load): Lab. ${WHY}`);
+		expect(document.body.textContent).toContain(`Not searched (couldn't load): "Lab". ${WHY}`);
 		cleanup();
 
 		localStorage.setItem('hops_search_scope', 'this');

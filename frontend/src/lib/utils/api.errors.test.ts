@@ -237,7 +237,7 @@ describe('every placement-carrying write says which layout version it is in', ()
     expect(JSON.parse(init.body as string)).toEqual({ ...req, format: READ_FORMAT });
   });
   it('a 409 page_out_of_date surfaces the server\'s reload message (and is not a revision conflict)', async () => {
-    const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
+    const detail = 'HOPS was upgraded since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'page_out_of_date', detail });
     const err = await saveDashboard('a', dash, 3).catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
@@ -247,7 +247,7 @@ describe('every placement-carrying write says which layout version it is in', ()
   });
   it('a 409 page_out_of_date without a detail still says to reload', async () => {
     respond(409, { error: 'page_out_of_date' });
-    await expect(saveDashboard('a', dash, 3)).rejects.toThrow(/HOPS was updated.*; reload the page/);
+    await expect(saveDashboard('a', dash, 3)).rejects.toThrow(/HOPS was upgraded.*; reload the page/);
   });
 });
 

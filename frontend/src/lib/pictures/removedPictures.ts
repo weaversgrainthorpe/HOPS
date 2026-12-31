@@ -1,6 +1,6 @@
 /**
  * Task 195: the pictures HOPS couldn't keep, and so removed (Settings › Database › Removed pictures).
- * When old data arrives (the first start after an update or a restore, or an import), HOPS tries once to
+ * When old data arrives (the first start after an upgrade or a restore, or an import), HOPS tries once to
  * copy each icon or background picture at a web address on another site into HOPS; those it couldn't copy
  * were removed, and so were pictures of the admin's own whose file was missing or couldn't be used. This module words the list and builds its downloads (a text file and a
  * CSV). Every time in a file is written as the downloaded log writes it (isoStamp): in the HOPS time zone,
@@ -16,11 +16,11 @@ import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '#lib/icons/iconManage.t
 /** The page, for links and words. */
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
-/** What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". */
+/** What brought a pass, as its heading begins: "When HOPS was upgraded", "When "x.json" was imported". */
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
 		case 'upgrade':
-			return 'When HOPS was updated';
+			return 'When HOPS was upgraded';
 		case 'restore':
 			return 'When a backup was restored';
 		case 'import':

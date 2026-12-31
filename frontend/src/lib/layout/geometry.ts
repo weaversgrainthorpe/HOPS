@@ -272,28 +272,12 @@ export const FOLDER_CHROME = {
  *    is 1856 px (the page's 32 px gutters), so 1856 / 48 = 38.67, floored;
  *  - MIN_HEIGHT_CHROME_CELLS: the rows an open folder's minimum keeps for its bar, the tab allowance,
  *    border, padding and the page bar (114 px): 3.1's two rows doubled. 114 px is exactly 3 reference
- *    cells, which would leave no slack; 4 rows (152 px at the reference) still show one row of items on a
- *    1280 px screen as 3.1's minimum did, and every converted 3.1 minimum box is exactly at the new one.
+ *    cells, which would leave no slack; 4 rows are 152 px at the reference. On a 1280 px screen (25.33 px cells,
+ *    101 px) a Rounded folder at its minimum still shows one row of items at their size (it draws no tab), as 3.1's
+ *    did; the looks with a tab draw them smaller there, and say so. Every converted 3.1 minimum box is exactly at the new one.
  * The folder minimum rules below are two copies (configdoc/layout.go) that both pass one shared file of
  * cases (decision 16).
  */
-/**
- * The smallest open folder on a tab, in whole cells: ONE item at its contents size plus, in height,
- * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar; in width, the
- * padding at the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there: Small 4×6,
- * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
- * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
- * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
- * Twin of configdoc.FolderMinCells (Go, backend/internal/configdoc/layout.go) for an empty folder.
- * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
- */
-export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
-  const span = sizeSpan(contentSize);
-  return {
-    w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
-    h: span + MIN_HEIGHT_CHROME_CELLS
-  };
-}
 /**
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
  * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
@@ -344,9 +328,13 @@ export function itemsMinCells(f: FolderItem, barCells: number = NESTED_BAR_MIN_C
 }
 
 /**
- * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
- * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
- * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCells (Go,
+ * The smallest open box of `folder` on a tab, in whole cells: the room its items need (itemsMinCells: one of its
+ * largest, and a folder inside it open with one row of its tiles, at every depth), plus in height
+ * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar, and in width the padding at
+ * the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there. An empty folder: Small 4×6, Small+ 5×7,
+ * Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too short for its items at
+ * their size: it is still drawn at its stored size, in view and edit mode alike (Task 38); what does not fit pages,
+ * and an item that can't be drawn at its size is drawn smaller and named. Twin of configdoc.FolderMinCells (Go,
  * backend/internal/configdoc/layout.go: the one rule the store and an older file's folder both use).
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
@@ -357,7 +345,7 @@ export function folderMinCells(folder: FolderItem): { w: number; h: number } {
 
 /**
  * The content box inside an open folder's box: shapeInset's size. With no shape it is Rounded's (the
- * bar, border and padding taken off), which is what the renderer draws until it draws shapes.
+ * bar, border and padding taken off), the look a folder with no stored look is drawn with (shapeOf).
  */
 export function openFolderContentBox(
   box: { widthPx: number; heightPx: number }, shape: unknown = 'rounded', tabPosition?: unknown
@@ -546,11 +534,6 @@ export interface FolderPaging {
   /** Items [start, end) of the folder's order are on this page. */
   start: number;
   end: number;
-  /**
-   * The box cannot show one item, or the page bar its items need (a box below its minimum, which the
-   * server refuses). The folder then says so visibly; it never clips silently.
-   */
-  tooSmall: boolean;
 }
 
 /**
@@ -568,12 +551,7 @@ export function folderPaging(
   const pageBar = n > fit.perPage;
   if (pageBar) fit = folderPage({ widthPx: content.widthPx, heightPx: content.heightPx - PAGE_BAR_PX }, contentSize, cellPx);
   const itemPx = span * nonNeg(cellPx);
-  // folderPage shows at least one item a row and one row; this is when even that one does not fit.
-  const eps = 0.5;
-  const tooSmall =
-    n > 0 &&
-    (nonNeg(content.widthPx) + eps < itemPx || nonNeg(content.heightPx) - (pageBar ? PAGE_BAR_PX : 0) + eps < itemPx);
-  return { span, itemPx, ...fit, ...pageOf(n, fit.perPage, page), pageBar, tooSmall };
+  return { span, itemPx, ...fit, ...pageOf(n, fit.perPage, page), pageBar };
 }
 
 /** The page shown of `n` items at `perPage` a page: the asked-for page clamped, and its item range. */

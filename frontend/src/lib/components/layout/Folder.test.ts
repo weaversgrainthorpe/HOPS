@@ -14,6 +14,7 @@ import { parseHex } from '#lib/utils/colorContrast.ts';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import { config, layoutDoc } from '#lib/stores/config.ts';
+import { isAuthenticated } from '#lib/stores/auth.ts';
 import { editMode } from '#lib/stores/editMode.ts';
 import {
   folderNavFor, folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
@@ -22,7 +23,8 @@ import {
   clearDragOpens, closeInPlace, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
 } from '#lib/stores/openInPlace.ts';
 import type { TreeDashboard, TreeTab } from '#lib/types/layout.ts';
-import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { abandon, apply, begin, end, park, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
+import { closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import { selectedNodes, clearSelection, toggleNode } from '#lib/stores/nodeSelection.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { editorDialog, editorMenu } from '#lib/editor/editorUi.ts';
@@ -31,6 +33,8 @@ import { resetHoverCard, HOVER_DELAY_MS } from '#lib/utils/hoverCard.ts';
 import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
 import { openFolderContentBox } from '#lib/layout/geometry.ts';
 import { boxNotes, notesHeightPx } from '#lib/layout/folderNotes.ts';
+import { NOTE_TEXT } from '#lib/layout/barNoteTexts.ts';
+import { failedBackgroundPictures } from '#lib/stores/backgroundErrors.ts';
 import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 
 let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px
@@ -103,7 +107,7 @@ beforeEach(() => {
   clearSelection();
   vi.stubGlobal('ResizeObserver', FakeRO);
 });
-afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
+afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); isAuthenticated.set(false); });
 
 describe('minimised: a tile of its size with its name and up to four icons', () => {
   const min = (children: any[], extra: any = {}) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
@@ -522,6 +526,36 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(inPlaceEl(container, 's')).toBeNull();
     expect(get(toast).at(-1)?.message).toMatch(/A folder you had open was changed elsewhere and has been closed/);
   });
+  it.each([
+    ['leaving edit mode with Discard', async () => { const left = end(); closeConfirmModal('alternate'); expect(await left).toBe(true); }],
+    ['leaving the page with Discard', async () => { expect(abandon()).toBe(true); }],
+    ['signed out while editing', async () => { expect(park()).toBe(true); }]
+  ])('a folder made in the edit and opened, then %s: it goes with the edit, and nothing is said to have been changed elsewhere', async (_, leave) => {
+    const { dash } = mk(tree());
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
+    begin('d1');
+    editMode.set(true);
+    apply('Add folder', (d) => {
+      const n = JSON.parse(JSON.stringify(d));
+      n.tabs[0].items[0].folder.items.push(sub('new', kids(1, 'n'), own));
+      return n;
+    });
+    const d = get(session)!.draft;
+    const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
+    await tick();
+    openInPlace('d1', 'f', 'new');
+    await tick();
+    expect(inPlaceEl(r.container, 'new')).not.toBeNull();
+    toast.clear();
+    await leave();
+    editMode.set(false);
+    r.unmount();
+    // View mode draws the saved dashboard, which never had the folder.
+    render(TabCanvas, { dashboard: dash, tab: dash.tabs[0] });
+    await tick();
+    expect(get(toast).map((t) => t.message)).toEqual([]);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+  });
   it('closing a folder closes the ones open inside it; minimising the box closes them all: reopened, they show closed', async () => {
     const { container } = await renderTab([
       folder('f', [kid('a'), sub('A', [sub('B', [sub('C', [kid('deep')], own)], own)], own)], own)
@@ -578,16 +612,17 @@ describe('folders open in place inside a box (view mode)', () => {
   });
   it('notes never cover an item or each other, and the box is never drawn bigger for them: an item drawn smaller, a sub-folder of Large items open', async () => {
     // A 6-cell-wide box (5 columns of content): its Large tile is drawn smaller, and so is the Large tile
-    // inside the sub-folder. One note names both, in a strip below the items, inside the saved box.
+    // inside the sub-folder. One note names both, in a strip below the items, inside the saved box (24 rows
+    // high: room for the strip below every item, else the note is in the title bar, A38-1).
     const items = [kid('L', { size: 'large', name: 'Plex' }), sub('s', [kid('in', { size: 'large' })], own), kid('m1'), kid('m2')];
-    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 9 } }), tile('below', 0, 9)]);
+    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 12 } }), tile('below', 0, 12)]);
     await openSub('s');
     const box = el(container, 'f');
-    expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 19 /');
+    expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 25 /');
     const strip = box.querySelector('.folder-body > .box-notes') as HTMLElement;
     expect(strip).not.toBeNull();
     const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
-    // s did not fit after Plex: it opened on page 2 (shown), where the Large tile inside it is drawn smaller.
+    // Plex and the Large tile inside s are both on the page, both drawn smaller.
     expect(shown).toHaveLength(1);
     expect(shown[0]).toMatch(/"(in|Plex)".* can't be shown at (?:its|their) full size/);
     expect(shown[0]).not.toMatch(/too small/i);
@@ -596,7 +631,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const page = box.querySelector('.folder-body > .page') as HTMLElement;
     expect(page.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The saved box holds the page's rows, its page bar AND the strip: item rects stay clear of the notes.
-    const content = openFolderContentBox({ widthPx: 6 * 30, heightPx: 18 * 30 });
+    const content = openFolderContentBox({ widthPx: 6 * 30, heightPx: 24 * 30 });
     const flow = page.querySelector('[data-container-id]') as HTMLElement;
     const track = Number(/repeat\(\d+, ([\d.]+)px\)/.exec(flow.style.gridTemplateColumns)![1]);
     const bottom = Math.max(...Array.from(flow.children).map((n) => {
@@ -680,7 +715,7 @@ describe('folders open in place inside a box (view mode)', () => {
     await openSub('s');
     await tick();
     const box = inPlaceEl(container, 's')!;
-    expect(box.classList.contains('cells')).toBe(true);
+    expect(box.style.getPropertyValue('--nest-cell')).toBe(`${400 / 12}px`);
     // Its own row, the full width of the box's 11 cells, below the Medium before it.
     expect(box.style.gridColumn).toBe('1 / span 11');
     // Two Mediums across its 10 inner cells, its rows capped by its maximum (and its parent's page):
@@ -728,6 +763,18 @@ describe('every box\'s controls are named for their box: no two controls share a
     await fireEvent.click(screen.getByRole('button', { name: 'Restore Lights' }));
     // Back to the saved default (open): focus lands on its own minimise, found by its hook, not its label.
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Minimise Lights');
+  });
+});
+
+describe('a folder with a blank name is announced as "Untitled", on the tab as inside a folder', () => {
+  it('open: its group, its title, its page arrows; minimised: its tile', async () => {
+    const { container, unmount } = await renderTab([folder('f', kids(30), { name: ' ' })]);
+    expect(el(container, 'f').getAttribute('aria-label')).toBe('Untitled folder');
+    expect(screen.getByRole('button', { name: 'Untitled: minimise' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Untitled pages' })).toBeInTheDocument();
+    unmount();
+    await renderTab([folder('f', kids(3), { name: ' ', folder: { open: false } })]);
+    expect(screen.getByRole('button', { name: 'Untitled, folder with 3 tiles' })).toBeInTheDocument();
   });
 });
 
@@ -1088,6 +1135,39 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(within(pop).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     await fireEvent.click(mark);
     expect(document.querySelector('[data-reveal-note]')).toBeNull();
+  });
+  it('a folder open in place: a warning in its bar is a button that shows its words over the page, as the outer folder\'s are (its parent cuts nothing off)', async () => {
+    allowOddConfigThisTest('a folder colour that can\'t be read: the warning says so');
+    failedBackgroundPictures.set(['preset:dark-gradient.jpg']);
+    try {
+      const { container } = await renderEditing([folder('f', [
+        sub('s', kids(2, 'x'), { color: 'blob', folder: { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } } }), kid('a')
+      ])]);
+      openInPlace('d1', 'f', 's');
+      await tick();
+      const bar = inPlaceEl(container, 's')!.querySelector('.inplace-header') as HTMLElement;
+      for (const [sel, words, danger] of [
+        ['[data-bg-failed]', "Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…", true],
+        ['[data-colour-unreadable]', NOTE_TEXT.unreadableColour, false]
+      ] as const) {
+        const mark = bar.querySelector(sel) as HTMLElement;
+        expect(mark.getAttribute('role'), sel).toBe('button');
+        expect(mark.getAttribute('aria-label')).toBe(words);
+        expect(mark.getAttribute('title'), 'one pop-up, not the browser\'s as well').toBeNull();
+        await fireEvent.click(mark);
+        const pop = document.querySelector('[data-reveal-note]') as HTMLElement;
+        expect(pop.textContent).toBe(words);
+        expect(pop.parentElement, 'on the page itself, outside every folder').toBe(document.body);
+        expect(pop.classList.contains('danger')).toBe(danger);
+        expect(get(selectedNodes).size, 'the press never also ticks the folder').toBe(0);
+        await fireEvent.click(mark);
+        expect(document.querySelector('[data-reveal-note]')).toBeNull();
+      }
+      // No second way: nothing in the bar holds words its parent could cut.
+      expect(bar.querySelector('.note-tip')).toBeNull();
+    } finally {
+      failedBackgroundPictures.set([]);
+    }
   });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
     openInPlace('d1', 'f', 's');
@@ -1654,20 +1734,14 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('.folder-body')!.classList.contains('spills')).toBe(false);
   });
   it('an existing box too short for a Large tile (edit mode, the saved box): drawn smaller inside it, and the note says so', async () => {
-    // 24 x 8 cells: 6 content rows, less its notes' strip below the items (edit mode draws the saved box,
-    // so the strip comes off its page): the Large tile is drawn 5 x 5, inside, clear of the note, which
-    // names it and offers the fix.
+    // 24 x 8 cells: 6 content rows (~30 px cells). A strip for its note would take a row from the tile, so the
+    // tile is drawn 6 x 6, inside, and the note, which names it and offers the fix, is in the title bar (A38-1).
     const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
     const c = cellsOf(container, 'L');
-    expect(c.x).toBe(0);
-    expect(c.w).toBe(c.h);
-    // Inside the page left once the strip (its words, as estimated) comes off the 6 content rows (~30 px cells).
-    const texts = Array.from(el(container, 'f').querySelectorAll('.box-notes > [role="status"]')).map((n) => n.textContent!.trim());
-    expect(texts).toHaveLength(1);
-    const strip = notesHeightPx(boxNotes({ editing: true, scaled: [{ name: 'Plex' } as any], belowMin: { w: 10, h: 12 } }), 702);
-    expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
-    expect(c.h).toBeGreaterThanOrEqual(3);
-    const note = bigNote(container, 'f')!;
+    expect({ x: c.x, w: c.w, h: c.h }).toEqual({ x: 0, w: 6, h: 6 });
+    expect((c.y + c.h) * 30).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
+    expect(el(container, 'f').querySelector('.box-notes')).toBeNull();
+    const note = el(container, 'f').querySelector('[data-folder-notes-in-bar]') as HTMLElement;
     expect(note.textContent).toMatch(/"Plex" can't be shown at its full size\./);
     expect(within(note).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
@@ -1675,10 +1749,25 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
   });
   it('a Large tile in a 6-cell-wide own box (view mode): drawn the box\'s width, and the note is visible', async () => {
+    isAuthenticated.set(true);
     const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
     expect(bigNote(container, 'f')!.textContent).toMatch(/"L" can't be shown at its full size — make this folder bigger in edit mode\./);
+    // Signed out (a visitor can't edit): only what is shown smaller, with the same tiles and the same room (A38-3).
+    const strip = () => (el(container, 'f').querySelector('.box-notes') as HTMLElement).getAttribute('style');
+    const was = strip();
+    isAuthenticated.set(false);
+    await tick();
+    expect(bigNote(container, 'f')!.textContent!.trim()).toBe(`"L" can't be shown at its full size.`);
+    expect(cellsOf(container, 'L')).toEqual(c);
+    expect(strip()).toBe(was);
+  });
+  it('signed out, the title bar\'s mark says only what is shown smaller (A38-3)', async () => {
+    const { container } = await renderTab([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    const mark = el(container, 'f').querySelector('[data-folder-notes-mark]') as HTMLElement;
+    expect(mark.getAttribute('aria-label')).toMatch(/"Plex" can't be shown at its full size\./);
+    expect(mark.getAttribute('aria-label')).not.toMatch(/edit mode/);
   });
 });
 

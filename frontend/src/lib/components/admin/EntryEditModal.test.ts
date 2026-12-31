@@ -530,6 +530,25 @@ describe('EntryEditModal fix round 1', () => {
     expect(dup.disabled).toBe(true);
   });
 
+  it('Move or copy to… waits while the dialog has unsaved changes, and says why, as Duplicate does (A24-2)', async () => {
+    const onMoveCopy = vi.fn();
+    render(EntryEditModal, { entry, onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy });
+    await tick();
+    const move = screen.getByRole('button', { name: /Move or copy to/ }) as HTMLButtonElement;
+    expect(move.disabled).toBe(false);
+    expect(screen.queryByText('Save your changes before moving or copying.')).toBeNull();
+    await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Changed' } });
+    move.click(); // as a person's click: a held button ignores it
+    expect(onMoveCopy).not.toHaveBeenCalled(); // it would close this dialog and lose the new name
+    expect(move.disabled).toBe(true);
+    expect(screen.getByText('Save your changes before moving or copying.').id).toBe(move.getAttribute('aria-describedby'));
+    // Changed back: nothing unsaved, so it can move or copy again.
+    await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Plain' } });
+    expect(screen.queryByText('Save your changes before moving or copying.')).toBeNull();
+    await fireEvent.click(move);
+    expect(onMoveCopy).toHaveBeenCalledTimes(1);
+  });
+
   it("a changed address or open mode is an unsaved change too (the link part, phase 3.2b step 7)", async () => {
     render(EntryEditModal, { entry, onSave: vi.fn(), onCancel: vi.fn(), onDuplicate: vi.fn() });
     await tick();

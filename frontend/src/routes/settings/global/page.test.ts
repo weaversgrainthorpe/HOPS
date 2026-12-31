@@ -38,13 +38,14 @@ import * as api from '#lib/utils/api.ts';
 import { resetGlobalSetting, saveGlobalSetting, settingsReturn } from '#lib/stores/config.ts';
 import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
-import { globalNav, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
+import { globalNav, jumpToGroup, resetGlobalNavForTests } from '#lib/settings/globalNav.ts';
 import { globalAnimations } from '#lib/settings/globalAnimations.ts';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
 import { waitForRestart, waitForAddress, forgetPortAtLoad } from '#lib/settings/restartHops.ts';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '#lib/stores/editSession.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
 import { loadZoneMap } from '#lib/settings/zoneMap.ts';
 import { forgetServerClock, noteServerClock } from '#lib/utils/dateTime.ts';
 // The map's own projection (a plain node build script), so a click lands where the map draws a place.
@@ -94,9 +95,37 @@ describe('/settings/global: a setting changed in another tab (AU7)', () => {
 		expect(line.textContent).toContain('These settings were changed in another tab. Reload to see them.');
 		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
 		expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('info');
-		await fireEvent.click(screen.getByRole('button', { name: 'Reload settings' }));
+		// Reload asks first, with the question leaving the page asks (Task 9.32, A32-3): Stay keeps what is typed.
+		const reload = screen.getByRole('button', { name: 'Reload settings' });
+		await fireEvent.click(reload);
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options).toMatchObject({ title: 'Unsaved changes', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
+		closeConfirmModal(false);
+		await new Promise((r) => setTimeout(r, 0));
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+		await fireEvent.click(reload);
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal('alternate'); // Discard
 		await waitFor(() => expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('debug'));
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('8080');
+		expect(save).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('settings-changed-elsewhere')).toBeNull();
+	});
+
+	it("Reload settings: Save saves what is typed first; one HOPS refuses stays, with why, and nothing is reloaded", async () => {
+		render(Page);
+		await fireEvent.input(await screen.findByLabelText(/Port/), { target: { value: '9090' } });
+		listSettings.mockResolvedValue({ settings: [{ ...LOG, value: 'debug' }, PORT] });
+		settingsReturn.update((n) => n + 1);
+		await screen.findByTestId('settings-changed-elsewhere');
+		save.mockRejectedValueOnce(new Error('Port 9090 is in use'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reload settings' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		const reads = listSettings.mock.calls.length;
+		closeConfirmModal(true);
+		expect(await screen.findByText(/Port 9090 is in use/)).toBeTruthy();
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+		expect(listSettings).toHaveBeenCalledTimes(reads);
 	});
 
 	it('with an unsaved edit and nothing changed elsewhere, nothing is said', async () => {
@@ -392,7 +421,7 @@ describe('/settings/global: keep the tabs at the top', () => {
 	});
 });
 
-// The settings in logical groups (one table), each a section the sidebar / chips jump to.
+// The settings in logical groups (one table), each a section the sidebar jumps to.
 describe('/settings/global groups', () => {
 	const ANIM = { key: 'display.animations', value: 'off', default: 'on', type: 'enum', enum: ['on', 'off', 'always'], description: 'Animations.', restartRequired: false };
 	const IDLE = { key: 'editmode.idle_timeout_minutes', value: '15', default: '15', type: 'duration_minutes', min: 0, max: 1440, description: 'Idle.', restartRequired: false };
@@ -442,28 +471,10 @@ describe('/settings/global groups', () => {
 		expect(get(globalNav).groups).toEqual([]);
 	});
 
-	it('has a chip row of the groups (shown on phones); a chip moves to its group', async () => {
-		listSettings.mockResolvedValue({ settings: [PORT, ANIM] });
-		render(Page);
-		const chips = await screen.findByRole('navigation', { name: 'Setting groups' });
-		const links = Array.from(chips.querySelectorAll('a'));
-		expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-			['Server', '/settings/global#server'],
-			['Look & motion', '/settings/global#look-motion']
-		]);
-		expect(links[0].getAttribute('aria-current')).toBe('location');
-		await fireEvent.click(links[1]);
-		expect(get(globalNav).active).toBe('look-motion');
-		await waitFor(() => expect(links[1].getAttribute('aria-current')).toBe('location'));
-		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Look & motion', level: 3 }));
-		expect(goto).toHaveBeenCalledWith('#look-motion', { shallow: true, replace: true });
-	});
-
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {
 		listSettings.mockRejectedValueOnce(new Error('down'));
 		render(Page);
 		await screen.findByText(/Couldn't load the settings: down\./);
-		expect(screen.queryByRole('navigation', { name: 'Setting groups' })).toBeNull();
 		expect(get(globalNav).groups).toEqual([]);
 	});
 });
@@ -757,6 +768,58 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(await screen.findByTestId('restart-banner-empty')).toBeTruthy();
 	});
 
+	it('what is typed and not saved stays through a restart (Task 9.32, A32-3)', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: true });
+		render(Page);
+		await fireEvent.change(await screen.findByLabelText(/How much HOPS writes to its log/), { target: { value: 'debug' } });
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', inUse: '300' }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS restarted. Everything you saved is now in use.'));
+		expect(await screen.findByTestId('restart-banner-empty')).toBeTruthy();
+		expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('debug');
+		expect(get(pageUnsaved)).toBe(true);
+	});
+
+	it('a setting changed in another tab before the restart is said, with Reload settings, while something typed here stays (R32-3)', async () => {
+		const idle = { ...IDLE_HTTP, value: '300', pendingRestart: true };
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, idle] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: true });
+		render(Page);
+		await fireEvent.input(await screen.findByLabelText(/Port/), { target: { value: '9090' } });
+		listSettings.mockResolvedValue({ settings: [{ ...LOG, value: 'debug' }, { ...PORT, inUse: '8080' }, { ...idle, inUse: '300', pendingRestart: false }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS restarted. Everything you saved is now in use.'));
+		expect((await screen.findByTestId('settings-changed-elsewhere')).textContent).toContain('These settings were changed in another tab. Reload to see them.');
+		expect(screen.getByRole('button', { name: 'Reload settings' })).toBeTruthy();
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+	});
+
+	it("settings that can't be read after the restart: said as that, never as still not in use; Retry then says how it went (Task 9.32, A32-6)", async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: true });
+		render(Page);
+		await screen.findByLabelText(/Port/);
+		listSettings.mockRejectedValueOnce(new HopsUnreachableError());
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe("HOPS restarted, but this page couldn't read its settings (HOPS couldn't be reached), so it can't say whether what you saved is in use. Click Retry below."));
+		expect(screen.getByText(/Couldn't load the latest settings: HOPS couldn't be reached/)).toBeTruthy();
+		expect(document.querySelector('.groups.stale-data')).toBeTruthy();
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', inUse: '300' }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS restarted. Everything you saved is now in use.'));
+		expect(screen.queryByText(/Couldn't load the latest settings/)).toBeNull();
+	});
+
 	it('while the new start says HOPS is updating, Restart HOPS says so and for how long (R3.6b follow-up)', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
@@ -931,9 +994,8 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: /Hide the 1 advanced settings/ }));
 		expect(screen.queryByLabelText(/Keep an idle connection open for/)).toBeNull();
-		// The chip (or the sidebar) link to Advanced opens it.
-		const chip = screen.getByRole('navigation', { name: 'Setting groups' }).querySelector('a[data-group="advanced"]') as HTMLElement;
-		await fireEvent.click(chip);
+		// The sidebar's link to Advanced opens it.
+		jumpToGroup('advanced');
 		await waitFor(() => expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy());
 	});
 

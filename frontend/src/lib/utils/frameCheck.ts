@@ -72,7 +72,7 @@ export function insideRefusedText(n: number, reasons = false): string {
   if (reasons) {
     return `${they} set to open Inside HOPS, but ${n === 1 ? 'its window stays blank (the reason is under it)' : 'their windows stay blank (the reason is under each)'}. Click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
   }
-  const its = n === 1 ? 'its site doesn’t' : 'their sites don’t';
+  const its = n === 1 ? "its site doesn't" : "their sites don't";
   const window = n === 1 ? 'its window stays' : 'their windows stay';
   return `${they} set to open Inside HOPS, but ${its} let other pages show ${n === 1 ? 'it' : 'them'}, so ${window} blank. Click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
 }

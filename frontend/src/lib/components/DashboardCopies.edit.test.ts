@@ -18,6 +18,7 @@ import { copySelection, pasteInto } from '#lib/stores/nodeClipboard.ts';
 import { copyPlace, newItemWords } from '#lib/editor/showCopies.ts';
 import { addHandedTile } from '#lib/utils/editPresence.ts';
 import { duplicateTabs } from '#lib/editor/tabActions.ts';
+import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 
 // Task 31: after Duplicate or Paste, the new copy is shown: focused, marked briefly; a copy in a
@@ -204,7 +205,7 @@ describe('a new tile or folder is shown where it lands, as a copy is (owner, 202
     expect(addNode({ ...blankTile(), name: 'No address', link: { url: 'not an address', statusCheck: false } }, { tabId: 't1' })).toBeNull();
     r.stop();
     expect(r.asked).toEqual([]);
-    expect(get(toast).some((t) => t.type === 'error' && /URL can't be used/.test(t.message))).toBe(true);
+    expect(get(toast).some((t) => t.type === 'error' && t.message === linkUrlProblem('not an address'))).toBe(true);
     expect(container.querySelector('[data-copy-hit]')).toBeNull();
   });
 

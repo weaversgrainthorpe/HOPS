@@ -6,6 +6,7 @@ import { listSettings, getDashboardSettings } from '#lib/utils/api.ts';
 import { currentRoute } from './config';
 import { errorReasonShort } from '#lib/utils/errors.ts';
 import { formatMinutes } from '#lib/utils/dateTime.ts';
+import { modalDialogOpen } from '#lib/utils/dialogKeys.ts';
 
 // Edit-mode idle timeout.
 //
@@ -20,6 +21,8 @@ import { formatMinutes } from '#lib/utils/dateTime.ts';
 // activity, edit mode flips off and a non-intrusive toast explains why.
 // With UNSAVED changes it never discards on its own: it asks Save / Discard /
 // Keep editing and waits (Tenet 5); Keep editing re-arms the timer.
+// While a dialog is open edit mode never times out: what is typed in it isn't
+// in the draft yet, and leaving edit mode would close the dialog and lose it.
 //
 // The timeout window comes from the editmode.idle_timeout_minutes admin
 // setting (default 15 min). A value of 0 disables the idle timer entirely.
@@ -56,9 +59,14 @@ async function onIdle(): Promise<void> {
   // Only fire if we're still in edit mode (race: the user may have
   // turned it off manually between arming and firing).
   if (!get(editMode) || prompting) return;
+  if (modalDialogOpen()) {
+    armIdleTimer();
+    return;
+  }
   if (!get(dirty)) {
     await disableEditMode();
-    toast.info('Edit mode timed out. Click the pencil in the top bar to edit again.');
+    // Stays until closed: nobody was at the page when it timed out.
+    toast.info('Edit mode timed out. Click the pencil in the top bar to edit again.', 0);
     return;
   }
   prompting = true;

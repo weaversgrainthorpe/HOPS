@@ -100,7 +100,7 @@ describe('tile dialog: On / Off', () => {
     await show({ kind: 'tile', id: 'a' });
     const before = draft();
     await fireEvent.click(radio('On'));
-    expect(await screen.findByText('Not checked: status checks are Off for dashboard Home')).toBeInTheDocument();
+    expect(await screen.findByText('Not checked: status checks are Off for dashboard "Home"')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect((nodeIn(draft(), 'a') as TileItem).link?.statusCheck).toBe(true);
     expect(mutations()).toHaveLength(0);
@@ -114,7 +114,7 @@ describe('tile dialog: On / Off', () => {
     withF1({ folder: { stopsStatusChecks: true } }, { link: { url: 'http://x.test', statusCheck: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(radio('On').checked).toBe(true);
-    expect(await screen.findByText('Not checked: status checks are Off for folder F1')).toBeInTheDocument();
+    expect(await screen.findByText('Not checked: status checks are Off for folder "F1"')).toBeInTheDocument();
     editorDialog.set(null);
     await tick();
     resetStatusBaseCache();
@@ -166,7 +166,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     expect(screen.getByRole('group', { name: 'Status checks for tiles in this folder' })).toBeInTheDocument();
     expect(radio('On').checked).toBe(true);
     expect(screen.getByText('Checking…')).toBeInTheDocument();
-    expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
+    expect(await screen.findByText('Status checks are Off for dashboard "Home", so this setting has no effect')).toBeInTheDocument();
   });
 
   it('Off saves stopsStatusChecks: true with its hint (one undo step); On removes the key', async () => {
@@ -211,7 +211,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     await screen.findByRole('alert');
     base = { override: false, global: true };
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText(/Off for dashboard Home/)).toBeInTheDocument();
+    expect(await screen.findByText(/Off for dashboard "Home"/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(settingsCalls()).toHaveLength(2);
   });
@@ -241,7 +241,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     const onSave = vi.fn();
     render(TabEditModal, { tabName: 'Main', statusContext: ctx, onSave, onCancel: vi.fn() });
     expect(radio('On').checked).toBe(true);
-    expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
+    expect(await screen.findByText('Status checks are Off for dashboard "Home", so this setting has no effect')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][6]).toBeUndefined();
   });

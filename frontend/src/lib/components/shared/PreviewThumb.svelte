@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE bigger picture for a thumbnail (Settings › Icons; Settings › Backgrounds next, with a
+   * THE bigger picture for a thumbnail (Settings › Icons; Settings › Backgrounds, with a
    * picture): the thumbnail is a button; hovering or focusing it shows a larger preview, about
    * 160 px, with the name and the source, in a popover beside it. A tap or Enter toggles it and
    * Escape closes it. The popover is an overlay (position: fixed, placed inside the window), so it
@@ -210,7 +210,7 @@
   }
 
   .preview-thumb:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
   }
 

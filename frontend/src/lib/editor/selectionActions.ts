@@ -7,6 +7,7 @@ import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem }
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '#lib/stores/editSession.ts';
 import { findLayoutDashboard, layoutDoc } from '#lib/stores/config.ts';
 import { errorReasonShort } from '#lib/utils/errors.ts';
+import { sayFailed } from './sayFailed';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '#lib/stores/nodeSelection.ts';
@@ -25,7 +26,7 @@ import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '#lib
 import { canvasStacked, openDialog } from './editorUi';
 import { fitReason, fitToContents } from './resize';
 import { ITEM_SIZES, SIZE_LABELS, boxOf, isPlaced, isRenderable } from '#lib/layout/geometry.ts';
-import { isCheckableTile, tileSetting } from './statusChecks';
+import { gatePlace, isCheckableTile, tileSetting } from './statusChecks';
 import { itemSizingOf } from '#lib/layout/inPlace.ts';
 import { freshStatusBaseFor, settledStatusBase } from '#lib/stores/statusCheckBase.ts';
 import { findBlocked } from './blockedStatusChecks';
@@ -76,7 +77,7 @@ export function describeDelete(d: TreeDashboard, ids: string[], tickedInside = 0
   else if (tiles === 0 || folders.length === 0) title = `Delete these ${what}?`;
   else title = `Delete ${what}?`;
 
-  const names = nodes.slice(0, NAMES_SHOWN).map((n) => named(n.name));
+  const names = nodes.slice(0, NAMES_SHOWN).map((n) => `"${named(n.name)}"`);
   const more = nodes.length - names.length;
   const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${formatCount(more)} more` : '') + '.'];
   if (folders.length > 0) {
@@ -261,7 +262,8 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   try {
     r = sizeAll(d, targets, size);
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'That size could not be set.');
+    if (!(e instanceof TreeOpError)) throw e; // said by whoever ran it (sayActionFailed)
+    toast.error(e.message);
     return false;
   }
   const oneSize = r.skippedOneSize > 0
@@ -270,9 +272,13 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   if (r.sized === 0) {
     const f = r.skippedFolders;
     const why = r.noTiles
-      ? `Only tiles have a size, and ${f === 1 ? 'the selection has a folder with no tiles in it' : `the selection has ${countWords(f, 'folder')} with no tiles in them`}`
+      ? `Size sets the size of tiles, and the selection has ${f === 1 ? 'a folder with no tiles in it' : `${countWords(f, 'folder')} with no tiles in them`}`
       : oneSize;
-    toast.error(`${why}: nothing was changed.`);
+    // With several ticked, a right-click gives the menu for all of them, which has no Edit….
+    const how = r.noTiles
+      ? ` To change a folder's own size, ${ids.length > 1 ? 'untick the others, ' : ''}right-click it, choose Edit… and change Size when minimised.`
+      : '';
+    toast.error(`${why}: nothing was changed.${how}`);
     return false;
   }
   if (!apply('Set size', () => r.dashboard)) return false;
@@ -358,7 +364,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   const base = on ? await settledStatusBase(d.id, globalWaitMs) : undefined;
   const globalOff = base !== undefined && base !== 'timeout' && base.state === 'ok' && !base.base.global;
   if (globalOff) {
-    parts.push(`Status checks are off for the whole of HOPS (Settings), ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
+    parts.push(`Status checks are off for the whole of HOPS ${gatePlace('global', undefined)}, ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
   } else if (base === 'timeout') {
     parts.push("Couldn't tell whether status checks are on for the whole of HOPS (no answer from the server)");
   } else if (base?.state === 'error') {
@@ -399,7 +405,8 @@ export function selectAllIn(ref: ContainerRef): number {
   try {
     r = resolveContainer(d, ref);
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'That folder or tab no longer exists.');
+    if (!(e instanceof TreeOpError)) throw e; // said by whoever ran it (sayActionFailed)
+    toast.error(e.message);
     return 0;
   }
   const isFolder = r.kind === 'folder';
@@ -604,10 +611,6 @@ async function transferNow(
   const verb = mode === 'move' ? 'move' : 'copy';
   if (get(dirty)) {
     toast.error(SAVE_FIRST_REASON);
-    return false;
-  }
-  if (targetId === s.dashboardId) {
-    toast.error(`That is this dashboard: choose a tab or folder on another one to ${verb} to.`);
     return false;
   }
   const d = s.draft;
@@ -1009,6 +1012,11 @@ export function actionTitle(a: SelectionAction): string | undefined {
   return a.disabledReason ?? a.hint;
 }
 
+/** An action or menu item broke: said by its on-screen name (sayFailed). */
+export function sayActionFailed(label: string, err: unknown): void {
+  sayFailed(`Couldn't do "${label.replace(/…$/, '')}"`, err);
+}
+
 /**
  * Run action `a` (or its `choice`), from the bar or the menu alike. One that is off says why (never a
  * silent no-op); while the editor is busy one that changes the draft is refused at once with that
@@ -1020,14 +1028,12 @@ export async function runSelectionAction(a: SelectionAction, choice?: SelectionC
     return false;
   }
   if (a.changes && refusedWhileBusy()) return false;
-  const label = choice ? `${a.label}: ${choice.label}` : a.label;
+  const label = choice ? `${a.label.replace(/…$/, '')}: ${choice.label}` : a.label;
   try {
     await (choice ? choice.run() : a.run?.());
     return true;
   } catch (err) {
-    // Never fail silently.
-    console.error(`Couldn't run ${label}`, err);
-    toast.error(`Couldn't ${label.replace(/…$/, '').replace(/^./, (c) => c.toLowerCase())}: ${err instanceof Error ? err.message : String(err)}`);
+    sayActionFailed(label, err);
     return false;
   }
 }

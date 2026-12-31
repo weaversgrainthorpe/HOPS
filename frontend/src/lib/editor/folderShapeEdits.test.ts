@@ -1,10 +1,10 @@
 // A shape change in the folder dialog grows a box below the (tab-aware) minimum,
-// pushing neighbours, in the Save's one undo step — or refuses visibly. New and
+// pushing neighbours, in the Save's one undo step. New and
 // merged folders start Flat.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { boxOf } from '#lib/layout/geometry.ts';
+import { boxOf, FOLDER_SHAPES, TAB_POSITIONS } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
-import { addNode, blankFolder, editFolder, shapeProblem, currentDraft, documentIds } from './editorActions';
+import { addNode, blankFolder, editFolder, documentIds } from './editorActions';
 import { mergeIntoNewFolder } from './treeOps';
 import { session, undo } from '#lib/stores/editSession.ts';
 import { toast } from '#lib/stores/toast.ts';
@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
 });
 
-describe('a shape change grows the box to the minimum, or refuses visibly', () => {
+describe('a shape change grows the box to the minimum', () => {
   it('grows the box to the new minimum and pushes the neighbour, in ONE undo step', () => {
     setLayout([tight()]);
     startSession();
@@ -62,23 +62,17 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     expect(get(session)!.undo).toHaveLength(1);
   });
 
-  it('shapeProblem: the dialog\'s trial run of the same op — null when it can be saved, the reason when not', () => {
+  it('every look, tab position and contents size the dialog offers is saved: none is ever refused', () => {
     setLayout([tight(true)]);
     startSession();
-    expect(shapeProblem(currentDraft()!, 'g', 'folder-open')).toBeNull();
-    expect(shapeProblem(currentDraft()!, 'g', 'folder-tab')).toMatch(/look/i);
-  });
-
-  it('an unknown shape or tab position is refused visibly, never saved (the server would refuse it)', () => {
-    setLayout([tight()]);
-    startSession();
     const err = vi.spyOn(toast, 'error');
-    expect(editFolder('g', { folder: { shape: 'folder-tab' } } as unknown as Partial<FolderItem>)).toBe(false);
-    expect(err).toHaveBeenLastCalledWith(expect.stringMatching(/look/i));
-    expect(editFolder('g', { folder: { tabPosition: 'middle' } } as unknown as Partial<FolderItem>)).toBe(false);
-    expect(err).toHaveBeenLastCalledWith(expect.stringMatching(/tab position/i));
-    expect((nodeIn(draft(), 'g') as FolderItem).folder.shape).toBe('rounded');
-    expect(shapeProblem(currentDraft()!, 'g', 'folder-tab')).toMatch(/look/i);
+    for (const shape of FOLDER_SHAPES)
+      for (const tabPosition of TAB_POSITIONS)
+        for (const contentSize of ['small', 'medium', 'large'] as const) {
+          expect(editFolder('g', { folder: { shape, tabPosition, contentSize } }), `${shape} ${tabPosition} ${contentSize}`).toBe(true);
+          expect((nodeIn(draft(), 'g') as FolderItem).folder).toMatchObject({ shape, tabPosition, contentSize });
+        }
+    expect(err).not.toHaveBeenCalled();
   });
 });
 

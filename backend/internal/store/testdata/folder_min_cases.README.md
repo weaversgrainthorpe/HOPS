@@ -5,7 +5,7 @@ THE open-folder minimum table, in the wire form: each folder is the generated
 `items`, ...). Shared by the model's Go copy (`store/layout_rules_test.go`,
 `FolderMinCells`; `minOpen` through an empty folder of that contents size) and the
 browser's (`frontend/src/lib/layout/folderMin.test.ts` and `finerGrid.test.ts`,
-`minOpenFolderCells` / `folderMinCells`). Both implementations must pass every
+`folderMinCells`). Both implementations must pass every
 case (decision 16).
 
 - `minOpen`: the smallest open box, in tab cells `{w, h}`, for one contents size:

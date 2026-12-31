@@ -195,6 +195,22 @@ describe('MoveCopyDialog tree picker', () => {
     expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
   });
 
+  it('a chosen destination hidden by closing the row it is in: Move and Copy are off and the dialog says why', async () => {
+    const note = 'The destination you chose is inside a row you closed. Open that row, or choose another destination.';
+    render(MoveCopyDialog, { ids: ['a'], onClose });
+    await expand(/^Main/);
+    await fireEvent.click(item(/^F1/));
+    expect(screen.queryByText(note)).toBeNull();
+    await fireEvent.keyDown(item(/^Main/), { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
+    expect(screen.getByText(note)).toHaveAttribute('role', 'status');
+    // Open again: the choice is still there.
+    await expand(/^Main/);
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeEnabled();
+  });
+
   it('dashboard rows are never selectable (aria-disabled)', () => {
     render(MoveCopyDialog, { ids: ['a'], onClose });
     expect(item(/^Home/)).toHaveAttribute('aria-disabled', 'true');
@@ -249,8 +265,8 @@ describe('MoveCopyDialog tree picker', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const t = get(toast).find((x) => x.action?.label === 'Undo');
-    expect(t?.message).toBe('Moved the tile to Other \u203a OT and saved both dashboards.');
-    expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: 'Other \u203a OT' });
+    expect(t?.message).toBe('Moved the tile to "Other \u203a OT" and saved both dashboards.');
+    expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: '"Other \u203a OT"' });
   });
 });
 
@@ -325,13 +341,13 @@ describe('Move or copy: the same after-state on this dashboard as to another, an
       await expand(/^Other/);
       expect(item(/^OT/).textContent).toContain('Being edited');
       await fireEvent.click(item(/^OT/));
-      expect(screen.getByText(/^Not moved or copied: "Other" has unsaved changes in this browser/)).toBeInTheDocument();
+      expect(screen.getByText(/^Not moved or copied: "Other" is being edited in another tab or window of this browser/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
       expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
       // And called directly, it is refused before sending, saying why.
       const err = vi.spyOn(toast, 'error');
       expect(await transferSelection(['a'], 'move', 'o', { tabId: 'ot' })).toBe(false);
-      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" has unsaved changes in this browser/);
+      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" is being edited in another tab or window of this browser/);
       expect(api.transferNodes).not.toHaveBeenCalled();
     } finally {
       setOtherTabsEditing(null);

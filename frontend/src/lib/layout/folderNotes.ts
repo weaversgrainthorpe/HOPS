@@ -61,10 +61,12 @@ export function scaledNames(scaled: TreeItem[]): string | null {
  * box stored below its minimum, or one drawn at its saved size on a screen narrower than the one its
  * minimum is counted at (view and edit mode alike, Task 38), or a page's one fitted item (pagedFolder
  * fitPx). Never silent, but never a "too small" message either (R5: it says what is drawn and the fix);
- * `hidden`: items not drawn at all; `belowMin`: edit mode, the stored box is below its minimum.
+ * `hidden`: items not drawn at all; `belowMin`: edit mode, the stored box is below its minimum; `signedOut`: the
+ * reader of view mode can't edit, so the note says only what is shown smaller or not shown (A38-3).
  */
 export function boxNotes(o: {
   editing: boolean;
+  signedOut?: boolean;
   scaled: TreeItem[];
   /** Items it can't draw at all (a box stored below one item, or with no room for its page bar). */
   hidden?: TreeItem[];
@@ -82,7 +84,7 @@ export function boxNotes(o: {
     const what = parts.join(', and ');
     // View mode: what, then how to fix it. Edit mode: what, then the fix itself (its button says it: "Make this
     // folder big enough"), so the note is no longer than the sized one it replaces.
-    if (!o.editing) out.push({ kind: 'too-big', text: `${what} — ${NOTE_TEXT.fixInEditMode}.` });
+    if (!o.editing) out.push({ kind: 'too-big', text: o.signedOut ? `${what}.` : `${what} — ${NOTE_TEXT.fixInEditMode}.` });
     else if (o.belowMin) out.push({ kind: 'too-big', text: `${what}.`, fix: 'make-big-enough' });
     else out.push({ kind: 'too-big', text: `${what} ${NOTE_TEXT.narrowScreen}.` });
   } else if (o.belowMin && o.editing) {

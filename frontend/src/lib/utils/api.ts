@@ -260,10 +260,20 @@ export function outcomeUnknown(e: unknown): boolean {
 }
 
 /**
- * The page is out of date: HOPS was updated since it was loaded. The fallback for a 409 page_out_of_date whose body
+ * The first sentence of every message about an outcomeUnknown failure; the caller then says what HOPS couldn't tell.
+ * No answer, and an error from between this browser and HOPS (a proxy's), are said apart; never the error's number.
+ */
+export function noClearAnswer(e: unknown): string {
+  return httpStatusOf(e) === undefined
+    ? 'No clear answer came back from HOPS.'
+    : 'An error came from between this browser and HOPS, not from HOPS itself.';
+}
+
+/**
+ * The page is out of date: HOPS was upgraded since it was loaded. The fallback for a 409 page_out_of_date whose body
  * has no detail, and the refusal of a write into an answer not in this build's wire form (config.ts layoutFormProblem).
  */
-export const PAGE_OUT_OF_DATE = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
+export const PAGE_OUT_OF_DATE = 'HOPS was upgraded since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
@@ -380,7 +390,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(EDIT_LEASE_HEADER in headers) && !/\/edit-lease$/.test(endpoint) && !lease.takenOver) editLeaseRefused?.(lease);
         throw lease;
       }
-      // A save in another form than this HOPS reads (the page was loaded before HOPS was updated, so its
+      // A save in another form than this HOPS reads (the page was loaded before HOPS was upgraded, so its
       // format number differs or is missing) is refused; never a revision conflict, and always says to reload.
       if (response.status === 409 && parsedBody?.error === 'page_out_of_date') {
         throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : PAGE_OUT_OF_DATE);
@@ -1054,7 +1064,7 @@ export async function saveDashboard(
     // The edit session's own save carries its lease token (the server refuses anyone else's).
     headers: leaseHeaders(opts.leaseToken),
     // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
-    // was updated can never store an old form.
+    // was upgraded can never store an old form.
     body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision, ...(opts.from ? { from: opts.from } : {}) }),
   }), (r) => typeof r?.revision === 'number', MAYBE_SAVED);
   // What the save left out is HOPS's own words (decision 4).
@@ -1618,11 +1628,11 @@ export async function setHelperAddress(helperAddress: string): Promise<string> {
   return b.helperAddress;
 }
 
-/** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
-export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt?: string }> {
+/** POST /api/helpers/codes: a one-time pairing code, good for an hour, and when HOPS made it. */
+export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt: string }> {
   const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown; mintedAt?: unknown };
-  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error(ANSWER_UNREADABLE);
-  return { code: b.code, expiresAt: b.expiresAt, mintedAt: typeof b.mintedAt === 'string' ? b.mintedAt : undefined };
+  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string' || typeof b.mintedAt !== 'string') throw new Error(ANSWER_UNREADABLE);
+  return { code: b.code, expiresAt: b.expiresAt, mintedAt: b.mintedAt };
 }
 
 /** PATCH /api/helpers/{id}: renames a computer. */

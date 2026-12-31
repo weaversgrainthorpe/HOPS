@@ -198,7 +198,7 @@ describe('a drop on an open folder\'s page', () => {
     drop(110, 320);
     expect(order('F').slice(0, 4)).toEqual(['k1', 'a', 'k2', 'k3']);
     expect('placement' in nodeIn(draft(), 'a')!).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved "A" to F');
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "F"');
   });
 
   it('empty space below the items of page 2 is the end of THAT page', () => {

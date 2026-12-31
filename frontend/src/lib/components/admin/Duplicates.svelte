@@ -10,8 +10,9 @@
   // refused visibly when a dashboard is being edited or has changed elsewhere.
   import { onMount } from 'svelte';
   import { config } from '#lib/stores/config.ts';
-  import { isAppIcon, isYoursIcon } from '#lib/icons/iconPointer.ts';
-  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
+  import { drawnIcon, entryLists } from '#lib/icons/iconPointer.ts';
+  import { iconUrlSummary } from '#lib/icons/iconManage.ts';
+  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, reportPath, type ReportTile } from '#lib/editor/reportActions.ts';
   import ReportRow from '#lib/components/shared/ReportRow.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '#lib/utils/duplicates.ts';
   import { toast } from '#lib/stores/toast.ts';
@@ -70,11 +71,21 @@
   /** The tile dialog's words for how it opens. */
   const opensHow = (t: DupTile) => OPEN_MODE_WORDS[(t.openMode || DEFAULT_OPEN_MODE) as OpenMode] ?? OPEN_MODE_WORDS[DEFAULT_OPEN_MODE];
 
+  /** Its icon in the tile dialog's words (TileIconField); one of an icon set by its name in the icon lists. */
+  function iconWords(t: DupTile): string {
+    const lists = entryLists(undefined, $config);
+    const drawn = drawnIcon(t.icon, lists);
+    if (drawn.none) return 'No icon';
+    if (drawn.missing) return 'Icon missing';
+    if (drawn.address) return iconUrlSummary(drawn.address, lists.map((l) => l?.find((e) => e.ref === t.icon)).find(Boolean)?.name);
+    return drawn.name ? `Built-in icon: ${drawn.name.slice(drawn.name.indexOf(':') + 1)}` : 'Default icon';
+  }
+
   /** What differs between the copies, so the user can choose which to keep. */
   function differences(g: DupGroup, t: DupTile): string[] {
     const out: string[] = [];
     if (g.tiles.some((o) => o.name !== t.name)) out.push(`name "${t.name || '(none)'}"`);
-    if (g.tiles.some((o) => o.icon !== t.icon)) out.push(`icon ${isYoursIcon(t.icon) || isAppIcon(t.icon) ? 'custom' : t.icon || '(none)'}`);
+    if (g.tiles.some((o) => o.icon !== t.icon)) out.push(iconWords(t));
     if (g.tiles.some((o) => opensHow(o) !== opensHow(t))) out.push(`opens: ${opensHow(t)}`);
     if (g.tiles.some((o) => o.awayUrl !== t.awayUrl)) out.push(`away address ${t.awayUrl || '(none)'}`);
     if (g.tiles.some((o) => o.url !== t.url)) out.push(`written ${t.url}`);
@@ -104,7 +115,6 @@
     const byDash = new Map<string, DupTile[]>();
     for (const t of gone) byDash.set(t.dashboardId, [...(byDash.get(t.dashboardId) ?? []), t]);
     busy = true;
-    const at = new Date();
     try {
       // THE report save (reportActions): refused while a dashboard is being edited, revision-checked,
       // one save per dashboard. Row Delete uses the same.
@@ -117,10 +127,10 @@
         { refused: 'Not merged', then: 'merge', conflictUndone: 'nothing more was deleted', failed: "Couldn't merge" }
       );
       if (!r.ok) {
-        refusal = r.message;
+        refusal = r.wayBack ? `${r.message} ${r.wayBack}` : r.message;
         return;
       }
-      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${undoHint(at)}`);
+      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${r.wayBack}`);
       merging = null;
     } finally {
       busy = false;
@@ -195,8 +205,8 @@
           {#if merging === g.key}
             <div class="preview" role="group" aria-label="Merge preview" data-merge-preview>
               <p>
-                <strong>Keeps</strong> {tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}.<br />
-                <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `${t.path[0]} › ${named(t.name)}`).join(', ')}</strong>
+                <strong>Keeps</strong> "{tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}".<br />
+                <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `"${t.path[0]} › ${named(t.name)}"`).join(', ')}</strong>
               </p>
               <p class="muted" data-safety-net>{safetyNetText()} <a href={SAFETY_NET_LINK.href}>{SAFETY_NET_LINK.text}</a></p>
               <div class="btns">

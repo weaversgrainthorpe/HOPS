@@ -128,7 +128,7 @@
     <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
     <main class="load-failed-page">
       <DashboardLoadFailed
-        what={shown.name}
+        what={`"${shown.name}"`}
         reason={fetchFailed.error}
         onretry={() => loadConfig({ background: true, dashboard: page.params.dashboard ?? '' })}
       />

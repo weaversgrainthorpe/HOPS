@@ -49,13 +49,13 @@
     />
   {:else if first && redirectFailed}
     {@const to = first}
-    <DashboardLoadFailed what={to.name} title={`Couldn't open ${to.name}`} reason={OPEN_FAILED} onretry={() => {}}>
+    <DashboardLoadFailed what={`"${to.name}"`} title={`Couldn't open "${to.name}"`} reason={OPEN_FAILED} onretry={() => {}}>
       {#snippet actions()}
         <a class="btn btn-primary" href={dashboardHref(to.path)} data-sveltekit-reload>Open {to.name}</a>
       {/snippet}
     </DashboardLoadFailed>
   {:else if first}
-    <p class="muted" role="status">Opening {first.name}…</p>
+    <p class="muted" role="status">Opening "{first.name}"…</p>
   {:else if ($config.signedOutView && $config.allAdminOnly) || ($dashboards.length > 0 && $dashboards.every((d) => d.adminOnly === true))}
     <!-- Every dashboard is Admin only (Task 93): HOPS sent none, and says why. -->
     <!-- Never a dead end (PW3-08): it says how to open them; a phone has no Sign in (Task 92). -->

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
-  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, notSaved } from '#lib/utils/errors.ts';
   import { countWords } from '#lib/utils/formatCount.ts';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
   // a long way, or rearranging many), in THE order list (OrderList, with its own Undo, Discard and
@@ -14,7 +14,7 @@
   //     latest version (the dialog stays open, saying so). A save that went through closes it.
   // A dialog is closed, not navigated away from, so its list never joins the page's leave guard
   // (OrderList pageGuard={false}): ×, Escape or Cancel just closes it and the unsaved order is dropped,
-  // as every HOPS dialog does.
+  // as every HOPS dialog does. Not while its save is on its way: closing wouldn't stop it (as Edit dashboard).
   import { get } from 'svelte/store';
   import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '#lib/stores/config.ts';
   import { apply, beingEditedRefusal, session } from '#lib/stores/editSession.ts';
@@ -140,7 +140,7 @@
       else if (e instanceof MigrationFailedError) {
         noteMigrationFailure(e);
         problem = `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`;
-      } else problem = mayBeDone(e) ? errorReason(e) : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
+      } else problem = mayBeDone(e) ? errorReason(e) : `${notSaved(`${errorReasonInline(e)}.`)} Your order is kept.`;
     } finally {
       busy = false;
     }
@@ -180,7 +180,7 @@
   }
 </script>
 
-<Modal id="{id}-tab-order" title="Tab order" titleName={openedName || dash?.name || undefined} titleIcon="mdi:sort" {onClose} size="large">
+<Modal id="{id}-tab-order" title="Tab order" titleName={openedName || dash?.name || undefined} titleIcon="mdi:sort" {onClose} onBeforeClose={() => !busy} size="large">
   <div class="tab-order" data-tab-order-dialog>
     {#if !dash && !inEditor && $configError}
       <!-- Never "Loading…" forever: the configuration could not be read. -->

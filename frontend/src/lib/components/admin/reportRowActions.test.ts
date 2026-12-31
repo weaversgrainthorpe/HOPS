@@ -202,7 +202,7 @@ describe.each(cases)('$name rows', (c) => {
     const ask = vi.mocked(confirm).mock.calls[0][0];
     // Owner (fix round 1): the title names the tile; its place is its own line.
     expect(ask.title).toBe('Delete "Plex"?');
-    expect(ask.message).toBe('Home › Main › Media');
+    expect(ask.message).toBe('"Home › Main › Media"');
     const [id, sent, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(id).toBe('d');
     expect(rev).toBe(4);
@@ -240,7 +240,7 @@ describe.each(cases)('$name rows', (c) => {
     const row = await c.row('plex');
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const note = await waitFor(() => { const n = row.querySelector('[data-row-note]'); if (!n) throw new Error('no note'); return n; });
-    expect(note.textContent).toContain('Not deleted: "Home" has unsaved changes in this browser');
+    expect(note.textContent).toContain('Not deleted: "Home" is being edited in another tab or window of this browser');
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 
@@ -364,6 +364,52 @@ describe('Edit… after a conflict', () => {
     expect(mediaOf(sent).map((n) => n.name)).toEqual(['Plex server', 'Plex two']);
   });
 
+  it('a colour taken off is one of your changes too: the second Save takes it off', async () => {
+    const coloured = (d: TreeDashboard) => (mediaOf(d)[0].color = '#112233');
+    const d = home();
+    coloured(d);
+    setConfig(d);
+    changedElsewhere((x) => { coloured(x); mediaOf(x)[1].name = 'Plex two'; });
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex')]));
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'None (use theme default)' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByTestId('entry-save-error');
+    savedOk();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+    expect(mediaOf(vi.mocked(api.saveDashboard).mock.calls[1][1])[0]).not.toHaveProperty('color');
+  });
+
+  it('a changed Tile type is one of your changes: a note made a link stays a link, its address kept', async () => {
+    const note = { kind: 'note', id: 'plex', name: 'Plex', description: 'Upstairs', note: { noteDroop: false }, icon: '', size: 'medium' };
+    const d = home();
+    mediaOf(d)[0] = { ...note };
+    setConfig(d);
+    changedElsewhere((x) => { mediaOf(x)[0] = { ...note }; mediaOf(x)[1].name = 'Plex two'; });
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex')]));
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    await fireEvent.change(await screen.findByLabelText('Tile type'), { target: { value: 'link' } });
+    await fireEvent.input(await screen.findByLabelText(/^Address/), { target: { value: 'http://plex.example.lan:32400' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByTestId('entry-save-error');
+    expect(((await screen.findByLabelText('Tile type')) as HTMLSelectElement).value).toBe('link');
+    expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe('http://plex.example.lan:32400');
+    savedOk();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+    const [saved, other] = mediaOf(vi.mocked(api.saveDashboard).mock.calls[1][1]);
+    expect(saved).toMatchObject({ kind: 'link', link: { url: 'http://plex.example.lan:32400' } });
+    expect(saved).not.toHaveProperty('note');
+    expect(other.name).toBe('Plex two');
+  });
+
   it('not clean (the same field changed there): the dialog closes and says to click Edit… again', async () => {
     changedElsewhere((d) => (mediaOf(d)[0].name = 'Plex renamed there'));
     vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
@@ -455,7 +501,7 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
     await tickAndDelete(['Plex', 'NAS'], 'Delete 2 tiles');
     const err = await found('[data-state="delete-failed"]');
-    expect(err.textContent).toContain('Not deleted: disk full. Already saved before this failed: Home.');
+    expect(err.textContent).toContain('Not deleted: disk full. Already saved before this failed: "Home".');
     expect(err.textContent).toContain('Settings (the gear) › Backups');
     expect(document.querySelector('[data-check-failed="plex"]')).toBeNull();
     expect(document.querySelector('[data-check-failed="nas"]')).not.toBeNull();
@@ -478,10 +524,10 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
     await tickAndDelete(['Plex', 'Plex 2'], 'Delete 2 tiles');
     const ok = await found('[data-state="deleted"]');
-    expect(ok.textContent).toContain('"Plex 2" (moved to Lab › Bench)');
-    expect(vi.mocked(confirm).mock.calls[0][0].notes?.join(' ')).toContain('"Plex 2" (moved to Lab › Bench)');
+    expect(ok.textContent).toContain('"Plex 2" (moved to "Lab › Bench")');
+    expect(vi.mocked(confirm).mock.calls[0][0].notes?.join(' ')).toContain('"Plex 2" (moved to "Lab › Bench")');
     // Moved, not deleted: the row says where it is now.
-    expect((await found('[data-check-failed="plex2"] [data-moved]')).textContent).toContain('it is now in Lab › Bench');
+    expect((await found('[data-check-failed="plex2"] [data-moved]')).textContent).toContain('it is now in "Lab › Bench"');
     expect(document.querySelector('[data-check-failed="plex2"] [data-gone]')).toBeNull();
   });
 });
@@ -523,7 +569,7 @@ describe('the safety net and one message', () => {
     render(DeadLinks);
     const row = await found('[data-dead-link="plex"]');
     await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
-    expect(await noteOf(row)).toBe('"Plex" was moved to Lab › Bench since this list was made, so nothing was changed. The list below has been brought up to date.');
+    expect(await noteOf(row)).toBe('"Plex" was moved to "Lab › Bench" since this list was made, so nothing was changed. The list below has been brought up to date.');
     expect(api.getDeadLinks).toHaveBeenCalledTimes(2);
   });
 });

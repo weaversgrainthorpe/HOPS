@@ -47,8 +47,8 @@ import type { TreeDashboard, TreeItem, PlacedItem, GridBox } from '#lib/types/la
 import type { ContainerMetrics } from '#lib/layout/geometry.ts';
 import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '#lib/layout/geometry.ts';
 import {
-  TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
-  pushAside, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
+  childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
+  pushAside, refusalWords, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
 } from '../treeOps';
 import {
   containerOfNode, currentDraft, documentIds, findIn, forgetMovedOutFolders, nodesOf, placementsFor, sizeFor
@@ -60,6 +60,7 @@ import { apply, session, undoToast } from '#lib/stores/editSession.ts';
 import { landingProblem } from '../bounds';
 import { toast } from '#lib/stores/toast.ts';
 import { sayGrownCopies } from '../grownCopies';
+import { sayFailed } from '../sayFailed';
 import type { GrownCopy } from '../treeOps';
 import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '#lib/stores/nodeSelection.ts';
 import { countedIds, selectionTargets } from '../selection';
@@ -119,8 +120,8 @@ export interface DragState {
   ids: string[];
   /**
    * The same items in reading order (selection.selectionTargets): the order a group lands in wherever
-   * it is inserted into an order — a folder's (flow, stacked), the end of a folder or a tab
-   * (into-folder, tab-append), a merge's new folder (the tile first). Absent = `ids`.
+   * it is inserted into an order — a folder's (flow, stacked), the end of a folder (into-folder), a tab's
+   * first free cells (tab-append), a merge's new folder (the tile first). Absent = `ids`.
    */
   order?: string[];
   /** Ctrl/Cmd held: the drop copies (shown as "+" on the ghost). */
@@ -263,13 +264,6 @@ const overlaps = (a: GridBox, b: GridBox): boolean =>
 const sameRef = (a: ContainerRef | undefined, b: ContainerRef | undefined): boolean =>
   !!a && !!b && a.tabId === b.tabId && (a.folderId ?? null) === (b.folderId ?? null);
 
-/** A failure's words for a toast: HOPS's own sentence, never a bare TypeError (that goes to the console). */
-function message(e: unknown, fallback: string): string {
-  if (e instanceof Error && e.message && !(e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError)) return e.message;
-  if (e) console.error('Drag:', e);
-  return fallback;
-}
-
 /** One-entry memo of the validated result (inputs are immutable, so this is transparent). */
 let memo: { key: string; draft: TreeDashboard; target: DropTarget } | null = null;
 
@@ -334,6 +328,8 @@ function insideDragged(d: TreeDashboard, ids: string[], id: string): boolean {
 const ripe = (state: DragState, key: string): boolean => state.dwell?.key === key && state.dwell.ripe === true;
 
 const SELF = "A folder can't go inside itself.";
+/** Where a tile or folder can be dropped, over a spot where it can't. */
+const NOWHERE = 'Drop it on the dashboard or inside a folder.';
 
 /** The dragged items in the order they land in an order (reading order); `ids` for one item. */
 const orderOf = (state: Pick<DragState, 'ids' | 'order'>): string[] =>
@@ -382,7 +378,7 @@ function resolveAppend(state: DragState, to: ContainerRef, draft: TreeDashboard)
         ? { kind: 'into-folder', folderId: to.folderId, at, ids }
         : { kind: 'tab-append', tabId: to.tabId, at, ids };
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
   });
 }
@@ -414,7 +410,7 @@ function resolveMerge(state: DragState, tileId: string, draft: TreeDashboard): D
       mergeDrop(draft, ids, tileId, documentIds());
       return { kind: 'merge', targetTileId: tileId };
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "Those can't be made into a folder."));
+      return invalid(refusalWords(e, "Those can't be made into a folder."));
     }
   });
 }
@@ -471,13 +467,17 @@ function resolveTabOrder(state: DragState, hit: HitResult, draft: TreeDashboard)
  */
 export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboard): DropTarget {
   if (state.tab !== undefined) return resolveTabOrder(state, hit, draft);
-  if (hit.crumb !== undefined) return invalid('Dropping on the path changes nothing — hold over a crumb to go back to that level.');
+  if (hit.crumb !== undefined) {
+    // A tab's name at the bottom of the screen (DragBreadcrumb): held over, another tab opens; the one shown does nothing.
+    const other = draft.tabs.find((t) => `tab:${t.id}` === hit.crumb && t.id !== state.tabId);
+    return invalid(other ? `Hold it over "${named(other.name)}" to go back to that tab, or drop it on the dashboard or inside a folder.` : NOWHERE);
+  }
   if (hit.tabId !== undefined) return resolveTabAppend(state, hit.tabId, draft);
   // An open folder's own targets: its title bar, its empty body.
   if (hit.folderBar) return resolveIntoFolder(state, hit.folderBar.folderId, draft);
   if (hit.emptyFolder !== undefined) return resolveIntoFolder(state, hit.emptyFolder.folderId, draft);
   const c = hit.container;
-  if (!c) return invalid(hit.tabBar ? 'Drop it on a tab, the dashboard, or inside a folder.' : 'Drop it on the dashboard or inside a folder.');
+  if (!c) return invalid(hit.tabBar ? 'Drop it on a tab, the dashboard, or inside a folder.' : NOWHERE);
   const ids = state.ids;
   const to = c.ref;
   const bad = checkIds(draft, ids, to.folderId);
@@ -499,7 +499,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const m = c.metrics;
   if (!(m.unitPx > 0) || !(m.rowPx > 0)) return invalid("That area can't be measured right now; try again.");
@@ -511,9 +511,9 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
   const moving = state.copy ? new Set<string>() : idSet;
 
   // The grabbed item's top-left cell: the ghost's top-left, rounded to the nearest cell. The ghost is
-  // the grabbed item's size, or over a tab for items from a folder the group's (ownTabCells).
+  // the grabbed item's size, or for items from a folder the group's (ownTabCells).
   const grab = state.grab ?? { fx: 0, fy: 0 };
-  const ghostCells = (to.folderId === undefined ? ownTabCells(state, draft) : undefined) ?? sizes[0];
+  const ghostCells = ownTabCells(state, draft) ?? sizes[0];
   const gw = Math.min(ghostCells.w, cols), gh = ghostCells.h;
   const x0 = Math.round((hit.dx - grab.fx * gw * m.unitPx) / m.unitPx);
   const y0 = Math.round((hit.dy - grab.fy * gh * m.rowPx) / m.rowPx);
@@ -578,7 +578,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
       if (state.copy) copyNodes(draft, ids, to, at, documentIds(), push); // the same id set as the commit
       else moveNodes(draft, ids, to, at, push);
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
     return target;
   });
@@ -602,7 +602,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: TreeDashboard, to:
   try {
     order = resolveContainer(draft, to).items.map((n) => n.id);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const ids = orderOf(state); // inserted in reading order
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
@@ -615,7 +615,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: TreeDashboard, to:
       else moveBetween(draft, ids, to, slot.index);
       return { kind: 'place', to, at: [], push: new Map(), index: slot.index, ids } as DropTarget;
     } catch (e) {
-      return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
+      return invalid(refusalWords(e, "That can't go there."));
     }
   });
   return t.kind === 'place' ? { ...t, marker } : t;
@@ -656,8 +656,9 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
 }
 
 /**
- * Stacked (phone) layout: the drop goes at a place in the container's READING ORDER — before or
- * after the nearest item (stackSlot). stacked.stackPlans proposes stored placements; each is
+ * Stacked (phone) layout, a tab's only (a folder always draws its page): the drop goes at a place in
+ * its READING ORDER — before or after the nearest item (stackSlot), at the place of another ticked item
+ * the pointer is over, or back in the grabbed item's own place when it is over that. stacked.stackPlans proposes stored placements; each is
  * trial-run through the very op the commit runs, and only one whose result shows exactly the
  * wanted order is taken (so the drop lands where the marker is, or the target is invalid).
  */
@@ -669,28 +670,25 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
   } catch (e) {
-    return invalid(message(e, "That can't go there."));
+    return invalid(refusalWords(e, "That can't go there."));
   }
   const cols = r.columns;
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
-  const others = readingIds(r.items).filter((id) => !moving.has(id));
-  const slot = stackSlot(hit, new Set(others));
-  const index = slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
+  const now = readingIds(r.items);
+  const others = now.filter((id) => !moving.has(id));
+  // Over a dragged item, still drawn in its place: the grabbed one, everything goes back where it was; another ticked
+  // one, they gather at its place (never next to the nearest other).
+  const over = !state.copy && ids.every((id) => now.includes(id)) ? hit.stackOwn : undefined;
+  const own = over?.id === state.ids[0];
+  const slot = over ? { id: over.id, box: over, after: false } : stackSlot(hit, new Set(others));
+  const index = own ? -1
+    : over ? now.slice(0, now.indexOf(over.id)).filter((id) => !moving.has(id)).length
+    : slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
   const marker = stackMarker(slot, hit.container ?? { left: 0, top: 0 });
-  if (r.kind === 'folder') {
-    // A folder is ordered: the index is the drop, nothing is placed.
-    const t = memoised(JSON.stringify(['stack-folder', ids, state.copy, to, index]), draft, () => {
-      try {
-        if (state.copy) copyNodes(draft, ids, to, index, documentIds());
-        else moveBetween(draft, ids, to, index);
-        return { kind: 'place', to, at: [], push: new Map(), index, ids } as DropTarget;
-      } catch (e) {
-        return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
-      }
-    });
-    return t.kind === 'place' ? { ...t, marker } : t;
-  }
   const target = memoised(JSON.stringify(['stack', ids, state.copy, to, index]), draft, () => {
+    // The order it already has: its own place, gaps and all (commitDrop's `unchanged` then changes nothing).
+    const same = !state.copy && [...others.slice(0, index), ...ids, ...others.slice(index)].join('\u0000') === now.join('\u0000');
+    if (own || same) return { kind: 'place', to, at: nodes.map((n) => boxOf(n as PlacedItem)), push: new Map(), ids } as DropTarget;
     const sizes = nodes.map((n) => sizeFor(n));
     let lastError = '';
     for (const plan of stackPlans(r.items, cols, moving, sizes, index)) {
@@ -710,10 +708,10 @@ function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, 
           return { kind: 'place', to, at: plan.at, push: plan.push, ids } as DropTarget;
         }
       } catch (e) {
-        lastError = e instanceof TreeOpError ? e.message : message(e, '');
+        lastError = refusalWords(e, "That can't go there.");
       }
     }
-    return invalid(lastError || "There's no room to put it there in this order — try a wider screen, or Cut and Paste.");
+    return invalid(lastError || "There's no room to put it there in this order — make this window wider, or Cut and Paste.");
   });
   return target.kind === 'place' ? { ...target, marker } : target;
 }
@@ -750,9 +748,10 @@ function describe(d: TreeDashboard, ids: string[]): string {
   return countedIds(d, ids);
 }
 
+/** Where a drop went, by name, in quotes. */
 function destName(d: TreeDashboard, to: ContainerRef): string {
-  if (to.folderId !== undefined) return findIn(d, to.folderId)?.name || 'the folder';
-  return d.tabs.find((t) => t.id === to.tabId)?.name || 'the tab';
+  if (to.folderId !== undefined) return `"${named(findIn(d, to.folderId)?.name)}"`;
+  return `"${named(d.tabs.find((t) => t.id === to.tabId)?.name)}"`;
 }
 
 /** A move that would put every item back exactly where it is (and push nothing). */
@@ -793,14 +792,10 @@ function announce(label: string, before: TreeDashboard): void {
   undoToast(label, before);
 }
 
-function tabName(d: TreeDashboard, tabId: string): string {
-  return d.tabs.find((t) => t.id === tabId)?.name || 'the tab';
-}
-
-/** Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted. */
 /**
+ * Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted.
  * `openBox`: a closed folder on the tab the drag opened by holding, which the drop lands inside: it is
- * stored open (its saved `display`, as opening it by hand) in the drop's own undo step.
+ * stored open (its saved `folder.open`, as opening it by hand) in the drop's own undo step.
  */
 export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?: number; remember?: () => void } = {}): void {
   const t = state.target;
@@ -830,7 +825,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
 
   if (t.kind === 'tab-order') {
     if (t.tabIds.join('\u0000') === d.tabs.map((x) => x.id).join('\u0000')) return; // same order: no change
-    const label = `Moved the "${tabName(d, state.tab ?? '')}" tab`;
+    const label = `Moved the "${named(d.tabs.find((x) => x.id === state.tab)?.name)}" tab`;
     if (apply('Reorder tabs', (dd) => reorderTabs(dd, t.tabIds))) announce(label, before);
     return;
   }
@@ -1031,7 +1026,7 @@ function rememberBoxPage(dashboardId: string, folderId: string, page: number, be
   try {
     setFolderPage(dashboardId, folderId, page);
   } catch (e) {
-    toast.error(`Couldn't show the page holding the drop: ${message(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't show the page holding the drop", e);
   }
 }
 
@@ -1144,7 +1139,7 @@ function startTabDrag(p: Press, x: number, y: number) {
     pointer: { x, y },
     target: null,
     grab: grabOf(p, rect),
-    ghost: { widthPx: Math.max(24, rect.width), heightPx: Math.max(24, rect.height), label: tab.name || 'Tab' }
+    ghost: { widthPx: Math.max(24, rect.width), heightPx: Math.max(24, rect.height), label: named(tab.name) }
   });
 }
 
@@ -1593,7 +1588,7 @@ function openForDrag(d: TreeDashboard, id: string): void {
   try {
     setDragOpens(d.id, stack);
   } catch (e) {
-    toast.error(`Couldn't open the folder during the drag: ${message(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't open the folder during the drag", e);
     return;
   }
   // Decoration only: it fades in where it opened (never a transform, so the drop target is never moved).
@@ -1633,7 +1628,7 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): { box?: stri
         else setInPlacePage(dashboardId, fid, p);
       });
     } catch (e) {
-      toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'reload the page and try again')}`);
+      sayFailed("Couldn't keep the folder open after the drop", e);
     }
   };
   return { ...(box !== undefined ? { box } : {}), ...(box !== undefined && lay.pages[box] !== undefined ? { page: lay.pages[box] } : {}), remember };
@@ -1707,7 +1702,7 @@ function flipPage(d: TreeDashboard, arg: string): void {
     } else if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
     else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
-    toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't turn the folder's page during the drag", e);
   }
 }
 
@@ -2165,7 +2160,7 @@ function switchDragTab(tabId: string): void {
     ok = tabSwitcher(tabId);
   } catch (e) {
     ok = false;
-    toast.error(`Couldn't switch tab during the drag: ${message(e, 'reload the page and try again')}`);
+    sayFailed("Couldn't switch tab during the drag", e);
   }
   // A switch that did not happen must not leave a later, unrelated tab change pre-approved.
   if (ok === false && activeTab !== tabId) allowedTab = null;
@@ -2195,7 +2190,7 @@ session.subscribe((s) => {
       try {
         setFolderPage(w.dashboardId, w.folderId, want);
       } catch (e) {
-        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${message(e, 'reload the page and try again')}`);
+        sayFailed(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page`, e);
       }
     }
   }

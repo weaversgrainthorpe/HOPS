@@ -3,12 +3,12 @@ import { boxOf } from '#lib/layout/geometry.ts';
 import { get } from 'svelte/store';
 import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeBy, resizeTarget } from './resize';
 import { toast } from '#lib/stores/toast.ts';
-import { duplicate, placementsFor, withNodeEdit } from './editorActions';
+import { duplicate, editNode, placementsFor, withNodeEdit } from './editorActions';
 import { session, undo, redo } from '#lib/stores/editSession.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '#lib/components/editor/editorTestKit.ts';
 import { placeNode } from './treeOps';
 import { noteFitRows } from '#lib/layout/noteFit.ts';
-import { resetCanvasWidthForTests } from '#lib/layout/canvasWidth.ts';
+import { noteCanvasWidth, resetCanvasWidthForTests } from '#lib/layout/canvasWidth.ts';
 import { wireFixture } from '../../test/wireShape';
 import type { TreeDashboard, TreeItem, GridBox } from '#lib/types/layout.ts';
 
@@ -170,5 +170,19 @@ describe('a square note placed by its corner, resized to the size it has', () =>
     if (t.kind !== 'resize') throw new Error(t.reason);
     expect(commitResize(t)).toBe('');
     expect(get(session)!.undo).toHaveLength(0);
+  });
+});
+
+// Task 9.38 (A38-2): a window under 768 px of canvas stacks the tab (its cells are a phone's), so its canvas over
+// 48 is no cell any screen has: a wide note's dialog saved there stored more than twice its height.
+describe('a wide note saved in a window that stacks the tab keeps the height it has on every other screen', () => {
+  for (const [win, w] of [[720, 12], [768, 16], [820, 20], [831, 12]] as const) it(`its colour changed at ${win} px, ${w} cells wide`, () => {
+    resetEditor();
+    const h = noteFitRows(note('n', { x: 0, y: 0 }) as never, w, 38);
+    setLayout([dash(note('n', p(0, 0, w, h)))]);
+    startSession('d');
+    noteCanvasWidth(win - 64);
+    editNode('n', { color: '#ff0000' });
+    expect(placementOf(draft(), 'n').h).toBe(h);
   });
 });

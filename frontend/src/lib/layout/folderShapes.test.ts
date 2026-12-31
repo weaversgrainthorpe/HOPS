@@ -4,8 +4,9 @@ import {
   FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX,
   REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_SHARE, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
-  minOpenFolderCells, sizeSpan
+  sizeSpan
 } from './geometry';
+import { minOpenFolderCells } from '../../test/minOpenFolder';
 import type { FolderShape, TabPosition } from '#lib/types/layout.ts';
 
 const TAB_SHAPES: FolderShape[] = ['simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'];

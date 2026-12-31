@@ -44,6 +44,9 @@ import {
 import { toast } from './toast';
 import * as api from '#lib/utils/api.ts';
 
+/** What auth.ts registered for a 401 (kept before any test clears the mock's calls). */
+const sessionExpired = vi.mocked(api.setSessionExpiredHandler).mock.calls[0][0] as () => void;
+
 const mockApi = api as unknown as {
 	login: ReturnType<typeof vi.fn>;
 	logout: ReturnType<typeof vi.fn>;
@@ -247,6 +250,30 @@ describe('auth store', () => {
 			// ...and is told the server did not confirm it (no silent failure).
 			expect(get(toast).some((t) => t.type === 'error' && t.message.includes('network error'))).toBe(true);
 			expect(get(toast).some((t) => t.type === 'info')).toBe(false);
+		});
+
+		// Task 9.34, A34-5: HOPS answers a sign-out with 401 when the sign-in had already run out: it is over, as
+		// asked. The session-ended message has said so; nothing alarming, and never a code, is added.
+		it('a sign-in that had already run out is signed out: no alarm, no code, one message', async () => {
+			mockApi.logout.mockImplementation(async () => {
+				sessionExpired(); // what fetchAPI calls before it throws
+				throw new Error('SESSION_EXPIRED');
+			});
+
+			expect(await logout()).toBe(true);
+
+			expect(get(isAuthenticated)).toBe(false);
+			expect(get(toast).map((t) => t.type)).toEqual(['info']);
+			expect(get(toast)[0].message).toMatch(/^You've been signed out/);
+		});
+
+		it("HOPS's own sentence, when it couldn't end the sign-in, is said once and alone", async () => {
+			const own = "Signed out in this browser, but HOPS didn't confirm it, so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).";
+			mockApi.logout.mockRejectedValue(new Error(own));
+
+			await logout();
+
+			expect(get(toast).map((t) => [t.type, t.message])).toEqual([['error', own]]);
 		});
 
 		it('shows info toast on successful logout', async () => {

@@ -31,7 +31,7 @@ import type { FolderItem } from '#lib/types/layout.ts';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict, addPictureEntry,
-	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
+	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft, discardParked,
 	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast,
 	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
@@ -774,6 +774,39 @@ describe('sign-out', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('while changes to another dashboard are kept, editing a second one is refused in words, so a second expiry never replaces them (Task 9.34, A34-2)', async () => {
+		vi.mocked(api.getConfig).mockImplementation(async () => doc()); // read again at each sign-out and sign-in
+		await enableEditMode();
+		apply('1', setName('mine'));
+		const mine = draft();
+		isAuthenticated.set(false); // the sign-in ran out
+		isAuthenticated.set(true);
+		await vi.waitFor(() => expect(get(layoutDoc)?.dashboards).toHaveLength(2));
+		const err = vi.spyOn(toast, 'error');
+
+		setRoute('other');
+		expect(await enableEditMode()).toBe(false);
+		expect(get(session)).toBeNull();
+		expect(get(editMode)).toBe(false);
+		expect(err).toHaveBeenCalledTimes(1);
+		expect(err).toHaveBeenCalledWith(
+			'You still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.',
+			0 // stays until closed: it says 2 things to do
+		);
+		isAuthenticated.set(false); // and again
+		isAuthenticated.set(true);
+		await vi.waitFor(() => expect(get(layoutDoc)?.dashboards).toHaveLength(2));
+		expect(get(parkedDraft)?.draft).toBe(mine);
+
+		// Discarded: the second dashboard can be edited.
+		const gone = discardParked();
+		await flush();
+		closeConfirmModal(true);
+		expect(await gone).toBe(true);
+		expect(await enableEditMode()).toBe(true);
+		expect(get(session)?.dashboardId).toBe('other');
+	});
+
 	it('the unload guard prompts while a draft is parked, and not when nothing is dirty or parked', async () => {
 		const evt = () => {
 			const e = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
@@ -1053,7 +1086,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		config.set(layout as Config);
 		expect(rebaseCleanSession(layout)).toBe(true);
 		const m: CrossMove = {
-			label: 'the tile', where: 'O \u203a OT', nodeIds: ['a'],
+			label: 'the tile', where: '"O \u203a OT"', nodeIds: ['a'],
 			source: { id: 'd', revisionAfter: 8, before: dash() },
 			target: { id: 'other', revisionAfter: 2, before: otherBefore() }
 		};
@@ -1079,7 +1112,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: "D" has changes made after it\. .*The tile is still on O \u203a OT\.$/));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: "D" has changes made after it\. .*The tile is still on "O \u203a OT"\.$/));
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 	});
 
@@ -1131,7 +1164,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const err = vi.spyOn(toast, 'error');
 		undo();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on \"O \u203a OT\".");
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(m.source.id).toBe('d');
@@ -1152,7 +1185,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const ok = vi.spyOn(toast, 'success');
 		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
 		expect(await third).toBe(true);
-		expect(ok).toHaveBeenCalledWith('Moved the tile back from O \u203a OT');
+		expect(ok).toHaveBeenCalledWith('Moved the tile back from "O \u203a OT"');
 		expect(get(session)!.baseRevision).toBe(9);
 		expect(draft().tabs[0].items.map((n) => n.id)).toContain('a');
 		expect([...get(selectedNodes)]).toEqual(['a']);
@@ -1173,7 +1206,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		undo();
 		await flush();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on \"O \u203a OT\".");
 		expect(get(session)!.draft).toBe(before.draft);
 		expect(get(session)!.baseRevision).toBe(8);
 		expect(get(session)!.crossMove).toBeUndefined();
@@ -1185,7 +1218,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('Can\'t undo the move: it would change the name of the dashboard "O", which a move never changes. Nothing was changed.'), 400));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the name of the dashboard "O".* The tile is still on O \u203a OT\.$/);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the name of the dashboard "O".* The tile is still on "O \u203a OT"\.$/);
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(get(crossMoveUndoable)).toBe(false);
 	});
@@ -1195,7 +1228,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).')), 500));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). The tile is still on O \u203a OT.");
+		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). The tile is still on \"O \u203a OT\".");
 		expect(get(session)!.crossMove).toBe(m);
 		expect(get(crossMoveUndoable)).toBe(true);
 	});
@@ -1214,8 +1247,8 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
 		const said = err.mock.calls.at(-1)![0] as string;
-		expect(said).toContain(`(${status})`);
-		expect(said).toMatch(/HOPS can't tell whether the move was undone.*where the tile is now\.$/);
+		expect(said).not.toContain(String(status)); // no web code in a message (A26-4)
+		expect(said).toMatch(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS can't tell whether the move was undone.*where the tile is now\.$/);
 		expect(said).not.toMatch(/still on/);
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
@@ -1227,7 +1260,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('The configuration failed to migrate.')), 503));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: The configuration failed to migrate\. The tile is still on O \u203a OT\.$/);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: The configuration failed to migrate\. The tile is still on "O \u203a OT"\.$/);
 		expect(get(session)!.crossMove).toBe(m);
 	});
 
@@ -1238,7 +1271,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toBe("The Undo got no answer from HOPS. HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where the tile is now.");
+		expect(err.mock.calls.at(-1)![0]).toBe("No clear answer came back from HOPS. HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where the tile is now.");
 		expect(err.mock.calls.at(-1)![0]).not.toMatch(/still on/);
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
@@ -1383,7 +1416,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const info = vi.spyOn(toast, 'info');
 		fail(new ConflictError('other', 4, 'x', 'O'));
 		await vi.advanceTimersByTimeAsync(0);
-		expect(info).toHaveBeenCalledWith('The move was not undone after all: the tile is still on O \u203a OT.');
+		expect(info).toHaveBeenCalledWith('The move was not undone after all: the tile is still on "O \u203a OT".');
 		vi.useRealTimers();
 	});
 

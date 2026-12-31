@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
 // (loaded before signing in, without some tile settings), and a refusal to get past it is shown.
@@ -18,7 +18,15 @@ vi.mock('#lib/utils/api.ts', async () => ({
   addFoundIcon: vi.fn()
 }));
 
+/** What placing the new tile throws, when a test breaks it. */
+const placing = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock('#lib/editor/editorActions.ts', async () => {
+  const real = await vi.importActual<typeof import('#lib/editor/editorActions.ts')>('#lib/editor/editorActions.ts');
+  return { ...real, withNewTile: (...a: Parameters<typeof real.withNewTile>) => { if (placing.error) throw placing.error; return real.withNewTile(...a); } };
+});
+
 import { goto } from '$app/navigation';
+import { TreeOpError } from '#lib/editor/treeOps.ts';
 import * as api from '#lib/utils/api.ts';
 import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
@@ -235,6 +243,20 @@ describe("Add to HOPS and the page's own icon", () => {
     expect(api.addFoundIcon).not.toHaveBeenCalled();
   });
 
+  it('is not saved when the tile has no name', async () => {
+    vi.mocked(api.addFoundIcon).mockResolvedValue({ entry, reused: false, notice: '' } as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  ' } });
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(document.querySelector('#add-error')?.textContent).toBe('A tile needs a name.'));
+    expect(api.addFoundIcon).not.toHaveBeenCalled();
+    // Still the page's own icon, for the next Add.
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon");
+  });
+
   it('HOPS may have added the tile: said as that, with a look at the dashboard before adding it again', async () => {
     vi.mocked(api.saveDashboard).mockRejectedValue(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check."));
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
@@ -288,6 +310,31 @@ describe('Add to HOPS on a narrow screen', () => {
   }
 });
 
+// A dashboard may have no tabs yet: where the page starts from it, the other dashboards can still be chosen.
+describe('Add to HOPS, starting from a dashboard with no tabs', () => {
+  it('shows where it can go, with nothing chosen yet, instead of waiting for ever', async () => {
+    const c = whole();
+    c.dashboards = [{ ...c.dashboards[0], id: 'none', name: 'Empty one', path: '/none', tabs: [] }, { ...c.dashboards[0], position: 1 }] as never;
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: c } as never);
+    config.set(c);
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    const tree = within(screen.getByRole('tree', { name: 'Where it goes' }));
+    expect(tree.queryByRole('treeitem', { selected: true })).toBeNull();
+    expect(document.querySelector('#add-where-hint')?.textContent?.trim()).toBe('Open a dashboard to see its tabs and folders.');
+    screen.getByRole('button', { name: 'Add' }).click();
+    await screen.findByText('Choose where it goes: open a dashboard and click a tab or folder.');
+
+    // The other dashboard is there to choose, and the tile goes to it.
+    await fireEvent.click(tree.getByRole('button', { name: 'Expand' }));
+    await fireEvent.click(tree.getByText('Main'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
+    expect(vi.mocked(api.saveDashboard).mock.calls[0][0]).toBe('a');
+  });
+});
+
 // Tenet 12: a tile Add to HOPS puts into this tab's unsaved changes is shown where it lands, the way a
 // tile added in the editor is: the reveal for it waits for the dashboard the page goes back to.
 describe('Add to HOPS into this tab\'s unsaved changes', () => {
@@ -302,7 +349,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
     begin('a');
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    expect(screen.getByRole('note').textContent).toBe('Adds to Home, which you are editing. Click Save there to keep it.');
+    expect(screen.getByRole('note').textContent).toBe('Adds to "Home", which you are editing. Click Save there to keep it.');
   });
 
   it('asks the dashboard it goes back to to show the new tile, named as a new tile', async () => {
@@ -342,7 +389,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
       screen.getByRole('button', { name: 'Add' }).click();
       await waitFor(() =>
         expect(document.querySelector('#add-error')?.textContent).toBe(
-          'The tile was not added to Home. The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.'
+          'The tile was not added to "Home". The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.'
         )
       );
       expect(messages().some((m) => why.test(m)), messages().join(' | ')).toBe(true);
@@ -354,6 +401,35 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
 });
 
 
+// A refusal of HOPS's own is said as it is; the program's own text never is (it goes to the browser's console).
+describe('Add to HOPS when the tile can\'t be placed', () => {
+  afterEach(() => {
+    placing.error = null;
+    resetEditSessionForTests();
+    vi.restoreAllMocks();
+  });
+  it.each([
+    ['saved straight away', false],
+    ['into this tab\'s unsaved changes', true]
+  ])('%s', async (_, editing) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    config.set(whole());
+    if (editing) begin('a');
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
+    const said = () => document.querySelector('#add-error')?.textContent;
+    placing.error = new TypeError("Cannot read properties of undefined (reading 'x')");
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(said()).toBe("That tile can't be added."));
+    expect(log.mock.calls.flat().map(String).join(' ')).toContain('Cannot read properties');
+    placing.error = new TreeOpError('That tab no longer exists.');
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(said()).toBe('That tab no longer exists.'));
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+});
+
 // The place it adds to reads "dashboard › tab" with a space each side of the › (controller, review r18 round: a
 // place line lost its space after the ›; Svelte drops the space at the start of an {#if}).
 describe('Add to HOPS says where it adds', () => {
@@ -361,7 +437,7 @@ describe('Add to HOPS says where it adds', () => {
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(document.querySelector('#add-where-hint')?.textContent).toContain('Adds to Home › Main.'));
+    await waitFor(() => expect(document.querySelector('#add-where-hint')?.textContent).toContain('Adds to "Home › Main".'));
     everyLine('Add to HOPS, where it adds', document.querySelector('#add-where-hint')?.textContent?.trim() ?? '');
   });
 });

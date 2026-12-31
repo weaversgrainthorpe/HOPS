@@ -31,13 +31,16 @@
   }
 
   let { current = '', ownerName = '', onSelect, onCancel, onDeleted }: Props = $props();
+  /** A change the list started is on its way (an upload, From address, a delete): the picker can't be closed. */
+  let working = $state(false);
 </script>
 
 <!-- Above the dialog that opens it (the icon editor). -->
-<Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} size="xlarge" zIndex="var(--z-modal-overlay)">
+<Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} onBeforeClose={() => !working} size="xlarge" zIndex="var(--z-modal-overlay)">
   <div class="picker-body" data-icon-picker>
     <PictureList
       kind="icon"
+      bind:working
       mode="choose"
       onchoose={onSelect}
       chosen={current ? [current] : []}

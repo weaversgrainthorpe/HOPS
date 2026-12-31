@@ -19,13 +19,15 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 		const folder = r.request().url().includes('/e2e03/') ? '/home/sam/HOPS actions' : '/home/jo/HOPS actions';
 		return r.fulfill({ json: { listing: { folder, actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: new Date().toISOString() } });
 	});
-	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString() } }));
+	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString(), mintedAt: new Date().toISOString() } }));
 	await page.goto('/settings/helpers');
 	const menuPc = page.getByRole('listitem', { name: 'menu-pc' });
 	await expect(menuPc.getByText('backup')).toBeVisible();
 	await expect(menuPc.getByTestId('scripts')).toContainText(/1 script in \/home\/jo\/HOPS actions, as of /);
 	await expect(menuPc.locator('.facts')).toContainText('as of its last hello, ');
-	await expect(page.getByRole('button', { name: /Refresh/ })).toHaveCount(0);
+	// The computers update by themselves; only a computer's scripts have a Refresh.
+	await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
+	await expect(menuPc.getByRole('button', { name: 'Refresh the scripts on menu-pc' })).toBeVisible();
 
 	const manage = menuPc.getByRole('button', { name: /^Manage/ });
 	await manage.focus();

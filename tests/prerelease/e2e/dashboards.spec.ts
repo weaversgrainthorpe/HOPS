@@ -154,12 +154,12 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   await y.goto('/settings');
   const row = y.locator('.dashboard-item', { hasText: name });
   await row.getByRole('button', { name: `Delete ${name}` }).click();
-  await expect(y.getByText(`Not deleted: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.`)).toBeVisible();
+  await expect(y.getByText(`Not deleted: "${name}" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboard.`)).toBeVisible();
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" has unsaved changes in this browser`);
+  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited in another tab or window of this browser`);
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // Saved, and edit mode left, in the first tab: this tab hears it and reads the layout again, so
@@ -197,7 +197,7 @@ test('deleted somewhere else while edited: Save says so in a banner, and Save as
   made.splice(made.indexOf(name), 1);
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
   const banner = page.getByTestId('session-gone');
-  await expect(banner).toContainText(`Not saved: '${name}' was deleted somewhere else, so these changes have nowhere to go.`);
+  await expect(banner).toContainText(`Not saved: "${name}" was deleted somewhere else, so these changes have nowhere to go.`);
   await banner.getByRole('button', { name: 'Save as a new dashboard' }).click();
   await expect(banner).toHaveCount(0);
   made.push(name);
@@ -345,9 +345,8 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
     expect(r.status(), await r.text()).toBe(200);
   };
   try {
-    // The old Dashboard order page goes to the list, which orders the dashboards itself.
-    await page.goto('/settings/dashboards/order');
-    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    // The list orders the dashboards itself: there is no Dashboard order page.
+    await page.goto('/settings/dashboards');
     await expect(page.getByRole('list', { name: 'Dashboards pages' }).getByRole('link', { name: 'Dashboard order' })).toHaveCount(0);
     // A row's title is the name, then the "Admin only" mark when the dashboard has it (Task 93): the order is
     // read from the names, and each Admin only dashboard's row carries the mark.

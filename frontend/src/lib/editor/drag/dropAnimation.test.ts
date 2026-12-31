@@ -609,7 +609,7 @@ describe('a drop never waits for its animation', () => {
     dragOnto('a', [50, 50], [550, 150]);
     dropAt(550, 150);
     expect((nodeIn(draft(), 'c1') as FolderItem).folder.items.map((n) => n.id)).toEqual(['y', 'a']);
-    expect(get(toast).some((t) => t.message === 'Moved "A" to C1')).toBe(true);
+    expect(get(toast).some((t) => t.message === 'Moved "A" to "C1"')).toBe(true);
   });
 });
 

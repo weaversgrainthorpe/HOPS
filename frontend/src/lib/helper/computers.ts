@@ -225,6 +225,14 @@ export function pillText(c: Computer, state: ComputerState, now: number): string
 export const FIRST_CONNECT_MS = 2 * 60_000;
 
 /**
+ * Its helper has been in touch since the computer was added (or paired again): it is linked now, or has said hello
+ * since. When it was last seen isn't used: HOPS closes the old link of a computer that pairs again, which counts as seen.
+ */
+export function hasConnected(c: Computer): boolean {
+	return c.online || (c.link !== 0 && c.factsAt !== null && Date.parse(c.factsAt) >= Date.parse(c.pairedAt));
+}
+
+/**
  * The banner on a computer that was added but whose helper has never connected ('' when it has, or is still within
  * its first minutes): an install cut off part way looks just like a computer that is switched off otherwise.
  */

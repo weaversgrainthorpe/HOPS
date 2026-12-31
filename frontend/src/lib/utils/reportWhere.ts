@@ -66,3 +66,12 @@ export const LOGS_HAVE_REASON = 'Settings › Logs has the technical reason, unt
  * (reportWhere.test.ts).
  */
 export const IF_IT_KEEPS_HAPPENING = `if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`;
+
+/**
+ * What to do after a fault in the page itself (not in an answer of HOPS's), while HOPS is still on screen, so About HOPS opens:
+ * the fault is only in the browser's console, never in HOPS's log, so the report says what was clicked and Settings ›
+ * Logs isn't named (Tasks 9.36, 9.25). The fault page, where About HOPS may not open, links the address (+error.svelte).
+ * `unsaved`: the dashboard being edited has unsaved changes, which a reload would lose.
+ */
+export const afterPageFault = (unsaved: boolean): string =>
+  `${unsaved ? 'Save your changes, then reload' : 'Reload'} the page and try again. If it keeps happening, please report it in ${REPORT_WHERE}, saying what you clicked.`;

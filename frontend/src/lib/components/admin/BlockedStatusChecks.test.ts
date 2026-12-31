@@ -61,9 +61,9 @@ describe('BlockedStatusChecks', () => {
     const b = document.querySelector('[data-key="d1:b"]') as HTMLElement;
     expect(b).toHaveTextContent('B');
     expect(b).toHaveTextContent('Home › Main › F');
-    expect(b).toHaveTextContent('Blocked by folder F');
+    expect(b).toHaveTextContent('Blocked by folder "F"');
     const m = document.querySelector('[data-key="d2:m"]') as HTMLElement;
-    expect(m).toHaveTextContent('Blocked by dashboard Media +1 more');
+    expect(m).toHaveTextContent('Blocked by dashboard "Media" +1 more');
     const group = document.querySelector('[data-bsc-group="d2"]') as HTMLElement;
     expect(within(group).getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', expect.stringContaining('d2'));
   });

@@ -39,7 +39,7 @@
   import { presetUrl } from '#lib/utils/presetUrl.ts';
   import { drawnIcon } from '#lib/icons/iconPointer.ts';
   import { drawnIconName } from '#lib/icons/iconSets.ts';
-  import { uploadingText, type UploadOutcome } from '#lib/utils/uploadResults.ts';
+  import { uploadResultsText, uploadingText, type UploadOutcome } from '#lib/utils/uploadResults.ts';
   import { clearLabel, nothingMatches } from '#lib/utils/noMatch.ts';
   import { markRow } from '#lib/utils/revealRow.ts';
   import { readPageSize } from '#lib/utils/pager.ts';
@@ -93,6 +93,17 @@
     actionsInTitleRow?: boolean;
     /** Out: an upload is running. */
     busyUploading?: boolean;
+    /**
+     * Out, for the dialog that holds the list: one change it started is on its way (a picture uploading, being added
+     * from its address or being deleted), so the dialog can't be closed. Several files at once don't hold it: each is
+     * a request of its own, and together they can take minutes.
+     */
+    working?: boolean;
+    /**
+     * Out, for a dialog with a Save: pictures are uploading, or joining what they were uploaded for (a slideshow). Its
+     * Save waits for them, however many there are, so nothing is saved without them.
+     */
+    uploadsPending?: boolean;
     /** Out: the built-in Sources with their counts (Settings › Icons' "All icons are inside HOPS"). */
     sources?: PictureList['sources'];
     /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
@@ -107,7 +118,7 @@
 
   let {
     kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
-    busyUploading = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
+    busyUploading = $bindable(false), working = $bindable(false), uploadsPending = $bindable(false), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
     ownerName = ''
   }: Props = $props();
 
@@ -367,6 +378,49 @@
     await reveal(ref, name);
   }
 
+  // ── The change on its way (working) ──
+  let changes = $state(0);
+  let uploads = $state(0);
+  let addingFromAddress = $state(false);
+  $effect(() => {
+    working = changes > 0 || addingFromAddress;
+    uploadsPending = uploads > 0;
+  });
+  // The list has gone (its dialog closed, or a background changed to a type with no list): it holds nothing now, and
+  // an upload still on its way chooses nothing; what came of it is said in a toast (sayUploaded).
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    working = false;
+    uploadsPending = false;
+  });
+  async function hold(change: () => Promise<void>): Promise<void> {
+    changes++;
+    try {
+      await change();
+    } finally {
+      changes--;
+    }
+  }
+
+  // Every choice made here (Choose on a row, an upload, From address) takes its number when it starts, and is used only
+  // when no later one was used before it: a late answer never replaces a later choice. In a slideshow each one joins.
+  let choicesStarted = 0;
+  let lastUsed = 0;
+  const startChoice = () => ++choicesStarted;
+  const replaced = (choice: number) => !multiple && choice < lastUsed;
+  /** Gives row to the dialog as that choice; false when a later one stands. */
+  function choose(row: PictureRow, choice = startChoice()): boolean {
+    if (replaced(choice)) return false;
+    lastUsed = Math.max(lastUsed, choice);
+    onchoose?.(row);
+    return true;
+  }
+  let addressChoice = 0;
+  $effect(() => {
+    if (addingFromAddress) addressChoice = startChoice();
+  });
+
   // ── Upload and From address ──
   let uploading = $state(false);
   $effect(() => {
@@ -378,14 +432,37 @@
 
   /** The title row's Upload (actionsInTitleRow). */
   export function upload(files: File[]) {
-    void handleFiles(files);
+    addFiles(files);
+  }
+  function addFiles(files: File[]) {
+    const add = async () => {
+      let show: PictureAdded | null;
+      uploads++;
+      try {
+        show = await handleFiles(files);
+      } finally {
+        uploads--;
+      }
+      if (show) await reveal(show.entry.ref, show.entry.name ?? '');
+    };
+    void (files.length === 1 ? hold(add) : add());
   }
   /** The title row's From address (actionsInTitleRow): shows or hides the form. */
   export function toggleFromAddress() {
     showFromAddress = !showFromAddress;
   }
 
-  async function handleFiles(files: File[]) {
+  /** The upload's results when the list has gone, and their card with it: a failure stays until dismissed. */
+  function sayUploaded(results: UploadOutcome[], added: PictureAdded[]) {
+    const text = uploadResultsText(results, { one: words.one, many: words.many });
+    if (results.some((r) => !r.ok)) toast.error(text, 0);
+    else toast.success(text);
+    for (const a of added) if (a.reused || a.sameName) toast.success(addedText(a));
+  }
+
+  /** Uploads files and gives them to the dialog; returns the one to show in the list, null when there is none to show. */
+  async function handleFiles(files: File[]): Promise<PictureAdded | null> {
+    const choice = startChoice();
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
@@ -413,8 +490,13 @@
       uploading = false;
       uploadProgress = '';
     }
-    if (!firstAdded) return;
+    const goneMeanwhile = () => {
+      if (gone) sayUploaded(results, added);
+      return gone;
+    };
+    if (goneMeanwhile() || !firstAdded) return null;
     await reload();
+    if (goneMeanwhile()) return null;
     if (choosing && multiple) {
       // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
       // said beside the upload's results, never dropped quietly (R3.4 review B2).
@@ -422,25 +504,26 @@
       for (const a of added) {
         if (chosen.includes(a.entry.ref)) continue;
         const row = await rowOf(a.entry.ref);
-        if (row) onchoose?.(row);
+        if (goneMeanwhile()) return null;
+        if (row) choose(row, choice);
         else notJoined.push({ file: a.entry.name ?? '', ok: false, message: notJoinedText(a.entry.name ?? '') });
       }
       if (notJoined.length) uploadResults = [...uploadResults, ...notJoined];
-    } else if (choosing && !results.some((r) => !r.ok)) {
+    } else if (choosing && !results.some((r) => !r.ok) && !replaced(choice)) {
       // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
       // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
       // is said in a toast, as the picker closes (R3.4 review B4).
       const row = await rowOf(firstAdded.entry.ref);
-      if (row) {
+      if (goneMeanwhile()) return null;
+      if (row && choose(row, choice)) {
         if (firstAdded.reused) toast.success(addedText(firstAdded));
-        onchoose?.(row);
-        return;
+        return null;
       }
     }
     // Which one HOPS used, when a picture was already there, is said in a toast too: showing the row below can
     // scroll the results card out of view (owner, preview 84838a67: "no message").
     for (const a of added) if (a.reused) toast.success(addedText(a));
-    await reveal(firstAdded.entry.ref, firstAdded.entry.name ?? '');
+    return firstAdded;
   }
 
   /**
@@ -467,10 +550,11 @@
     showFromAddress = false;
     toast.success(addedText(a, `Added "${a.entry.name}" (From an address)`));
     await reload();
+    if (gone) return;
     if (choosing) {
       // The picker uses it (HOPS's copy, never the address); one already in a slideshow stays in it.
       const row = await rowOf(a.entry.ref);
-      if (row && !(multiple && chosen.includes(row.entry.ref))) onchoose?.(row);
+      if (row && !gone && !(multiple && chosen.includes(row.entry.ref))) choose(row, addressChoice);
       return;
     }
     await reveal(a.entry.ref, a.entry.name ?? '');
@@ -509,7 +593,7 @@
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
-    if (ok) await doDelete(row, false, places !== null);
+    if (ok) await hold(() => doDelete(row, false, places !== null));
   }
 
   async function doDelete(row: PictureRow, clear: boolean, listed = true) {
@@ -651,7 +735,7 @@
   {#if !actionsInTitleRow}
     <div class="toolbar" role="group" aria-label={`${isIcon ? 'Icon' : 'Background'} actions`}>
       <UploadButton what={words.many} inputLabel={`Choose ${isIcon ? 'icon images' : 'backgrounds'} to upload`} accept={isIcon ? ICON_UPLOAD_TYPES : BACKGROUND_UPLOAD_TYPES}
-        {uploading} disabled={!list} onfiles={(f) => void handleFiles(f)} />
+        {uploading} disabled={!list} onfiles={addFiles} />
       <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!list}>From address</Button>
     </div>
   {/if}
@@ -664,7 +748,7 @@
 
   {#if showFromAddress}
     <div class="from-address-panel">
-      <IconFromAddress {kind} addLabel={choosing ? 'Add and use' : 'Add'} onAdded={(a) => void fromAddressAdded(a)} onCancel={() => (showFromAddress = false)} />
+      <IconFromAddress {kind} addLabel={choosing ? 'Add and use' : 'Add'} bind:adding={addingFromAddress} onAdded={(a) => void hold(() => fromAddressAdded(a))} onCancel={() => (showFromAddress = false)} />
     </div>
   {/if}
   {#if uploadProgress}<p class="muted" role="status">{uploadProgress}</p>{/if}
@@ -720,9 +804,9 @@
             {#snippet actions()}
               {#if choosing}
                 {#if multiple}
-                  <Button variant="secondary" size="small" icon={isChosen ? 'mdi:minus' : 'mdi:plus'} ariaLabel={`${isChosen ? 'Remove' : 'Add'} ${row.name} ${isChosen ? 'from' : 'to'} the slideshow`} onclick={() => onchoose?.(row)}>{isChosen ? 'Remove from slideshow' : 'Add to slideshow'}</Button>
+                  <Button variant="secondary" size="small" icon={isChosen ? 'mdi:minus' : 'mdi:plus'} ariaLabel={`${isChosen ? 'Remove' : 'Add'} ${row.name} ${isChosen ? 'from' : 'to'} the slideshow`} onclick={() => choose(row)}>{isChosen ? 'Remove from slideshow' : 'Add to slideshow'}</Button>
                 {:else}
-                  <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => onchoose?.(row)}>Choose</Button>
+                  <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => choose(row)}>Choose</Button>
                 {/if}
               {/if}
               <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title={editTip(row)} />
@@ -782,7 +866,7 @@
     error={inUseError}
     busy={deleting === target.row.entry.ref}
     oncancel={() => (inUse = null)}
-    ondelete={() => void doDelete(target.row, true)}
+    ondelete={() => void hold(() => doDelete(target.row, true))}
     zIndex={dialogZ}
     locate={!choosing}
   />

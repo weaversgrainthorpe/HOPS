@@ -100,7 +100,7 @@ describe('BackupsPanel', () => {
 
   it('a dashboard being edited (open edit session or parked draft): Restore is refused with the reason, nothing sent (audit #4)', async () => {
     vi.mocked(restoreBackup).mockClear();
-    const why = 'Not restored: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then restore the backup.';
+    const why = 'Not restored: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then restore the backup.';
     vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
     try {
       render(BackupsPanel);
@@ -137,6 +137,7 @@ describe('BackupsPanel', () => {
     const restore = within(dialog).getByRole('button', { name: 'Restore' });
     // Dimmed until both boxes are filled and match, with the shared password rules.
     expect(restore).toBeDisabled();
+    expect(restore).toHaveAttribute('title', 'Type the new admin password in New admin password and in Confirm new admin password first.');
     await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'short' } });
     expect(dialog).toHaveTextContent(/at least 8 characters/);
     await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'restored-pass' } });
@@ -382,18 +383,18 @@ describe('BackupsPanel', () => {
   });
 
   // Owner 2026-12-05: a message about a backup names it by its time to the second (and what made it), never its file.
-  it('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file', async () => {
+  it.each([[2, 'the other 2 were deleted'], [1, 'the other was deleted']])('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file (%i more deleted)', async (count, others) => {
     listed({
       backups: [backup],
       problems: [{
-        kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: 'the old backup made at 25 Oct 2026 10:00:07 GMT (x) couldn\'t be deleted', count: 2,
+        kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: 'the old backup made at 25 Oct 2026 10:00:07 GMT (x) couldn\'t be deleted', count,
         backups: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'startup', why: "HOPS isn't allowed to change its backups folder" }]
       }]
     });
     render(BackupsPanel);
     const p = await screen.findByText(/^Old backups couldn't be deleted/);
     expect(p.textContent).toBe(
-      `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; the other 2 were deleted`
+      `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; ${others}`
     );
   });
 
@@ -619,6 +620,18 @@ describe('BackupsPanel', () => {
       const w = await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
       expect(w.closest('.action-warning')).toBeTruthy();
     });
+
+    it('that warning goes with the next action: a delete, say', async () => {
+      listed({ backups: [backup] });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', warning: 'This backup has no images; missing images will show as broken' });
+      vi.mocked(deleteBackup).mockResolvedValueOnce({});
+      render(BackupsPanel);
+      await choose();
+      await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
+      await fireEvent.click(screen.getByRole('button', { name: /^Delete the backup from / }));
+      await vi.waitFor(() => expect(deleteBackup).toHaveBeenCalled());
+      await vi.waitFor(() => expect(document.querySelector('.action-warning')).toBeNull());
+    });
   });
 
   it('says a restore signs everyone out, in the dialog and the message after it', async () => {
@@ -797,7 +810,7 @@ describe('BackupsPanel', () => {
     it('Restart HOPS is refused while a dashboard is being edited, and its question says what is lost (I3)', async () => {
       listed({ backups: [backup], problems: [], pendingRestore: true });
       vi.mocked(restartAndWait).mockClear();
-      const why = 'Not restarted: "Home" has unsaved changes in this browser.';
+      const why = 'Not restarted: "Home" is being edited in another tab or window of this browser.';
       vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
       try {
         render(BackupsPanel);

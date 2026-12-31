@@ -109,7 +109,7 @@ describe('dashboard page with partial loading', () => {
     await loadConfig({ dashboard: 'a' });
     const { container } = render(Page);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Couldn't load Beta");
+    expect(alert).toHaveTextContent('Couldn\'t load "Beta"');
     expect(alert).toHaveTextContent('HOPS hit an error');
     expect(screen.getByRole('main').contains(alert)).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -142,7 +142,7 @@ describe('dashboard page with partial loading', () => {
     await loadConfig({ dashboard: 'b' });
     const { container } = render(Page);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Couldn't load Beta");
+    expect(alert).toHaveTextContent('Couldn\'t load "Beta"');
     for (let i = 0; i < 50; i++) await tick();
     expect(api.getDashboard).toHaveBeenCalledTimes(2);
     expect(api.getConfigFor).toHaveBeenCalledTimes(2);

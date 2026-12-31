@@ -19,15 +19,19 @@ import { formatCount } from '#lib/utils/formatCount.ts';
 import { named } from '#lib/utils/untitled.ts';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
-// item menu). Held in memory only. Copy keeps a snapshot of the nodes; the
-// paste of a copy uses copyNodes (fresh ids, deep), the paste of a cut moves
-// the originals (moveNodes on the same dashboard, the transfer endpoint across
-// dashboards). Nothing reaches the server except a cross-dashboard paste,
-// which is only allowed while the session has no unsaved changes.
+// item menu). Held in memory only. Copy keeps a snapshot of the nodes. On the
+// same dashboard the paste of a copy is made from it (fresh ids, deep) and the
+// paste of a cut moves the originals; the paste of a copy on another dashboard
+// goes through the transfer endpoint. Nothing reaches the server except that
+// one, which is only allowed while the session has no unsaved changes.
 
 export interface NodeClipboard {
   mode: 'copy' | 'cut';
-  /** A snapshot taken at Copy/Cut time: later edits to the originals never change a pasted copy. */
+  /**
+   * A snapshot taken at Copy/Cut time. A paste on the SAME dashboard is made from it, so later edits to the
+   * originals never change it. A paste of a copy on ANOTHER dashboard sends only the ids: HOPS copies what is
+   * saved there at that moment (pasteAcross).
+   */
   nodes: TreeItem[];
   sourceDashboardId: string;
 }
@@ -41,7 +45,7 @@ export function clearNodeClipboard(): void {
 
 // A pending cut ends when edit mode ends (Save, Discard, the toggle, a dashboard change, a lost session):
 // the items return to normal, with no message, because nothing moved. Moving them to another dashboard is
-// what Move or copy to… is for. A COPY stays: it is a snapshot, and pasting it on another dashboard is fine.
+// what Move or copy to… is for. A COPY stays: pasting it on another dashboard is fine (pasteAcross).
 session.subscribe((s) => {
   if (s === null && get(state)?.mode === 'cut') state.set(null);
 });
@@ -54,7 +58,7 @@ export const cutIds: Readable<ReadonlySet<string>> = derived(state, (c) =>
   c?.mode === 'cut' ? new Set(c.nodes.map((n) => n.id)) : new Set<string>()
 );
 
-/** What a pending cut holds, in HOPS words ("2 tiles", "1 tile and 1 folder"). */
+/** What a cut (or copy) holds, in HOPS words ("2 tiles", "1 tile and 1 folder"). */
 export function cutWhat(c: NodeClipboard): string {
   const folders = c.nodes.filter((n) => n.kind === 'folder').length;
   return counted(c.nodes.length - folders, folders);
@@ -165,16 +169,9 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     toast.info('Nothing to paste: copy or cut a tile or folder first.');
     return false;
   }
-  const ids = clip.nodes.map((n) => n.id);
-  if (clip.sourceDashboardId !== s.dashboardId) {
-    if (clip.mode === 'cut') {
-      // A cut ends with its edit session (the subscription above), so this can't be reached; never a silent no-op.
-      state.set(null);
-      toast.error('That cut ended when you left edit mode, so nothing was moved. To move tiles and folders to another dashboard, use Move or copy to….');
-      return false;
-    }
-    return pasteAcross(clip, ids, to);
-  }
+  let ids = clip.nodes.map((n) => n.id);
+  // Only a copy can come from another dashboard: a cut ends with its edit session (the subscription above).
+  if (clip.sourceDashboardId !== s.dashboardId) return pasteAcross(clip, ids, to);
 
   if (clip.mode === 'copy') {
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
@@ -202,7 +199,10 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     return ok;
   }
 
-  if (ids.some((id) => !locate(s.draft, id))) {
+  // What is left of the cut moves: one of the cut tiles may have been deleted since.
+  const left = clip.nodes.filter((n) => locate(s.draft, n.id));
+  ids = left.map((n) => n.id);
+  if (left.length === 0) {
     toast.error('The tiles and folders you cut are no longer on this dashboard, so there is nothing to move.');
     return false;
   }
@@ -218,15 +218,15 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
   });
   if (ok && currentDraftIs(before)) {
     // Pasted where they already are: nothing moved. Said, and the cut stays waiting (review fix 6).
-    const one = clip.nodes.length === 1;
-    toast.info(`Nothing moved: ${theseItems(clip.nodes)} ${one ? 'is' : 'are'} already here. Paste somewhere else, or press Escape to cancel the cut.`);
+    const one = left.length === 1;
+    toast.info(`Nothing moved: ${theseItems(left)} ${one ? 'is' : 'are'} already here. Paste somewhere else, or press Escape to cancel the cut.`);
     return true;
   }
   if (ok) {
     state.set(null);
     forgetMovedOutFolders(s.draft, ids, to); // a sub-folder pasted onto a tab is minimised
     selectOnly(ids);
-    undoToast(`Moved ${cutWhat(clip)} here.`, before); // said, with Undo (never a silent move)
+    undoToast(`Moved ${cutWhat({ ...clip, nodes: left })} here.`, before); // said, with Undo (never a silent move)
   }
   return ok;
 }
@@ -247,6 +247,16 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
   const source = findLayoutDashboard(clip.sourceDashboardId, get(layoutDoc));
   if (!source || typeof source.revision !== 'number') {
     toast.error("The dashboard these tiles and folders came from is no longer on HOPS, so they can't be pasted.");
+    return false;
+  }
+  const gone = clip.nodes.filter((n) => !locate(source, n.id));
+  if (gone.length > 0) {
+    const what = gone.length === 1 ? `"${named(gone[0].name)}" is` : `${cutWhat({ ...clip, nodes: gone })} you copied are`;
+    const from = `"${named(source.name)}"`;
+    toast.error(
+      `Couldn't paste: ${what} no longer on ${from}. On another dashboard, HOPS pastes what is saved on ${from} now. Open ${from}, click the pencil in the top bar, copy what you want again, then paste it here.`,
+      0
+    );
     return false;
   }
   const ok = await transferAndRebase(

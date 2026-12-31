@@ -523,10 +523,10 @@
     line-height: 1.35;
   }
   .intensity-card.active {
-    border-color: var(--accent, var(--accent));
+    border-color: var(--accent-solid);
     background: rgba(79,140,255,0.06);
   }
-  .intensity-card:hover { border-color: var(--accent, var(--accent)); }
+  .intensity-card:hover { border-color: var(--accent-solid); }
   .error {
     background: color-mix(in srgb, var(--color-error) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent);

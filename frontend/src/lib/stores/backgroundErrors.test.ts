@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { failedBackgroundPictures, reportBackgroundError, clearBackgroundErrors } from './backgroundErrors';
+import { failedBackgroundPictures, reportBackgroundError } from './backgroundErrors';
 import { toast } from './toast';
 
 describe('background error reporting', () => {
   beforeEach(() => {
-    clearBackgroundErrors();
+    failedBackgroundPictures.set([]);
     toast.clear();
   });
   afterEach(() => vi.restoreAllMocks());

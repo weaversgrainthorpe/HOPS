@@ -348,11 +348,11 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('[data-bg-failed]') === note;
           return {
             overflow: h.scrollWidth - h.clientWidth, right: Math.max(...parts.map((q) => q.right)), fr: f.right, fl: f.left,
-            note: { l: r.left, r: r.right, w: r.width, role: note.getAttribute('role'), text: note.textContent,
+            note: { l: r.left, r: r.right, w: r.width, role: note.getAttribute('role'), text: note.getAttribute('aria-label'),
               hits: [hit(cx, cy), hit(cx - 11, cy), hit(cx + 11, cy), hit(cx, f.top + 1), hit(cx, f.top + 23)] }
           };
         });
-        // Edit mode's note is an icon (a 24 px target, its text on hover and focus), never squeezed away —
+        // Edit mode's note is an icon (a 24 px target, its text on hover and on a press), never squeezed away —
         // even here (the smallest box, a middle page, 1024): the name gives way first.
         const at = `${W} ${step}`;
         // The minimum width counts the note, ‹ current ›, the close and the name's
@@ -362,7 +362,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         expect(m.note.w, `${at}: the note's icon shows`).toBeGreaterThanOrEqual(24 - 0.5);
         expect(m.note.l, `${at}: inside the folder`).toBeGreaterThanOrEqual(m.fl + 1 - 0.5);
         expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
-        expect(m.note.role).toBe('status');
+        expect(m.note.role).toBe('button');
         expect(m.note.text).toContain("Background couldn't be loaded");
       }
     }

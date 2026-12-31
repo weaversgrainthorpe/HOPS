@@ -3,7 +3,7 @@
   import Button from '#lib/components/shared/Button.svelte';
   import AmountField from '#lib/components/shared/AmountField.svelte';
   import type { TileItem } from '#lib/types/index.ts';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
@@ -82,11 +82,13 @@
      * editor: not passed, so not shown.
      */
     outsideEditor?: boolean;
+    /** Whoever opened it is saving or deleting the tile (outside edit mode): the dialog waits, and can't be closed. */
+    busy?: 'save' | 'delete';
     /** Why the last confirm was refused by HOPS (shown above the buttons; the dialog stays open). */
     saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, rowHopsIcon = '', outsideEditor = false, saveError = '' }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, rowHopsIcon = '', outsideEditor = false, busy, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -214,7 +216,7 @@
     return JSON.stringify([editedEntry, link, openMode, noteShape, notePin, pinColour, pinMetal, noteTape, noteTail, notePinAt, noteDroop, noteFold, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
-  /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
+  /** Unsaved changes in the dialog: Duplicate and Move or copy to… take the saved tile, without them, so both wait. */
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
@@ -254,8 +256,11 @@
     scriptWhenClicked = e.script?.whenClicked === 'confirm' ? 'confirm' : 'run';
     const m = typeof e.script?.stopAfterMinutes === 'number' ? e.script?.stopAfterMinutes : undefined;
     stopTicked = m !== undefined;
-    stopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
-    stopAmount = m === undefined ? '' : String(stopUnit === 'hours' ? m / 60 : m);
+    // The unit in a const: reading stopUnit here would make the effect that fills the form run again, and reset it,
+    // whenever the admin changes the unit.
+    const unit: StopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
+    stopUnit = unit;
+    stopAmount = m === undefined ? '' : String(unit === 'hours' ? m / 60 : m);
   }
   // svelte-ignore state_referenced_locally
   resetScript(entry);
@@ -602,6 +607,10 @@
   });
 
   function handleBeforeClose(): boolean {
+    // Held while the page's own icon is being added, or whoever opened it saves or deletes the tile (as Edit dashboard
+    // is while it saves): a Cancel that didn't cancel would be a lie, since the save then goes on, on whatever tile is
+    // open by then.
+    if (waiting) return false;
     if (showIconEditor) {
       showIconEditor = false;
       return false;
@@ -632,14 +641,24 @@
   let foundIcon = $state('');
   const foundOffered = $derived(!forRow && kind === 'link' && foundIcon !== '' && !(editedEntry.icon ?? '').trim());
   let iconSaveError = $state('');
+  /** Save waits for HOPS to add the icon: the form can't be used or closed meanwhile, and Save shows it is working. */
   let iconSaving = $state(false);
+  const waiting = $derived(iconSaving || !!busy);
   /** The name left empty: said under it (Task 5.A8c, S5; the folder dialog's "A folder needs a name."). */
   let nameProblem = $state('');
+  let pinPicker = $state<ColorPicker>();
+  let colourBlock = $state<ColourBlock>();
+  // The dialog has gone (the browser's Back, or editing ended): a save still waiting for its icon must not land on the
+  // tile opened next.
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   async function handleSave() {
-    if (iconSaving) return;
+    if (waiting) return;
     iconSaveError = '';
     nameProblem = (editedEntry.name ?? '').trim() ? '' : isNote ? 'A note needs a name.' : 'A tile needs a name.';
     if (nameProblem) return;
+    if (pinPicker?.refusal() || colourBlock?.refusal()) return; // shown under the colour code
     if (foundOffered) {
       iconSaving = true;
       try {
@@ -653,6 +672,7 @@
       } finally {
         iconSaving = false;
       }
+      if (gone) return;
     }
     finishSave();
   }
@@ -697,7 +717,6 @@
       urlShowError = true;
       awayShowError = true;
       if (urlError || awayError) return;
-      if (rulesRefusal()) return;
       // Optional: a blank away address is absent, never an empty string.
       if (awayUrlText.trim()) link.awayUrl = awayUrlText.trim();
       else link.awayUrl = undefined; // undefined = removed on save
@@ -765,31 +784,6 @@
    * Writes the changed rule fields into the link part: empty/Normal removes the key (absent = today). The codes
    * box's text becomes ranges here; Save is off while the box holds text it can't read (StatusCheckRules).
    */
-  // Why Save is refused while the status check's rules hold something that can't be saved (the box says so too, and
-  // Save is off; this covers a submit that reaches Save anyway). Never dropped quietly: nothing is saved.
-  let rulesSaveError = $state('');
-  // Gone once the rules change (the box's own message takes over again).
-  $effect(() => {
-    void [statusSetting, ruleUpMode, ruleUpCodes, ruleTimeout, ruleMust];
-    rulesSaveError = '';
-  });
-  function rulesRefusal(): boolean {
-    rulesSaveError = '';
-    if (statusSetting !== 'on') return false;
-    if (!sshLike && ruleUpMode === 'custom') {
-      const read = upCodeRanges(ruleUpCodes.trim());
-      if (!read.ok) {
-        rulesSaveError = `Not saved: ${read.error}. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.`;
-        return true;
-      }
-    }
-    if (!rulesValid) {
-      rulesSaveError = 'Not saved: a rule under Status check is not right yet (its reason is shown in red there). Fix it and save again.';
-      return true;
-    }
-    return false;
-  }
-
   function applyRules() {
     if (ruleTimeout !== initialRules.timeoutSeconds) {
       if (ruleTimeout.trim() === '') delete link.timeoutSeconds;
@@ -798,7 +792,7 @@
     if (!sshLike) {
       const codes = ruleUpMode === 'custom' ? ruleUpCodes.trim() : '';
       if (ruleUpMode !== initialRules.upMode || ruleUpCodes !== initialRules.upCodes) {
-        // Text the box can't read never gets here: Save refuses it first (rulesRefusal).
+        // Text the box can't read never gets here: Save is off while it holds any (rulesValid), and Enter with it.
         const read = upCodeRanges(codes);
         if (read.ok && read.ranges.length > 0) link.upCodes = read.ranges;
         else if (read.ok) delete link.upCodes;
@@ -881,7 +875,7 @@
 >
   <!-- The folder dialog's parts in its order (item 19): the item itself, then Colour, Display, Status
        check and Move or copy, each a section with its own heading. -->
-  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate>
+  <form id="entry-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }} novalidate inert={waiting}>
     <div class="form-grid">
       <div class="form-group full-width">
         <label for="entry-type">Tile type</label>
@@ -1176,7 +1170,7 @@
         <TileIconField bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
           bind:iconBgColor={editedEntry.iconBgColor}
           bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
-          found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined}
+          found={!forRow && kind === 'link' ? foundIcon : undefined} page={forRow ? pageIcon : undefined}
           emptyPointer={forRow ? rowHopsIcon : ''} />
       </div>
 
@@ -1262,7 +1256,7 @@
                  (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
             <div class="look-option" data-pin-colour-choice>
               <span class="look-label" aria-hidden="true">Pin colour</span>
-              <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
+              <ColorPicker bind:this={pinPicker} label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
             </div>
           {/if}
         {:else if noteShape === 'speech' || noteShape === 'thought'}
@@ -1312,7 +1306,7 @@
 
     <!-- A note's colour (Task 120): headed "Note colour", so it reads as the note's own colour, not part of the
          pin settings above it. After Look, as the folder dialog orders its Look and Colour (tenet 12). -->
-    <ColourBlock idPrefix="entry" title={isNote ? 'Note colour' : 'Colour'} color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
+    <ColourBlock bind:this={colourBlock} idPrefix="entry" title={isNote ? 'Note colour' : 'Colour'} color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
       opacity={editedEntry.opacity} onOpacity={(o) => (editedEntry.opacity = o)}
       bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
       noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null}
@@ -1365,9 +1359,11 @@
     {#if onMoveCopy && entry.id}
       <section class="dialog-section" aria-labelledby="entry-move-heading">
         <h3 id="entry-move-heading" class="part-title">Move or copy</h3>
-        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy} disabled={dirty}
+          aria-describedby={dirty ? 'entry-move-hint' : undefined}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
         </Button>
+        {#if dirty}<p class="hint move-hint" id="entry-move-hint" role="status">Save your changes before moving or copying.</p>{/if}
       </section>
     {/if}
   </form>
@@ -1376,23 +1372,23 @@
     <div class="modal-actions">
       <div class="actions-left">
         {#if onDelete}
-          <ActionButton action="delete" onclick={handleDelete} />
+          <ActionButton action="delete" onclick={handleDelete} busy={busy === 'delete'} disabled={waiting} />
         {/if}
         {#if entry.id && onDuplicate}
-          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty}
+          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty || waiting}
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError || iconSaveError || rulesSaveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || iconSaveError || saveError}</p>
+      {#if saveError || iconSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{iconSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>
       {/if}
       <div class="action-right">
-        <ActionButton action="cancel" onclick={onCancel} />
-        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form"
-          disabled={statusSetting === 'on' && !rulesValid} />
+        <ActionButton action="cancel" onclick={onCancel} disabled={waiting} />
+        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form" busy={iconSaving || busy === 'save'}
+          disabled={waiting || (!isNote && !isScript && statusSetting === 'on' && !rulesValid)} />
       </div>
     </div>
   {/snippet}
@@ -1573,11 +1569,11 @@
     text-align: center;
   }
   .shape-choice.chosen {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
   }
   .shape-choice:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   /* The radio is the real control (keyboard, screen readers); the preview shows the choice. */
@@ -1636,6 +1632,10 @@
     color: var(--text-primary);
   }
 
+  /* Why Move or copy to… waits: under its button (the look is app.css .hint). */
+  .move-hint {
+    margin: 0.35rem 0 0;
+  }
   :global(.move-btn) {
     display: inline-flex;
     align-items: center;

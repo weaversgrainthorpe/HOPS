@@ -25,7 +25,7 @@
   import ActionButton from '../shared/ActionButton.svelte';
   import StatusCheckSetting from './StatusCheckSetting.svelte';
   import { type GateSetting, type StatusContext } from '#lib/editor/statusChecks.ts';
-  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, isFolderShape, sizeOf } from '#lib/layout/geometry.ts';
+  import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, sizeOf } from '#lib/layout/geometry.ts';
   import { deriveFolderColours } from '#lib/layout/folderColours.ts';
   import { NO_OWN_ICON_NOTE } from '#lib/layout/folderIcon.ts';
   import LookPreview from './LookPreview.svelte';
@@ -45,12 +45,11 @@
     onDelete?: () => void;
     onDuplicate?: () => void;
     onMoveCopy?: () => void;
-    /** The levels above the folder, so the status-check row can say when a gate above stops this one. */
+    /**
+     * The levels above the folder, so the status-check row can say when a gate above stops this one, and Starts shows
+     * only for a folder on a tab.
+     */
     statusContext?: StatusContext;
-    /** Why this contents size can't be used here (no room for its smallest open box), or null. */
-    checkContentSize?: (size: ItemSize) => string | null;
-    /** Why this look can't be used here (an unknown one, or no room for its box to grow), or null. */
-    checkShape?: (shape: string, tabPosition: TabPosition) => string | null;
     /**
      * The dashboard the folder is on: its "Animated folder backgrounds" decides what the background
      * picker offers.
@@ -66,9 +65,11 @@
     fitOff?: string | null;
   }
   let {
-    folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkContentSize, checkShape,
+    folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext,
     dashboardId, onOpenDashboardSettings, onFit, fitOff = null
   }: Props = $props();
+  /** Inside a folder it is opened and minimised by whoever looks, so how it starts is never seen: not offered. */
+  const inFolder = $derived((statusContext?.folders.length ?? 0) > 0);
   let showBackgroundConfig = $state(false);
   // The dashboard's effective setting, as the folder surface reads it (unknown = off: a still first
   // image, which is what the picker then says). Live: changing it in Edit dashboard › Settings (into
@@ -130,9 +131,7 @@
   // svelte-ignore state_referenced_locally
   let size = $state<ItemSize>(sizeOf(folder.size));
   // svelte-ignore state_referenced_locally
-  // An unknown stored look (e.g. the retired folder-tab) is kept, shown as unknown and refused on Save
-  // with the reason (editFolder) — never silently swapped for another look.
-  let shape = $state<string>(folder.folder.shape ?? 'rounded');
+  let shape = $state<FolderShape>(folder.folder.shape ?? 'rounded');
   // svelte-ignore state_referenced_locally
   let tabPosition = $state<TabPosition>(folder.folder.tabPosition === 'centre' || folder.folder.tabPosition === 'right' ? folder.folder.tabPosition : 'left');
   const TAB_POSITION_LABELS: Record<TabPosition, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
@@ -149,8 +148,6 @@
   const colours = $derived(deriveFolderColours(color, textColor, themeSurface));
   /** An outlined folder is see-through: no opacity, and no fill to measure its text against. */
   const outlined = $derived(shape === 'folder-outline');
-  /** A look refused here (shown under the picker; Save is refused while it stands). */
-  const shapeError = $derived(checkShape ? checkShape(shape, tabPosition) : null);
   const SHAPE_LABELS: Record<FolderShape, string> = {
     rounded: 'Rounded', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
     'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
@@ -160,9 +157,8 @@
   let statusSetting = $state<GateSetting>(initialStatus);
   let showIconEditor = $state(false);
   let problem = $state('');
-  /** A contents size refused here (shown in the dialog; Save is refused while it stands). */
-  const contentSizeError = $derived(checkContentSize ? checkContentSize(contentSize) : null);
   let nameEl = $state<HTMLInputElement | null>(null);
+  let colourBlock = $state<ColourBlock>();
   /**
    * Fit works on the folder as saved in the draft: a staged change to how its items are sized would be
    * left out, so it waits until that change is saved (said, never a fit to the old sizes).
@@ -182,7 +178,7 @@
   }
   // svelte-ignore state_referenced_locally
   const baseline = formSnapshot();
-  /** Unsaved changes: Duplicate copies the SAVED folder, so it waits and says why. */
+  /** Unsaved changes: Duplicate and Move or copy to… take the SAVED folder, so they wait and say why. */
   const dirty = $derived(formSnapshot() !== baseline);
 
   // A merge creates "New folder" and opens this dialog with the name selected for editing.
@@ -211,8 +207,7 @@
       return;
     }
     problem = '';
-    if (contentSizeError) return; // shown under Contents size
-    if (shapeError) return; // shown under the look picker
+    if (colourBlock?.refusal()) return; // shown under the colour code
     // The pictures picked for its background go into the draft now, with the background (never at the pick).
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
     // The icon picked for it likewise (never at the pick).
@@ -236,7 +231,7 @@
         showTitle,
         minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
         itemSizing: itemSizing === 'own' ? 'own' : undefined,
-        shape: shape === 'rounded' ? undefined : (shape as FolderShape),
+        shape: shape === 'rounded' ? undefined : shape,
         tabPosition: tabPosition === 'left' ? undefined : tabPosition,
         contentSize: contentSize === 'medium' ? undefined : contentSize
       },
@@ -291,9 +286,6 @@
     <!-- The look sits right under the icon, before the colour and the background. -->
     <section class="dialog-section" aria-labelledby="folder-look-heading">
       <h3 id="folder-look-heading" class="part-title">Look</h3>
-      {#if !isFolderShape(shape)}
-        <p class="problem" role="status">This folder's look isn't one this HOPS knows, so it shows as Rounded. Pick a look below.</p>
-      {/if}
       <!-- Live previews of every look in this folder's colour and tab position, each on a light card.
            The previews are decoration; each radio is named by its label. -->
       <div class="shape-picker" role="radiogroup" aria-labelledby="folder-look-heading">
@@ -305,7 +297,6 @@
           </label>
         {/each}
       </div>
-      {#if shapeError}<p class="problem" role="alert">{shapeError}</p>{/if}
 
       {#if hasTab(shape)}
         <fieldset class="form-group tab-position">
@@ -324,7 +315,7 @@
 
     <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text.
          Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
-    <ColourBlock idPrefix="folder" {color} onColor={(c) => (color = c)}
+    <ColourBlock bind:this={colourBlock} idPrefix="folder" {color} onColor={(c) => (color = c)}
       {opacity} onOpacity={(o) => (opacity = o)}
       noBackgroundOpacity={outlined ? 'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.' : null}
       bind:textColor contrast={!outlined && colours.contrastWarning ? colours.contrast : null}
@@ -334,18 +325,20 @@
 
     <section class="dialog-section" aria-labelledby="folder-display-heading">
       <h3 id="folder-display-heading" class="part-title">Display</h3>
-      <fieldset class="form-group">
-        <legend>Starts</legend>
-        <div class="choice-row">
-          <label class="choice">
-            <input type="radio" name="folder-starts" value={true} bind:group={open} /> Open
-          </label>
-          <label class="choice">
-            <input type="radio" name="folder-starts" value={false} bind:group={open} /> Minimised
-          </label>
-        </div>
-        <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>
-      </fieldset>
+      {#if !inFolder}
+        <fieldset class="form-group">
+          <legend>Starts</legend>
+          <div class="choice-row">
+            <label class="choice">
+              <input type="radio" name="folder-starts" value={true} bind:group={open} /> Open
+            </label>
+            <label class="choice">
+              <input type="radio" name="folder-starts" value={false} bind:group={open} /> Minimised
+            </label>
+          </div>
+          <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>
+        </fieldset>
+      {/if}
 
       <div class="form-group">
         <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)}
@@ -364,9 +357,8 @@
         </div>
         <div class="one-size" class:off={itemSizing === 'own'}>
           <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)}
-            disabled={itemSizing === 'own'} invalid={!!contentSizeError}
+            disabled={itemSizing === 'own'}
             hint={itemSizing === 'own' ? 'Used when everything inside is the same size.' : 'Every tile and folder inside is shown at this size.'} />
-          {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
       </fieldset>
 
@@ -404,9 +396,11 @@
     {#if onMoveCopy && !isNew}
       <section class="dialog-section" aria-labelledby="folder-move-heading">
         <h3 id="folder-move-heading" class="part-title">Move or copy</h3>
-        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy} disabled={dirty}
+          aria-describedby={dirty ? 'folder-move-hint' : undefined}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
         </Button>
+        {#if dirty}<p class="hint move-hint" id="folder-move-hint" role="status">Save your changes before moving or copying.</p>{/if}
       </section>
     {/if}
   </form>
@@ -516,11 +510,11 @@
     text-align: center;
   }
   .shape-choice.chosen {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
   }
   .shape-choice:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
   /* The radio is the real control (keyboard, screen readers); the preview shows the choice. */
@@ -570,6 +564,10 @@
     align-items: flex-start;
     gap: 0.35rem;
     margin-top: 0.85rem;
+  }
+  /* Why Move or copy to… waits: under its button (the look is app.css .hint). */
+  .move-hint {
+    margin: 0.35rem 0 0;
   }
   :global(.move-btn),
   :global(.fit-btn) {

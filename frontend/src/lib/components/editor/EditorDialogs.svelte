@@ -14,7 +14,7 @@
   import { canvasStacked, editorDialog, editorMenu, openDialog } from '#lib/editor/editorUi.ts';
   import { fitReason, fitToContents } from '#lib/editor/resize.ts';
   import {
-    addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, duplicate, editFolder, editNode, findIn,
+    addNode, blankFolder, blankTile, duplicate, editFolder, editNode, findIn,
     sizeTarget, type TileSize
   } from '#lib/editor/editorActions.ts';
   import { session } from '#lib/stores/editSession.ts';
@@ -152,8 +152,6 @@
         {statusContext}
         dashboardId={$session?.dashboardId}
         {onOpenDashboardSettings}
-        checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : NOT_EDITING)}
-        checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : NOT_EDITING)}
         onFit={() => fitToContents([id])}
         fitOff={fitReason(draft, [id], $canvasStacked)}
       />

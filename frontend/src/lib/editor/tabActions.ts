@@ -265,12 +265,6 @@ async function transferTabsNow(
     toast.error(SAVE_FIRST_REASON);
     return false;
   }
-  if (targetId === s.dashboardId) {
-    toast.error(mode === 'move'
-      ? 'The tabs are already on this dashboard: choose another dashboard to move them to.'
-      : 'That is this dashboard: use Copy there from the Move or copy dialog, or Duplicate.');
-    return false;
-  }
   const d = s.draft;
   const tabs = tabsOf(d, ids);
   if (tabs.length === 0) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/svelte';
+import { render, screen, within, waitFor, fireEvent } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 // Settings › Discovery › Diagnostics, phase 3.7b: everything is worked out from the latest scan (the only one HOPS
@@ -15,12 +15,14 @@ vi.mock('#lib/utils/api.ts', async () => ({
   getDiagnostics: vi.fn(),
   listDetectors: vi.fn(),
   getHeldPageIcon: vi.fn(),
+  createDetector: vi.fn(),
 }));
 
 import * as api from '#lib/utils/api.ts';
 import type { DiagnosticsAnswer, LatestScan, ShownResult, LeftOut } from '#lib/utils/api.ts';
 import { setPage } from '../../../../test/mocks/app/page.svelte';
 import Page from './+page.svelte';
+import { toast } from '#lib/stores/toast.ts';
 import { ROW_NO_ICON, SITE_NO_ICON } from '#lib/settings/discoveryRowTile.ts';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -406,14 +408,37 @@ describe('Diagnostics › Unrecognised services', () => {
   });
 });
 
+describe('Diagnostics › Create detector', () => {
+  // Task 9.32 (A32-5): as on the Detectors page, a refused save says why inside the form, which stays open.
+  it('a save HOPS refuses says why in the form, which stays open with what is typed', async () => {
+    m.createDetector.mockReset().mockRejectedValueOnce(new Error('Not saved: HOPS refused this detector.')).mockResolvedValueOnce({ ref: 'yours-1' });
+    const said = vi.spyOn(toast, 'error');
+    const done = vi.spyOn(toast, 'success');
+    m.getDiagnostics.mockResolvedValue(answer({ unidentified: [row(1, 'Paperless')] }));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Create detector/ }));
+    const dlg = await screen.findByRole('dialog');
+    await fireEvent.input(within(dlg).getByLabelText(/Page text patterns/), { target: { value: 'paperless-ngx' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    expect(await within(dlg).findByText('Not saved: HOPS refused this detector.')).toBeInTheDocument();
+    expect((within(dlg).getByLabelText(/Page text patterns/) as HTMLTextAreaElement).value).toBe('paperless-ngx');
+    expect(said).not.toHaveBeenCalled();
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(done).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+    done.mockRestore();
+  });
+});
+
 describe('Diagnostics › Not listed (Task 114)', () => {
-  it("folded with a count; opened, each shows its address, name, path and HOPS's words", async () => {
+  it("folded with a count; opened, each shows its address, name and HOPS's words", async () => {
     m.getDiagnostics.mockResolvedValue(answer({
       scan: latest({
         leftOut: [
           left('192.168.1.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
           left('192.0.2.7', 9100, 'Answered with data, not a web page', { hostName: 'printer.lan' }),
-          left('192.0.2.8', 443, 'Answered with data, not a web page', { hostName: 'proxy.lan', path: '/api/' }),
+          left('192.0.2.8', 443, 'Answered with data, not a web page', { hostName: 'proxy.lan' }),
         ],
       }),
     }));
@@ -429,7 +454,6 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     expect(within(tr).getByText('8000')).toBeInTheDocument();
     expect(within(tr).getByText('Answered, but not with a web page (405 Method Not Allowed)')).toBeInTheDocument();
     expect(within(within(details).getByText('192.0.2.7').closest('tr')!).getByText('printer.lan')).toBeInTheDocument();
-    expect(within(within(details).getByText('192.0.2.8').closest('tr')!).getByText('/api/')).toBeInTheDocument();
   });
 
   it('opened at #not-listed, the section starts open', async () => {
@@ -446,7 +470,8 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     render(Page);
     const details = await screen.findByTestId('not-listed');
     expect(within(details).getByRole('heading', { name: 'Not listed (0)' })).toBeInTheDocument();
-    expect(within(details).getByText(/Nothing was left out of this scan/)).toBeInTheDocument();
+    // Task 9.32 (A32-10): never that everything that answered was a web page: a Listen only scan opens none.
+    expect(within(details).getByTestId('nothing-left-out').textContent?.trim()).toBe('No address was left out of this scan.');
   });
 
   // Task 7.26: only a network scan fills this list. A file check's left-out addresses are with its results, so this

@@ -55,17 +55,25 @@
   // don't pre-fill it for preset swatches so the user knows it's empty until
   // they intentionally type something.
   let hexDraft = $state('');
+  // Why what was typed can't be used, said once the box is left ('' when it can).
+  let hexProblem = $state('');
+  const NOT_A_CODE =
+    "That isn't a colour code, so the colour hasn't changed. Type # and then 6 characters, each 0 to 9 or a to f, or pick a colour above.";
 
-  // Keep the hex draft in sync when the parent changes selectedColor (e.g.
-  // user clicks a preset swatch — clear the draft so it's obvious the
-  // custom field isn't driving the selection). Runs on mount too, which
-  // populates the field for tiles already saved with a custom colour.
+  /** What the box shows for a chosen colour: its code, or nothing for a swatch (the box isn't what chose it). */
+  const boxText = (c: string | undefined) => (c && !inPalette(c) ? c : '');
+  function showInBox(c: string | undefined) {
+    hexDraft = boxText(c);
+    hexProblem = '';
+  }
+
+  // The box follows the chosen colour when it changes (on opening too, which fills it for a colour of your own),
+  // except for the colour being typed in it: what is typed is never rewritten.
   $effect(() => {
-    if (!isCustom) {
-      hexDraft = '';
-    } else if (selectedColor && hexDraft.toLowerCase() !== selectedColor.toLowerCase()) {
-      hexDraft = selectedColor;
-    }
+    const c = selectedColor;
+    untrack(() => {
+      if (!same(normaliseHex(hexDraft), c)) showInBox(c);
+    });
   });
 
   // Accept #rgb / #rrggbb (with or without the leading hash). Returns the
@@ -80,17 +88,50 @@
     return null;
   }
 
-  function handleNativePicker(e: Event) {
-    const value = (e.target as HTMLInputElement).value;
-    hexDraft = value;
-    onSelect(value);
+  /** A swatch, None or the browser's own picker: the box and its words follow at once. */
+  function pick(c: string | undefined) {
+    showInBox(c);
+    onSelect(c);
   }
 
   function handleHexInput(e: Event) {
-    const raw = (e.target as HTMLInputElement).value;
-    hexDraft = raw; // let the user keep typing even when intermediate is invalid
-    const normalised = normaliseHex(raw);
-    if (normalised) onSelect(normalised);
+    hexDraft = (e.target as HTMLInputElement).value;
+    hexProblem = '';
+    // Only a whole code chooses while typing: 3 characters may be the start of 6 (takeTyped takes them).
+    const code = normaliseHex(hexDraft);
+    if (code && hexDraft.trim().replace('#', '').length === 6) onSelect(code);
+  }
+
+  /** The box is left, or Enter pressed: takes what is typed, or says why it can't. False when it can't. */
+  function takeTyped(): boolean {
+    if (hexDraft.trim() === '' || hexDraft === boxText(selectedColor)) {
+      showInBox(selectedColor);
+      return true;
+    }
+    const code = normaliseHex(hexDraft);
+    if (!code) {
+      hexProblem = NOT_A_CODE;
+      return false;
+    }
+    if (same(code, selectedColor)) showInBox(code);
+    else pick(code);
+    return true;
+  }
+
+  let hexBox = $state<HTMLInputElement>();
+  /**
+   * A dialog's Save asks this first: why what is typed in the box can't be used ('' when there is nothing to stop for),
+   * with the box in view and ready to type in. Never saved as if it had been taken.
+   */
+  export function refusal(): string {
+    if (takeTyped()) return '';
+    hexBox?.focus();
+    return hexProblem;
+  }
+
+  function handleHexKey(e: KeyboardEvent) {
+    // Enter saves the dialog: never as if something that is no colour code had been taken.
+    if (e.key === 'Enter' && !takeTyped()) e.preventDefault();
   }
 </script>
 
@@ -102,7 +143,7 @@
       type="button"
       class="color-swatch none"
       class:selected={!selectedColor}
-      onclick={() => onSelect(undefined)}
+      onclick={() => pick(undefined)}
       aria-label="None (use theme default)"
       aria-pressed={!selectedColor}
       title="None (use theme default)"
@@ -117,7 +158,7 @@
         class:selected={selectedColor?.toLowerCase() === color.value.toLowerCase()}
         class:bordered={color.value === '#ffffff' || color.value === '#000000'}
         style:background-color={color.value}
-        onclick={() => onSelect(color.value)}
+        onclick={() => pick(color.value)}
         aria-label={color.name}
         aria-pressed={selectedColor?.toLowerCase() === color.value.toLowerCase()}
         title={color.name}
@@ -131,7 +172,7 @@
         class:unknown={!keptDrawable}
         class:selected={keptSelected}
         style:background-color={keptDrawable ? kept : undefined}
-        onclick={() => onSelect(kept)}
+        onclick={() => pick(kept)}
         aria-label={keptLabel}
         aria-pressed={keptSelected}
         title={keptLabel}
@@ -148,7 +189,7 @@
         type="color"
         class="custom-picker-input"
         value={isCustom ? selectedColor : '#888888'}
-        onchange={handleNativePicker}
+        onchange={(e) => pick(e.currentTarget.value)}
       />
       <span
         class="custom-picker-swatch"
@@ -163,16 +204,22 @@
     </label>
     <input
       type="text"
+      bind:this={hexBox}
       class="hex-input"
       aria-label="Custom colour (hex)"
       placeholder="#rrggbb"
       maxlength="7"
       value={hexDraft}
       oninput={handleHexInput}
+      onblur={takeTyped}
+      onkeydown={handleHexKey}
+      aria-invalid={hexProblem ? 'true' : undefined}
+      aria-describedby={hexProblem ? `${labelId}-problem` : undefined}
       spellcheck="false"
       autocomplete="off"
     />
   </div>
+  {#if hexProblem}<p class="field-error" id={`${labelId}-problem`} role="alert">{hexProblem}</p>{/if}
 </div>
 
 <style>
@@ -236,15 +283,15 @@
   }
 
   .color-swatch.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   .color-swatch.none.selected,
   .color-swatch.bordered.selected {
     border-style: solid;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   /* Custom colour row */
@@ -285,6 +332,12 @@
     transition: all 0.2s;
   }
 
+  /* The input is see-through, so its focus is drawn on the swatch it sits over. */
+  .custom-picker-input:focus-visible + .custom-picker-swatch {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
+  }
+
   .custom-picker-swatch .rainbow {
     position: absolute;
     inset: 0;
@@ -301,8 +354,8 @@
   }
 
   .custom-picker-swatch.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-solid);
   }
 
   .custom-picker-text {

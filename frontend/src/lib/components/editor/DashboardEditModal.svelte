@@ -159,6 +159,10 @@
   let settingsInvalid = $state(false);
   let settingsLoadFailed = $state(false);
   let saving = $state(false);
+  /** A change the Background section's picture list started is on its way (an upload, From address, a delete). */
+  let backgroundWorking = $state(false);
+  /** Pictures are uploading for its background: Save waits, so it is never saved without them (as Edit icon's). */
+  let uploadsPending = $state(false);
   /** A refused Save (a name, address or background that can't be kept, an open draft, the draft or the server refusing). */
   let problem = $state('');
 
@@ -173,7 +177,7 @@
   }
 
   async function handleSave() {
-    if (saving || !headerSection || !settingsSection) return;
+    if (saving || backgroundWorking || uploadsPending || !headerSection || !settingsSection) return;
     problem = '';
     // Everything is checked before anything is written.
     if (nameProblem || pathProblem) {
@@ -200,6 +204,7 @@
     if (!bg.ok) {
       problem = bg.problem;
       await show('background');
+      backgroundSection?.build(); // asked again now it shows: a colour code box takes the cursor only on screen
       return;
     }
     const nextHeader = headerSection.value();
@@ -266,14 +271,15 @@
 </script>
 
 <!-- While settings are saving it can't be closed (Cancel, X, backdrop, Escape): a Cancel that
-     didn't discard would be a lie, since the save then goes on to apply the draft. -->
+     didn't discard would be a lie, since the save then goes on to apply the draft. Nor while its Background
+     section uploads, adds or deletes a picture. -->
 <Modal
   id="dashboard-edit"
   title={heading.title}
   titleName={heading.titleName}
   titleIcon="mdi:view-dashboard-edit-outline"
   {onClose}
-  onBeforeClose={() => !saving}
+  onBeforeClose={() => !saving && !backgroundWorking}
   size="xlarge"
   zIndex={raised ? 'calc(var(--z-modal-overlay) + 50)' : undefined}
 >
@@ -360,6 +366,8 @@
         runtime={{ reducedMotion: $reducedMotion }}
         manageLink={false}
         bind:listShown={backgroundListShown}
+        bind:working={backgroundWorking}
+        bind:uploadsPending
       />
     {/if}
   </div>
@@ -390,15 +398,15 @@
     {#if problem}
       <p class="problem" role="alert">{problem}</p>
     {/if}
-    <ActionButton action="cancel" onclick={() => !saving && onClose()} disabled={saving} />
-    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid} busy={saving} />
+    <ActionButton action="cancel" onclick={() => !saving && onClose()} disabled={saving || backgroundWorking} />
+    <ActionButton action="save" onclick={handleSave} disabled={settingsInvalid || backgroundWorking} busy={saving || uploadsPending} />
   {/snippet}
 </Modal>
 
 <style>
   /* The setting a folder picker's note pointed to. */
   [role='tabpanel'] :global(.row.asked-for) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
     border-radius: 0.375rem;
   }
@@ -435,10 +443,10 @@
   }
   .tabs button.active {
     color: var(--accent-text);
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-solid);
   }
   .tabs button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
   }
   .tabs :global(.tab-alert) {

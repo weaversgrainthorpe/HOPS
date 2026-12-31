@@ -8,9 +8,26 @@ vi.mock('#lib/utils/api.ts', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
+/** A store call to break while a drag shows or remembers a folder (R25-3). */
+const { broken, breakable } = vi.hoisted(() => {
+  const fault = { fn: '', error: null as Error | null };
+  const mocked = async (path: string, names: string[]) => {
+    const real = await vi.importActual<Record<string, (...a: unknown[]) => unknown>>(path);
+    return { ...real, ...Object.fromEntries(names.map((n) => [n, (...a: unknown[]) => {
+      if (fault.fn === n) throw fault.error;
+      return real[n](...a);
+    }])) };
+  };
+  return { broken: fault, breakable: mocked };
+});
+vi.mock('#lib/stores/folderView.ts', () => breakable('#lib/stores/folderView.ts', ['setFolderPage']));
+vi.mock('#lib/stores/openInPlace.ts', () => breakable('#lib/stores/openInPlace.ts', ['setDragOpens', 'openInPlace']));
+
 import { containerMetrics, type ContainerMetrics } from '#lib/layout/geometry.ts';
 import { toast } from '#lib/stores/toast.ts';
-import { session } from '#lib/stores/editSession.ts';
+import { apply, session } from '#lib/stores/editSession.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
+import { TreeOpError } from '#lib/editor/treeOps.ts';
 import { toggleNode, selectedNodes, ticking } from '#lib/stores/nodeSelection.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 import type { ContainerRef } from '../treeOps';
@@ -284,7 +301,7 @@ describe('drag engine — dropping', () => {
     drop(850, 550);
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(16, 10));
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(18, 10));
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Main"');
   });
 
   it('grid push preview equals the committed placements', () => {
@@ -322,7 +339,7 @@ describe('drag engine — dropping', () => {
     drop(350, 50);
     expect(draft()).not.toBe(before);
     const t = get(toast).at(-1)!;
-    expect(t.message).toBe('Moved "A" to Main');
+    expect(t.message).toBe('Moved "A" to "Main"');
     expect(t.action?.label).toBe('Undo');
     t.action!.onClick();
     expect(draft()).toBe(before);
@@ -343,7 +360,7 @@ describe('drag engine — dropping', () => {
     expect(kids.map((n) => n.id)).toEqual(['x', 'a']);
     expect('placement' in kids[1]).toBe(false);
     expect(draft().tabs[0].items.some((n) => n.id === 'a')).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved "A" to F1');
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "F1"');
   });
 
   it('out of a folder onto the tab: placed at the pointer cell at its Size\'s span', () => {
@@ -1303,7 +1320,101 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     // Below the items: the end of that page = after k3 (the drawn page is k1 a S k2 k3).
     expect(flowIndex(order, new Set(['a', 'b']), fp, 50, 500).index).toBe(4);
   });
+
+  // R25-3: the program's own fault mid-drag. With unsaved changes a reload loses them, so the message says to save first.
+  describe('a fault while a folder is shown or remembered for the drag', () => {
+    const PROGRAM = "Cannot read properties of undefined (reading 'x')";
+    let said: ReturnType<typeof vi.spyOn>;
+    let log: ReturnType<typeof vi.spyOn>;
+    const breaks = (fn: string, error: Error = new TypeError(PROGRAM)) => Object.assign(broken, { fn, error });
+    const messages = () => said.mock.calls.map((c: unknown[]) => c[0]);
+    const change = () => apply('Rename', (d) => ({ ...d, name: 'Home 2' }));
+    const cancel = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const bHit = (x: number, y: number): HitResult => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    const holdOverS = () => {
+      startMouseDrag(source('a').el, 50, 50);
+      at = page('F', F_PAGE);
+      go(S_MID.x, S_MID.y);
+      step(FOLDER_OPEN_DWELL_MS);
+    };
+    const holdOverNext = () => {
+      startMouseDrag(source('a').el, 50, 50);
+      at = (x, y) => ({ ...page('F', F_PAGE)(x, y), pageBar: { folderId: 'F', dir: 'next', page: 0 } });
+      go(150, 530);
+      step(OPEN_DWELL_MS);
+    };
+    beforeEach(() => {
+      said = vi.spyOn(toast, 'error');
+      log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      broken.fn = '';
+      setTabSwitcher(null);
+      said.mockRestore();
+      log.mockRestore();
+    });
+
+    it.each([
+      ['opening a folder', "Couldn't open the folder during the drag", 'setDragOpens', holdOverS],
+      ["turning a folder's page", "Couldn't turn the folder's page during the drag", 'setFolderPage', holdOverNext],
+      ['switching tab', "Couldn't switch tab during the drag", '', () => {
+        setTabSwitcher(() => { throw broken.error; });
+        crumbAction('tab:t2')!();
+      }]
+    ])('%s: with unsaved changes it says to save first; with none, to reload; a refusal of HOPS\'s keeps its reason', (_what, words, fn, act) => {
+      breaks(fn);
+      act();
+      expect(messages()).toEqual([`${words}. ${afterPageFault(false)}`]);
+      expect(log.mock.calls.flat().map(String).join(' ')).toContain(PROGRAM);
+      cancel();
+      said.mockClear();
+      change();
+      act();
+      expect(messages()).toEqual([`${words}. ${afterPageFault(true)}`]);
+      cancel();
+      said.mockClear();
+      breaks(fn, new TreeOpError('That folder no longer exists.'));
+      act();
+      expect(messages()).toEqual([`${words}: That folder no longer exists.`]);
+    });
+
+    it('keeping the folder open after the drop: the drop is an unsaved change, so it says to save first', () => {
+      holdOverS();
+      at = page('S', ['z', 'T'], ['F']);
+      go(110, 320);
+      step(REST_MS);
+      breaks('openInPlace');
+      drop(110, 320);
+      expect(order('S')).toEqual(['z', 'a', 'T']);
+      expect(messages()).toEqual([`Couldn't keep the folder open after the drop. ${afterPageFault(true)}`]);
+    });
+
+    it("the page holding the drop: after the drop, on Undo (nothing unsaved any more) and on Redo", () => {
+      startMouseDrag(source('a').el, 50, 50);
+      at = bHit;
+      go(550, 50);
+      step(FOLDER_OPEN_DWELL_MS);
+      setDragPage('d1', 'B', 1);
+      at = (x, y) => ({ ...page('B', ['b1'], [])(x, y), within: ['B'], withinOpen: ['B'] });
+      go(150, 320);
+      step(REST_MS);
+      breaks('setFolderPage');
+      drop(150, 320);
+      expect(order('B')).toEqual(['b1', 'a']);
+      undoEdit();
+      redoEdit();
+      expect(messages()).toEqual([
+        `Couldn't show the page holding the drop. ${afterPageFault(true)}`,
+        `Couldn't forget the folder's page. ${afterPageFault(false)}`,
+        `Couldn't show the folder's page. ${afterPageFault(true)}`
+      ]);
+    });
+  });
 });
+
 
 // ---------------------------------------------------------------- Task 6 (multi-select): a group drag
 function groupDash(inF: string[] = ['k1', 'k2']): TreeDashboard {
@@ -1398,7 +1509,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual({ x: 32, y: 20, w: 4, h: 4 });
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual({ x: 28, y: 20, w: 4, h: 4 });
     expect(undos()).toBe(1);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Main"');
     undoEdit();
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
     expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(2, 0));
@@ -1448,7 +1559,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     const t2 = draft().tabs[1].items;
     expect(ids(t2)).toEqual(['fa', 'a', 'g']);
     expect(draft().tabs[0].items.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Two');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to "Two"');
     expect(undos()).toBe(1);
   });
 

@@ -236,7 +236,7 @@ func TestTablesTransferTabs(t *testing.T) {
 
 // Refused, nothing written, said in plain words naming what: a stale target or source (the conflict, naming that
 // dashboard), the target being edited in another browser, the target tab or folder gone, a ticked item gone, the
-// same dashboard, a page from before HOPS was updated (no format), and the dashboards gone.
+// same dashboard, a page from before HOPS was upgraded (no format), and the dashboards gone.
 func TestTablesTransferRefusals(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	seedTransfer(t, r)
@@ -267,7 +267,7 @@ func TestTablesTransferRefusals(t *testing.T) {
 			"The dashboard you are moving or copying from is no longer on HOPS. Reload the page."},
 		{"the target gone", with(func(b map[string]any) { b["targetId"] = "gone" }), http.StatusNotFound,
 			"The dashboard you are moving or copying to is no longer on HOPS. Reload the page."},
-		{"a page from before HOPS was updated", with(func(b map[string]any) { delete(b, "format") }), http.StatusConflict, "page_out_of_date"},
+		{"a page from before HOPS was upgraded", with(func(b map[string]any) { delete(b, "format") }), http.StatusConflict, "page_out_of_date"},
 	} {
 		code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer", c.body, session, csrf)
 		if code != c.status || body["error"] != c.want {

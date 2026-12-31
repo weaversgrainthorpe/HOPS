@@ -21,10 +21,14 @@
   /** The last export's failure, with its reason (also toasted). */
   let failure = $state<string | null>(null);
   let saving = $state(false);
+  /** An export or the Save is on its way: the dialog can't be closed (closing wouldn't stop it, as Edit dashboard), and
+   *  no other export or Save starts. */
+  const busy = $derived(exporting || exportingId !== null || saving);
   // Every dashboard the server exports, in display order.
   const allDashboards = $derived($dashboards);
 
   async function run(target: ExportTarget) {
+    if (busy) return;
     failure = null;
     if (target === 'all') exporting = true;
     else exportingId = target.id;
@@ -39,7 +43,7 @@
 
   /** Save the edit session's draft here, so the export includes it (the save says how it went). */
   async function saveFirst() {
-    if (saving) return;
+    if (busy) return;
     saving = true;
     try {
       await saveDraft();
@@ -54,15 +58,16 @@
   title="Export dashboards"
   titleIcon="mdi:export"
   onClose={onClose}
+  onBeforeClose={() => !busy}
   size="medium"
 >
-  <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the icons and backgrounds they use. Settings and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>. The theme is in neither: each browser keeps its own.</p>
+  <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the icons and backgrounds they use. Settings and the icons library are not included: they are in Settings › Backups. The theme is in neither: each browser keeps its own.</p>
 
   {#if $dirty}
     <div class="alert-warning unsaved-note" role="status" data-testid="export-unsaved">
       <Icon icon="mdi:alert-outline" width="20" />
       <p>Your unsaved changes aren't in the export. Save first to include them.</p>
-      <ActionButton action="save" small busy={saving} onclick={saveFirst} />
+      <ActionButton action="save" small busy={saving} disabled={busy} onclick={saveFirst} />
     </div>
   {/if}
 
@@ -73,7 +78,7 @@
   <div class="export-section">
     <h3>Export all</h3>
     <p class="section-description">Saves every dashboard in one file. It is not a backup of the app.</p>
-    <Button icon="mdi:export" loading={exporting} onclick={() => run('all')}>{exporting ? 'Exporting…' : `Export all (${countWords(allDashboards.length, 'dashboard')})`}</Button>
+    <Button icon="mdi:export" loading={exporting} disabled={busy} onclick={() => run('all')}>{exporting ? 'Exporting…' : `Export all (${countWords(allDashboards.length, 'dashboard')})`}</Button>
   </div>
 
   {#if allDashboards.length > 0}
@@ -92,6 +97,7 @@
               small
               ariaLabel={`Export ${dashboard.name}`}
               busy={exportingId === dashboard.id}
+              disabled={busy}
               onclick={() => run({ id: dashboard.id, name: dashboard.name })}
             />
           </div>

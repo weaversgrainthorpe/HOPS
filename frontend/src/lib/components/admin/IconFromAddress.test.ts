@@ -83,3 +83,27 @@ describe('IconFromAddress: the bigger view before the picture is added (Task 123
 		expect(thumb.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Icon unavailable');
 	});
 });
+
+describe('IconFromAddress: the name follows the address (A24-6)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		api.previewIconFromAddress.mockResolvedValue({ dataUrl: DATA, contentType: 'image/png', bytes: 3 });
+	});
+	const again = async (address: string) => {
+		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: address } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+		return (await screen.findByLabelText('Name')) as HTMLInputElement;
+	};
+
+	it("another address previewed: the name HOPS filled in for the first is replaced by the new picture's", async () => {
+		await previewed('icon', 'https://example.invalid/plex.png');
+		expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe('plex');
+		expect((await again('https://example.invalid/sonarr.png')).value).toBe('sonarr');
+	});
+
+	it('a name the admin typed stays', async () => {
+		await previewed('icon', 'https://example.invalid/plex.png');
+		await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'My films' } });
+		expect((await again('https://example.invalid/sonarr.png')).value).toBe('My films');
+	});
+});

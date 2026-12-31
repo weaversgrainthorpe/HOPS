@@ -50,6 +50,10 @@
     iconBgColor?: string;
     /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, Discovery categories). */
     background?: boolean;
+    /** Nothing chosen means no icon (as TileIconField's), not a tile's default icon: what a deleted icon leaves. */
+    emptyIsNoIcon?: boolean;
+    /** The icon that takes a deleted one's place, in words ("the page's own icon"); '' when it is the default icon, or none. */
+    fallback?: string;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -65,10 +69,10 @@
      * against the pointer or picture its field holds, which must never keep pointing at a deleted picture (Cancel too).
      */
     onPictureDeleted?: (row: PictureRow) => void;
+    /** No icon was clicked, which is a choice (a tile drawn as text only), not only an icon cleared. */
+    onNoIcon?: () => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
-    /** Why the caller refused to save (said at the top). */
-    refusal?: string;
   }
 
   let {
@@ -79,19 +83,22 @@
     pointer,
     iconBgColor,
     background = true,
+    emptyIsNoIcon = false,
+    fallback = '',
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
     onSave,
     onEntryChange,
     onPictureDeleted,
+    onNoIcon,
     onClose,
-    refusal = '',
   }: Props = $props();
 
   /** The picked picture's name (its label: "Your icon: <name>"). */
   let pickedName = $state('');
-  /** The ref picked last, at first the one the dialog was opened with (a delete in the picker is checked against it). */
+  /** The ref picked last, at first the one the dialog was opened with, '' once a name is typed instead (the picker marks
+   *  it Chosen, and a delete there is checked against it). */
   // svelte-ignore state_referenced_locally
   let pickedRef = $state(pointer ?? '');
   /** A row was picked: the picture (or set icon) it draws, and its entry for the caller. */
@@ -323,7 +330,7 @@
     if (namedPick) return '';
     if (sameNamed.length > 1) return `Several icons are called "${name}": click the name you typed, then the one you want in the list below it.`;
     const web = /^https?:\/\//i.test(name)
-      ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
+      ? ' To use a picture from a web address, click Browse, then From address, and paste the web address there.'
       : '';
     return `"${name}" isn't the name of one of your icons or of an icon that comes with HOPS. Type part of a name to see the icons that have it, or click Browse to pick one.${web}`;
   }
@@ -351,10 +358,12 @@
   }
 
   /** Save: the typed name is handed over, then the caller keeps the changes. */
+  let bgPicker = $state<ColorPicker>();
   function save() {
     commitTyped();
     // Refused in the dialog, which stays open with the reason under the name box (Task 166).
     if (!iconUrl && !iconSetIncluded(iconSearch.trim())) return;
+    if (bgPicker?.refusal()) return; // shown under the colour code
     onSave();
   }
 
@@ -444,18 +453,19 @@
     showIconPicker = false;
   }
 
-  // The × beside the picture: no icon (neither the picture nor a typed name).
+  // No icon beside the picture: no icon (neither the picture nor a typed name).
   function clearCustomIcon() {
     deletedNotice = '';
     onIconUrlChange(undefined);
     onIconChange(undefined);
     onEntryChange?.(undefined);
+    onNoIcon?.();
     pickedRef = '';
     iconSearch = '';
   }
 
   // The picture this dialog uses (picked here, or the one it was opened with: by its pointer or its picture) was
-  // deleted in the icon picker: said here, nothing is marked Chosen, and the default icon is used.
+  // deleted in the icon picker: said here, nothing is marked Chosen, and the default icon (or none) is used.
   let deletedNotice = $state('');
   function pictureDeleted(row: PictureRow) {
     onPictureDeleted?.(row);
@@ -467,7 +477,7 @@
     onEntryChange?.(undefined);
     pickedRef = '';
     iconSearch = '';
-    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
+    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this ${fallback ? `now gets ${fallback}` : emptyIsNoIcon ? 'has no icon now' : 'uses its default icon now'}. Choose another icon if you want one.`;
   }
 
   async function handleIconUpload(files: File[]) {
@@ -498,6 +508,7 @@
       pickedName = a.entry.name ?? '';
       pickedRef = a.entry.ref;
       iconSearch = '';
+      deletedNotice = '';
       toast.success(addedText(a, `Uploaded "${pickedName}" to ${UPLOADS_PLACE}`));
     } catch (err) {
       uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
@@ -508,7 +519,7 @@
 </script>
 
 
-<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} size="medium">
+<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} onBeforeClose={() => !isUploadingIcon} size="medium">
   <div class="body">
     {#if iconUrl}
       <!-- Custom uploaded icon — preview reflects the chosen icon
@@ -522,12 +533,9 @@
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, pickedName)}</span>
         <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
-        <NoIconButton onclick={clearCustomIcon} />
+        <NoIconButton onclick={clearCustomIcon} disabled={isUploadingIcon} />
       </div>
       <small>Or type an icon's name, such as server</small>
-    {/if}
-    {#if refusal}
-      <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{refusal}</p>
     {/if}
     {#if deletedNotice}
       <p class="alert-warning deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
@@ -549,7 +557,7 @@
           aria-activedescendant={hasActive ? `icon-suggest-${activeIndex}` : undefined}
           aria-describedby="icon-suggest-status icon-preview-status"
           bind:value={iconSearch}
-          oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
+          oninput={() => { deletedNotice = ''; pickedRef = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={fieldBlurred}
           onclick={() => { if (sameNamed.length > 1 && !listShown) openSuggestions(); }}
@@ -641,6 +649,7 @@
     {#if background}
       <div class="icon-bg-section">
         <ColorPicker
+          bind:this={bgPicker}
           label="Icon background"
           selectedColor={iconBgColor}
           onSelect={onIconBgColorChange}
@@ -650,8 +659,9 @@
 
   </div>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onClose} />
-    <!-- Held while an upload runs, so the uploaded picture always reaches the field (never a Save that drops it). -->
+    <!-- Both held while an upload runs (as is No icon, which the upload's end would undo), so the uploaded picture always reaches the field (never a Save that drops it),
+         and Cancel never closes the dialog on an upload it doesn't stop. -->
+    <ActionButton action="cancel" onclick={onClose} disabled={isUploadingIcon} />
     <ActionButton action="save" onclick={save} busy={isUploadingIcon} />
   {/snippet}
 </Modal>
@@ -775,7 +785,7 @@
 
   .suggestions li.active {
     background: var(--bg-tertiary);
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--text-primary); /* the accent is under 3:1 on this fill in some themes */
     outline-offset: -2px;
   }
 

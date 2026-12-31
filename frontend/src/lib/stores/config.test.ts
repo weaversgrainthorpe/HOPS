@@ -372,6 +372,15 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
     err.mockRestore();
   });
 
+  it("a refusal that already begins \"Not saved:\" is said once (Task 9.34, A34-10)", async () => {
+    const err = vi.spyOn(toast, 'error');
+    const why = "Not saved: HOPS couldn't read what this page sent; reload the page and try again.";
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error(why));
+    await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toThrow();
+    expect(err).toHaveBeenCalledExactlyOnceWith(why);
+    err.mockRestore();
+  });
+
   it('a 409 raises the conflict banner, toasts, leaves the store untouched and rethrows', async () => {
     const err = vi.spyOn(toast, 'error');
     vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('a', 5));

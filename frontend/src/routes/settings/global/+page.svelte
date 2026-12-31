@@ -9,7 +9,7 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import { pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
+  import { askUnsaved, pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import { toast } from '#lib/stores/toast.ts';
@@ -25,7 +25,7 @@
     OPTION_LABELS
   } from '#lib/settings/globalGroups.ts';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, isCountUnit, withUnit } from '#lib/settings/units.ts';
-  import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '#lib/settings/globalNav.ts';
+  import { globalNav, holdDeepLink, jumpToGroup, watchGroups, GROUP_JUMP_EVENT } from '#lib/settings/globalNav.ts';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, START_REFUSED_AT_NEW_TOAST, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '#lib/settings/restartHops.ts';
   import RestartPanel from '#lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '#lib/settings/alsoAffected.ts';
@@ -60,7 +60,7 @@
   let opened = $state<Record<string, boolean>>({});
   const isOpen = (g: { id: string; collapsed?: boolean }) => !g.collapsed || !!opened[g.id];
 
-  // The sidebar's sub-list (and this page's phone chips) link to the groups. The saved Animations
+  // The sidebar's sub-list links to the groups. The saved Animations
   // choice decides whether a link glides or jumps.
   let groupLinks = $derived(grouped.map((g) => ({ id: g.id, label: g.label })));
   let groupKey = $derived(groupLinks.map((g) => g.id).join(' '));
@@ -92,7 +92,6 @@
   // Once the groups are drawn: a deep link (#uploads) moves to its group, and the group in view is
   // highlighted as the page scrolls. Re-run only when the set of groups changes, not on each save.
   let groupsEl = $state<HTMLElement | null>(null);
-  let chipsEl = $state<HTMLElement | null>(null);
   let deepLinked = false;
   let stopDeepLinkHold: (() => void) | null = null;
   onDestroy(() => stopDeepLinkHold?.());
@@ -102,7 +101,7 @@
     const el = groupsEl;
     if (!el) return;
     const sections = Array.from(el.querySelectorAll<HTMLElement>(':scope > section.group'));
-    // A link to a collapsed group (the sidebar, a chip, another page) opens it.
+    // A link to a collapsed group (the sidebar, another page) opens it.
     const onJump = (e: Event) => {
       const id = (e.currentTarget as HTMLElement).id;
       if (!opened[id]) opened[id] = true;
@@ -117,14 +116,14 @@
         stopDeepLinkHold = holdDeepLink(hash, el);
       }
     }
-    const stop = watchGroups(sections, coveredTop());
+    const stop = watchGroups(sections, navbarH + 8);
     return () => {
       for (const s of sections) s.removeEventListener(GROUP_JUMP_EVENT, onJump);
       stop();
     };
   });
 
-  // The sticky navbar's height: the chip row sits under it, and a group's heading comes in below it.
+  // The sticky navbar's height: a group's heading comes in below it.
   let navbarH = $state(0);
   onMount(() => {
     const nav = document.querySelector('nav.navbar');
@@ -132,24 +131,6 @@
     const ro = new ResizeObserver(() => (navbarH = nav.getBoundingClientRect().height));
     ro.observe(nav);
     return () => ro.disconnect();
-  });
-
-  // How much of the window's top is covered: the navbar, and on phones the sticky chip row.
-  function coveredTop(): number {
-    let top = navbarH;
-    if (chipsEl && getComputedStyle(chipsEl).display !== 'none') top += chipsEl.getBoundingClientRect().height;
-    return top + 8;
-  }
-
-  // On phones, keep the highlighted chip in view inside its row (the row scrolls sideways).
-  $effect(() => {
-    const id = $globalNav.active;
-    const row = chipsEl;
-    if (!row || !id || getComputedStyle(row).display === 'none') return;
-    const chip = row.querySelector<HTMLElement>(`a[data-group="${CSS.escape(id)}"]`);
-    if (!chip) return;
-    const left = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
-    row.scrollTo?.({ left: Math.max(0, left), behavior: 'auto' });
   });
 
   onMount(() => {
@@ -190,8 +171,15 @@
   // fresh without a word).
   let changedElsewhere = $state(false);
   let returnError = $state('');
+  /** Something is typed here, so it stays: a saved value that isn't the one this page holds is said. */
+  function noteChangedElsewhere(fresh: SettingsAnswer) {
+    const held = new Map(settings.map((s) => [s.key, s.value]));
+    if (fresh.settings.some((f) => held.get(f.key) !== f.value)) changedElsewhere = true;
+  }
   async function checkReturn() {
     if (loading) return;
+    // A restart whose settings couldn't be read: this read says how it went.
+    if (restart.phase === 'unread') return afterRestartHere();
     if (loadError) {
       void loadSettings();
       return;
@@ -203,8 +191,7 @@
         adopt(fresh);
         return;
       }
-      const held = new Map(settings.map((s) => [s.key, s.value]));
-      if (fresh.settings.some((f) => held.get(f.key) !== f.value)) changedElsewhere = true;
+      noteChangedElsewhere(fresh);
     } catch (e) {
       returnError = errorReason(e);
     }
@@ -220,19 +207,23 @@
     });
   });
 
+  /** Takes what is in use and what waits for a restart from `answer`, leaving every typed edit as it is. */
+  function takeInUse(answer: SettingsAnswer) {
+    const fresh = new Map(answer.settings.map((s) => [s.key, s]));
+    settings = settings.map((s) => {
+      const f = fresh.get(s.key);
+      return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
+    });
+    runtime = answer.runtime;
+  }
+
   /**
    * After a save that applies after a restart: read again, from the server, what is in use and what
    * waits for a restart (the banner and the rows' notes), leaving every typed edit as it is.
    */
   async function refreshServerState() {
     try {
-      const answer = await listSettings();
-      const fresh = new Map(answer.settings.map((s) => [s.key, s]));
-      settings = settings.map((s) => {
-        const f = fresh.get(s.key);
-        return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
-      });
-      runtime = answer.runtime;
+      takeInUse(await listSettings());
     } catch (e) {
       // Saved, but the banner can't be brought up to date: said, never a banner that silently lags. The
       // toast goes after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
@@ -439,10 +430,20 @@
   });
   // The leave prompt's Save is each edited row's own Save; it goes on only when every one saved (a
   // refused row keeps its edit and shows why, as always).
-  const disposePageSave = setPageSave(async () => {
+  async function saveEdited(): Promise<boolean> {
     for (const s of settings.filter(edited)) await save(s);
     return !settings.some(edited);
-  });
+  }
+  const disposePageSave = setPageSave(saveEdited);
+
+  /** Reload settings reads them again over what is typed here: it asks first, as leaving the page does. */
+  async function reloadSettings() {
+    if (anyEdited) {
+      const choice = await askUnsaved(true);
+      if (choice === 'cancel' || (choice === 'confirm' && !(await saveEdited()))) return;
+    }
+    await loadSettings();
+  }
   onDestroy(() => {
     pageUnsaved.set(false);
     disposePageSave(); // only if it is still this page's (the next page may have registered its own)
@@ -933,6 +934,8 @@
     // refusedAtNew: HOPS answers at its new address, but with its can't-start page (review 3.6e F4).
     | { phase: 'refusedAtNew'; href: string }
     | { phase: 'started'; href: string; oldHref: string; port: number }
+    // unread: HOPS restarted, but its settings couldn't be read, so nothing is said about what is in use.
+    | { phase: 'unread'; text: string }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restarting');
@@ -1037,9 +1040,23 @@
     }
   }
 
-  /** HOPS answered here again after the restart: what it uses now. */
+  /** HOPS answered here again after the restart: what it uses now. What is typed and not saved stays. */
   async function afterRestartHere() {
-    await loadSettings();
+    try {
+      const answer = await listSettings();
+      if (anyEdited) {
+        noteChangedElsewhere(answer);
+        takeInUse(answer);
+        savedNotes = {}; // what a row said about its save was from before the restart
+        returnError = '';
+      } else adopt(answer);
+    } catch (e) {
+      returnError = errorReason(e);
+      const text = `HOPS restarted, but this page couldn't read its settings (${errorReasonShort(e)}), so it can't say whether what you saved is in use. Click Retry below.`;
+      if (restart.phase !== 'unread') toast.error(text);
+      restart = { phase: 'unread', text };
+      return;
+    }
     const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
     restart = still.length
       ? { phase: 'failed', text: `HOPS restarted, but ${still.map((s) => labelFor(s.key)).join(', ')} still isn't in use: see the notice at the top of this page.` }
@@ -1187,20 +1204,6 @@
 {/snippet}
 
 <h2 class="section-title">Global settings</h2>
-{#if !loading && !loadError && grouped.length > 0}
-  <!-- Phones: the groups as a chip row at the top of the page; wider, the sidebar lists them. -->
-  <nav class="group-chips" aria-label="Setting groups" bind:this={chipsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
-    {#each grouped as g (g.id)}
-      <a
-        class="group-chip"
-        href={`/settings/global#${g.id}`}
-        data-group={g.id}
-        aria-current={$globalNav.active === g.id ? 'location' : undefined}
-        onclick={(e) => onGroupLinkClick(e, g.id)}
-      >{g.label}</a>
-    {/each}
-  </nav>
-{/if}
 <p class="lede">
   Changes apply as soon as you save, except those marked
   <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}><Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}</span>:
@@ -1225,7 +1228,7 @@
     </ol>
   {/snippet}
 
-  <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' ? restart.text : ''}>
+  <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' || restart.phase === 'unread' ? restart.text : ''}>
     {#snippet status()}
       {#if pendingRestart.length > 0}
         <p role="status" data-testid="restart-banner">
@@ -1272,7 +1275,7 @@
     <Icon icon="mdi:information-outline" width="20" />
     <div>
       <p>These settings were changed in another tab. Reload to see them.</p>
-      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={loadSettings}>Reload settings</Button>
+      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={reloadSettings}>Reload settings</Button>
     </div>
   </div>
 {/if}
@@ -1299,7 +1302,7 @@
 {:else if loadError}
   <LoadError what="the settings" error={loadError} onretry={loadSettings} />
 {:else}
-  <div class="groups" class:stale-data={returnError !== ''} bind:this={groupsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
+  <div class="groups" class:stale-data={returnError !== ''} bind:this={groupsEl} style:--navbar-now={navbarH ? `${navbarH}px` : undefined}>
   {#each grouped as g (g.id)}
     <section class="group" id={g.id} aria-labelledby={`group-${g.id}-heading`}>
       <h3 id={`group-${g.id}-heading`} class="sub-title" tabindex="-1" data-group-heading>{g.label}</h3>
@@ -1743,7 +1746,7 @@
   .group {
     margin-bottom: 2.5rem;
     /* A link brings the heading in under the sticky navbar, not behind it. */
-    scroll-margin-top: calc(var(--chips-top, 70px) + 1rem);
+    scroll-margin-top: calc(var(--navbar-now, 70px) + 1rem);
   }
 
   .group h3:focus {
@@ -1751,7 +1754,7 @@
   }
 
   .group h3:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 3px;
   }
 
@@ -1924,7 +1927,7 @@
     margin-bottom: 0.5rem;
   }
   .group-toggle:focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 2px;
   }
   .group-note {
@@ -1937,13 +1940,6 @@
 
   .muted {
     color: var(--text-secondary);
-  }
-
-  /* Phones: the chip row's look is the settings shell's; the groups clear it when jumped to. */
-  @media (max-width: 480px) {
-    .group {
-      scroll-margin-top: calc(var(--chips-top, 60px) + 3.5rem);
-    }
   }
 
 </style>

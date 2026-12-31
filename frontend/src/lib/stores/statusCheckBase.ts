@@ -6,7 +6,7 @@
  * "Checking…"; a failure is a visible error with Retry, never a guess.
  */
 import { get, writable, type Readable, type Writable } from 'svelte/store';
-import { getDashboardSettings, listSettings, MigrationFailedError } from '#lib/utils/api.ts';
+import { getDashboardSettings, listSettings } from '#lib/utils/api.ts';
 import { dashboardBase, type DashboardBase } from '#lib/editor/statusChecks.ts';
 import { logError, errorReason } from '#lib/utils/errors.ts';
 
@@ -29,10 +29,7 @@ async function fetchInto(id: string, store: Writable<BaseState>): Promise<void> 
       store.set({ state: 'ok', base: dashboardBase(id, resp.overrides?.statusChecksEnabled, g === 'true') });
     } catch (e) {
       logError('Dashboard status-check setting', e);
-      const msg =
-        e instanceof MigrationFailedError ? 'the configuration failed to migrate' :
-        errorReason(e);
-      store.set({ state: 'error', message: msg });
+      store.set({ state: 'error', message: errorReason(e) });
     } finally {
       inflight.delete(id);
     }

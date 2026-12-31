@@ -69,7 +69,7 @@
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
   }
 
-  // Read the list again after a change; a failed read shows as the page's LoadError (the discovery categories).
+  // Read the list again after a delete; a failed read shows as the page's LoadError (the discovery categories).
   async function changed() {
     await loadDiscoveryCategories();
     onchanged?.();
@@ -79,8 +79,8 @@
   // A category can have its own icon (optional, Task 87): a new one starts with none, and Edit… (opened
   // straight after Add category) can give it one. Resolves to the new category's id (its ref).
   const create = (name: string): Promise<string> => createDiscoveryCategory({ name });
-  // After Add category: read the list again; a failed read throws, so the form says the category was
-  // added but the list couldn't be reloaded (Task 85 fix round 1).
+  // After Add category or Edit…'s Save: read the list again; a failed read throws, so the form or the dialog says the
+  // category was added or saved but the list couldn't be reloaded (Task 85 fix round 1).
   async function reload() {
     const problem = await loadDiscoveryCategories();
     onchanged?.();
@@ -88,7 +88,6 @@
   }
   async function save(id: string, change: { name?: string; icon?: string }) {
     await updateDiscoveryCategory(id, change);
-    await changed();
   }
   const deleteCategory = async (id: string, moveTo: string) => {
     await deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});

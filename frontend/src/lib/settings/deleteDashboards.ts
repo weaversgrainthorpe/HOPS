@@ -32,7 +32,7 @@ export function deleteDashboardsRefusal(
 ): string {
   const open = ticked.find((d) => beingEdited.has(d.id));
   if (!open) return '';
-  const why = beingEditedMessage(lead, nameOf(open), ticked.length === 1 ? 'delete the dashboard' : 'delete the dashboards');
+  const why = beingEditedMessage(open.id, nameOf(open), lead, ticked.length === 1 ? 'delete the dashboard' : 'delete the dashboards');
   return ticked.length === 1 ? why : `${why} Or untick it.`;
 }
 

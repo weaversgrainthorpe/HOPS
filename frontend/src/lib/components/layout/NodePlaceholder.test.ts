@@ -4,7 +4,7 @@ import NodePlaceholder from './NodePlaceholder.svelte';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import { everyLine } from '../../../test/everyLine';
 
-// Review 3.6c list r18, R18-7 (tenet 12, R5): the one click path's words, "click the pencil in the top bar".
+// R5: it says only what can be done. A right-click on it opens the menu of what is behind it, so it offers no Delete.
 // Round 20 (owner ruling 2026-11-30, R2 "Who is told why"; tenet 12, as ParkedDraftBanner and MigrationFailed decide it):
 // the why and the how-to are for the signed-in admin alone; a signed-out visitor sees only that it can't be shown.
 describe('a tile or folder that can\'t be shown', () => {
@@ -17,7 +17,7 @@ describe('a tile or folder that can\'t be shown', () => {
     expect(container.querySelector('strong')?.textContent).toBe('"Plex" can\'t be shown');
     everyLine("a tile or folder that can't be shown, signed in", `${container.querySelector('strong')?.textContent}: ${container.querySelector('.reason')?.textContent}`);
     expect(container.querySelector('.reason')?.textContent).toBe(
-      "Its saved position or contents are damaged. To delete it, click the pencil in the top bar, right-click it and choose Delete; or restore an earlier backup in Settings (the gear) › Backups."
+      "Its saved position or contents are damaged. Restore an earlier backup in Settings (the gear) › Backups."
     );
   });
 

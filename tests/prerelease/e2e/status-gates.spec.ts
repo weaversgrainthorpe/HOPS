@@ -75,7 +75,7 @@ test.describe('status checks: tiles On / Off, gates above', () => {
 
       await editMode(page);
       await expect(node('in').locator('.status-badge .status-indicator')).toHaveAttribute(
-        'title', 'Not checked: status checks are Off for folder Lab'
+        'title', 'Not checked: status checks are Off for folder "Lab"'
       );
     });
   });
@@ -92,7 +92,7 @@ test.describe('status checks: tiles On / Off, gates above', () => {
       let group = dlg.getByRole('group', { name: 'Status check' });
       await expect(group.getByRole('radio', { name: 'On' })).toBeChecked();
       await expect(group.getByRole('radio', { name: 'Inherit' })).toHaveCount(0);
-      await expect(group).toContainText('Not checked: status checks are Off for folder Lab');
+      await expect(group).toContainText('Not checked: status checks are Off for folder "Lab"');
       await dlg.getByRole('button', { name: 'Cancel' }).click();
       await expect(dlg).toHaveCount(0);
 
@@ -157,7 +157,7 @@ test.describe('status checks: tiles On / Off, gates above', () => {
       await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
       const tabDlg = page.getByRole('dialog', { name: 'Edit tab' });
       await expect(tabDlg.getByRole('group', { name: 'Status checks for tiles in this tab' }))
-        .toContainText(`Status checks are Off for dashboard ${f.name}, so this setting has no effect`);
+        .toContainText(`Status checks are Off for dashboard "${f.name}", so this setting has no effect`);
       await tabDlg.getByRole('button', { name: 'Cancel' }).click();
       await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /^Save/ }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);

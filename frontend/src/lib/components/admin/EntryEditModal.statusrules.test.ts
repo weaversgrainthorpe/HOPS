@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
+// The Remote script type asks for the computers with the HOPS helper: none here.
+vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), getHelperComputers: vi.fn().mockResolvedValue([]) }));
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '#lib/stores/editMode.ts';
 import type { TileItem } from '#lib/types/index.ts';
@@ -69,23 +71,50 @@ describe('EntryEditModal status rules', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('codes the box cannot read are refused at Save, never dropped: the reason names the entry and where it is', async () => {
+  it.each(['note', 'script'])('a wrong rule holds Save only while its box is there: the type changed to %s, Save is on again (A24-5)', async (kind) => {
+    const onSave = await open();
+    await fireEvent.input(field('Wait for an answer for'), { target: { value: '121' } });
+    const button = screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const type = document.getElementById('entry-type') as HTMLSelectElement;
+    await fireEvent.change(type, { target: { value: kind } });
+    expect(screen.queryByLabelText('Wait for an answer for')).toBeNull();
+    expect(button.disabled).toBe(false);
+    if (kind === 'note') {
+      await save();
+      expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'note', name: 'Plain' });
+      expect(saved(onSave)).toBeUndefined();
+    }
+    // Back to a link: the wrong wait shows again, and holds Save again.
+    await fireEvent.change(type, { target: { value: 'link' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 120.');
+    expect(button.disabled).toBe(true);
+  });
+
+  it('codes the box cannot read are never dropped: the box says why, and Save is off until they are right', async () => {
     const onSave = await open({ ...base, link: { url: 'http://x.test', statusCheck: true, upCodes: [{ from: 404, to: 404 }] } });
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-, x' } });
     // The box says why at once, and Save is off.
     expect(screen.getByRole('alert').textContent).toBe('"200-" isn\'t a code or range: use numbers like 404 or 200-299');
     expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
-    // A submit that reaches Save anyway (the form, not the button) is refused with where to look; nothing is saved.
-    await fireEvent.submit(document.getElementById('entry-edit-form')!);
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByTestId('entry-save-error').textContent).toBe(
-      'Not saved: "200-" isn\'t a code or range: use numbers like 404 or 200-299. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.'
-    );
-    // Fixed: the refusal goes, and Save writes the ranges.
+    // Save is the form's one button that saves, so Enter in a field does nothing either while it is off.
+    const form = document.getElementById('entry-edit-form') as HTMLFormElement;
+    expect([...form.elements].filter((e) => (e as HTMLButtonElement).type === 'submit')).toEqual([screen.getByRole('button', { name: /^Save/ })]);
+    // Fixed: Save writes the ranges.
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-299' } });
-    expect(screen.queryByTestId('entry-save-error')).toBeNull();
     await save();
     expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true, upCodes: [{ from: 200, to: 299 }] });
+  });
+
+  it('an emptied list under "Only these answer codes" is never saved as Normal: Save is off until it is one or the other (A35-3)', async () => {
+    const onSave = await open({ ...base, link: { url: 'http://x.test', statusCheck: true, upCodes: [{ from: 404, to: 404 }] } });
+    await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
+    await save();
+    expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true });
   });
 
   it('an ssh:// URL hides the two web-only controls and leaves their stored values alone', async () => {

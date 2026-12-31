@@ -29,14 +29,14 @@
       out.push({ key: `tab:${s.origin}`, label: n, aria: `${n} tab, where the drag started — hold here to go back`, current: false });
     }
     const n = tabName(s.tabId);
-    out.push({ key: `tab:${s.tabId}`, label: n, aria: `${n} tab — hold here to return to the tab`, current: false });
+    out.push({ key: `tab:${s.tabId}`, label: n, aria: `${n} tab, the one shown`, current: false });
     out[out.length - 1].current = true;
     return out;
   });
 </script>
 
 {#if crumbs.length > 0}
-  <nav class="drag-crumbs" aria-label="Drag path" use:portal>
+  <nav class="drag-crumbs" aria-label="Where the drag is" use:portal>
     {#each crumbs as c, i (c.key)}
       {#if i > 0}<span class="sep" aria-hidden="true">›</span>{/if}
       <button
@@ -93,7 +93,7 @@
     font-weight: 600;
   }
   .crumb.holding {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     color: var(--accent-text);
   }
   .sep {

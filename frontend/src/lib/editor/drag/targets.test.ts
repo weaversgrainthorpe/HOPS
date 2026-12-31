@@ -252,7 +252,7 @@ describe('into folders', () => {
     const c1 = nodeIn(draft(), 'c1') as FolderItem;
     expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a']);
     expect('placement' in c1.folder.items[1]).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved "A" to C1');
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "C1"');
   });
 
   it('holding over a minimised folder opens it in place for the drag (no pop-over); the drop lands inside, at the end, and it stays open', () => {
@@ -336,7 +336,34 @@ describe('across tabs', () => {
       const q = boxOf(o as never), r = boxOf(a as never);
       expect(r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h).toBe(false);
     }
-    expect(get(toast).at(-1)?.message).toBe('Moved "A" to Two');
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "Two"');
+  });
+
+  it('a folder and a tab with no name are "Untitled" in the cue and the message (A26-5)', async () => {
+    const d = home();
+    d.tabs[0].items.find((n) => n.id === 'c1')!.name = '';
+    d.tabs[1].name = '';
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    render(DragLayer);
+    const cue = () => document.querySelector('.drag-layer .cue-label')?.textContent;
+    startMouseDrag(source('a'), 50, 50);
+    moveTo(550, 150); // the centre of the closed folder c1
+    flush();
+    await tick();
+    expect(cue()).toBe('Into "Untitled"');
+    drop(550, 150);
+    expect(get(toast).at(-1)?.message).toBe('Moved "A" to "Untitled"');
+
+    startMouseDrag(source('b'), 150, 50);
+    tabUnder = 't2';
+    moveTo(60, 10);
+    flush();
+    await tick();
+    expect(cue()).toBe('Add to "Untitled"');
+    drop(60, 10);
+    expect(get(toast).at(-1)?.message).toBe('Moved "B" to "Untitled"');
   });
 
   it('the breadcrumb shows the original tab; 600 ms over its crumb returns there', async () => {
@@ -362,18 +389,25 @@ describe('across tabs', () => {
     crumbUnder = 'tab:t1';
     moveTo(70, 900);
     flush();
+    // A26-6: what holding there does, by the tab's name.
+    expect(get(drag)!.target).toEqual({ kind: 'invalid', reason: 'Hold it over "Main" to go back to that tab, or drop it on the dashboard or inside a folder.' });
     vi.advanceTimersByTime(OPEN_DWELL_MS);
     expect(switched).toEqual(['t2', 't1']);
     expect(get(drag)).not.toBeNull();
   });
 
-  it('a crumb for the tab the drag is already on does nothing (no dwell)', () => {
+  it('a crumb for the tab the drag is already on does nothing (no dwell), and nothing says it does (A26-6)', async () => {
+    render(DragBreadcrumb);
     startMouseDrag(source('a'), 50, 50);
     crumbUnder = 'tab:t1';
     moveTo(70, 900);
     flush();
+    await tick();
     expect(get(drag)?.dwell).toBeUndefined();
-    expect(get(drag)?.target?.kind).toBe('invalid');
+    expect(get(drag)?.target).toEqual({ kind: 'invalid', reason: 'Drop it on the dashboard or inside a folder.' });
+    const crumb = document.querySelector('[data-drag-crumb="tab:t1"]')!;
+    expect(crumb.getAttribute('aria-label')).toBe('Main tab, the one shown');
+    expect(crumb.closest('nav')!.getAttribute('aria-label')).toBe('Where the drag is');
   });
 });
 

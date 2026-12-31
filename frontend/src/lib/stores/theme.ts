@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/env';
+import { rememberChoice, storedChoice } from '#lib/utils/storedChoice.ts';
 
 export type Theme = 'light' | 'dark' | 'auto';
 
@@ -40,10 +41,10 @@ export {
 /** HOPS's dark brand blue: the default preset's dark secondary background (the --bg-secondary token). */
 export const HOPS_DARK_BLUE = themePresets.default.dark.secondary;
 
-// Get initial theme from localStorage or default to 'dark'
+// Get initial theme from this browser or default to 'dark'
 const getInitialTheme = (): Theme => {
   if (!browser) return 'dark';
-  const stored = localStorage.getItem('hops_theme');
+  const stored = storedChoice('hops_theme');
   return (stored as Theme) || 'dark';
 };
 
@@ -52,7 +53,7 @@ export const theme = writable<Theme>(getInitialTheme());
 // Subscribe to theme changes and update DOM
 if (browser) {
   theme.subscribe(($theme) => {
-    localStorage.setItem('hops_theme', $theme);
+    rememberChoice('hops_theme', $theme);
     applyTheme($theme);
   });
 }
@@ -71,11 +72,12 @@ function applyTheme(t: Theme) {
   }
 
   // Reapply the current preset when theme mode changes
-  const savedPreset = localStorage.getItem('hops_theme_preset') || 'default';
+  const savedPreset = storedChoice('hops_theme_preset') || 'default';
   applyThemePreset(savedPreset, getEffectiveMode(t));
 }
 
-function getEffectiveMode(t: Theme): 'light' | 'dark' {
+/** The light or dark a mode shows: its own, or for Auto the computer's setting. */
+export function getEffectiveMode(t: Theme): 'light' | 'dark' {
   if (t === 'auto') {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
@@ -98,13 +100,13 @@ export function applyThemePreset(presetId: string, mode: 'light' | 'dark', opts:
   if (preset.gradient) root.setAttribute('data-gradient-theme', 'true');
   else root.removeAttribute('data-gradient-theme');
 
-  if (opts.store !== false) localStorage.setItem('hops_theme_preset', presetId);
+  if (opts.store !== false) rememberChoice('hops_theme_preset', presetId);
 }
 
 /** The stored preset ('default' when none is stored). */
 export function storedThemePreset(): string {
   if (!browser) return 'default';
-  return localStorage.getItem('hops_theme_preset') || 'default';
+  return storedChoice('hops_theme_preset') || 'default';
 }
 
 /** Exactly what the page's theme is at one moment: <html>'s mode, gradient flag and every preset token. */
@@ -155,7 +157,7 @@ export function setTheme(t: Theme) {
 // Initialize theme on app load
 if (browser) {
   const initialTheme = getInitialTheme();
-  const savedPreset = localStorage.getItem('hops_theme_preset') || 'default';
+  const savedPreset = storedChoice('hops_theme_preset') || 'default';
 
   applyTheme(initialTheme);
   applyThemePreset(savedPreset, getEffectiveMode(initialTheme));

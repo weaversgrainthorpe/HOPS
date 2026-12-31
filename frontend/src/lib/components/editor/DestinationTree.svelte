@@ -216,8 +216,9 @@
   }
   .row { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.4rem; border-radius: 0.25rem; cursor: pointer; color: var(--text-primary); font-size: var(--font-small); }
   .row:hover { background: var(--bg-tertiary); }
-  .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .row:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
   .row.sel { background: var(--accent-solid); color: var(--on-accent); }
+  .row.sel:focus-visible { outline-color: var(--on-accent); }
   /* A destination that can't be chosen: the one disabled dimming (app.css --disabled-opacity) on its text,
      not the row, so its focus ring stays at full strength; not-allowed (its expand arrow still works). */
   .row.off { color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), transparent); }

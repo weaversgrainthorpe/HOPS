@@ -46,14 +46,12 @@
     };
   });
 
-  /** Restore (or Enter) was pressed: an empty box says what to type (Task 5.A8c, S5), never the browser's words. */
-  let tried = $state(false);
-  const passwordProblem = $derived((password || tried) && !passwordCheck.valid ? (passwordCheck.message ?? '') : '');
-  const confirmProblem = $derived(tried && !confirmPassword ? 'Type the new password again.' : confirmPassword && !matchCheck.valid ? (matchCheck.message ?? '') : '');
+  // What is wrong with what was typed. An empty box shows nothing: Restore is off then, and says why.
+  const passwordProblem = $derived(password && !passwordCheck.valid ? (passwordCheck.message ?? '') : '');
+  const confirmProblem = $derived(confirmPassword && !matchCheck.valid ? (matchCheck.message ?? '') : '');
 
   function submit(e: Event) {
     e.preventDefault();
-    tried = true;
     if (ready) onrestore(password);
   }
 </script>

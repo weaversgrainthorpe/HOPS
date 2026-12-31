@@ -73,7 +73,7 @@
   import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '#lib/types/layout.ts';
   import type { CanvasPlan, ContainerMetrics } from '#lib/layout/geometry.ts';
   import {
-    folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    folderFlowMetrics, folderPaging, folderTabRect, hasTab,
     nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
   } from '#lib/layout/geometry.ts';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '#lib/layout/inPlace.ts';
@@ -113,6 +113,7 @@
   import { NOTE_STRIP, type BoxNote } from '#lib/layout/folderNotes.ts';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '#lib/layout/shapeMeasure.ts';
   import { boxPage } from '#lib/layout/boxPage.ts';
+  import { isAuthenticated } from '#lib/stores/auth.ts';
   import { COLLAPSED_HINT } from '#lib/editor/resize.ts';
   import { hoverCard, folderHoverContent } from '#lib/utils/hoverCard.ts';
   import { focusFolderControl } from '#lib/utils/overlayActions.ts';
@@ -376,19 +377,13 @@
    * inherited onto the theme surface.
    */
   const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
-  /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
-  function lookProblems(f: FolderItem): { unknownShape: string | null; unreadableColour: boolean } {
-    return {
-      unknownShape: f.folder.shape !== undefined && !isFolderShape(f.folder.shape) ? String(f.folder.shape) : null,
-      unreadableColour: deriveFolderColours(f.color, f.textColor).invalid
-    };
-  }
-  const problems = $derived(lookProblems(folder));
+  /** Never silent: a stored colour that can't be read says so in edit mode. */
+  const unreadableColour = $derived(deriveFolderColours(folder.color, folder.textColor).invalid);
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? backgroundNote(failedFor(folder.folder.background, $failedBackgroundPictures), 'folder', `(${boxName})`) : '';
+    bgFailedSaid = bgFailedNow ? backgroundNote('folder', `("${boxName}")`) : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -471,7 +466,7 @@
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
-    `${folder.name}, ${itemCount === 0 ? 'empty folder' : `folder with ${counted(itemCount - innerFolderCount, innerFolderCount)}`}` +
+    `${named(folder.name)}, ${itemCount === 0 ? 'empty folder' : `folder with ${counted(itemCount - innerFolderCount, innerFolderCount)}`}` +
       (unreadable ? " (can't display its contents)" : '')
   );
 
@@ -506,7 +501,7 @@
     openContent
       ? boxPage({
           folder, content: openContent, cellPx: parent.unitPx, openOf, page: asked, pageOf,
-          storedBelowMin, belowMin: belowMinAny, editing, phone: phoneView
+          storedBelowMin, belowMin: belowMinAny, editing, signedOut: !$isAuthenticated, phone: phoneView
         })
       : null
   );
@@ -522,14 +517,13 @@
   const barNotesText = $derived(barNotes.map((n) => n.text).join(' '));
   const barHasFix = $derived(barNotes.some((n) => n.fix === 'make-big-enough'));
   /**
-   * How many warnings the open folder's bar holds in EITHER mode (Task 40 fix round 1, I1): a look that can't
-   * be drawn, an unreadable colour, a background that failed, the box's notes in the bar. Most are drawn in
-   * edit mode only, but the bar gives up its icon and its minimise control for them by this count in both
-   * modes (.w1–.w4 below), so nothing in the bar moves when edit mode turns on or off.
+   * How many warnings the open folder's bar holds in EITHER mode (Task 40 fix round 1, I1): an unreadable
+   * colour, a background that failed, the box's notes in the bar. Most are drawn in edit mode only, but the
+   * bar gives up its icon and its minimise control for them by this count in both modes (.w1–.w3 below), so
+   * nothing in the bar moves when edit mode turns on or off.
    */
   const barWarnings = $derived(
-    (problems.unknownShape !== null ? 1 : 0) +
-      (problems.unreadableColour ? 1 : 0) +
+    (unreadableColour ? 1 : 0) +
       (failedFor(folder.folder.background, $failedBackgroundPictures).length > 0 ? 1 : 0) +
       (model?.barWarn ? 1 : 0)
   );
@@ -553,21 +547,18 @@
    * openInPlace). On a phone the same, its block the full width of its parent (Task 7).
    */
   const inner = $derived.by(() => {
-    if (!inPlace) return null;
-    if (block) {
-      // Its items keep their size (R6): the parent's cell, on the block's inner cells.
-      const cellPx = parent.unitPx;
-      const widthPx = block.innerCols * cellPx;
-      const pg = block.paged ?? null;
-      return {
-        metrics: { columns: block.innerCols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.innerCols } } as ContainerMetrics,
-        slots: block.inner.slots,
-        widthPx,
-        paged: pg,
-        shown: pg ? kids.slice(pg.start, pg.end) : kids
-      };
-    }
-    return null;
+    if (!inPlace || !block) return null;
+    // Its items keep their size (R6): the parent's cell, on the block's inner cells.
+    const cellPx = parent.unitPx;
+    const widthPx = block.innerCols * cellPx;
+    const pg = block.paged ?? null;
+    return {
+      metrics: { columns: block.innerCols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.innerCols } } as ContainerMetrics,
+      slots: block.inner.slots,
+      widthPx,
+      paged: pg,
+      shown: pg ? kids.slice(pg.start, pg.end) : kids
+    };
   });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
@@ -597,8 +588,8 @@
     if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
   }
   /**
-   * Edit mode's notes in an inner folder's bar on a tab's cells (a look that can't be drawn, a failed
-   * background): each drawn as an icon, a 24 px target with its text on hover and focus, a status — so it
+   * Edit mode's notes in an inner folder's bar on a tab's cells (an unreadable colour, a failed
+   * background): each drawn as an icon, a 24 px target with its text on hover and on a press — so it
    * always shows, however narrow the bar (its room is counted before the navigator's: layout/pageNav).
    */
   type BarNote = { kind: string; text: string; danger: boolean; attrs: Record<string, string> };
@@ -606,13 +597,11 @@
   // and the navigator's), so nothing in the bar moves when edit mode turns on or off (Task 40).
   const innerBarNotes = $derived.by(() => {
     const t: BarNote[] = [];
-    if (problems.unknownShape !== null)
-      t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
-    if (problems.unreadableColour)
+    if (unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
     const bgFailed = failedFor(folder.folder.background, $failedBackgroundPictures);
     if (bgFailed.length)
-      t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed, 'folder'), attrs: { 'data-bg-failed': 'folder' } });
+      t.push({ kind: 'bg', danger: true, text: backgroundNote('folder'), attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /**
@@ -902,7 +891,7 @@
     role="button"
     tabindex="0"
     class="title-close"
-    aria-label="{name}: minimise"
+    aria-label="{named(name)}: minimise"
     aria-expanded="true"
     data-folder-title-close={folder.id}
     onclick={(e) => titleClick(e, onClose)}
@@ -997,19 +986,10 @@
   {#if editing}<span class="sr-only" aria-live="polite" data-bg-failed-live={folder.id}>{bgFailedSaid}</span>{/if}
 {/snippet}
 
-{#snippet lookNotes(f: FolderItem, cls: string)}
-  {#if editing}
-    {@const p = lookProblems(f)}
-    {#if p.unknownShape !== null}
-      {@const full = `${NOTE_TEXT.unknownShape(p.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={cls === 'bar-note' ? undefined : full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
-        >{NOTE_TEXT.unknownShape(p.unknownShape)}</span
-      >
-    {/if}
-    {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={cls === 'bar-note' ? undefined : NOTE_TEXT.unreadableColour}
-        use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
-    {/if}
+{#snippet lookNotes(cls: string)}
+  {#if editing && unreadableColour}
+    <span class="look-note {cls}" role="status" data-colour-unreadable={folder.id} title={cls === 'bar-note' ? undefined : NOTE_TEXT.unreadableColour}
+      use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
   {/if}
 {/snippet}
 
@@ -1036,7 +1016,7 @@
   <PageNav
     page={pg.page}
     pages={pg.pages}
-    name={folder.name}
+    name={named(folder.name)}
     {go}
     holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
     budgetPx={Math.max(0, contentWidthPx - 16)}
@@ -1101,7 +1081,6 @@
     class:selected
     class:editable={editing}
     class:dragging
-    class:cells={!!block}
     class:at-max={editing && !!block?.atMax}
     class:tabbed={!!inTab}
     data-node-id={folder.id}
@@ -1119,7 +1098,7 @@
         }
       : undefined}
     oncontextmenu={editing ? menu : undefined}
-    style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
+    style:--nest-cell={`${parent.unitPx}px`}
     style:color={inTab ? undefined : inPlaceText}
   >
     <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
@@ -1188,16 +1167,12 @@
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
-      {#if block}
-        {#each editing ? innerBarNotes : [] as n (n.kind)}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" {...n.attrs}
-            ><Icon icon="mdi:alert-circle-outline" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
-          >
-        {/each}
-      {:else}
-        {@render lookNotes(folder, 'bar-note')}
-      {/if}
+      {#each editing ? innerBarNotes : [] as n (n.kind)}
+        <!-- A press shows its words over the page (revealNote makes it a button): its parent cuts off what is drawn inside it. -->
+        <span class="note-icon" class:danger={n.danger} {...n.attrs} use:revealNote={{ text: n.text, danger: n.danger }}
+          ><Icon icon="mdi:alert-circle-outline" /></span
+        >
+      {/each}
       {#if inner?.paged?.pageBar && !arrowsCantFit}
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
@@ -1216,9 +1191,6 @@
           ondblclick={own}
           onpointerdown={noDrag}
         />
-      {/if}
-      {#if !block}
-        <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="inline" reveal />
       {/if}
       {@render controls(
         `Minimise ${boxName}`,
@@ -1241,7 +1213,7 @@
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>
       {:else if inner}
-        <div class="page" data-folder-page-content={folder.id} style:width={inner.widthPx === null ? undefined : `${inner.widthPx}px`}>
+        <div class="page" data-folder-page-content={folder.id} style:width="{inner.widthPx}px">
           <ContainerView
             items={inner.shown}
             metrics={inner.metrics}
@@ -1385,9 +1357,9 @@
     </div>
     <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
     <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="corner" />
-    {#if editing && (problems.unknownShape !== null || problems.unreadableColour)}
+    {#if editing && unreadableColour}
       <span class="tile-notes">
-        {@render lookNotes(folder, 'tile-note')}
+        {@render lookNotes('tile-note')}
       </span>
     {/if}
     {#if editing}
@@ -1422,7 +1394,7 @@
     data-node-id={folder.id}
     data-cut={cut ? '' : undefined}
     role="group"
-    aria-label="{folder.name} folder"
+    aria-label="{named(folder.name)} folder"
     aria-describedby={hasDesc ? descId : undefined}
     {style}
     onclick={editing ? select : undefined}
@@ -1447,7 +1419,7 @@
          shortens for the handle; this ruling deliberately ends Task 40's "nothing moves when edit mode turns on
          or off" for the name. The tick box sits inside the folder's top-left corner (Task 134), not in the bar; the bar keeps
          room for it before its icon and name (Task 134 part C). -->
-    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:w4={barWarnings >= 4} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
+    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
@@ -1482,7 +1454,7 @@
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
       <!-- After the handle's slot, as the box's notes: the handle (drawn leftwards from it) never covers them. -->
-      {@render lookNotes(folder, 'bar-note')}
+      {@render lookNotes('bar-note')}
       {#if barNotes.length > 0}
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
@@ -1643,7 +1615,7 @@
      room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
      its gap (up to about 42: 107.2 — under that the icon goes).
      A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning. The
-     warnings are counted from the folder in both modes (.w1–.w4, barWarnings), though most are drawn in edit mode
+     warnings are counted from the folder in both modes (.w1–.w3, barWarnings), though most are drawn in edit mode
      only, so the icon gives way at the same widths in view and edit mode (Task 40 fix round 1, I1); in edit mode
      the − gives way sooner (Task 117, at the widths below), and in view mode it never does (Task 107). The
      look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
@@ -1712,9 +1684,6 @@
     .folder-header.flat.w3 > h3 {
       min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 56px - var(--tick-spacer)));
     }
-    .folder-header.flat.w4 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 74px - var(--tick-spacer)));
-    }
   }
   @container bar (max-width: 65.1px) {
     .folder-header.flat.editing > .folder-controls {
@@ -1765,24 +1734,14 @@
       display: none;
     }
   }
-  @container bar (max-width: 309.1px) {
-    .folder-header.flat.w4 > .icon-slot {
-      display: none;
-    }
-  }
-  @container bar (max-width: 323.1px) {
-    .folder-header.flat.editing.w4 > .folder-controls {
-      display: none;
-    }
-  }
   /* View mode: the name gives way first, before anything after it moves (owner ruling 2026-11-20, "Full name when
-     viewing": the − always shows, in its place). The least width a warning keeps for the name (.w1–.w4 above) is
+     viewing": the − always shows, in its place). The least width a warning keeps for the name (.w1–.w3 above) is
      edit mode's, where the handle hangs over it; in view mode it would push a narrow bar's warning and − past the
      bar's content edge (b3-f at 120 px: the − 2 px into the padding). So in view mode the name gives way down to
      a 24 x 24 px target (WCAG 2.5.8), never less: it is the folder's close button and a Tab stop, and at 0 px its
      focus ring could not be seen (Task 117). By then the icon has gone, and only the warning marks drawn in view
      mode and the − are beside it, which a folder's real minimum widths still hold. */
-  .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+  .folder-header.flat:not(.editing):is(.w1, .w2, .w3) > h3,
   .folder-header.flat:not(.editing) > h3 {
     min-width: 24px;
   }
@@ -1807,7 +1766,7 @@
      a 24 px target), and the name — an ellipsis at most — is not drawn and leaves the Tab order, so no Tab stop
      has an unseen focus ring; the folder's own name (its group's label) still says it. */
   @container bar (max-width: 55.9px) {
-    .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+    .folder-header.flat:not(.editing):is(.w1, .w2, .w3) > h3,
     .folder-header.flat:not(.editing) > h3 {
       min-width: 0;
     }
@@ -1905,7 +1864,7 @@
     border-radius: 0.35rem;
   }
   /* A folder open in place — a 1px border (.folder's), a bar and body padding (in cells, on a tab and a
-     phone alike: .cells below), filling its block of
+     phone alike: below), filling its block of
      the parent's cells; no tab (Ruling D). Its edge always shows. */
   .folder.inplace {
     border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -1966,24 +1925,15 @@
     font-variant-numeric: tabular-nums;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
-     compact (28px). */
+     compact (its height and padding: below, in cells). */
   .inplace-header {
-    --pad-l: 0.75rem;
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    height: 28px;
-    padding: 0 0.5rem 0 var(--pad-l);
     box-sizing: border-box;
     flex: none;
     min-width: 0;
   }
-  /* The bar is 28px high: a compact icon (and backing) so it never overflows the bar. */
-  .inplace-header :global(.folder-icon-img) {
-    width: 18px;
-    height: 18px;
-  }
+  /* A compact backing, so the icon never overflows the bar. */
   .inplace-header :global(.folder-icon-backing) {
     flex: none;
   }
@@ -2097,7 +2047,7 @@
     white-space: nowrap;
     text-align: start;
   }
-  .folder.inplace.cells .inplace-header {
+  .folder.inplace .inplace-header {
     --bar: calc(var(--nest-cell) * 0.75 - 1px);
     --ctl: min(1.5rem, calc(var(--bar) - 1px));
     --ctl-margin: max(2px, calc((24px - var(--ctl)) / 2));
@@ -2111,7 +2061,7 @@
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
   }
   /* Edit mode's notes in the bar: each an icon in a 24 px box (INNER_NOTE_PX), drawn no taller than the
-     bar, its 24 x 24 target its ::before (as the navigator's); its text on hover and keyboard focus. Their
+     bar, its 24 x 24 target its ::before (as the navigator's); its text on hover, and on a press. Their
      room is counted first, so they always show: the name gives way, then the navigator's parts. */
   .note-icon {
     position: relative;
@@ -2122,7 +2072,7 @@
     align-items: center;
     justify-content: center;
     color: var(--warning-solid);
-    cursor: help;
+    cursor: pointer;
     border-radius: 0.25rem;
   }
   .note-icon.danger {
@@ -2144,40 +2094,17 @@
     outline: 2px solid var(--accent-solid);
     outline-offset: -1px;
   }
-  .note-tip {
-    display: none;
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    z-index: 20;
-    white-space: nowrap;
-    font-size: var(--font-tiny);
-    font-weight: 600;
-    line-height: 1.3;
-    padding: 2px 6px;
-    border-radius: 0.25rem;
-    color: #fff;
-    background: var(--warning-solid);
-    pointer-events: none;
-  }
-  .note-icon.danger .note-tip {
-    background: var(--danger-solid);
-  }
-  .note-icon:hover .note-tip,
-  .note-icon:focus .note-tip {
-    display: block;
-  }
-  .folder.inplace.cells .inplace-header > .icon-slot {
+  .folder.inplace .inplace-header > .icon-slot {
     margin-right: calc(var(--nest-cell) * 0.2);
   }
-  .folder.inplace.cells .inplace-header .nested-name {
+  .folder.inplace .inplace-header .nested-name {
     font-size: inherit;
     line-height: min(1.3em, var(--bar));
   }
   /* The name's target (view mode) is 24 px tall however short the bar: its ::before runs from the
      folder's own top edge (its 1px border) down, across the name's whole width — clear of the controls'
      boxes beside it, never over its parent's items above. */
-  .folder.inplace.cells .inplace-header .title-close::before {
+  .folder.inplace .inplace-header .title-close::before {
     content: '';
     position: absolute;
     left: 0;
@@ -2187,7 +2114,7 @@
        round 1): 24 px where that is room enough (1920), else less (17 px at 1024, about 21.7 px at 1280). */
     height: min(24px, calc(var(--bar) + 1px + var(--nest-cell) * 0.125 - 0.5px));
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button) {
+  .folder.inplace .inplace-header :global(.folder-controls button) {
     position: relative;
     height: var(--ctl);
     width: var(--ctl);
@@ -2197,10 +2124,10 @@
   /* The close is last: its target may reach into the bar's right padding (never past it). On its left a
      1 px clear gap (pageNav CTL_GAP_PX) beyond its margin, so its 24 px target never reaches into the last
      navigator part's 24 px box, whatever whole pixels the browser snaps their edges to (Task 38). */
-  .folder.inplace.cells .inplace-header :global(.folder-controls) {
+  .folder.inplace .inplace-header :global(.folder-controls) {
     margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 calc(var(--ctl-margin) + 1px);
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button)::before {
+  .folder.inplace .inplace-header :global(.folder-controls button)::before {
     content: '';
     position: absolute;
     left: 50%;
@@ -2210,12 +2137,12 @@
     top: calc((var(--ctl) - var(--bar)) / 2 - 1px);
     height: 24px;
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls) {
+  .folder.inplace .inplace-header :global(.folder-controls) {
     gap: 0;
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls svg),
-  .folder.inplace.cells .inplace-header :global(.folder-icon-img),
-  .folder.inplace.cells .inplace-header :global(.folder-icon-backing svg) {
+  .folder.inplace .inplace-header :global(.folder-controls svg),
+  .folder.inplace .inplace-header :global(.folder-icon-img),
+  .folder.inplace .inplace-header :global(.folder-icon-backing svg) {
     width: min(18px, calc(var(--nest-cell) * 0.5));
     height: min(18px, calc(var(--nest-cell) * 0.5));
   }
@@ -2225,7 +2152,7 @@
   .folder.inplace.tabbed {
     border-color: transparent;
   }
-  .folder.inplace.cells .inplace-header.tabbed {
+  .folder.inplace .inplace-header.tabbed {
     justify-content: flex-end;
   }
   /* Not clipped: its name's 24 px target (.title-close::before) reaches below the tab, as in the bar. */
@@ -2247,7 +2174,7 @@
     display: flex;
     min-width: 0;
   }
-  .folder.inplace.cells .inplace-body {
+  .folder.inplace .inplace-body {
     padding: calc(var(--nest-cell) * 0.125 - 0.5px) calc(var(--nest-cell) * 0.5 - 1px);
   }
   /* Its bar is first, so it always shows (its close and page arrows reachable). Only in a page too short
@@ -2255,7 +2182,6 @@
      edge, never over its parent's items; its items there are drawn smaller and named (inPlace.pagedFolder). */
   .inplace-body {
     position: relative;
-    padding: 0.5rem;
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -2576,7 +2502,7 @@
      the icon's own width (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its tick box is
      inside its top-left corner (Task 134), a whole 24 px target; the folder's menu also has Tick / Untick (Task 117,
      NodeContextMenu). */
-  .folder.inplace.cells .inplace-header > .icon-slot {
+  .folder.inplace .inplace-header > .icon-slot {
     min-width: 0;
   }
   .folder.editable,

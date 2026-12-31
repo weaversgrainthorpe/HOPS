@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
@@ -119,6 +119,38 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(h.querySelector('.title-text')!.getAttribute('title')).toBe('Sample');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Renamed' } });
 		expect(screen.getByRole('dialog', { name: 'Edit dashboard: Sample' })).toBe(dlg);
+	});
+
+	// Task 9.23 (R23-1): from any section, Save goes back to the colour code that can't be used and says why.
+	it('Save with a colour code typed that is not one: stays open on Background with why, and nothing is applied', async () => {
+		const onClose = vi.fn();
+		open(onClose);
+		await section('Background');
+		const box = screen.getByRole('textbox', { name: 'Custom colour (hex)' });
+		await fireEvent.input(box, { target: { value: '#1e29' } });
+		await fireEvent.blur(box);
+		await section('Name');
+		const before = undoDepth();
+		await save();
+		await waitFor(() => expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true'));
+		expect(screen.getAllByRole('alert').map((x) => x.textContent?.trim())).toContain(
+			"Colour: That isn't a colour code, so the colour hasn't changed. Type # and then 6 characters, each 0 to 9 or a to f, or pick a colour above.");
+		expect(undoDepth()).toBe(before);
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	// R32-4: a browser gives nothing in a hidden section the cursor (jsdom does, so the box here follows the browser's rule).
+	it('Save from another section with a colour code that is not one: the cursor goes to its box, once Background shows', async () => {
+		open(vi.fn());
+		await section('Background');
+		const box = screen.getByRole('textbox', { name: 'Custom colour (hex)' });
+		await fireEvent.input(box, { target: { value: '#1e29' } });
+		await fireEvent.blur(box);
+		vi.spyOn(box, 'focus').mockImplementation(() => { if (!box.closest('[hidden]')) HTMLElement.prototype.focus.call(box); });
+		await section('Name');
+		await save();
+		await waitFor(() => expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true'));
+		await waitFor(() => expect(document.activeElement).toBe(box));
 	});
 
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {
@@ -391,7 +423,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		apply('Change', (d) => ({ ...d, settings: { statusChecksEnabled: false } }));
 		const { default: StatusCheckSetting } = await import('./StatusCheckSetting.svelte');
 		render(StatusCheckSetting, { props: { level: 'tab', value: 'enabled', context: { dashboardId: 'd1', dashboardName: 'D', tab: null, folders: [] } } });
-		expect(await screen.findByText('Status checks are Off for dashboard D, so this setting has no effect')).toBeInTheDocument();
+		expect(await screen.findByText('Status checks are Off for dashboard "D", so this setting has no effect')).toBeInTheDocument();
 	});
 });
 
@@ -829,8 +861,10 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	it('refused, with the reason and nothing sent, while the dashboard has an open edit session', async () => {
-		startSession('d1');
+	it('refused, with the reason and nothing sent, while the dashboard is being edited in another tab', async () => {
+		const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+		setOtherTabsEditing(() => new Set(['d1']));
+		onTestFinished(() => setOtherTabsEditing(null));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -838,12 +872,12 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then save the dashboard.');
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	it('refused the same way while the dashboard has a parked (signed-out) draft', async () => {
+	it('refused, saying its changes are kept, while the dashboard has a parked (signed-out) draft', async () => {
 		startSession('d1');
 		const { apply } = await import('#lib/stores/editSession.ts');
 		apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
@@ -852,7 +886,9 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent(/has unsaved changes in this browser/);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Not saved: you still have unsaved changes to "D", kept from before you were signed out. Open "D" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then save the dashboard.'
+		);
 		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 

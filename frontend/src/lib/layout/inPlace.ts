@@ -35,8 +35,6 @@ export interface BlockPaging { pages: number; page: number; start: number; end: 
  */
 export interface OpenBlock {
   cols: number; innerCols: number; rows: number; inner: FlowResult; paged?: BlockPaging;
-  /** Drawn smaller than its maximum because its parent's page is smaller (R4: it pages instead). */
-  squeezed?: boolean;
   /**
    * The room it has (its parent's page less its chrome, in parent cells; Infinity: no limit) — what its
    * handles stop at (maxTilesLimits).
@@ -62,13 +60,9 @@ export interface Slot {
    */
   fitPx?: number;
 }
-/**
- * A folder's layout: its slots in item order, the rows used, whether an open folder (at any depth) got
- * fewer columns than it wants, and whether one (at any depth) could not open whole here — too narrow
- * for its padding and its biggest item (then a page takes it: layout's `fitRows`).
- */
+/** A folder's layout: its slots in item order, and the rows used. */
 export interface FlowResult {
-  slots: Slot[]; rows: number; squeezed: boolean; blocked: boolean;
+  slots: Slot[]; rows: number;
   /** A paged open level's items wider than its page, drawn as wide as it and named by the box. */
   scaled?: TreeItem[];
 }
@@ -169,8 +163,8 @@ const ctxOf = (openOf: OpenOf, phone: boolean, pageOf: PageOf = firstPage, edit 
 /**
  * An open inner folder's maximum in parent cells (its chrome not counted) for `mt` of its own tiles in a
  * room of `roomCols` x `roomRows` (Infinity: no limit) at cell `px`: maxTiles of its tiles, raised to its
- * minimum (its items' — itemsMinCells at its bar — and its bar's), clamped to the room (R4). `capC` / `capR`:
- * before the clamp. The one rule block() draws by and the handles preview (maxOutline).
+ * minimum (its items' — itemsMinCells at its bar — and its bar's), clamped to the room (R4). The one rule
+ * block() draws by and the handles preview (maxOutline).
  */
 function capOf(n: FolderItem, mt: MaxTiles, roomCols: number, roomRows: number, px: number, phone: boolean) {
   const ch = NESTED_CHROME_CELLS;
@@ -185,7 +179,7 @@ function capOf(n: FolderItem, mt: MaxTiles, roomCols: number, roomRows: number, 
   const capR = Math.max(mt.rows * unit, mi.h);
   const ic = Math.max(1, Math.floor(Math.min(capC, Number.isFinite(roomCols) ? roomCols - ch : capC)));
   const ir = Math.max(1, Math.floor(Math.min(capR, Number.isFinite(roomRows) ? roomRows - ch : capR)));
-  return { ic, ir, capC, capR, bar, unit };
+  return { ic, ir, bar, unit };
 }
 
 /**
@@ -251,7 +245,7 @@ function layout(f: FolderItem, colsIn: number, cx: Ctx, px: number, stopBelow = 
   const tileCols = Number.isFinite(tileColsIn) ? Math.max(1, Math.min(cols, Math.floor(tileColsIn))) : cols;
   const g = grid(cols), slots: Slot[] = [];
   const k = openChild(f, cx.openOf);
-  let rows = 0, squeezed = false, from = 0;
+  let rows = 0, from = 0;
   const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
   const kids = f.folder.items;
   for (let i = 0; i < kids.length && rows <= stopBelow; i++) {
@@ -280,12 +274,11 @@ function layout(f: FolderItem, colsIn: number, cx: Ctx, px: number, stopBelow = 
       // items drawn smaller and named (block's backstop).
       placed = { node, x: 0, y: 0, w, h, open: b };
     }
-    if (b.squeezed) squeezed = true;
     put(atPlace(placed, cols, fitRows, px));
     // The items after it flow on from the block's place (option B): the first free cell after it.
     from = placed.y * cols + placed.x + placed.w;
   }
-  return { slots, rows: Math.max(rows, 2), squeezed, blocked: false };
+  return { slots, rows: Math.max(rows, 2) };
 }
 
 /**
@@ -321,7 +314,7 @@ function atPlace(s: Slot, cols: number, fitRows: number, px: number): Slot {
 function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: number): OpenBlock {
   const ch = NESTED_CHROME_CELLS;
   const mt = maxTilesOf(n);
-  const { ic, ir, capC, capR, bar, unit } = capOf(n, mt, roomCols, roomRows, px, cx.phone);
+  const { ic, ir, bar, unit } = capOf(n, mt, roomCols, roomRows, px, cx.phone);
   const page = cx.pageOf(n);
   const shallow = !!cx.shallow;
   let memo = cx.blocks.get(n);
@@ -354,20 +347,14 @@ function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: n
   });
   const scaledOf = () => (clamped.length ? { scaled: clamped } : {});
   let b: OpenBlock;
-  // Smaller than its maximum because of the room, where that shows: it pages, or its items in one row
-  // would be wider than the room.
-  const clampedRoom = ic < capC || ir < capR;
-  let rowSpan = 0;
-  for (const c of kids) rowSpan += itemSpan(n, c);
   if (p.pages > 1) {
-    const squeezed = clampedRoom;
     const slots = shallow ? [] : fitSlots(p.slots);
     // The same on every page: its tile grid (or, with a folder open inside, its whole room) and its bar.
     const innerCols = cx.phone || ko >= 0 ? ic : Math.min(ic, Math.max(tileC, bar - ch));
     const innerRows = ko >= 0 ? ir : tileR;
     b = {
-      cols: innerCols + ch, innerCols, rows: innerRows + ch, squeezed,
-      inner: { slots, rows: innerRows, squeezed: false, blocked: false, ...scaledOf() },
+      cols: innerCols + ch, innerCols, rows: innerRows + ch,
+      inner: { slots, rows: innerRows, ...scaledOf() },
       paged: { pages: p.pages, page: p.page, start: p.start, end: p.end, starts: p.starts, pageBar: true }
     };
   } else {
@@ -377,8 +364,7 @@ function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: n
     // Shrunk to its contents (R2), never narrower than its bar; an empty folder keeps a row for its note.
     const innerCols = cx.phone ? ic : Math.min(ic, Math.max(w, bar - ch, 1));
     const innerRows = Math.min(ir, Math.max(h, kids.length ? 1 : Math.min(2, ir)));
-    const squeezed = ic < Math.min(capC, rowSpan);
-    b = { cols: innerCols + ch, innerCols, rows: innerRows + ch, squeezed, inner: { slots, rows: innerRows, squeezed: false, blocked: false, ...scaledOf() } };
+    b = { cols: innerCols + ch, innerCols, rows: innerRows + ch, inner: { slots, rows: innerRows, ...scaledOf() } };
   }
   b.room = { cols: Number.isFinite(roomCols) ? roomCols - ch : Infinity, rows: Number.isFinite(roomRows) ? roomRows - ch : Infinity };
   // Edit mode (R3'): its maximum, clamped to its room, for its handles; its block and its parent's flow and

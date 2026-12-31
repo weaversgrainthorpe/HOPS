@@ -140,7 +140,13 @@ describe('re-resolving while in edit mode', () => {
 			expect(get(editMode)).toBe(true);
 			await vi.advanceTimersByTimeAsync(60 * 1000 + 10);
 			expect(get(editMode)).toBe(false);
+			// Nobody is there when it times out: the message stays until it is closed (Task 9.34, A34-8).
+			const said = () => get(toast).filter((t) => t.message.startsWith('Edit mode timed out.'));
+			expect(said()).toHaveLength(1);
+			await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+			expect(said()).toHaveLength(1);
 		} finally {
+			toast.clear();
 			editMode.set(false);
 			vi.useRealTimers();
 		}

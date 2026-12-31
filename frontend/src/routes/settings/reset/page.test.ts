@@ -11,8 +11,8 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HopsUnreachableError } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
-import { ANSWER_UNREADABLE } from '#lib/utils/errors.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
 
@@ -27,6 +27,9 @@ function watchToasts() {
 	});
 	return { seen, unsub };
 }
+
+/** HOPS's own refusal, as fetchAPI throws it: its status, and its own error body. */
+const refusal = (words: string) => api.withHopsAnswer(api.withHttpStatus(new Error(words), 500));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -65,13 +68,15 @@ describe('/settings/reset', () => {
 		const msg = get(confirmModalState).options?.message ?? '';
 		expect(msg).toMatch(/Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2, take their place\. Your settings, icons, backgrounds, detectors and scans stay as they are\./);
 		expect(msg).not.toMatch(/groups|entries/i);
+		// A33-8: over a damaged database there is no safety backup to go back to, and the question says so before the click.
+		expect(msg).toContain("restoring that safety backup from Settings › Backups. If HOPS's database is damaged, HOPS keeps a copy of it instead of a safety backup, and that copy can't be restored.");
 		closeConfirmModal(false);
 		await flush();
 		expect(api.resetConfig).not.toHaveBeenCalled();
 	});
 
 	it('refused by the server: the error says why', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('database is locked'));
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal('database is locked'));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
@@ -83,7 +88,7 @@ describe('/settings/reset', () => {
 	});
 
 	it('refused with no words from HOPS: one sentence, never a double full stop (Task 72 fix round 1, I-2)', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(api.withHopsAnswer(new Error('')), 500));
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal(''));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
@@ -94,18 +99,42 @@ describe('/settings/reset', () => {
 		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). Nothing was changed.");
 	});
 
-	// Task 9.30, A30-3: no answer of HOPS's own came back, so whether it reset them isn't known: never "Nothing was changed".
-	it("an answer that isn't HOPS's: a failure, that never says nothing was changed", async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error(ANSWER_UNREADABLE));
+	// A33-2: HOPS may have done the reset when its answer never came: never "Nothing was changed", and the dashboards are
+	// read again, as after a delete with no answer.
+	it.each([
+		['no answer (a dropped connection)', () => new HopsUnreachableError(), 'No clear answer came back from HOPS.'],
+		['an answer cut off on its way', () => new Error(ANSWER_CUT_OFF), 'No clear answer came back from HOPS.'],
+		['an answer this page cannot read', () => new Error(ANSWER_UNREADABLE), 'No clear answer came back from HOPS.'],
+		["a proxy's error", () => api.withHttpStatus(new HopsUnreachableError(), 504), 'An error came from between this browser and HOPS, not from HOPS itself.']
+	])("%s: it says HOPS couldn't tell whether the reset was done, and reads the dashboards again", async (_why, thrown, lead) => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(thrown());
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
 		closeConfirmModal(true);
-		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
+		await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+		await flush();
 		unsub();
-		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS sent an answer this page can't read. Reload the page, then try again.");
-		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
+		expect(seen).toEqual([
+			`error:${lead} HOPS couldn't tell whether the factory reset was done. To find out, wait a minute, reload the page and open Settings › Dashboards: if only Sample 3.2 and Admin tools 3.2 are there, it was done, and what you had before is listed on Settings › Backups.`
+		]);
+		expect(api.getConfig).toHaveBeenCalledTimes(1);
+	});
+
+	// A33-9: the sign-in ended (the password was changed elsewhere): said in words, never as a code.
+	it('signed out since the page opened: says so and that nothing was reset, never "SESSION_EXPIRED"', async () => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(new Error('SESSION_EXPIRED'), 401));
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+		await flush();
+		unsub();
+		expect(seen).toEqual(['error:You were signed out, so nothing was reset. Sign in, then click Factory reset again.']);
+		expect(api.getConfig).not.toHaveBeenCalled();
 	});
 
 	it('done: the toast names the dashboards it now has, Sample 3.2 and Admin tools 3.2 (owner, 2026-12-09)', async () => {
@@ -152,25 +181,29 @@ describe('/settings/reset', () => {
 
 	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
 		const { config } = await import('#lib/stores/config.ts');
-		const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
+		const { begin, apply, park, setOtherTabsEditing, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
 		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
 		const t = watchToasts();
 		try {
-			begin('d1');
+			setOtherTabsEditing(() => new Set(['d1']));
 			render(Page);
 			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 			await flush();
 			expect(get(confirmModalState).isOpen).toBe(false);
+			setOtherTabsEditing(null);
+			begin('d1');
 			apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
 			expect(park()).toBe(true);
 			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 			await flush();
 			expect(api.resetConfig).not.toHaveBeenCalled();
-			const why = 'error:Not reset: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then reset.';
-			expect([...new Set(t.seen)]).toEqual([why]);
+			const why = 'error:Not reset: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then reset.';
+			const kept = 'error:Not reset: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then reset.';
+			expect([...new Set(t.seen)]).toEqual([why, kept]);
 			expect(get(confirmModalState).isOpen).toBe(false);
 		} finally {
 			t.unsub();
+			setOtherTabsEditing(null);
 			resetEditSessionForTests();
 			config.set(null);
 		}

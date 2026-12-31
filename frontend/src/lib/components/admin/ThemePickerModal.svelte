@@ -2,7 +2,8 @@
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
-  import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset } from '#lib/stores/theme.ts';
+  import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset, getEffectiveMode } from '#lib/stores/theme.ts';
+  import { themePresets } from '#lib/stores/themeColours.ts';
   import { beforeNavigate } from '$app/navigation';
   import { onDestroy } from 'svelte';
   import { browser } from '$app/env';
@@ -25,166 +26,22 @@
     { id: 'auto', name: 'Auto', icon: 'mdi:theme-light-dark', description: 'Follow system preference' }
   ];
 
-  const themePresets = [
-    {
-      id: 'default',
-      name: 'Default',
-      description: 'Classic blue theme',
-      dark: {
-        primary: '#0f172a',
-        secondary: '#1e293b',
-        tertiary: '#334155',
-        accent: '#3b82f6',
-        accentHover: '#2563eb'
-      },
-      light: {
-        primary: '#f8fafc',
-        secondary: '#f1f5f9',
-        tertiary: '#e2e8f0',
-        accent: '#3b82f6',
-        accentHover: '#2563eb'
-      }
-    },
-    {
-      id: 'metallic',
-      name: 'Metallic',
-      description: 'Chrome and silver tones',
-      dark: {
-        primary: '#18181b',
-        secondary: '#27272a',
-        tertiary: '#3f3f46',
-        accent: '#a1a1aa',
-        accentHover: '#71717a'
-      },
-      light: {
-        primary: '#fafafa',
-        secondary: '#f4f4f5',
-        tertiary: '#e4e4e7',
-        accent: '#71717a',
-        accentHover: '#52525b'
-      }
-    },
-    {
-      id: 'modern',
-      name: 'Modern',
-      description: 'Clean minimal design',
-      dark: {
-        primary: '#111827',
-        secondary: '#1f2937',
-        tertiary: '#374151',
-        accent: '#6366f1',
-        accentHover: '#4f46e5'
-      },
-      light: {
-        primary: '#ffffff',
-        secondary: '#f9fafb',
-        tertiary: '#f3f4f6',
-        accent: '#6366f1',
-        accentHover: '#4f46e5'
-      }
-    },
-    {
-      id: 'subtle',
-      name: 'Subtle',
-      description: 'Muted pastel colours',
-      dark: {
-        primary: '#1c1917',
-        secondary: '#292524',
-        tertiary: '#44403c',
-        accent: '#a78bfa',
-        accentHover: '#8b5cf6'
-      },
-      light: {
-        primary: '#fef7f3',
-        secondary: '#fef3f0',
-        tertiary: '#fde8e0',
-        accent: '#c084fc',
-        accentHover: '#a855f7'
-      }
-    },
-    {
-      id: 'cyberpunk',
-      name: 'Cyberpunk',
-      description: 'Neon futuristic vibes',
-      dark: {
-        primary: '#0a0e1a',
-        secondary: '#111827',
-        tertiary: '#1e293b',
-        accent: '#ec4899',
-        accentHover: '#db2777'
-      },
-      light: {
-        primary: '#fdf4ff',
-        secondary: '#fae8ff',
-        tertiary: '#f5d0fe',
-        accent: '#d946ef',
-        accentHover: '#c026d3'
-      }
-    },
-    {
-      id: 'sunset',
-      name: 'Sunset',
-      description: 'Warm gradient colours',
-      gradient: true,
-      dark: {
-        primary: '#1e1b4b',
-        secondary: '#312e81',
-        tertiary: '#4c1d95',
-        accent: 'linear-gradient(135deg, #f97316 0%, #ec4899 100%)',
-        accentHover: 'linear-gradient(135deg, #ea580c 0%, #db2777 100%)'
-      },
-      light: {
-        primary: '#fef3c7',
-        secondary: '#fde68a',
-        tertiary: '#fcd34d',
-        accent: 'linear-gradient(135deg, #f97316 0%, #ec4899 100%)',
-        accentHover: 'linear-gradient(135deg, #ea580c 0%, #db2777 100%)'
-      }
-    },
-    {
-      id: 'ocean',
-      name: 'Ocean',
-      description: 'Cool water gradients',
-      gradient: true,
-      dark: {
-        primary: '#0a1929',
-        secondary: '#0c2942',
-        tertiary: '#0f3a5c',
-        accent: 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #8b5cf6 100%)',
-        accentHover: 'linear-gradient(135deg, #0891b2 0%, #2563eb 50%, #7c3aed 100%)'
-      },
-      light: {
-        primary: '#e0f2fe',
-        secondary: '#bae6fd',
-        tertiary: '#7dd3fc',
-        accent: 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #8b5cf6 100%)',
-        accentHover: 'linear-gradient(135deg, #0891b2 0%, #2563eb 50%, #7c3aed 100%)'
-      }
-    },
-    {
-      id: 'forest',
-      name: 'Forest',
-      description: 'Natural green gradients',
-      gradient: true,
-      dark: {
-        primary: '#0a1f0f',
-        secondary: '#0e3018',
-        tertiary: '#134124',
-        accent: 'linear-gradient(135deg, #14b8a6 0%, #10b981 50%, #84cc16 100%)',
-        accentHover: 'linear-gradient(135deg, #0d9488 0%, #059669 50%, #65a30d 100%)'
-      },
-      light: {
-        primary: '#f0fdf4',
-        secondary: '#dcfce7',
-        tertiary: '#bbf7d0',
-        accent: 'linear-gradient(135deg, #14b8a6 0%, #10b981 50%, #84cc16 100%)',
-        accentHover: 'linear-gradient(135deg, #0d9488 0%, #059669 50%, #65a30d 100%)'
-      }
-    }
-  ];
+  /** The presets' names and words. Their colours are the ones HOPS paints (themeColours.ts), so a strip is always its theme's. */
+  const presets = [
+    { id: 'default', name: 'Default', description: 'Classic blue theme' },
+    { id: 'metallic', name: 'Metallic', description: 'Chrome and silver tones' },
+    { id: 'modern', name: 'Modern', description: 'Clean minimal design' },
+    { id: 'subtle', name: 'Subtle', description: 'Muted pastel colours' },
+    { id: 'cyberpunk', name: 'Cyberpunk', description: 'Neon futuristic vibes' },
+    { id: 'sunset', name: 'Sunset', description: 'Warm gradient colours' },
+    { id: 'ocean', name: 'Ocean', description: 'Cool water gradients' },
+    { id: 'forest', name: 'Forest', description: 'Natural green gradients' }
+  ].map((p) => ({ ...p, colours: themePresets[p.id] }));
 
   let selectedMode = $state($theme);
   let selectedPreset = $state(storedThemePreset());
+  /** The light or dark the page shows with the mode chosen: the strips show each preset in it. */
+  const shownMode = $derived(getEffectiveMode(selectedMode));
 
   // Preview as you click (owner, 2026-11-17): each mode or preset clicked is painted on the page at once,
   // the same way Save paints it, but nothing is stored until Save. What the page showed when the dialog
@@ -220,20 +77,17 @@
 
   function handleApply() {
     saved = true;
-    setTheme(selectedMode as 'light' | 'dark' | 'auto');
+    setTheme(selectedMode);
     setRecentOn(showRecent);
 
-    // Determine which mode to apply based on selection
-    let effectiveMode: 'light' | 'dark' = 'dark';
-    if (selectedMode === 'auto') {
-      effectiveMode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    } else {
-      effectiveMode = selectedMode as 'light' | 'dark';
-    }
-
-    applyThemePreset(selectedPreset, effectiveMode);
+    applyThemePreset(selectedPreset, getEffectiveMode(selectedMode));
     onClose();
   }
+
+  // An arrow key moves the focus with the choice, as the browser's own radio buttons do.
+  let modeGroup = $state<HTMLElement>();
+  let presetGroup = $state<HTMLElement>();
+  const focusChoice = (group: HTMLElement | undefined, index: number) => group?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
 
   // Keyboard navigation for mode grid (1 column layout)
   const handleModeKeydown = createGridKeyboardHandler(
@@ -241,17 +95,23 @@
     {
       columns: 1,
       itemCount: modes.length,
-      onSelect: (index) => choose(modes[index].id, selectedPreset)
+      onSelect: (index) => {
+        choose(modes[index].id, selectedPreset);
+        focusChoice(modeGroup, index);
+      }
     }
   );
 
   // Keyboard navigation for preset grid (2 columns)
   const handlePresetKeydown = createGridKeyboardHandler(
-    () => themePresets.findIndex(p => p.id === selectedPreset),
+    () => presets.findIndex(p => p.id === selectedPreset),
     {
       columns: 2,
-      itemCount: themePresets.length,
-      onSelect: (index) => choose(selectedMode, themePresets[index].id)
+      itemCount: presets.length,
+      onSelect: (index) => {
+        choose(selectedMode, presets[index].id);
+        focusChoice(presetGroup, index);
+      }
     }
   );
 </script>
@@ -263,6 +123,7 @@
           class="mode-grid"
           role="radiogroup"
           aria-labelledby="mode-label"
+          bind:this={modeGroup}
           onkeydown={handleModeKeydown}
           tabindex="-1"
         >
@@ -294,34 +155,36 @@
           class="preset-grid"
           role="radiogroup"
           aria-labelledby="preset-label"
+          bind:this={presetGroup}
           onkeydown={handlePresetKeydown}
           tabindex="-1"
         >
-          {#each themePresets as preset}
+          {#each presets as preset}
+            {@const colours = preset.colours[shownMode]}
             <button
               class="preset-card"
               class:selected={selectedPreset === preset.id}
-              class:gradient={preset.gradient}
+              class:gradient={preset.colours.gradient}
               onclick={() => choose(selectedMode, preset.id)}
               role="radio"
               aria-checked={selectedPreset === preset.id}
               tabindex={selectedPreset === preset.id ? 0 : -1}
             >
               <div class="preset-preview">
-                {#if preset.gradient}
-                  <div class="preview-color gradient" style="background: {selectedMode === 'light' ? preset.light.accent : preset.dark.accent}"></div>
+                {#if preset.colours.gradient}
+                  <div class="preview-color gradient" style="background: {colours.accent}"></div>
                 {:else}
                   <div class="preview-colors">
-                    <div class="preview-color" style="background-color: {selectedMode === 'light' ? preset.light.primary : preset.dark.primary}"></div>
-                    <div class="preview-color" style="background-color: {selectedMode === 'light' ? preset.light.secondary : preset.dark.secondary}"></div>
-                    <div class="preview-color" style="background-color: {selectedMode === 'light' ? preset.light.accent : preset.dark.accent}"></div>
+                    <div class="preview-color" style="background-color: {colours.primary}"></div>
+                    <div class="preview-color" style="background-color: {colours.secondary}"></div>
+                    <div class="preview-color" style="background-color: {colours.accent}"></div>
                   </div>
                 {/if}
               </div>
               <div class="preset-info">
                 <div class="preset-name">
                   {preset.name}
-                  {#if preset.gradient}
+                  {#if preset.colours.gradient}
                     <Icon icon="mdi:gradient-horizontal" width="16" />
                   {/if}
                 </div>
@@ -399,12 +262,12 @@
 
   .mode-card:hover {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .mode-card.selected {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .mode-info {
@@ -448,13 +311,13 @@
 
   .preset-card:hover {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     transform: translateY(-2px);
   }
 
   .preset-card.selected {
     background: var(--bg-tertiary);
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .preset-preview {

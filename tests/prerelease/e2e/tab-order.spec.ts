@@ -64,10 +64,8 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
       expect(box.width, label).toBeGreaterThanOrEqual(44);
       expect(box.height, label).toBeGreaterThanOrEqual(44);
     }
-    // The Settings › Dashboards list (the same list) has the same four on its own rows. Its old
-    // Dashboard order page goes there.
-    await page.goto('/settings/dashboards/order');
-    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    // The Settings › Dashboards list (the same list) has the same four on its own rows.
+    await page.goto('/settings/dashboards');
     for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
       const box = (await page.getByRole('button', { name: `Move ${d.name} ${move}` }).boundingBox())!;
       expect(box.width, move).toBeGreaterThanOrEqual(44);
@@ -147,7 +145,7 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
       await dlg.getByRole('button', { name: 'Move Tab 6 to the top' }).click();
       await dlg.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(dlg.locator('[data-tab-order-problem]')).toHaveText(
-        `Not saved: "${d.name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the tab order.`
+        `Not saved: you still have unsaved changes to "${d.name}", kept from before you were signed out. Open "${d.name}" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then save the tab order.`
       );
       // A refusal keeps the dialog open, with the user's order.
       await expect(dlg.locator('[data-tab-row]').first()).toContainText('Tab 6');
@@ -162,10 +160,10 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
     const dlg = await openTabOrder(page, d.name);
     const live = dlg.locator('[aria-live="polite"][data-testid="tab-order-announce"]');
     await dlg.getByRole('button', { name: 'Move Tab 2 down' }).click();
-    await expect(live).toHaveText('Tab 2 moved to position 3 of 12.');
+    await expect(live).toHaveText('"Tab 2" moved to position 3 of 12.');
     const row3 = dlg.locator('[data-tab-row]', { has: page.getByRole('checkbox', { name: 'Tab 4', exact: true }) });
     await row3.locator('.grip').dragTo(dlg.locator('[data-tab-row]', { has: page.getByRole('checkbox', { name: 'Tab 1', exact: true }) }));
-    await expect(live).toHaveText('Tab 4 moved to position 1 of 12.');
+    await expect(live).toHaveText('"Tab 4" moved to position 1 of 12.');
   });
 
   test('the dashboard shows the new order', async ({ page, context }) => {

@@ -32,6 +32,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
   clearScan: vi.fn(),
   startScan: vi.fn(),
   lookupAddress: vi.fn(),
+  createDetector: vi.fn(),
 }));
 
 import * as api from '#lib/utils/api.ts';
@@ -39,6 +40,7 @@ import type { LatestScan, ShownResult, Edits, ScanAnswer } from '#lib/utils/api.
 import { categoryList } from '../../../test/discoveryCategoryFixture';
 import { latestScan, scanAnswer, shownResult, noEdits } from '../../../test/latestScanFixture';
 import { toast } from '#lib/stores/toast.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
 import { goto } from '$app/navigation';
 import { confirm } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
@@ -138,7 +140,156 @@ describe('discovery results', () => {
     await fireEvent.click(box);
     await waitFor(() => expect(m.setResult).toHaveBeenCalledWith(1, { choice: 'ticked' }));
     await fireEvent.click(box);
-    await waitFor(() => expect(m.setResult).toHaveBeenLastCalledWith(1, { choice: 'none' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenLastCalledWith(1, { choice: 'ignored' }));
+  });
+
+  // The next visit reads the rows afresh: what the admin ticked or unticked is still so (Task 9.32, A32-1).
+  const ticks = (container: HTMLElement) =>
+    Object.fromEntries(Array.from(container.querySelectorAll<HTMLInputElement>('tbody[data-result-id] input[type="checkbox"]'))
+      .map((b) => [Number(b.closest<HTMLElement>('tbody')!.dataset.resultId), b.checked]));
+  const fourRows = () => latestScan({ results: [result(1, 'http://10.0.0.5/'), result(2, 'http://10.0.0.6/'), result(3, 'http://10.0.0.7/', { confidence: 'low' }), result(4, 'http://10.0.0.8/', { added: true })] });
+  /** The page left and opened again: it shows the rows the server holds now. */
+  async function openAgain(unmount: () => void) {
+    unmount();
+    serve({ ...fourRows(), results: held });
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result')).toHaveLength(4));
+    return container;
+  }
+
+  it('a likely row unticked by hand is still unticked on the next visit', async () => {
+    serve(fourRows());
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick svc-1' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(1));
+    expect(ticks(await openAgain(unmount))).toEqual({ 1: false, 2: true, 3: false });
+  });
+
+  it('Tick all and Tick all likely matches are kept too; only rows that would come back different are saved', async () => {
+    serve(fourRows());
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await waitFor(() => expect(m.setResult.mock.calls).toEqual([[3, { choice: 'ticked' }]]));
+    await fireEvent.click(all);
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(4));
+    expect(m.setResult.mock.calls.slice(1)).toEqual([[1, { choice: 'ignored' }], [2, { choice: 'ignored' }], [3, { choice: 'ignored' }]]);
+    const again = await openAgain(unmount);
+    expect(ticks(again)).toEqual({ 1: false, 2: false, 3: false });
+    await fireEvent.click(screen.getByRole('button', { name: 'Tick all likely matches' }));
+    await waitFor(() => expect(held.map((r) => r.choice)).toEqual(['ticked', 'ticked', 'ignored', 'none']));
+  });
+
+  it("Tick all that HOPS couldn't save says so once, with how many, and the ticks stay on the page", async () => {
+    const error = vi.spyOn(toast, 'error');
+    serve(fourRows());
+    const { container } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: true, 2: true, 3: false }));
+    m.setResult.mockRejectedValue(new HopsUnreachableError());
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't save your ticks for 1 result (HOPS couldn't be reached). They stay as you set them only until you leave this page, so add the ones you want before then."));
+    await fireEvent.click(all);
+    await waitFor(() => expect(error).toHaveBeenLastCalledWith("Couldn't save your ticks for 2 results (HOPS couldn't be reached). They stay as you set them only until you leave this page, so add the ones you want before then."));
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(ticks(container)).toEqual({ 1: false, 2: false, 3: false });
+    error.mockRestore();
+  });
+
+  /** HOPS answering each change only when let: the choices sent, in order, and `answer` lets the next `n` through. */
+  function heldAnswers() {
+    const waiting: (() => void)[] = [];
+    m.setResult.mockImplementation((id: number, body: Parameters<typeof rowAsChanged>[1]) =>
+      new Promise((res, rej) => waiting.push(() => { try { res(rowAsChanged(id, body)); } catch (e) { rej(e); } })));
+    const answer = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+        waiting.shift()!();
+      }
+    };
+    const answerAll = async () => {
+      for (let quiet = 0; quiet < 3; ) {
+        if (waiting.length) { waiting.shift()!(); quiet = 0; } else quiet++;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    };
+    return { answer, answerAll };
+  }
+  const rowsOf = (n: number, over: Partial<ShownResult>) => latestScan({ results: Array.from({ length: n }, (_, i) => result(i + 1, `http://10.0.1.${i + 1}/`, over)) });
+
+  it.each([
+    ['4 results nobody ticked, ticked and unticked at once: HOPS holds none as ticked', 'low', false, 'ticked'],
+    ['4 likely results, unticked and ticked at once: HOPS holds none as unticked', 'high', true, 'ignored']
+  ] as const)('Tick all clicked again while its ticks are being saved: %s (R32-1)', async (_, confidence, shown, wrong) => {
+    serve(rowsOf(4, { confidence }));
+    const { answerAll } = heldAnswers();
+    const { container } = render(Page);
+    const asShown = { 1: shown, 2: shown, 3: shown, 4: shown };
+    await waitFor(() => expect(ticks(container)).toEqual(asShown));
+    const all = screen.getByRole('checkbox', { name: 'Tick all' });
+    await fireEvent.click(all);
+    await fireEvent.click(all);
+    expect(ticks(container)).toEqual(asShown);
+    await answerAll();
+    expect(held.map((r) => r.choice)).not.toContain(wrong);
+    expect(ticks(container)).toEqual(asShown);
+  });
+
+  it('left while Tick all is still saving: the next visit waits for it, and shows the ticks as they were left (R32-2)', async () => {
+    serve(rowsOf(6, { confidence: 'high' }));
+    m.getLatestScan.mockImplementation(async () => scanAnswer({ ...rowsOf(6, {}), results: held })); // what HOPS holds at each read
+    const { answer, answerAll } = heldAnswers();
+    const first = render(Page);
+    await waitFor(() => expect(Object.values(ticks(first.container))).toEqual(Array(6).fill(true)));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all' }));
+    await answer(2);
+    first.unmount();
+    const { container } = render(Page);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.querySelectorAll('tbody.result')).toHaveLength(0); // nothing that is about to change is shown
+    await answerAll();
+    await waitFor(() => expect(container.querySelectorAll('tbody.result')).toHaveLength(6));
+    expect(Object.values(ticks(container))).toEqual(Array(6).fill(false));
+  });
+
+  it("ticks HOPS couldn't save after the page was left: said in words true on any page (R32-2)", async () => {
+    const error = vi.spyOn(toast, 'error');
+    serve(rowsOf(4, { confidence: 'low' }));
+    const { answer } = heldAnswers();
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(Object.values(ticks(container))).toEqual(Array(4).fill(false)));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(1));
+    unmount();
+    m.setResult.mockRejectedValue(new HopsUnreachableError());
+    await answer(1);
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't save your ticks for 3 results (HOPS couldn't be reached). On Settings › Discovery, check the ticks before you click Add."));
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it.each([
+    ['a likely result unticked, then Tick all likely matches', 'high', 'Tick all likely matches', true],
+    ['a result ticked, then Tick all likely matches, which unticks it', 'low', 'Tick all likely matches', false]
+  ] as const)('a tick given by hand, then changed before HOPS has saved it: %s: HOPS holds it as it is shown (R32-6)', async (_, confidence, button, shown) => {
+    serve(rowsOf(1, { confidence }));
+    const { answerAll } = heldAnswers();
+    const { container, unmount } = render(Page);
+    await waitFor(() => expect(ticks(container)).toEqual({ 1: shown }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick svc-1' }));
+    expect(ticks(container)).toEqual({ 1: !shown });
+    await fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(ticks(container)).toEqual({ 1: shown });
+    await answerAll();
+    expect(held.map((r) => r.choice)).toEqual([shown ? 'ticked' : 'ignored']);
+    expect(ticks(container)).toEqual({ 1: shown });
+    // The next visit shows the same.
+    unmount();
+    serve({ ...rowsOf(1, { confidence }), results: held });
+    const again = render(Page);
+    await waitFor(() => expect(ticks(again.container)).toEqual({ 1: shown }));
   });
 
   it('a row ticked or ignored before keeps it; an Added row is read-only, never ticked', async () => {
@@ -251,6 +402,13 @@ describe('Settings › Discovery is the latest scan', () => {
     expect(scanLine()!.querySelector('.sub')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^192\.0\.2\.0\/24 · Light scan · /);
     const own = Array.from(scanLine()!.querySelectorAll('button')).map((b) => b.textContent?.trim());
     expect(own).toEqual(['Re-scan', 'Edit & re-scan']);
+  });
+
+  // Task 9.32 (A32-15): the kind in the words New scan, Diagnostics and Help use.
+  it('a Listen only scan is called that on its line', async () => {
+    serve(latestScan({ ranges: '192.0.2.0/24', intensity: 'passive' }));
+    render(Page);
+    await waitFor(() => expect(scanLine()?.querySelector('.sub')?.textContent).toMatch(/· Listen only scan ·/));
   });
 
   // Restored from the old list page's tests (3.7c review S5): its behaviour is on this page now.
@@ -446,6 +604,27 @@ describe('discovery row icons', () => {
     expect((within(dlg).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Paperless');
   });
 
+  // Task 9.32 (A32-5): as on the Detectors page, a refused save says why inside the form, which stays open.
+  it("Create detector: a save HOPS refuses says why in the form, which stays open with what is typed", async () => {
+    m.createDetector.mockReset().mockRejectedValueOnce(new Error('Not saved: HOPS refused this detector.')).mockResolvedValueOnce({ ref: 'yours-1' });
+    const said = vi.spyOn(toast, 'error');
+    const done = vi.spyOn(toast, 'success');
+    serve(latestScan({ results: [result(1, 'http://192.0.2.6/', { detector: 'core/http-fallback', notRecognised: true, confidence: 'low', name: 'Paperless', port: 8000 })] }));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Create detector from Paperless' }));
+    const dlg = await screen.findByRole('dialog');
+    await fireEvent.input(within(dlg).getByLabelText(/Page text patterns/), { target: { value: 'paperless-ngx' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    expect(await within(dlg).findByText('Not saved: HOPS refused this detector.')).toBeInTheDocument();
+    expect((within(dlg).getByLabelText(/Page text patterns/) as HTMLTextAreaElement).value).toBe('paperless-ngx');
+    expect(said).not.toHaveBeenCalled();
+    await fireEvent.click(within(dlg).getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(done).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+    done.mockRestore();
+  });
+
   // Task 8.50: the server says which rows no app's detector recognised; the page never goes by a detector's key.
   it('Create detector follows the row, not its detector', async () => {
     serve(latestScan({
@@ -489,6 +668,26 @@ describe('discovery results: answers not listed', () => {
     expect(note.getAttribute('role')).toBe('status');
     expect(note.textContent).toMatch(/37 other answers weren't web pages, so they aren't listed\.\s*See them on Settings › Discovery › Diagnostics\./);
     expect(within(note).getByRole('link', { name: 'Settings › Discovery › Diagnostics' }).getAttribute('href')).toBe('/settings/discovery/diagnostics#not-listed');
+  });
+  // Task 9.32 (A32-9): what to try next is never the scan just done, and "nothing" is never said beside answers that
+  // weren't web pages.
+  it('a finished scan with no results: its words go by its kind and by what was left out', async () => {
+    const said = async (over: Partial<LatestScan>) => {
+      serve(latestScan({ ranges: '192.0.2.0/24', results: [], ...over }));
+      const { container, unmount } = render(Page);
+      await waitFor(() => expect(container.textContent).toMatch(/The scan finished and found/));
+      const words = /The scan finished and found.*/.exec(container.textContent!.replace(/\s+/g, ' '))![0].trim();
+      unmount();
+      return words;
+    };
+    expect(await said({ intensity: 'passive' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses, or scan again with Light or Thorough (Edit & re-scan).');
+    expect(await said({ intensity: 'light' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses, or scan again with Thorough (Edit & re-scan).');
+    expect(await said({ intensity: 'full' })).toBe(
+      'The scan finished and found nothing at 192.0.2.0/24. Check the addresses (Edit & re-scan).');
+    expect(await said({ intensity: 'full', leftOut: leftOut(2) })).toBe(
+      'The scan finished and found no web pages at 192.0.2.0/24. Check the addresses (Edit & re-scan).');
   });
   it('says nothing when none were left out', async () => {
     serve(latestScan({ ranges: '192.0.2.0/24' }));
@@ -679,6 +878,44 @@ describe('editing a discovery row with the tile dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add 2 tiles to a dashboard' })).toBeNull());
     await waitFor(() => expect(m.getLatestScan.mock.calls.length).toBeGreaterThan(reads));
     expect(goto).not.toHaveBeenCalled();
+  });
+
+  // A35-2: the tiles are in, and the page for them couldn't be opened: the dialog is held only while HOPS works.
+  it("an added dashboard that couldn't be opened is said, and the dialog closes", async () => {
+    m.addResults.mockResolvedValue({ promoted: 2, dashboardPath: '/found' });
+    vi.mocked(goto).mockRejectedValueOnce(new Error('the page did not load'));
+    const error = vi.spyOn(toast, 'error');
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
+    for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
+    await fireEvent.click(screen.getByRole('button', { name: 'Add 2 to dashboard' }));
+    const add = await screen.findByRole('dialog', { name: 'Add 2 tiles to a dashboard' });
+    await fireEvent.click(within(add).getByLabelText('A new dashboard'));
+    await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
+    await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(goto).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add 2 tiles to a dashboard' })).toBeNull());
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't open "Found": /));
+    error.mockRestore();
+  });
+
+  it("the row's Edit… dialog stays open while its save is on its way", async () => {
+    let answered!: (v: unknown) => void;
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
+    const real = m.setResult.getMockImplementation() as ((...a: unknown[]) => unknown) | undefined;
+    m.setResult.mockImplementation((...a: unknown[]) => new Promise((r) => (answered = r)).then(() => real?.(...a)));
+    try {
+      await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(m.setResult).toHaveBeenCalled());
+      expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      await fireEvent.click(within(dlg).getByRole('button', { name: /^Close/ }));
+      expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).not.toBeNull();
+    } finally {
+      answered(undefined);
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull());
   });
 });
 
@@ -1199,7 +1436,7 @@ describe('a file check: where every address went (Task 142)', () => {
   it("what the file held can't be said: neutral words that claim no reason", async () => {
     serve(fileScan(), { problems: ["HOPS couldn't read what your file held, so it can't say where each address went."] });
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS can't say why/));
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent?.trim()).toBe('The check finished with no sites to add. The note above says what went wrong.'));
     expect(document.body.textContent).toContain("HOPS couldn't read what your file held");
     expect(screen.queryByTestId('file-groups')).toBeNull();
   });

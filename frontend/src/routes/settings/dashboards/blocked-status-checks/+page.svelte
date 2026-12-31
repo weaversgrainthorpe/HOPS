@@ -9,7 +9,7 @@
 {#if $migrationFailure}
   <h2 class="section-title">Blocked status checks</h2>
   <!-- Never an empty result as if all were well: the dashboards can't be read right now. -->
-  <p class="error">The blocked status checks can't be shown until you restore a backup (Backups, above).</p>
+  <p class="error">The blocked status checks can't be shown until the problem at the top of this page is put right. What to do is said there.</p>
 {:else}
   <BlockedStatusChecks />
   <CustomStatusRules />

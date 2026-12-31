@@ -74,7 +74,6 @@
   {reload}
   save={async (ref, change) => {
     await editPictureCategory(kind, ref, change);
-    await reload();
   }}
   ondelete={(c) => void deleter?.remove(c, counts.get(c.id) ?? 0, !loaded)}
   {onclose}

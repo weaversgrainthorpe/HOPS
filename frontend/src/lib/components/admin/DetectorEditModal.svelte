@@ -165,6 +165,7 @@
   }
 
   function handleBeforeClose(): boolean {
+    if (saving) return false; // closing wouldn't stop the save (as Edit dashboard)
     if (showIconEditor) {
       showIconEditor = false;
       return false;
@@ -205,7 +206,7 @@
       <span class="label-text">Icon</span>
       <!-- THE icon field: Edit icon opens the one icon editor (a detector holds one icon pointer, no background colour). -->
       <TileIconField bind:pointer={icon} bind:entry={iconEntry} pointerFor="this detector" bind:open={showIconEditor}
-        emptyIsNoIcon background={false} ownerName={name} found={foundOffered ? found : undefined} />
+        emptyIsNoIcon background={false} ownerName={name} bind:found />
       {#if seed?.foundNote && !(icon ?? '').trim()}
         <p class="hint" data-testid="found-icon-not-offered">{seed.foundNote}</p>
       {/if}
@@ -305,7 +306,7 @@
     </div>
 
     {#if saveError}
-      <div class="error">{saveError}</div>
+      <p class="field-error" role="alert">{saveError}</p>
     {/if}
   </div>
 
@@ -342,11 +343,5 @@
   fieldset.signatures legend { padding: 0 0.5rem; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
-  .error {
-    background: color-mix(in srgb, var(--color-error) 10%, transparent); color: var(--color-error-text);
-    border: 1px solid color-mix(in srgb, var(--color-error) 35%, transparent);
-    border-radius: 0.4rem; padding: 0.5rem 0.8rem;
-    font-size: var(--font-small);
-  }
   .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
 </style>

@@ -5,10 +5,10 @@
    */
   import Icon from '@iconify/svelte';
   import type { Snippet } from 'svelte';
-  let { icon, onclick, children }: { icon: string; onclick: () => void; children: Snippet } = $props();
+  let { icon, onclick, disabled = false, children }: { icon: string; onclick: () => void; disabled?: boolean; children: Snippet } = $props();
 </script>
 
-<button type="button" class="icon-shortcut" {onclick}>
+<button type="button" class="icon-shortcut" {onclick} {disabled}>
   <Icon {icon} width="16" />
   {@render children()}
 </button>
@@ -29,8 +29,13 @@
     font-size: var(--font-small);
     cursor: pointer;
   }
-  .icon-shortcut:hover,
+  .icon-shortcut:hover:not(:disabled),
   .icon-shortcut:focus-visible {
     background: var(--bg-tertiary);
+  }
+  /* Off: as every off button beside it (app.css .btn-secondary): no fill, its edge kept, dimmed. */
+  .icon-shortcut:disabled {
+    background: transparent;
+    cursor: not-allowed;
   }
 </style>

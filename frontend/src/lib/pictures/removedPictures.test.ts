@@ -36,7 +36,7 @@ describe('removed pictures', () => {
 
 	it('names what brought each pass', () => {
 		expect(eventWords(rec)).toBe('When "home.json" was imported');
-		expect(eventWords({ event: 'upgrade' })).toBe('When HOPS was updated');
+		expect(eventWords({ event: 'upgrade' })).toBe('When HOPS was upgraded');
 		expect(eventWords({ event: 'restore' })).toBe('When a backup was restored');
 	});
 

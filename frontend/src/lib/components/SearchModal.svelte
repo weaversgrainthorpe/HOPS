@@ -110,7 +110,7 @@
   let partial = $derived(!scoped && hasPartialDashboards($layoutDoc));
   const nameOf = (d: { name?: string }) => named(d.name);
   let loadedNames = $derived(
-    ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map(nameOf).join(', ')
+    ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map((d) => `"${nameOf(d)}"`).join(', ')
   );
   // The dashboards left out of a partial search, named (never silently skipped):
   // - its own fetch failed: named with the error and its own Retry (fetchDashboard);
@@ -125,8 +125,8 @@
       if (d.partial !== true) continue;
       const f = $dashboardFetches[d.id];
       if (typeof f === 'object') fetchFailed.push({ id: d.id, name: nameOf(d), error: f.error });
-      else if (f !== 'loading' && typeof $otherDashboards === 'object') otherFailed.push(nameOf(d));
-      else loading.push(nameOf(d));
+      else if (f !== 'loading' && typeof $otherDashboards === 'object') otherFailed.push(`"${nameOf(d)}"`);
+      else loading.push(`"${nameOf(d)}"`);
     }
     return { fetchFailed, otherFailed: otherFailed.join(', '), loading: loading.join(', ') };
   });
@@ -313,7 +313,7 @@
       <OtherDashboardsStatus />
       {#each notSearched.fetchFailed as d (d.id)}
         <div class="search-not-searched failed" role="status">
-          <span>Not searched (couldn't load): {d.name}. {$toldWhy ? d.error : 'Click Retry in a minute.'}</span>
+          <span>Not searched (couldn't load): "{d.name}". {$toldWhy ? d.error : 'Click Retry in a minute.'}</span>
           <ActionButton action="retry" small ariaLabel={`Retry loading ${d.name}`} onclick={() => void fetchDashboard(d.id)} />
         </div>
       {/each}

@@ -233,7 +233,7 @@ describe('grid overlap contract', () => {
   const root = (d: TreeDashboard) => d.tabs[0].items;
   it('moveNodes refuses an overlap without push, succeeds with pushAside', () => {
     const d = dash();
-    expect(() => moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)])).toThrow('That space is taken');
+    expect(() => moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)])).toThrow('That space is taken. Choose a free space.');
     const push = pushAside(root(d), new Set(['c']), M(6, 0));
     const r = moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)], push);
     expect(boxOf(byId(rootOf(r), 'c') as never)).toEqual(M(6, 0));
@@ -577,6 +577,9 @@ describe('setFolderOpen', () => {
   it('returns the same dashboard when nothing changes (no undo step)', () => {
     const d = dash();
     expect(setFolderOpen(d, 'f1', true)).toBe(d);
+  });
+  it('a tile is refused in the words the folder dialog uses', () => {
+    expect(() => setFolderOpen(dash(), 'a', false)).toThrow('Only a folder can start Open or Minimised.');
   });
   it('refuses tiles, unknown ids and bad values', () => {
     const d = dash();

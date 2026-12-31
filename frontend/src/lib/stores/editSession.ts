@@ -1,7 +1,7 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
 import type { PictureEntry } from '#lib/generated/wire.ts';
-import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
+import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, noClearAnswer, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
 import { boundsProblem } from '#lib/editor/bounds.ts';
 import {
@@ -19,9 +19,11 @@ import {
   showSaveWarning,
   animatedFolderBackgroundsFor
 } from './config';
-import { confirm, confirmChoice } from './confirmModal';
+import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
+import { forgetOpenInPlace } from './openInPlace';
 import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
+import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
 import { named } from '#lib/utils/untitled.ts';
 
@@ -384,9 +386,17 @@ export function dashboardsBeingEdited(): Set<string> {
  * Save, or (after a delete) be left with nothing to save to. Add to HOPS is the one exception: it
  * hands its tile to the open draft instead.
  * `refused` leads ("Not saved"), `then` ends ("save the tab order").
+ * Two cases, each with its own way out: changes kept in this tab from before a sign-out (the banner's words,
+ * ParkedDraftBanner), else another tab or window of this browser. This tab's own open session ends when its
+ * dashboard's page is left (editMode.followRoute), except when that dashboard was deleted from another browser
+ * meanwhile: then it is kept, and the words say "another tab or window" though it is this one. Too rare for words of
+ * its own: the banner about the deleted dashboard, on the same page, has Leave edit mode.
  */
-export function beingEditedMessage(refused: string, name: string, then: string): string {
-  return `${refused}: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then ${then}.`;
+export function beingEditedMessage(id: string, name: string, refused: string, then: string): string {
+  if (get(parkedState)?.dashboardId === id) {
+    return `${refused}: you still have unsaved changes to "${name}", kept from before you were signed out. Open "${name}" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then ${then}.`;
+  }
+  return `${refused}: "${name}" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then ${then}.`;
 }
 
 /**
@@ -395,16 +405,16 @@ export function beingEditedMessage(refused: string, name: string, then: string):
  */
 export function anyBeingEditedRefusal(refused: string, then: string): string {
   const open = get(state) ?? get(parkedState);
-  if (open) return beingEditedMessage(refused, open.saved.name || open.saved.path, then);
+  if (open) return beingEditedMessage(open.dashboardId, open.saved.name || open.saved.path, refused, then);
   const [other] = otherTabsEditing();
   if (!other) return '';
   const d = findLayoutDashboard(other, get(layoutDoc));
-  return beingEditedMessage(refused, d?.name || d?.path || other, then);
+  return beingEditedMessage(other, d?.name || d?.path || other, refused, then);
 }
 
 /** The refusal for a write to dashboard `id` ('' = nothing open, go ahead). See beingEditedMessage. */
 export function beingEditedRefusal(id: string, name: string, refused: string, then: string): string {
-  return dashboardsBeingEdited().has(id) ? beingEditedMessage(refused, name, then) : '';
+  return dashboardsBeingEdited().has(id) ? beingEditedMessage(id, name, refused, then) : '';
 }
 
 // Called when a session ends unexpectedly (a conflict reload that failed or
@@ -420,6 +430,9 @@ function clone<T>(v: T): T {
 }
 
 function close(): void {
+  // Unsaved changes go: a folder made in them and opened isn't on the saved dashboard shown next, which would say
+  // that somebody else had changed it.
+  if (isDirty(get(state))) forgetOpenInPlace();
   setState(null, { edit: true });
   sessionConflict.set(null);
   sessionGone.set(null);
@@ -431,8 +444,9 @@ function close(): void {
 /**
  * Start a session on a dashboard, from the stored layout. Refuses — with a
  * visible error, leaving no session — when the layout is stale (refreshing)
- * or missing, or the dashboard is not in it. Beginning the dashboard that is
- * already open keeps the existing session.
+ * or missing, or the dashboard is not in it, or while changes to another
+ * dashboard are kept from a sign-out (parkedDraft). Beginning the dashboard
+ * that is already open keeps the existing session.
  */
 export function begin(dashboardId: string): void {
   const cur = get(state);
@@ -448,6 +462,15 @@ export function begin(dashboardId: string): void {
     sessionConflict.set(null);
     setState(parked, { edit: true });
     toast.info('Your unsaved changes are back. Save them when you are ready.');
+    return;
+  }
+  // Changes to another dashboard are still kept (one draft is, no more): a second expiry would replace them.
+  if (parked) {
+    const kept = parked.saved.name || parked.saved.path;
+    toast.error(
+      `You still have unsaved changes to "${kept}", kept from before you were signed out. Open "${kept}" and click the pencil in the top bar to save them, or click Discard at the top of this page. Then you can edit this dashboard.`,
+      0
+    );
     return;
   }
   if (get(layoutStale)) {
@@ -512,8 +535,9 @@ export function apply(
     if (e instanceof TreeOpError) {
       toast.error(e.message);
     } else {
-      logError(`Edit "${label}"`, e);
-      toast.error(e instanceof Error && e.message ? `That change failed: ${e.message}` : 'That change failed.');
+      // The program's own text: in the browser's console only, never on screen. Steps to follow: it stays until closed.
+      console.error(`Edit "${label}"`, e);
+      toast.error(`Couldn't make that change. ${afterPageFault(isDirty(s))}`, 0);
     }
     return false;
   }
@@ -878,10 +902,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     if (unknown) {
       // No answer from HOPS itself (the connection dropped, an unreadable answer, or a proxy's
       // 502/503/504 or bare 500): the server may have done it.
-      undoOutcomeUnknown(
-        m,
-        status === undefined ? 'The Undo got no answer from HOPS.' : `The Undo got an error (${status}) from between this browser and HOPS, not from HOPS itself.`
-      );
+      undoOutcomeUnknown(m, noClearAnswer(e));
       return false;
     }
     if (e instanceof ConflictError) {
@@ -1288,6 +1309,33 @@ export interface NavigationLike {
 }
 
 /**
+ * THE question before what is typed and not saved would be lost: Save / Discard / Stay ('confirm' / 'alternate' /
+ * 'cancel'), or Discard / Stay ('confirm' / 'cancel') where nothing can save it. Leaving a page asks it, and so does
+ * Settings › Global settings before it reads the settings again over what is typed there.
+ */
+export function askUnsaved(canSave: boolean): Promise<ConfirmChoice> {
+  return confirmChoice(
+    canSave
+      ? {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Save keeps them and goes on; Discard throws them away and goes on.',
+          confirmText: 'Save',
+          confirmStyle: 'primary',
+          alternateText: 'Discard',
+          alternateStyle: 'danger',
+          cancelText: 'Stay'
+        }
+      : {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Discard throws them away and goes on.',
+          confirmText: 'Discard',
+          confirmStyle: 'danger',
+          cancelText: 'Stay'
+        }
+  );
+}
+
+/**
  * beforeNavigate guard. With unsaved changes: a page unload (reload, close,
  * external link) is cancelled, which makes the browser ask "leave site?"; an
  * in-app navigation is cancelled and the user asked in the app's own dialog:
@@ -1321,25 +1369,7 @@ export function guardNavigation(
   const savePage = page ? pageSave : null;
   // Save is offered only when everything unsaved has a save: the draft has the toolbar's.
   const canSave = !page || savePage !== null;
-  void confirmChoice(
-    canSave
-      ? {
-          title: 'Unsaved changes',
-          message: 'You have unsaved changes. Save keeps them and goes on; Discard throws them away and goes on.',
-          confirmText: 'Save',
-          confirmStyle: 'primary',
-          alternateText: 'Discard',
-          alternateStyle: 'danger',
-          cancelText: 'Stay'
-        }
-      : {
-          title: 'Unsaved changes',
-          message: 'You have unsaved changes. Discard throws them away and goes on.',
-          confirmText: 'Discard',
-          confirmStyle: 'danger',
-          cancelText: 'Stay'
-        }
-  ).then(async (choice) => {
+  void askUnsaved(canSave).then(async (choice) => {
     if (choice === 'cancel') return;
     leaving = true;
     try {

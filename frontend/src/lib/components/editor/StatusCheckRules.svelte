@@ -25,6 +25,7 @@
   const timeoutError = $derived(amountProblem(timeoutSeconds, { min: 1, max: MAX_TILE_TIMEOUT_SECONDS, optional: true, unit: 'seconds' }));
   const codesError = $derived.by<string | null>(() => {
     if (ssh || upMode !== 'custom') return null;
+    if (upCodes.trim() === '') return 'Enter at least one answer code, or choose Normal';
     const r = parseUpCodes(upCodes);
     return r.ok ? null : r.error.charAt(0).toUpperCase() + r.error.slice(1);
   });

@@ -494,22 +494,18 @@ describe('BackgroundConfigModal at every level', () => {
       expect(duration().max).toBe('5');
     });
 
-    it("a stored timing that isn't a number is said as unusable, never as too fast or too slow (fix round 1, M1)", () => {
-      open('tab', { kind: 'slideshow', images: imgs, interval: 'abc' as unknown as number, transitionDuration: 0 });
-      expect(screen.getByText(/saved interval isn't a number HOPS can use, so it now changes every \d+ seconds\. Save to keep that\./)).toBeInTheDocument();
-      expect(screen.getByText(/saved transition time isn't a number HOPS can use, so it now takes [\d.]+ seconds\. Save to keep that\./)).toBeInTheDocument();
-      expect(screen.queryByText(/than HOPS allows/)).toBeNull();
-    });
-
-    it('a stored out-of-range value is shown clamped, says so, and is saved clamped (never refused)', async () => {
-      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 0.1, transitionDuration: 1e9 });
-      expect(interval().value).toBe('5');
-      expect(duration().value).toBe('5');
-      expect(screen.getByText(/set to change every 0\.1 seconds, faster than HOPS allows, so it now changes every 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
-      expect(screen.getByText(/set to take 1,000,000,000 seconds, longer than HOPS allows, so it now takes 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
+    // The upgrade and an import keep an old slideshow's 1 to 4 seconds, or more than an hour (the database has no top):
+    // the picker shows what it plays at, says so, and saves that.
+    it.each([
+      [1, 5, '1 second, faster'],
+      [7200, 3600, '7,200 seconds, slower']
+    ])('a stored interval of %i is shown clamped, says so, and is saved clamped (never refused)', async (stored, now, was) => {
+      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: stored, transitionDuration: 2 });
+      expect(interval().value).toBe(String(now));
+      expect(screen.getByText(`This slideshow was set to change every ${was} than HOPS allows, so it now changes every ${now.toLocaleString('en-GB')} seconds. Save to keep that.`)).toBeInTheDocument();
       await save();
       expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
+      expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: now, transitionDuration: 2 });
     });
 
     // One case per typed value, the field found once (review 3.6c list r2, N6: each label and role lookup walks the

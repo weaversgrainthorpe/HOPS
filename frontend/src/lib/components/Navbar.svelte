@@ -1027,7 +1027,7 @@
   }
 
   .switcher-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
 
@@ -1644,7 +1644,7 @@
   }
 
   .nav-menu-row .text-size-btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: -2px;
   }
 

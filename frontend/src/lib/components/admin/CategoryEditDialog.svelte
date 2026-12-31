@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonShort } from '#lib/utils/errors.ts';
   /**
    * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
    * row of the Manage categories dialog (CategoryManagerDialog › YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
@@ -14,7 +14,8 @@
    *     `Icon for <kind> category "<name>"`), with No icon (the ×) exactly as a tile's icon has; saving
    *     with No icon stores an empty icon;
    *   - Cancel and Save; nothing changed: it closes without saving;
-   *   - a failed save stays open and says `Couldn't save "Name": …`.
+   *   - a failed save stays open and says `Couldn't save "Name": …`; once saved it closes, and says so if the list
+   *     couldn't be read again.
    */
   import Modal from '#lib/components/shared/Modal.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
@@ -34,12 +35,14 @@
     takenNames: readonly string[];
     /** Which list the category is in (the icon editor's title says so). */
     kind: CategoryKind;
-    /** Saves what changed (the name, the icon or both; icon "" is No icon) and reloads what lists it; a failure throws. */
+    /** Saves what changed (the name, the icon or both; icon "" is No icon); a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
+    /** Then reads what lists it again; a failed read throws (the change was saved: the toast says so). */
+    reload: () => Promise<void>;
     onclose: () => void;
   }
 
-  let { category, takenNames, kind, save, onclose }: Props = $props();
+  let { category, takenNames, kind, save, reload, onclose }: Props = $props();
 
   const id = $props.id();
   const formId = `${id}-form`;
@@ -58,8 +61,10 @@
   let error = $state('');
   let saving = $state(false);
 
-  // Escape (or the ×) closes the icon editor first, as in the tab and folder dialogs.
+  // Escape (or the ×) closes the icon editor first, as in the tab and folder dialogs. While it saves it can't be
+  // closed: closing wouldn't stop the save (as Edit dashboard).
   function beforeClose(): boolean {
+    if (saving) return false;
     if (iconOpen) {
       iconOpen = false;
       return false;
@@ -97,8 +102,15 @@
       saving = false;
       return;
     }
+    // It was saved: from here on, never "Couldn't save" (as CategoryAddForm).
+    const done = `Saved "${change.name ?? was}"`;
+    try {
+      await reload();
+      toast.success(done);
+    } catch (e) {
+      toast.warning(`${done}, but the list couldn't be reloaded: ${errorReasonShort(errorReason(e))}. Reload the page to see the list as it is now.`);
+    }
     saving = false;
-    toast.success(`Saved "${change.name ?? was}"`);
     onclose();
   }
 </script>
@@ -133,7 +145,7 @@
     {#if error}<p class="field-error" id={`${id}-error`} role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onclose} />
+    <ActionButton action="cancel" onclick={onclose} disabled={saving} />
     <ActionButton action="save" type="submit" form={formId} busy={saving} />
   {/snippet}
 </Modal>

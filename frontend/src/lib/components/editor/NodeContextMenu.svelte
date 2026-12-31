@@ -17,7 +17,7 @@
   } from '#lib/stores/nodeSelection.ts';
   import { selectionTargets, tabsTickedParts, theTickedTabs, tickedParts } from '#lib/editor/selection.ts';
   import {
-    actionTitle, deleteSelection, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
+    actionTitle, deleteSelection, runSelectionAction, sayActionFailed, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '#lib/editor/selectionActions.ts';
   import { nodeClipboard, pasteInto } from '#lib/stores/nodeClipboard.ts';
   import { closeInPlace, openChildOf, openInPlace } from '#lib/stores/openInPlace.ts';
@@ -489,8 +489,7 @@
       await it.run();
     } catch (err) {
       // Never fail silently: the menu is already gone, so say so out loud.
-      console.error('Menu action failed', err);
-      toast.error(`${it.label.replace(/…$/, '')} failed: ${err instanceof Error ? err.message : String(err)}`);
+      sayActionFailed(it.label, err);
     }
   }
 
@@ -624,7 +623,8 @@
     outline: none;
   }
   .item:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    /* The accent is under 3:1 on this fill in some themes. */
+    box-shadow: inset 0 0 0 2px var(--text-primary);
   }
   .item:disabled,
   .item[aria-disabled='true'] {

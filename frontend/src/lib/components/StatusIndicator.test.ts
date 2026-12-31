@@ -72,7 +72,7 @@ describe('status badge and tooltip', () => {
     getStatus.mockResolvedValue({ status: 'disabled', source: 'folder', sourceId: 'f1' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for folder Media')
+      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for folder "Media"')
     );
   });
 
@@ -88,13 +88,13 @@ describe('status badge and tooltip', () => {
     getStatus.mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
     const { container, unmount } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for dashboard Home')
+      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for dashboard "Home"')
     );
     unmount();
     getStatus.mockResolvedValue({ status: 'disabled', source: 'tab', sourceId: 't1' });
     const tab = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(tab.container)?.getAttribute('title')).toBe('Not checked: status checks are Off for tab Main')
+      expect(badge(tab.container)?.getAttribute('title')).toBe('Not checked: status checks are Off for tab "Main"')
     );
   });
 });

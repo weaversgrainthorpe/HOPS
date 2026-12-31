@@ -194,6 +194,20 @@ describe('fix round 1', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(dup.disabled).toBe(true);
   });
+  it('Move or copy to… waits while the dialog has unsaved changes, and says why, as Duplicate does (A24-2)', async () => {
+    const onMoveCopy = vi.fn();
+    render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy });
+    const move = screen.getByRole('button', { name: /Move or copy to/ }) as HTMLButtonElement;
+    expect(move.disabled).toBe(false);
+    await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'New words' } });
+    move.click(); // as a person's click: a held button ignores it
+    expect(onMoveCopy).not.toHaveBeenCalled();
+    expect(move.disabled).toBe(true);
+    expect(screen.getByText('Save your changes before moving or copying.').id).toBe(move.getAttribute('aria-describedby'));
+    await fireEvent.input(screen.getByLabelText('Description'), { target: { value: '' } });
+    await fireEvent.click(move);
+    expect(onMoveCopy).toHaveBeenCalledTimes(1);
+  });
 });
 
 // Batch A: Light / Dark on a folder with no colour is measured on the theme's folder fill, read from

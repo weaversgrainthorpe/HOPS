@@ -102,6 +102,23 @@ describe('backend status', () => {
     expect(get(backendStatus).status).toBe('error');
   });
 
+  it('Task 9.34, A34-4: the checks go on when the page was asked to leave and stayed ("Leave site?" › Stay)', async () => {
+    vi.useFakeTimers();
+    try {
+      getBackendVersion.mockResolvedValue({ version: '3.2.0' });
+      backendStatus.startPolling(30000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(get(backendStatus).status).toBe('online');
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(get(backendStatus).status, 'the dot never keeps an old "Connected to HOPS"').toBe('offline');
+    } finally {
+      backendStatus.stopPolling();
+      vi.useRealTimers();
+    }
+  });
+
   it('an answer without a version is degraded, not "online, version unknown"', async () => {
     getBackendVersion.mockResolvedValue({});
     await backendStatus.check();

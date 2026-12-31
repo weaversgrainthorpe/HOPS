@@ -231,7 +231,7 @@ test('below the minimum height the resize stops there and says so', async ({ pag
   await expect(limit).toContainText(/can't be any shorter/i);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ w: 24, h: 8 }); // minOpenFolderCells('medium') at the reference cell
+  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ w: 24, h: 8 }); // folderMinCells, Medium contents, at the reference cell
   expect(errors).toEqual([]);
 });
 

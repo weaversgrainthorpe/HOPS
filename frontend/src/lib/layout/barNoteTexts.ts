@@ -4,8 +4,6 @@
  * badge (BackgroundFailedBadge) and a folder's size notes and their fix (folderNotes).
  */
 export const NOTE_TEXT = {
-  unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
-  unknownShapeFix: 'Pick a look in Edit folder › Look',
   unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
   backgroundFailed: "Background couldn't be loaded",
   /**
@@ -16,8 +14,8 @@ export const NOTE_TEXT = {
   notShown: (names: string, many: boolean) => `${names} ${many ? "aren't" : "isn't"} shown`,
   /** View mode's fix: only edit mode can change a size. */
   fixInEditMode: 'make this folder bigger in edit mode',
-  /** Edit mode on a screen narrower than the one its size is counted at. */
-  narrowScreen: 'on this screen. Edit on a wider screen, or make this folder bigger',
+  /** Edit mode in a window narrower than the one its size is counted at. */
+  narrowScreen: 'on this screen. Make this window wider, or make this folder bigger',
   /** Edit mode, a folder stored below its minimum with everything still shown. */
   belowMin: "This folder isn't big enough for what's in it",
   /** The one-click fix: its words, tip and accessible name. It says only what the click does, never the note. */
@@ -25,10 +23,10 @@ export const NOTE_TEXT = {
 } as const;
 
 /**
- * The note for a level's failed background pictures (by their pointers, phase 3.2b step 13: a picture of HOPS's
- * own, never one at another site, so "couldn't be loaded" is the one note), with where to choose another (R5).
+ * The note for a level whose background picture failed (a picture of HOPS's own, never one at another site, so
+ * "couldn't be loaded" is the one note), with where to choose another (R5).
  */
-export function backgroundNote(_failed: readonly string[], level?: BackgroundLevel, label = ''): string {
+export function backgroundNote(level?: BackgroundLevel, label = ''): string {
   const which = label ? ` ${label}` : '';
   return level ? `${NOTE_TEXT.backgroundFailed}${which}. ${CHOOSE_ANOTHER[level]}` : `${NOTE_TEXT.backgroundFailed}${which}`;
 }

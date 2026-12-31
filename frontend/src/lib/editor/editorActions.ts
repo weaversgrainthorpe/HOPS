@@ -11,7 +11,7 @@ import type {
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderOpen,
-  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, resizedPlacement,
+  addTab, fitFolderMinimum, placeNode, pushAside, refusalWords, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
 import type {
@@ -27,7 +27,7 @@ import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '#lib/stores/config.ts';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
 import { countedIds, theseItems } from './selection';
-import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
+import { transferNodes, ConflictError, EditLeaseError, noClearAnswer, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
 import { logError } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { clearSelection, selectOnly, toggleNode } from '#lib/stores/nodeSelection.ts';
@@ -35,7 +35,7 @@ import { folderNavFor, forgetFolderMemory, revealItemPage } from '#lib/stores/fo
 import { closeMovedOpen, inPlacePagesFor } from '#lib/stores/openInPlace.ts';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
-import { isValidUrl } from '#lib/utils/url.ts';
+import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
 import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
 import { newItemWords, showElsewhereAction, showNewCopies, showSafely } from './showCopies';
@@ -136,7 +136,7 @@ export function sizeTarget(d: TreeDashboard, id: string, size: unknown): SizeRes
     placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<TreeItem>), id, at, push); // the very op the commit runs
     return { kind: 'size', id, at, push };
   } catch (e) {
-    return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
+    return { kind: 'invalid', reason: refusalWords(e, "That size isn't possible here.") };
   }
 }
 
@@ -273,13 +273,10 @@ function freshId(kind: 'tile' | 'folder'): string {
   throw new TreeOpError("HOPS couldn't add that just now. Try again.");
 }
 
-/** A link tile needs a URL (a note and a remote script tile need none; the remote script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
+/** A link tile needs an address (a note and a remote script tile need none; the remote script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, in the tile dialog's words, or null. */
 export function tileProblem(t: Partial<TileItem>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
-  if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.link?.url ?? ''))) {
-    return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
-  }
-  return null;
+  return t.kind === 'note' || t.kind === 'script' ? null : linkUrlProblem(t.link?.url);
 }
 
 /**
@@ -328,7 +325,7 @@ export function addNode(node: TreeItem, to: ContainerRef, cell?: Cell): string |
   try {
     id = freshId(node.kind === 'folder' ? 'folder' : 'tile');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : "Couldn't add that tile or folder. Try again.");
+    toast.error(refusalWords(e, "Couldn't add that tile or folder. Try again."));
     return null;
   }
   const placed = { ...plain(node), id } as TreeItem;
@@ -368,7 +365,7 @@ function showItsPage(id: string): void {
 // ---------------------------------------------------------------- edit
 
 /** What a dialog never changes. A tile's kind (its Tile type) is the dialog's to change; updateNode refuses a tile made a folder. */
-const LOCKED = ['id', 'placement'];
+export const LOCKED = ['id', 'placement'];
 
 /**
  * A dialog's fields as a patch: a field set to undefined is REMOVED from the node (e.g. "no
@@ -397,7 +394,7 @@ function withoutFields(d: TreeDashboard, id: string, cleared: string[]): TreeDas
 }
 
 /**
- * Update a node's own fields from a dialog (id/kind/placement/content are never patched here).
+ * Update a node's own fields from a dialog (LOCKED ones are never patched here; a folder goes through editFolder).
  * `opts.size` (a tile's Size picked in the dialog) also sets its span, pushing grid
  * neighbours aside — in the SAME undo step. A refused size changes nothing and says why.
  */
@@ -471,7 +468,6 @@ export function editFolder(id: string, fields: FolderEdit): boolean {
   const { patch, cleared } = toPatch(rest as Record<string, unknown>);
   const part = toPatch(partFields as Record<string, unknown>);
   return apply('Edit folder', (dd) => {
-    assertFolderLook(part.patch);
     const withPart = Object.keys(part.patch).length ? { ...patch, folder: part.patch } : patch;
     let next = withoutFields(updateNode(dd, id, withPart as Partial<TreeItem>), id, cleared);
     if (part.cleared.length) next = withoutPartFields(next, id, part.cleared);
@@ -514,36 +510,6 @@ function withoutPartFields(d: TreeDashboard, id: string, cleared: string[]): Tre
  * its look, and its own size (it is one of the items of an own-size folder it sits in).
  */
 const LOOK_KEYS = ['contentSize', 'itemSizing', 'size', 'shape', 'tabPosition'];
-
-/**
- * Why folder `id` can't take look `shape` (and `tabPosition`), or null: an unknown name, or the folder
- * has gone. Its open box always grows to the new minimum (a tab has room across for any folder). The trial
- * run of the very op editFolder runs; the dialog shows it.
- */
-export function shapeProblem(d: TreeDashboard, id: string, shape: unknown, tabPosition?: unknown): string | null {
-  try {
-    const patch = { shape, ...(tabPosition !== undefined ? { tabPosition } : {}) };
-    assertFolderLook(patch);
-    fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<TreeItem>), id);
-    return null;
-  } catch (e) {
-    return e instanceof Error && e.message ? e.message : "That look isn't possible here.";
-  }
-}
-
-/**
- * Why folder `id` can't take contents size `contentSize` (the folder has gone), or null. Its open box always
- * grows to the new smallest box (a tab has room across for any folder). The trial run of the very op
- * editFolder runs; the dialog shows it.
- */
-export function contentSizeProblem(d: TreeDashboard, id: string, contentSize: unknown): string | null {
-  try {
-    fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<TreeItem>), id);
-    return null;
-  } catch (e) {
-    return e instanceof Error && e.message ? e.message : "That contents size isn't possible here.";
-  }
-}
 
 export function findIn(d: TreeDashboard, id: string): TreeItem | undefined {
   const loc = locate(d, id);
@@ -900,7 +866,7 @@ export function setLook(
 
 // ---------------------------------------------------------------- cross-dashboard transfer
 
-/** "Lab › Main" (› the folder's name when the items went into one): where a transfer put them. */
+/** `"Lab › Main"`, in its quotes (› the folder's name when the items went into one): where a transfer put them. */
 export function placeName(d: TreeDashboard, tabId: string, folderId?: string): string {
   const tab = d.tabs.find((t) => t.id === tabId);
   const parts = [named(d.name), named(tab?.name)];
@@ -908,7 +874,7 @@ export function placeName(d: TreeDashboard, tabId: string, folderId?: string): s
     const f = findIn(d, folderId);
     parts.push(f ? named(f.name) : 'a folder'); // "a folder" only when it is gone; a nameless one is "Untitled"
   }
-  return parts.join(' \u203a ');
+  return `"${parts.join(' \u203a ')}"`;
 }
 
 /**
@@ -947,11 +913,11 @@ export async function transferAndRebase(
   const where = !targetHeld || !Array.isArray(targetHeld.tabs)
     ? 'the other dashboard'
     : req.tabIds?.length
-      ? named(targetHeld.name)
+      ? `"${named(targetHeld.name)}"`
       : placeName(targetHeld, req.target.tabId, req.target.folderId);
   // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
   // redo and save is refused with this reason, so the session is still clean when the answer comes.
-  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to "${where}"…`);
+  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to ${where}…`);
   if (!release) {
     refusedWhileBusy();
     return false;
@@ -977,6 +943,9 @@ async function transferWhileBusy(
   release: () => void
 ): Promise<boolean> {
   const verb = req.mode === 'copy' ? 'copied' : 'moved';
+  // What was sent, for the messages that can't say more: whole tabs, or tiles and folders.
+  const theyWere = req.tabIds?.length ? (req.tabIds.length === 1 ? 'the tab was' : 'the tabs were') : 'the tiles and folders were';
+  const TheyWere = theyWere.replace('t', 'T');
   // A clean session that follows its own dashboard after an unclear answer says why it was reloaded.
   const reloadNote = (): { revision: number; message: string } | null => {
     const s = get(session);
@@ -987,7 +956,7 @@ async function transferWhileBusy(
   };
   /** The result is unknown: say so plainly (no Undo is offered) and show what the server has. */
   const unknown = (why: string) => {
-    toast.error(`${why} HOPS couldn't tell whether the tiles and folders were ${verb}, so the dashboards are being reloaded to show where they are now.`);
+    toast.error(`${why} HOPS couldn't tell whether ${theyWere} ${verb}, so the dashboards are being reloaded to show where ${req.tabIds?.length === 1 ? 'it is' : 'they are'} now.`);
     reloadNoting(reloadNote());
   };
   // The two dashboards exactly as stored before the move (what an Undo puts back), copied now.
@@ -1020,12 +989,12 @@ async function transferWhileBusy(
     // A late answer is never applied (a newer layout may already be held): it is said, and reloaded.
     sent.then(
       () => {
-        toast.info(`The tiles and folders were ${verb} after all; the dashboards have been reloaded.`);
+        toast.info(`${TheyWere} ${verb} after all; the dashboards have been reloaded.`);
         reloadNoting(reloadNote());
       },
       (e) => {
         logError(failure, e);
-        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`The tiles and folders were not ${verb} after all.`);
+        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`${TheyWere} not ${verb} after all.`);
       }
     );
     return false;
@@ -1146,12 +1115,7 @@ function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode
     const said = new EditLeaseError(`${failure}: ${e.message}`, e.dashboardId, e.dashboardName, e.holderLabel, e.since, e.takenOver);
     if (!offerEditLeaseTakeOver(said)) toast.error(said.message);
   } else if (outcomeUnknown(e)) {
-    const status = httpStatusOf(e);
-    unknown(
-      status === undefined
-        ? 'No clear answer came back from HOPS.'
-        : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`
-    );
+    unknown(noClearAnswer(e));
   } else {
     toast.error(e instanceof Error && e.message ? `${failure}: ${e.message}` : `${failure}.`);
   }

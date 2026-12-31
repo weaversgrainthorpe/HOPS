@@ -36,7 +36,7 @@ describe('OrderList over 999 rows (rulebook 55: one number style)', () => {
     renderList();
     await fireEvent.click(tick('t1'));
     await fireEvent.click(btn('Move ticked to bottom'));
-    expect(said()).toBe('t1 moved to position 1,001 of 1,001.');
+    expect(said()).toBe('"t1" moved to position 1,001 of 1,001.');
     expect(document.querySelector('[data-tab-row="t1"] .num')!.textContent).toBe('1,001');
   });
 

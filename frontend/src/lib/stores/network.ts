@@ -111,12 +111,5 @@ export function checkConnectionNow(): Promise<void> {
   return heartbeat();
 }
 
-export function stopNetworkWatcher() {
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }
-}
-
 /** "X minutes ago" since `offlineSince`: the one relative-time helper (agoText). */
 export const offlineSinceLabel = derived(offlineSince, ($since) => ($since ? agoText(Date.now() - $since.getTime()) : ''));

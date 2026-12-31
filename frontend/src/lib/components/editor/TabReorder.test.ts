@@ -10,7 +10,7 @@ import { editMode } from '#lib/stores/editMode.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import { begin, session, resetEditSessionForTests } from '#lib/stores/editSession.ts';
 import { clearSelection } from '#lib/stores/nodeSelection.ts';
-import { drag, setDragEnv, resetDragForTests } from '#lib/editor/drag/dragController.ts';
+import { drag, setDragEnv, resetDragForTests, tabSource } from '#lib/editor/drag/dragController.ts';
 import type { Config } from '#lib/types/index.ts';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 import { FakeRO } from './editorTestKit';
@@ -106,6 +106,30 @@ describe('tab reorder with the drag engine', () => {
     expect(draftIds()).toEqual(['t2', 't3', 't1']);
     expect(get(session)!.undo).toHaveLength(1);
     expect(tabEl('Main').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it.each([['Main', 'Moved the "Main" tab'], ['', 'Moved the "Untitled" tab']])('the message names the tab: "%s"', async (name, said) => {
+    resetEditSessionForTests();
+    const c = cfg();
+    c.dashboards = [{ ...layoutD1, tabs: layoutD1.tabs.map((t, i) => (i === 0 ? { ...t, name } : t)) }];
+    config.set(c);
+    begin('d1');
+    setDragEnv({
+      raf: (cb) => { frames.push(cb); return frames.length; }, cancelRaf: () => { frames = []; },
+      hitTest: () => ({ container: null, dx: 0, dy: 0, tabBar: true, tabBoxes: [{ id: 't3', left: 320, top: 0, width: 150, height: 40 }] })
+    });
+    const el = document.createElement('button');
+    document.body.appendChild(el);
+    const src = tabSource(el, { tabId: 't1', enabled: true });
+    el.dispatchEvent(pe('pointerdown', 50, 20));
+    document.body.dispatchEvent(pe('pointermove', 56, 20));
+    document.body.dispatchEvent(pe('pointermove', 460, 20));
+    flush();
+    document.body.dispatchEvent(pe('pointerup', 460, 20));
+    expect(draftIds()).toEqual(['t2', 't3', 't1']);
+    expect(get(toast).at(-1)?.message).toBe(said);
+    src.destroy?.();
+    el.remove();
   });
 
   it('the left half of a tab inserts before it', async () => {

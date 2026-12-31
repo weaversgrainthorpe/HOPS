@@ -35,15 +35,15 @@ describe('a nameless thing is "Untitled" (R16-2)', () => {
     const d = [dash] as unknown as ConfigDashboard[];
     everyLine('status check badge, a nameless folder', disabledTooltip(d, 'folder', 'f0'));
     everyLine('status check badge, a nameless tab', disabledTooltip(d, 'tab', 't2'));
-    expect(disabledTooltip(d, 'folder', 'f0')).toBe('Not checked: status checks are Off for folder Untitled');
-    expect(disabledTooltip(d, 'tab', 't2')).toBe('Not checked: status checks are Off for tab Untitled');
+    expect(disabledTooltip(d, 'folder', 'f0')).toBe('Not checked: status checks are Off for folder "Untitled"');
+    expect(disabledTooltip(d, 'tab', 't2')).toBe('Not checked: status checks are Off for tab "Untitled"');
     expect(levelNameIn([dash], 'folder', 'f2')).toBe('Untitled');
     expect(levelNameIn([dash], 'tab', 't2')).toBe('Untitled');
   });
   it('where a transfer put tiles: a nameless folder is "Untitled", one no longer there "a folder"', () => {
     everyLine('where a transfer put tiles, a nameless folder', placeName(dash, 't', 'f0'));
     everyLine('where a transfer put tiles, a folder no longer there', placeName(dash, 't', 'gone'));
-    expect(placeName(dash, 't', 'f0')).toBe('Lab › Main › Untitled');
-    expect(placeName(dash, 't', 'gone')).toBe('Lab › Main › a folder');
+    expect(placeName(dash, 't', 'f0')).toBe('"Lab › Main › Untitled"');
+    expect(placeName(dash, 't', 'gone')).toBe('"Lab › Main › a folder"');
   });
 });

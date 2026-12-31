@@ -169,11 +169,11 @@
   }
 
   .btn-primary {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
 
   .btn-primary:hover {
-    border-color: var(--accent-hover);
+    border-color: var(--accent-solid-hover);
   }
 
   .btn-secondary {
@@ -182,7 +182,7 @@
   }
 
   .btn-secondary:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
   }
   /* The note is app.css .info-box; here it leads the dialog. */
   .opening {

@@ -386,7 +386,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await page.mouse.up();
       await saveDraft(page);
       const saved = find(await savedRoot(page, f.dash), f.id('f'))!;
-      // geometry.minOpenFolderCells('medium'): one minimum for every shape.
+      // geometry.folderMinCells, Medium contents: one minimum for every shape.
       expect(saved.placement).toMatchObject({ x: 0, y: 0, w: 6, h: 8 });
       const fb = await box(fbox);
       const cell = fb.width / 3;

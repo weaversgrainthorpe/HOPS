@@ -17,7 +17,7 @@ import * as api from '#lib/utils/api.ts';
 import { config } from '#lib/stores/config.ts';
 import type { Config } from '#lib/types/index.ts';
 import { toast } from '#lib/stores/toast.ts';
-import { ANSWER_UNREADABLE } from '#lib/utils/errors.ts';
+import { ANSWER_UNREADABLE, HopsUnreachableError } from '#lib/utils/errors.ts';
 import CheckAllLinks from './CheckAllLinks.svelte';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
@@ -124,7 +124,7 @@ describe('Check all links now', () => {
     await vi.waitFor(() => {
       const el = document.querySelector('[data-state="watched"]');
       if (!el) throw new Error('no watched message');
-      expect(el.textContent).toBe('Status checks turned on for 1 tile. If it stays down, it’ll be listed in the Dead links list below.');
+      expect(el.textContent).toBe("Status checks turned on for 1 tile. If it stays down, it'll be listed in the Dead links list below.");
     });
     expect(api.saveDashboard).toHaveBeenCalledTimes(1);
     const [id, saved, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
@@ -266,7 +266,7 @@ describe('Check all links now', () => {
       if (!el) throw new Error('no failure');
       return el;
     });
-    expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: Home.');
+    expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: "Home".');
     // The tile that was saved is shown as watched; the other keeps its tickbox.
     expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Tick Tile c' })).toBeTruthy();
@@ -276,6 +276,48 @@ describe('Check all links now', () => {
     render(CheckAllLinks);
     expect((await screen.findByText('No check since HOPS started.')).textContent).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check all links now' })).toBeTruthy();
+  });
+
+  // A check that couldn't start changed nothing: the last results stay, with when they are from, and so do the ticks.
+  it('Check again that cannot start keeps the results and the ticks, and never says "No check since HOPS started."', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValueOnce(check({ failed: [failure('a'), failure('b')], finishedAt: new Date().toISOString() }));
+    vi.mocked(api.startLinkCheck).mockRejectedValueOnce(new HopsUnreachableError());
+    render(CheckAllLinks);
+    await screen.findByText('No check since HOPS started.');
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Couldn't start the check: HOPS couldn't be reached\./);
+    expect(screen.queryByText('No check since HOPS started.')).toBeNull();
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2);
+    expect(document.querySelector('[data-provenance]')?.textContent).toMatch(/^Results of the check at /);
+    expect((screen.getByRole('checkbox', { name: 'Tick Tile b' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('HOPS out of reach while a check runs: a short reason in the brackets, then lost; Run it again that cannot start still says lost, never "running"', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValueOnce(check({ state: 'running', checked: 1 }));
+    vi.mocked(api.startLinkCheck).mockRejectedValueOnce(new HopsUnreachableError());
+    vi.mocked(api.getLinkCheck).mockRejectedValue(new HopsUnreachableError());
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 1 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect(await screen.findByText("Couldn't get the progress (HOPS couldn't be reached); trying again…", {}, { timeout: 3000 })).toBeTruthy();
+    const again = await screen.findByRole('button', { name: 'Run it again' }, { timeout: 5000 });
+    const lost = () => document.querySelector('[data-state="check-lost"]')?.textContent;
+    expect(lost()).toContain("Lost contact with the check (HOPS couldn't be reached), so these results are incomplete.");
+    await fireEvent.click(again);
+    await vi.waitFor(() => expect(document.querySelector('[data-state="check-start-failed"]')).toBeTruthy());
+    expect(lost()).toContain("Lost contact with the check (HOPS couldn't be reached)");
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  }, 10000);
+
+  it('every count in the lists has the one number style, the Reason list too', async () => {
+    // The remembered search shows none of the 1,200 rows, so only the lists are drawn.
+    localStorage.setItem('hops.checkAllLinks.view', JSON.stringify({ text: 'nothing like it' }));
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ total: 1200, checked: 1200, failed: Array.from({ length: 1200 }, (_, i) => failure(`n${i}`)) }));
+    render(CheckAllLinks);
+    const reason = (await screen.findByRole('combobox', { name: 'Reason' })) as HTMLSelectElement;
+    expect([...reason.options].map((o) => o.textContent).filter((t) => /1,?200/.test(t ?? ''))).toEqual([expect.stringMatching(/ \(1,200\)$/)]);
   });
 
   it('the last results come back with when they are from, and the button reads Check again', async () => {
@@ -317,7 +359,7 @@ describe('Check all links now', () => {
     await screen.findByText(/didn't answer/);
     expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(document.querySelector('[data-gone]')?.textContent).toContain('Deleted after this check ran');
-    expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in Home › Other');
+    expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in "Home › Other"');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Locate' })[0]);
     expect(document.querySelector('[data-row-note]')?.textContent).toBe('"Tile a" was deleted after this check ran, so there is nothing to locate, edit or delete.');
   });
@@ -471,10 +513,10 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
       insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '', kind: undefined }], unknown: [{ ...failure('c'), reason: "the site's answer couldn't be read", kind: undefined }], unanswered: 1 })
     }));
     render(CheckAllLinks);
-    const refused = await screen.findByText('Won’t open inside HOPS');
+    const refused = await screen.findByText("Won't open inside HOPS");
     const group = refused.closest('[data-inside-group]') as HTMLElement;
     expect(group.dataset.insideGroup).toBe('refused');
-    expect(group.textContent).toContain('This tile is set to open Inside HOPS, but its site doesn’t let other pages show it');
+    expect(group.textContent).toContain('This tile is set to open Inside HOPS, but its site doesn\'t let other pages show it');
     expect(group.querySelectorAll('[data-inside-row]')).toHaveLength(1);
     expect([...group.querySelectorAll('button')].some((b) => /Locate/.test(b.textContent ?? '') || b.getAttribute('aria-label') === 'Locate')).toBe(true);
     const unknown = document.querySelector('[data-inside-group="unknown"]') as HTMLElement;
@@ -489,7 +531,7 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
       insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '' }, { ...failure('b'), reason: 'you opened HOPS with https://' }] })
     }));
     render(CheckAllLinks);
-    const group = (await screen.findByText('Won’t open inside HOPS')).closest('[data-inside-group]') as HTMLElement;
+    const group = (await screen.findByText("Won't open inside HOPS")).closest('[data-inside-group]') as HTMLElement;
     expect(group.textContent).toContain('their windows stay blank (the reason is under each)');
     expect([...group.querySelectorAll('[data-reason]')].map((r) => r.textContent)).toEqual([
       "Won't open, because the site doesn't let other pages show it.", "Won't open, because you opened HOPS with https://."

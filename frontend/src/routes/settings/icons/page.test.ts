@@ -1,7 +1,7 @@
 import { PICTURE_RIGHTS_HINT, uploadsHint } from '#lib/icons/iconManage.ts';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import type { ListCategory, ListSource, PictureList, PictureRow } from '#lib/generated/wire.ts';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -67,6 +67,8 @@ vi.mock('$app/navigation', () => ({
 
 import Page from './+page.svelte';
 import { PictureInUseError } from '#lib/utils/api.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { showOnDashboard } from '#lib/utils/showIt.ts';
 import { goto } from '$app/navigation';
 import { setPage } from '../../../test/mocks/app/page.svelte';
@@ -542,9 +544,9 @@ describe('/settings/icons', () => {
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
-			'Tile "Plex" on Home › Main',
-			'Tile "Emby" on Media › Tab',
-			'Tile "Jelly" on Home › Main, in folder "Box"'
+			'Tile "Plex" on "Home › Main"',
+			'Tile "Emby" on "Media › Tab"',
+			'Tile "Jelly" on "Home › Main", in folder "Box"'
 		]);
 		// Each place has Locate, as a background picture's places do (C1: one in-use question).
 		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
@@ -593,6 +595,42 @@ describe('/settings/icons', () => {
 		const err = await within(form).findByTestId('category-reload-error');
 		expect(err.textContent).toBe(`Added "Pets", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
 		expect(form.textContent).not.toContain("Couldn't add");
+		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
+	});
+
+	// A delete or a save HOPS did is never called one it didn't when only the list's re-read failed (as Add, above).
+	/** Every toast shown from here on, in order. */
+	function toastsSaid(): string[] {
+		const said: string[] = [];
+		toast.clear();
+		onTestFinished(toast.subscribe((l) => l.forEach((t) => { if (!said.includes(t.message)) said.push(t.message); })));
+		return said;
+	}
+	const NOT_RELOADED = "but the list couldn't be reloaded: HOPS couldn't be reached. Reload the page to see the list as it is now.";
+
+	it('deleted, but the category list couldn’t be reloaded: one message, never "Couldn’t delete"', async () => {
+		api.deletePictureCategory.mockResolvedValue({ moved: 0 });
+		render(Page);
+		await openManager();
+		const said = toastsSaid();
+		api.getPictureCategories.mockRejectedValue(new HopsUnreachableError());
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+		await waitFor(() => expect(said).toEqual([`Deleted "Spare", ${NOT_RELOADED}`]));
+	});
+
+	it('saved, but the category list couldn’t be reloaded: the dialog closes and says so, never "Couldn’t save"', async () => {
+		api.editPictureCategory.mockResolvedValue(undefined);
+		render(Page);
+		await openManager();
+		const said = toastsSaid();
+		api.getPictureCategories.mockRejectedValue(new HopsUnreachableError());
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
+		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(said.join(' ') + document.body.textContent).toMatch(/list couldn't be reloaded|Couldn't save/));
+		expect(document.body.textContent).not.toContain("Couldn't save");
+		expect(said).toEqual([`Saved "Extra", ${NOT_RELOADED}`]);
 		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 	});
 
@@ -654,7 +692,7 @@ describe('/settings/icons', () => {
 		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
+		expect(dlg.textContent).toContain('Folder "New" on "Home › Main"');
 		expect(dlg.textContent).toContain('since this list was read');
 	});
 
@@ -891,6 +929,15 @@ describe('/settings/icons', () => {
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');
 	});
 
+	// A33-12: a whole message in brackets, with a second full stop after it.
+	it("HOPS can't be reached: the counts give only that as the reason, once, in brackets", async () => {
+		api.getPictureList.mockRejectedValue(new HopsUnreachableError());
+		render(Page);
+		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent?.trim()).toBe(
+			"The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet, but the built-in icons couldn't be counted (HOPS couldn't be reached)."
+		));
+	});
+
 	it('a failed usage refresh marks every "where used" as possibly out of date', async () => {
 		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValueOnce(new Error('timed out'));
 		const charlie = pictureRow('yours:3', 'Charlie');
@@ -971,7 +1018,7 @@ describe('/settings/icons', () => {
 		api.getPictureList.mockRejectedValue(new Error('server down'));
 		render(Page);
 		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the icons: server down");
-		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent).toContain("couldn't be counted (server down)"));
+		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent).toContain("couldn't be counted (server down)."));
 		expect(document.querySelector('.offline-note')?.textContent).not.toMatch(/\(\d/);
 		// The Category list shows no counts (they would be too low), never wrong ones.
 		const cat = screen.getByLabelText('Category') as HTMLSelectElement;

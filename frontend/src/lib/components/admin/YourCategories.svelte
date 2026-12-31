@@ -28,11 +28,9 @@
   import { countWords } from '#lib/utils/formatCount.ts';
 
   /**
-   * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages since phase
-   * 3.7b b13 moved Discovery's categories to the tables. (The stored-string branch, `icon`, has no caller left; it
-   * goes when the oneCategoriesWay guard stops requiring it, a guard change the owner approves.)
+   * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages.
    */
-  type Category = { id: string; name: string; entry?: PictureEntry };
+  type Category = { id: string; name: string; entry: PictureEntry };
 
   interface Props {
     /** Which page's categories (Edit category's icon editor names it). */
@@ -54,11 +52,13 @@
     reveal?: string;
     /** A category is being deleted. */
     busy?: boolean;
+    /** Out: a category is being added (CategoryAddForm). */
+    adding?: boolean;
     /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
     create: (name: string) => Promise<string>;
-    /** Reads what lists the categories again, after an add; a failed read throws. */
+    /** Reads what lists the categories again, after an add or an edit; a failed read throws. */
     reload: () => Promise<void>;
-    /** Saves Edit…'s changes (the name, the icon or both; icon "" is No icon) and reloads what lists it; a failure throws. */
+    /** Saves Edit…'s changes (the name, the icon or both; icon "" is No icon); a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
@@ -67,7 +67,7 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, builtIns, reveal = '', busy = false, create, reload, save, ondelete,
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, builtIns, reveal = '', busy = false, adding = $bindable(false), create, reload, save, ondelete,
     countText
   }: Props = $props();
 
@@ -81,7 +81,7 @@
     await tick();
     const made = categories.find((x) => x.id === c.id);
     if (made) editing = made;
-    else addedMissing = `"${c.name}" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
+    else addedMissing = `"${c.name}" was added, but it isn't in the list above, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
   }
 
   const count = (n: number) => countWords(n, noun.one, noun.many);
@@ -100,9 +100,9 @@
 </script>
 
 {#snippet catIcon(c: Category)}
-  {@const d = c.entry ? drawnIcon(c.entry.ref, [[c.entry]]) : null}
-  {@const stored = c.entry ? c.entry.ref : ''}
-  {@const f = d ? { icon: d.missing ? undefined : d.name, iconUrl: d.address } : { icon: undefined, iconUrl: undefined }}
+  {@const d = drawnIcon(c.entry.ref, [[c.entry]])}
+  {@const stored = c.entry.ref}
+  {@const f = { icon: d.missing ? undefined : d.name, iconUrl: d.address }}
   {#if !f.icon && !f.iconUrl}
     <!-- No icon (Task 87: a category's icon is optional): no picture, nothing for screen readers, but a
          space as wide as an icon, so the names still line up. -->
@@ -145,7 +145,7 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
+    <CategoryAddForm {takenNames} {create} {reload} bind:adding spaced={categories.length === 0} onadded={(c) => void added(c)} />
     {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
     {#if builtIns.length > 0}
       <h3 id="builtin-categories-heading" class="sub-title builtin-title">Built-in categories</h3>
@@ -171,6 +171,7 @@
     takenNames={takenNames}
     {kind}
     {save}
+    {reload}
     onclose={() => (editing = null)}
   />
 {/if}

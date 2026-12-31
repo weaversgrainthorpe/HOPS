@@ -457,6 +457,38 @@ describe('across dashboards', () => {
   });
 });
 
+// Task 9.34, A34-6: on another dashboard HOPS pastes what is saved on the one it was copied from, so a tile deleted
+// (or never saved) there can't be pasted: said in words that fit a paste, nothing sent, the copy kept.
+describe('paste on another dashboard of something no longer saved where it was copied', () => {
+  const copyThenGone = (left: TreeItem[]) => {
+    const o = other();
+    o.tabs[0].items.push(tile('o2', p(4, 0)));
+    config.set({ ...doc(), dashboards: [home(), o] });
+    begin('o');
+    copySelection(o.tabs[0].items.map((n) => n.id));
+    resetEditSessionForTests();
+    config.set({ ...doc(), dashboards: [home(), { ...o, revision: 4, tabs: [{ ...o.tabs[0], items: left }] }] });
+    begin('d');
+  };
+  it('one gone: named, with what to do', async () => {
+    copyThenGone([tile('o2', p(4, 0))]);
+    const err = vi.spyOn(toast, 'error');
+    expect(await pasteInto({ tabId: 't1' })).toBe(false);
+    expect(api.transferNodes).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith(
+      'Couldn\'t paste: "o1" is no longer on "O". On another dashboard, HOPS pastes what is saved on "O" now. Open "O", click the pencil in the top bar, copy what you want again, then paste it here.',
+      0 // stays until closed: it says what to do on another dashboard
+    );
+    expect(get(nodeClipboard)).not.toBeNull();
+  });
+  it('several gone: counted', async () => {
+    copyThenGone([]);
+    const err = vi.spyOn(toast, 'error');
+    expect(await pasteInto({ tabId: 't1' })).toBe(false);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't paste: 2 tiles you copied are no longer on "O"\. On another dashboard, HOPS pastes what is saved on "O" now\. /), 0);
+  });
+});
+
 describe('paste across dashboards: many items, Undo', () => {
   it('Task 21 U3: a cut made on another dashboard is gone with its edit session: nothing to move, nothing sent', async () => {
     const o = other();
@@ -537,6 +569,20 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     expect(await pasteInto({ tabId: 't2' })).toBe(false);
     expect(err).toHaveBeenCalledWith(expect.stringMatching(/no longer/i));
     expect(draft()).toBe(before);
+  });
+
+  // Task 9.34, A34-9: what is left of a cut still moves; it is refused only when nothing of it is left.
+  it('cut 3, delete 1, paste: the 2 that are left move, and only they are counted', async () => {
+    begin('d');
+    cutSelection(['a', 'b', 'src']);
+    apply('Delete', (d) => deleteNodes(d, ['b']));
+    const err = vi.spyOn(toast, 'error');
+    const said = vi.spyOn(toast, 'add');
+    expect(await pasteInto({ tabId: 't2' })).toBe(true);
+    expect(err).not.toHaveBeenCalled();
+    expect(draft().tabs[1].items.map((n) => n.id)).toEqual(expect.arrayContaining(['a', 'src']));
+    expect(said.mock.calls.map((c) => c[0].message)).toEqual(['Moved 1 tile and 1 folder here.']);
+    expect(get(nodeClipboard)).toBeNull();
   });
 
   it('inside a folder a paste goes right after its source (or after the item it was asked on)', async () => {

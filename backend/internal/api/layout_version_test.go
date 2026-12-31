@@ -17,7 +17,7 @@ import (
 
 // The tables' wire form has one format number (store.ReadFormat), in place of the old document's layoutVersion: a
 // dashboard PUT or Save as new from a page that sends another form, or none (a page loaded before HOPS was
-// updated), is refused with a 409 saying HOPS was updated and to reload the page; nothing changes and no backup is
+// upgraded), is refused with a 409 saying HOPS was upgraded and to reload the page; nothing changes and no backup is
 // made. The same save carrying today's format goes through.
 func TestFormatGuard_RefusesAPageOutOfDate(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
@@ -69,8 +69,8 @@ func TestFormatGuard_RefusesAPageOutOfDate(t *testing.T) {
 			t.Errorf("%s: error %v, want page_out_of_date", tc.name, resp["error"])
 		}
 		detail, _ := resp["detail"].(string)
-		if !strings.Contains(detail, "reload the page") || !strings.Contains(detail, "HOPS was updated") {
-			t.Errorf("%s: detail %q does not say HOPS was updated and to reload", tc.name, detail)
+		if !strings.Contains(detail, "reload the page") || !strings.Contains(detail, "HOPS was upgraded") {
+			t.Errorf("%s: detail %q does not say HOPS was upgraded and to reload", tc.name, detail)
 		}
 		assertNothingChanged(t, db, before, tc.name)
 	}

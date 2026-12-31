@@ -232,6 +232,7 @@
       outsideEditor
       {checkSize}
       {saveError}
+      busy={saving ? 'save' : deleting ? 'delete' : undefined}
       statusContext={contextForNode(editing.dashboard, tile.id)}
       onSave={(e, x) => void saveEdit(e, x)}
       onCancel={() => (editing = null)}

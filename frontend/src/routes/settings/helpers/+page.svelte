@@ -51,6 +51,7 @@
     updateLine,
     updateNote,
     neverConnectedNote,
+    hasConnected,
     whereToRun,
     savedAddressText,
     updateLead,
@@ -75,6 +76,7 @@
   let listError = $state<string | null>(null);
   let info = $state<InstallInfo | null>(null);
   let infoError = $state<string | null>(null);
+  let infoLoading = $state(false);
   let now = $state(hopsNow());
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
@@ -114,13 +116,14 @@
   let moveSavedFirst = $state<Record<string, string>>({});
   // The address save in flight: a second Save (or a command) waits for it instead of sending another.
   let addressSaveRun: Promise<boolean> | null = null;
-  // The address before this page changed it, while computers were set up: they still use it.
-  let movedFrom = $state<string | null>(null);
+  // The address before this page changed it, and when each computer set up then had paired: it still uses that address
+  // until it pairs again (its "HOPS has a new address" command).
+  let movedFrom = $state<{ address: string; pairedAt: Record<string, string> } | null>(null);
   // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
   let folder = $state('');
-  let code = $state<{ code: string; expiresAt: string; mintedAt?: string } | null>(null);
+  let code = $state<{ code: string; expiresAt: string; mintedAt: string } | null>(null);
   let codeError = $state<string | null>(null);
   let minting = $state(false);
   // The computers listed when the code was made: one that appears after it is the one just added.
@@ -129,9 +132,12 @@
   let knownAtCode = $state<Set<string> | null>(null);
   let baselinePending = false;
   let connectedId = $state<string | null>(null);
-  // The computer as it was when it connected: the stepper stays done even if it is removed later
+  // The computer as it was when it was added: the stepper stays done even if it is removed later
   // (its one-time command is used, so it is never offered again).
   let connectedSnap = $state<Computer | null>(null);
+  // Its helper has been in touch. HOPS lists a computer once it has paired, before its helper is written there, so an
+  // install stopped after that is added and never connects: "is connected" is said only once this is true.
+  let everConnected = $state(false);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
   // This browser's system is chosen first ("other", e.g. a phone or a tablet: Linux).
@@ -144,6 +150,11 @@
   let connectedNow = $derived(connectedId ? (computers ?? []).find((c) => c.id === connectedId && !removed[c.id]) ?? null : null);
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
+  // The computers still to be moved to HOPS's new address (one whose helper is uninstalled has nothing to move).
+  let toMove = $derived(
+    movedFrom ? (computers ?? []).filter((c) => !removed[c.id] && c.id in movedFrom!.pairedAt && computerState(c, hopsVersion) !== 'uninstalled') : []
+  );
+  let notMoved = $derived(toMove.filter((c) => movedFrom!.pairedAt[c.id] === c.pairedAt));
   let noComputers = $derived(computers !== null && computers.length === 0);
   // Computers with the same name (any case) and system: each but the most recently added gets a note naming
   // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
@@ -224,11 +235,16 @@
   // that wasn't listed when the code was made.
   function noteConnected(fresh: Computer[]) {
     // Only while a command is out (a failed or pending one connects nothing).
-    if (!adding || !code || connectedId) return;
+    if (!adding || !code) return;
+    if (connectedId) {
+      if (fresh.some((c) => c.id === connectedId && hasConnected(c))) everConnected = true;
+      return;
+    }
     const added = fresh.find((c) => !removed[c.id] && (pairedSinceCode(c) || (knownAtCode !== null && !knownAtCode.has(c.id))));
     if (added) {
       connectedId = added.id;
       connectedSnap = added;
+      everConnected = hasConnected(added);
       void revealConnected(added.id);
     }
   }
@@ -244,12 +260,10 @@
     if (r.top < 0 || r.bottom > h) el.scrollIntoView?.({ block: 'nearest' });
   }
 
-  // When HOPS made the code (its mintedAt). Without it, an hour before it expires: codes work for 1
-  // hour (helpers.CodeLife in the backend; keep the two the same).
-  const CODE_LIFE_MS = 3600_000;
+  // It paired at or after HOPS made the code (both times are HOPS's own).
   function pairedSinceCode(c: Computer): boolean {
     if (!code) return false;
-    const minted = code.mintedAt ? Date.parse(code.mintedAt) : Date.parse(code.expiresAt) - CODE_LIFE_MS;
+    const minted = Date.parse(code.mintedAt);
     const paired = Date.parse(c.pairedAt);
     return !Number.isNaN(minted) && !Number.isNaN(paired) && paired >= minted;
   }
@@ -312,15 +326,19 @@
   }
 
   async function loadInfo() {
+    infoLoading = true;
     try {
       const i = await getHelperInstallInfo();
       info = i;
       infoError = null;
+      now = hopsNow();
       savedAddress = i.helperAddress;
       // Prefilled with this browser's address of HOPS until one is saved.
       if (address === '') address = i.helperAddress || (typeof location === 'undefined' ? '' : location.origin);
     } catch (e) {
       infoError = errText(e);
+    } finally {
+      infoLoading = false;
     }
   }
 
@@ -362,8 +380,10 @@
     try {
       const before = savedAddress;
       const saved = await setHelperAddress(address);
-      if (before && saved !== before && (computers?.length ?? 0) > 0) movedFrom = movedFrom ?? before;
-      if (saved === movedFrom) movedFrom = null;
+      if (before && saved !== before && computers?.length) {
+        const from = notMoved.length ? movedFrom!.address : before;
+        movedFrom = saved === from ? null : { address: from, pairedAt: Object.fromEntries(computers.map((c) => [c.id, c.pairedAt])) };
+      }
       savedAddress = saved;
       moveCodes = {};
       moveSavedFirst = {};
@@ -394,6 +414,7 @@
     adding = true;
     connectedId = null;
     connectedSnap = null;
+    everConnected = false;
     code = null;
     // The computer just added (Add another computer) is not new to the next command.
     knownAtCode = null;
@@ -408,15 +429,20 @@
     savedFirst = null;
     connectedId = null;
     connectedSnap = null;
+    everConnected = false;
     knownAtCode = null;
     baselinePending = false;
   }
 
-  /** Saving the address drops every new-address command (they name the old one): an open one is made again. */
-  async function saveAddressThenRetry() {
-    if (!(await saveAddress())) return;
+  /**
+   * Saving the address drops every new-address command (they name the old one): an open one is made again. Every save
+   * goes through here except moveCommand's own, which makes that command itself.
+   */
+  async function saveAddressThenRetry(): Promise<boolean> {
+    if (!(await saveAddress())) return false;
     const open = panel?.kind === 'move' ? (computers ?? []).find((c) => c.id === panel!.id) : undefined;
     if (open) void moveCommand(open);
+    return true;
   }
 
   async function newCommand() {
@@ -429,7 +455,7 @@
     }
     savedFirst = null;
     if (address !== savedAddress) {
-      if (!(await saveAddress())) return;
+      if (!(await saveAddressThenRetry())) return;
       savedFirst = savedAddress;
     }
     minting = true;
@@ -437,6 +463,7 @@
       code = await mintHelperCode();
       connectedId = null;
       connectedSnap = null;
+      everConnected = false;
       if (computers !== null && !listError) {
         knownAtCode = new Set(computers.map((c) => c.id));
         baselinePending = false;
@@ -734,10 +761,13 @@
     <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." retryLabel="Retry the computers" onretry={loadComputers} />
   {/if}
 
-  {#if movedFrom && savedAddress}
+  {#if movedFrom && notMoved.length && savedAddress}
     <p class="banner warn moved" role="status">
-      HOPS has a new address: {savedAddress}. Computers already set up still use {movedFrom}. If HOPS isn't reachable
-      there any more, choose Manage › HOPS has a new address on each computer: it keeps the computer and its tiles.
+      <!-- Some moved already: the ones left are named. -->
+      HOPS has a new address: {savedAddress}. {notMoved.length === toMove.length
+        ? `Computers already set up still use ${movedFrom.address}.`
+        : `Still using ${movedFrom.address}: ${notMoved.map((c) => `"${c.name}"`).join(', ')}.`} If HOPS isn't reachable
+      there any more, choose Manage › HOPS has a new address on {notMoved.length === toMove.length ? 'each computer' : notMoved.length === 1 ? 'that computer' : 'each of them'}: it keeps the computer and its tiles.
     </p>
   {/if}
 
@@ -759,7 +789,7 @@
         {@const note = state === 'removed' ? '' : updateNote(c, hopsVersion)}
         {@const open = panel?.id === c.id ? panel.kind : null}
         {@const a = actions[c.id]}
-        <li class="computer" class:just-connected={connectedNow?.id === c.id} data-state={state} data-computer-id={c.id} aria-label={c.name}>
+        <li class="computer" class:just-connected={everConnected && connectedNow?.id === c.id} data-state={state} data-computer-id={c.id} aria-label={c.name}>
           <div class="computer-head">
             <div class="who">
               <span class="dot dot-{state}" aria-hidden="true"></span>
@@ -843,16 +873,27 @@
               <!-- Add a computer's confirmation, on the computer it added (the stepper folds back). -->
               <div class="connected-note" data-testid="just-connected">
                 <PanelClose onclick={stopAdding} />
-                <p class="okmsg" role="status">
-                  <b>"{c.name}" is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
-                </p>
-                <p class="small">
-                  <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
-                  Then add a remote script tile to a dashboard to run one.
-                </p>
-                <div class="buttons">
-                  <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
-                </div>
+                {#if everConnected}
+                  <p class="okmsg" role="status">
+                    <b>"{c.name}" is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
+                  </p>
+                  <p class="small">
+                    <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
+                    Then add a remote script tile to a dashboard to run one.
+                  </p>
+                  <div class="buttons">
+                    <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+                  </div>
+                {:else}
+                  <p class="row small waiting" role="status">
+                    <span class="spin" aria-hidden="true"></span>
+                    <b>"{c.name}" was added. Waiting for its helper to connect…</b>
+                  </p>
+                  {#if !neverConnectedNote(c, now)}
+                    <!-- After its first minutes the note below says it (neverConnectedNote). -->
+                    <p class="muted small">This usually takes under a minute. If it doesn't connect, look at what the install said on that computer, and at its security software's notifications, which can stop an install. Then use Add a computer to get a new command and run it there.</p>
+                  {/if}
+                {/if}
               </div>
             {/if}
 
@@ -891,10 +932,11 @@
                     {#if updateExpired}
                       <div class="banner warn">
                         <span>This command has expired. Update commands work for 1 hour.</span>
-                        <Button variant="primary" size="small" onclick={() => void loadInfo()}>Get a new command</Button>
+                        <Button variant="primary" size="small" onclick={() => void loadInfo()} loading={infoLoading}>Get a new command</Button>
                       </div>
+                      {#if infoError}<p class="field-error" role="alert">Couldn't get a command: {infoError}</p>{/if}
                     {:else}
-                      <p class="muted small">Works for 1 hour.</p>
+                      <p class="muted small">Works for 1 hour ({timeLeftText(info.updateKeyExpiresAt, now)}).</p>
                     {/if}
                   {:else}
                     <p class="field-error">There's no update command: HOPS's helper downloads and address didn't load (see above).</p>
@@ -906,7 +948,6 @@
                   {#if moveCodes[c.id] && savedAddress}
                     {@const mc = moveCodes[c.id]}
                     {@const mExpired = expired(mc.expiresAt, now)}
-                    {@render httpWarning()}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
                     {#if moveSavedFirst[c.id]}
                       <p class="muted small" role="status" data-saved-first>{savedAddressText(moveSavedFirst[c.id])}</p>
@@ -949,13 +990,17 @@
                   <div><ActionButton action="retry" small busy={a.loading} onclick={() => void fetchActions(c.id)} /></div>
                 {:else}
                   {@const l = v.listing}
-                  {#if l.folderError}
-                    <p class="field-error">{l.folderError}</p>
-                  {:else if l.actions.length}
-                    <p class="small muted">{plural(l.actions.length, 'script')} in <span class="path">{l.folder}</span>, as of {when(v.at)}</p>
-                  {:else}
-                    <p class="small muted">No scripts in <span class="path">{l.folder}</span> yet, as of {when(v.at)}</p>
-                  {/if}
+                  <div class="row">
+                    {#if l.folderError}
+                      <p class="field-error">{l.folderError}</p>
+                    {:else if l.actions.length}
+                      <p class="small muted">{plural(l.actions.length, 'script')} in <span class="path">{l.folder}</span>, as of {when(v.at)}</p>
+                    {:else}
+                      <p class="small muted">No scripts in <span class="path">{l.folder}</span> yet, as of {when(v.at)}</p>
+                    {/if}
+                    <!-- The computers update by themselves; a script put in the folder shows only when this is asked again. -->
+                    <Button variant="secondary" size="small" icon="mdi:sync" loading={a.loading} ariaLabel="Refresh the scripts on {c.name}" onclick={() => void fetchActions(c.id)}>Refresh</Button>
+                  </div>
                   {#if l.actions.length}
                     <ul class="chips" aria-label="Scripts on {c.name}">
                       {#each l.actions as s (s.file)}
@@ -1056,15 +1101,17 @@
         </div>
       </li>
       <li class="wstep">
-        <span class="num" class:done={!!connected} class:wait={!code || codeExpired} aria-hidden="true">{connected ? '✓' : '3'}</span>
+        <span class="num" class:done={everConnected} class:wait={!code || codeExpired} aria-hidden="true">{everConnected ? '✓' : '3'}</span>
         <div class="wbody">
           {#if connected}
             <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
             <PanelClose onclick={stopAdding} />
-            <p class="okmsg" role="status">
-              <b>"{connected.name}" is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
-            </p>
-            <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {#if everConnected}
+              <p class="okmsg" role="status"><b>"{connected.name}" was connected.</b></p>
+              <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {:else}
+              <p class="notice" role="status">"{connected.name}" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {/if}
             <div class="buttons">
               <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
             </div>
@@ -1147,11 +1194,6 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--accent-text);
-  }
-  @media (max-width: 480px) {
-    .how {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   .row-head {
     display: flex;
@@ -1320,10 +1362,10 @@
   }
   .menu button:hover,
   .menu button:focus-visible {
-    background: var(--bg-secondary);
+    background: var(--bg-tertiary);
   }
   .menu button:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--text-primary); /* the accent is under 3:1 on this fill in some themes */
     outline-offset: -2px;
   }
   .menu .t {

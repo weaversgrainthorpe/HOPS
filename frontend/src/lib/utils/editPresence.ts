@@ -11,6 +11,7 @@ import { get } from 'svelte/store';
 import { session, parkedDraft, dirty, apply, addPictureEntry, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '#lib/stores/editSession.ts';
 import { loadConfig } from '#lib/stores/config.ts';
 import { withNewTile } from '#lib/editor/editorActions.ts';
+import { refusalWords } from '#lib/editor/treeOps.ts';
 import { newItemWords, showNewCopies, showSafely } from '#lib/editor/showCopies.ts';
 import { toast } from '#lib/stores/toast.ts';
 import type { TreeDashboard, TileItem } from '#lib/types/layout.ts';
@@ -153,7 +154,7 @@ export function addHandedTile(dashboardId: string, tile: TileItem, to: AddTo, ic
 		next = r.dashboard;
 		id = r.id;
 	} catch (e) {
-		failure = e instanceof Error && e.message ? e.message : "the tile couldn't be placed";
+		failure = refusalWords(e, "the tile couldn't be placed");
 	}
 	if (!next) return failure;
 	if (!apply('Add tile', () => next!)) return "the tile couldn't be added to its unsaved changes";

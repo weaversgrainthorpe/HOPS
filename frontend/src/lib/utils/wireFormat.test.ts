@@ -37,7 +37,7 @@ describe('the save marker', () => {
     expect(bodyOf()).toEqual({ source: side('a', 4), target: side('b', 2), kind: 'tabs', format: READ_FORMAT });
   });
   it('a 409 page_out_of_date shows the server\'s reload message, never a revision conflict', async () => {
-    const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
+    const detail = 'HOPS was upgraded since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'page_out_of_date', detail });
     const err = (await saveDashboard('a', dash, 3).catch((e: unknown) => e)) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);

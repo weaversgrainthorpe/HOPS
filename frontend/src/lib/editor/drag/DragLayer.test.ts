@@ -9,6 +9,9 @@ vi.mock('#lib/utils/api.ts', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { THEME_PRESET_IDS, TEXT_PRIMARY, contrastRatio, mixColours, themeTokens } from '#lib/stores/theme.ts';
 import { containerMetrics } from '#lib/layout/geometry.ts';
 import { toggleNode } from '#lib/stores/nodeSelection.ts';
 import { setLayout, resetEditor, startSession } from '#lib/components/editor/editorTestKit.ts';
@@ -125,5 +128,43 @@ describe('DragLayer: the group ghost', () => {
     expect(document.querySelector('.drag-layer .ghost .badge')?.textContent).toBe('+');
     expect(document.querySelector('.drag-layer .ghost [data-ghost-count]')?.textContent).toBe('3');
     expect(document.querySelectorAll('.drag-layer [data-ghost-stack]')).toHaveLength(2);
+  });
+});
+
+// R25-5, R25-6: the marks that say where a drop lands, and how long to hold, are seen on every theme.
+describe('DragLayer: its marks in every preset, light and dark', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/lib/editor/drag/DragLayer.svelte'), 'utf8').split('<style>')[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The token `property` of the rule `selector` is set to ('' when it isn't a plain token). */
+  const token = (selector: string, property: string) => {
+    const rule = css.split('}').map((r) => r.split('{')).find(([s]) => s.trim() === selector)?.[1] ?? '';
+    return new RegExp(`(?:^|[;\\s])${property}:\\s*var\\((--[a-z-]+)\\);`).exec(rule)?.[1] ?? '';
+  };
+  /** Each preset and mode with its colours, --text-primary (set by the mode alone) included. */
+  const themes = THEME_PRESET_IDS.flatMap((id) => (['light', 'dark'] as const).map((mode) => ({
+    name: `${id} ${mode}`, t: { ...themeTokens(id, mode)!, '--text-primary': TEXT_PRIMARY[mode] } as Record<string, string>
+  })));
+  /** 0 for a colour that isn't one plain colour on this theme (a gradient). */
+  const ratio = (a: string, b: string) => (/^#[0-9a-f]{6}$/i.test(a) ? contrastRatio(a, b) : 0);
+
+  it('the drop marker is at least 3 to 1 on the page and on a panel', () => {
+    const colour = token('.marker', 'background');
+    for (const { name, t } of themes)
+      for (const under of ['--bg-primary', '--bg-secondary']) expect(ratio(t[colour] ?? '', t[under]), `${name}, on ${under}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the bar that fills while you hold is at least 3 to 1 on the tile's tint, as well as on the page and a panel", () => {
+    const colour = token('.cue-progress', 'background');
+    const tint = Number(/\.cue\.hold\s*\{[^}]*var\(--accent-solid\) (\d+)%/.exec(css)?.[1]) / 100;
+    expect(tint).toBeGreaterThan(0);
+    for (const { name, t } of themes)
+      for (const under of ['--bg-primary', '--bg-secondary']) {
+        expect(ratio(t[colour] ?? '', t[under]), `${name}, on ${under}`).toBeGreaterThanOrEqual(3);
+        expect(ratio(t[colour] ?? '', mixColours(t[under], t['--accent-solid'], tint)), `${name}, on ${under} tinted`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  it("the read-out of a folder's size while it is resized is at least 4.5 to 1 on its own fill", () => {
+    const colour = token('.reason.readout', 'color'), fill = token('.reason.readout', 'background');
+    for (const { name, t } of themes) expect(ratio(t[colour] ?? '#ffffff', t[fill]), name).toBeGreaterThanOrEqual(4.5);
   });
 });

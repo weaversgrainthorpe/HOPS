@@ -10,6 +10,8 @@
 // old width could draw the tab at the wrong size for a moment (and close a folder open too deep for
 // it), so the canvas waits to be measured, as before. The observer corrects any width either way.
 
+import { REFERENCE_CELL_PX, planCanvas } from './geometry';
+
 let last: { canvas: number; window: number } | null = null;
 
 const windowWidth = () => (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : -1);
@@ -25,11 +27,13 @@ export function noteCanvasWidth(width: number): void {
 }
 
 /**
- * The tab's cell on this screen, px: the last drawn canvas width over its 48 columns, or the reference cell
- * (38 px, a 1920 px screen) before any canvas was drawn (tests). A wide note's height is counted at it (Task 108).
+ * The tab's grid cell on this screen, px: the last drawn canvas over its 48 columns, or the reference cell (a
+ * 1920 px screen's) where there is none: before any canvas was drawn (tests), and on a canvas too narrow for the
+ * grid, which stacks the tab (planCanvas). A wide note's height is counted at it (Task 108).
  */
 export function lastCellPx(): number {
-  return last !== null && last.canvas > 0 ? last.canvas / 48 : 38;
+  const plan = planCanvas(last?.canvas ?? 0);
+  return plan.kind === 'grid' ? plan.cellPx : REFERENCE_CELL_PX;
 }
 
 export function resetCanvasWidthForTests(): void {

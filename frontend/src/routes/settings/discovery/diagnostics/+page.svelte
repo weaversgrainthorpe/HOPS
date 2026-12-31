@@ -11,10 +11,10 @@
   import LoadError from '#lib/components/shared/LoadError.svelte';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
   import NoScanYet from '#lib/components/settings/NoScanYet.svelte';
-  import { errorReason, withLead, endSentence } from '#lib/utils/errors.ts';
+  import { errorReason, endSentence } from '#lib/utils/errors.ts';
   import { isAuthenticated, waitForAuthChecked } from '#lib/stores/auth.ts';
   import { toast } from '#lib/stores/toast.ts';
-  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '#lib/utils/api.ts';
+  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult } from '#lib/utils/api.ts';
   import DetectorEditModal from '#lib/components/admin/DetectorEditModal.svelte';
   import { detectorSeedFor, detectorCreatedText } from '#lib/settings/discoveryRowTile.ts';
   import DiscoveryRowIcon from '#lib/components/admin/DiscoveryRowIcon.svelte';
@@ -41,11 +41,6 @@
   const totalDetections = $derived(matched.reduce((sum, s) => sum + s.count, 0));
   const withoutDetector = $derived(summary.reduce((sum, s) => sum + (s.noDetector ? s.count : 0), 0));
 
-  /** A file's site's path ("/grafana/"), shown under its address: two sites behind one proxy differ by it. */
-  function leftOutPath(l: LeftOut): string {
-    return l.path && l.path !== '/' ? l.path : '';
-  }
-
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
@@ -53,9 +48,8 @@
       return;
     }
     await refresh();
-    // Opened from a scan's out-of-time warning (Task 119), or a check's skipped note (Task 126): that
-    // part, in view.
-    if (page.url.hash === '#out-of-time' || page.url.hash === '#skipped') {
+    // Opened from a scan's out-of-time warning (Task 119): that part, in view.
+    if (page.url.hash === '#out-of-time') {
       await tick();
       document.getElementById(page.url.hash.slice(1))?.scrollIntoView({ block: 'start' });
     }
@@ -89,15 +83,12 @@
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
-    try {
-      await createDetector(input);
-      bootstrapSeed = null;
-      toast.success(detectorCreatedText(input.name));
-      // Don't refresh the diagnostics list — the new detector won't
-      // affect already-saved rows. Admin re-scans to see it in action.
-    } catch (e) {
-      toast.error(withLead("Couldn't create the detector", errorReason(e)));
-    }
+    // A refused save throws: the form shows why and stays open, as on the Detectors page.
+    await createDetector(input);
+    bootstrapSeed = null;
+    toast.success(detectorCreatedText(input.name));
+    // Don't refresh the diagnostics list — the new detector won't
+    // affect already-saved rows. Admin re-scans to see it in action.
   }
 
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
@@ -315,7 +306,7 @@
     <!-- A check of your file (Task 142): its results page lists every address of the file in a group
          with why, so this page only points there. -->
     {#if fileCheck}
-      <section class="section" id="skipped" data-testid="skipped">
+      <section class="section" data-testid="skipped">
         <h3 class="sub-title">Addresses from your file</h3>
         <p class="gateway-line">
           The check's results on <a href={LATEST_SCAN_PAGE}>Settings › Discovery</a> list every address
@@ -328,7 +319,7 @@
          file check it has no count and says where that check's own addresses are, never "nothing left out" (Task 7.26). -->
     <section class="section" id="not-listed">
       <details class="not-listed" bind:open={notListedOpen} data-testid="not-listed">
-        {#if fileCheck && leftOut.length === 0}
+        {#if fileCheck}
         <summary><h3 class="sub-title">Not listed</h3></summary>
         <p class="gateway-line">
           This list is only for network scans. A check of your file lists the addresses that didn't become results on
@@ -345,9 +336,7 @@
         </p>
         {#if leftOut.length === 0}
           {#if scan.state === 'complete'}
-            <EmptyState icon="mdi:check-circle-outline" data-testid="nothing-left-out">
-              Nothing was left out of this scan: everything that answered was a web page you can open.
-            </EmptyState>
+            <EmptyState icon="mdi:check-circle-outline" data-testid="nothing-left-out" text="No address was left out of this scan." />
           {:else}
             <!-- The line above says the scan is partway; this says only what is known so far. -->
             <EmptyState icon="mdi:radar" data-testid="nothing-left-out"
@@ -369,9 +358,6 @@
                     <div class="mono">{l.host}</div>
                     {#if l.hostName && l.hostName !== l.host}
                       <div class="hostname mono">{l.hostName}</div>
-                    {/if}
-                    {#if leftOutPath(l)}
-                      <div class="hostname mono">{leftOutPath(l)}</div>
                     {/if}
                     {#if l.gatewayNote}
                       <div class="muted small" data-testid="gateway-note">{l.gatewayNote}</div>

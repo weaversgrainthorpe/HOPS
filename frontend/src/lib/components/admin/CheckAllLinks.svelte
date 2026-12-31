@@ -55,7 +55,6 @@
   let startError = $state('');
   let starting = $state(false);
   let pollError = $state(''); // shown in brackets
-  const shortReason = (e: unknown) => (errorReason(e, '') ? errorReasonShort(e) : NO_REASON_SHORT);
   let pollFailures = $state(0);
   let lostContact = $state(false);
   let cancelling = $state(false);
@@ -74,6 +73,9 @@
 
   const running = $derived(check?.state === 'running' && !lostContact);
   const notChecked = $derived(check ? notCheckedText(check) : '');
+
+  /** Why, for a message in which more words follow in the same breath (it is shown in brackets). */
+  const whyInBrackets = (e: unknown) => errorReasonShort(errorReason(e, NO_REASON_SHORT));
 
   function stopPolling() {
     if (timer) clearTimeout(timer);
@@ -101,7 +103,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
-      pollError = shortReason(e);
+      pollError = whyInBrackets(e);
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
@@ -163,23 +165,23 @@
     if (starting || running) return;
     starting = true;
     startError = '';
-    pollError = '';
-    pollFailures = 0;
-    lostContact = false;
     watchMsg = '';
     watchError = '';
-    ticked = {};
     deleteMsg = '';
     deleteError = '';
     gen++;
     stopPolling();
     try {
+      // Until HOPS has started one, the last results (and their ticks) stay as they are.
       check = await startLinkCheck();
       startedHere = true;
+      pollError = '';
+      pollFailures = 0;
+      lostContact = false;
+      ticked = {};
       now = new Date(hopsNow());
       if (check.state === 'running') schedule();
     } catch (e) {
-      check = null;
       startError = errorReasonInline(e);
     } finally {
       starting = false;
@@ -196,7 +198,7 @@
       check = await cancelLinkCheck(c.id);
       now = new Date(hopsNow());
     } catch (e) {
-      pollError = shortReason(e);
+      pollError = whyInBrackets(e);
       toast.error(`Couldn't cancel the check: ${errorReasonInline(e)}.`);
     } finally {
       cancelling = false;
@@ -409,11 +411,11 @@
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
       case 'global':
-        return 'Its status check can’t be turned on yet: status checks are turned off in Settings › Global settings › Status checks.';
+        return "Its status check can't be turned on yet: status checks are turned off in Settings › Global settings › Status checks.";
       case 'dashboard':
       case 'tab':
       case 'folder':
-        return `Its status check can’t be turned on yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
+        return `Its status check can't be turned on yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
     }
     return '';
   }
@@ -429,7 +431,7 @@
     const editing = dashboardsBeingEdited();
     const busy = [...byDash.values()].find((l) => editing.has(l[0].dashboardId));
     if (busy) {
-      watchError = beingEditedMessage('Not changed', busy[0].dashboardName, 'try again');
+      watchError = beingEditedMessage(busy[0].dashboardId, busy[0].dashboardName, 'Not changed', 'try again');
       return;
     }
 
@@ -455,7 +457,7 @@
         for (const id of found) turnedOn.add(id);
       }
     } catch (e) {
-      const partial = saved.length ? ` Already saved before this failed: ${saved.join(', ')}.` : '';
+      const partial = saved.length ? ` Already saved before this failed: ${saved.map((n) => `"${n}"`).join(', ')}.` : '';
       if (e instanceof ConflictError) {
         watchError = `Not saved: a dashboard was changed somewhere else, so its status checks weren't turned on. Reloaded; tick the tiles and try again.${partial}`;
         void loadConfig({ background: true });
@@ -474,7 +476,7 @@
       }
     }
     if (turnedOn.size) {
-      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'If it stays down, it’ll' : 'If they stay down, they’ll'} be listed in the Dead links list below.`;
+      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? "If it stays down, it'll" : "If they stay down, they'll"} be listed in the Dead links list below.`;
       toast.success(watchMsg);
       onwatched?.();
     }
@@ -583,7 +585,7 @@
             <option value="">Any reason</option>
             {#each REASON_GROUPS as [g, label] (g)}
               {@const o = reasonOpts.find((x) => x.value === g)}
-              <option value={g}>{label} ({o?.count ?? 0})</option>
+              <option value={g}>{label} ({formatCount(o?.count ?? 0)})</option>
             {/each}
           </select>
         </label>
@@ -663,7 +665,7 @@
               {:else if f.watched}
                 <span class="detail"><span class="watched" title="Its status check is on">Status check on</span></span>
               {:else if f.stoppedBy}
-                <span class="detail"><span class="watched" title={stoppedText(f)}>Can’t turn on</span></span>
+                <span class="detail"><span class="watched" title={stoppedText(f)}>Can't turn on</span></span>
               {/if}
               <span class="detail"><code>{f.url}</code></span>
               <span class="detail" data-reason>{f.reason || NO_REASON}{f.ssh ? ' (SSH port)' : ''}</span>
@@ -671,7 +673,7 @@
                 <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or turn on.</span>
               {/if}
               {#if f.moved && !f.gone}
-                <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+                <span class="note" data-moved>Moved since the check: it is now in "{where(f)}", and Locate goes there.</span>
               {/if}
               {#if f.nowUrl !== undefined && !f.gone}
                 <span class="note" data-now-url>
@@ -690,10 +692,10 @@
          other pages show it (or that can't open in this page for another reason, said on its row), then those HOPS
          couldn't tell about; each group only when it has a tile. -->
     {#if inside && inside.refused.length > 0}
-      {@render insideGroup('Won’t open inside HOPS', insideRefusedText(inside.refused.length, insideReasons), inside.refused, 'refused')}
+      {@render insideGroup("Won't open inside HOPS", insideRefusedText(inside.refused.length, insideReasons), inside.refused, 'refused')}
     {/if}
     {#if inside && inside.unknown.length > 0}
-      {@render insideGroup('Couldn’t check whether these open inside HOPS', insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
+      {@render insideGroup("Couldn't check whether these open inside HOPS", insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
     {/if}
     {#if insideSummary}<p class="muted" data-inside-summary>{insideSummary}</p>{/if}
   {/if}
@@ -714,7 +716,7 @@
             <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit or delete.</span>
           {/if}
           {#if f.moved && !f.gone}
-            <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+            <span class="note" data-moved>Moved since the check: it is now in "{where(f)}", and Locate goes there.</span>
           {/if}
           {#if f.nowUrl !== undefined && !f.gone}
             <span class="note" data-now-url>Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.</span>
@@ -760,7 +762,7 @@
     margin-top: 0.6rem;
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
+    border-left: 3px solid var(--accent-solid);
     border-radius: 0.4rem;
   }
   .headline {

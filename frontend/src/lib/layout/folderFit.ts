@@ -6,7 +6,7 @@
 import type { FolderItem, TreeItem } from '#lib/types/layout.ts';
 import {
   FOLDER_CHROME, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, REFERENCE_CELL_PX,
-  SIZE_LABELS, folderMinCells, itemsMinCells, levelItemSize, sizeSpan
+  SIZE_LABELS, folderMinCells, itemsMinCells, levelItemSize, openFolderContentBox, sizeSpan
 } from './geometry';
 import { flowFolder, itemSizingOf } from './inPlace';
 import { named } from '#lib/utils/untitled.ts';
@@ -48,17 +48,19 @@ export function folderMinReason(f: FolderItem): { w: string; h: string; min: { w
 }
 
 /**
- * The open box (cells) that fits `f`'s items, `curW` cells wide now (Task 34, Fit to contents): its items
- * laid out as they are at its current width, with nothing open inside (each at its size, in order), then
- * the box cut to the columns and rows they take, plus its padding (FOLDER_PAD_CELLS) and its bar, border
- * and padding rows (MIN_HEIGHT_CHROME_CELLS, the minimum's own chrome) — never below folderMinCells, so
- * one rule with the handles. A box too small for them all grows taller (never wider than it is). Pure.
+ * The open box (cells) that fits `f`'s items, `curW` x `curH` cells now (Task 34, Fit to contents): its items
+ * laid out as they are at its current width (at the reference cell, a desktop's), with nothing open inside
+ * (each at its size, in order), then the box cut to the columns and rows they take, plus its padding
+ * (FOLDER_PAD_CELLS) and its bar, border and padding rows (MIN_HEIGHT_CHROME_CELLS, the minimum's own
+ * chrome) — never below folderMinCells, so one rule with the handles. Never wider than it is, and taller only
+ * when it doesn't show them all (A38-4). Pure.
  */
-export function fitToContentsCells(f: FolderItem, curW: number): { w: number; h: number } {
+export function fitToContentsCells(f: FolderItem, curW: number, curH: number): { w: number; h: number } {
   const min = folderMinCells(f);
   const kids = kidsOf(f);
   if (kids.length === 0) return { ...min };
-  const room = Math.max(1, Math.floor(curW) - FOLDER_PAD_CELLS);
+  const now = openFolderContentBox({ widthPx: curW * REFERENCE_CELL_PX, heightPx: curH * REFERENCE_CELL_PX }, f.folder.shape, f.folder.tabPosition);
+  const room = Math.max(1, Math.floor(now.widthPx / REFERENCE_CELL_PX));
   // A one-size folder's rows hold whole items (as it is drawn); an own-size folder's the cells.
   const span = sizeSpan(f.folder.contentSize);
   const cols = itemSizingOf(f) === 'own' ? room : Math.max(1, Math.floor(room / span)) * span;
@@ -68,8 +70,10 @@ export function fitToContentsCells(f: FolderItem, curW: number): { w: number; h:
     usedW = Math.max(usedW, s.x + s.w);
     usedH = Math.max(usedH, s.y + s.h);
   }
+  const h = usedH + MIN_HEIGHT_CHROME_CELLS;
+  const showsAll = usedH * REFERENCE_CELL_PX <= now.heightPx;
   return {
-    w: Math.max(min.w, usedW + FOLDER_PAD_CELLS),
-    h: Math.max(min.h, usedH + MIN_HEIGHT_CHROME_CELLS)
+    w: Math.max(min.w, Math.min(curW, usedW + FOLDER_PAD_CELLS)),
+    h: Math.max(min.h, showsAll ? Math.min(curH, h) : h)
   };
 }

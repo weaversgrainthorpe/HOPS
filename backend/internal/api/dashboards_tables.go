@@ -110,10 +110,10 @@ func nameWhereOf(from string) store.NameWhere {
 }
 
 // formatRefusal is the answer to a page whose build sends another form than this HOPS reads (it was loaded
-// before HOPS was updated): code page_out_of_date, so the page says to reload.
+// before HOPS was upgraded): code page_out_of_date, so the page says to reload.
 func formatRefusal() *apiError {
 	e := newAPIError(http.StatusConflict, "page_out_of_date")
-	e.body["detail"] = "HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again."
+	e.body["detail"] = "HOPS was upgraded since this page was loaded, so this change was not saved; reload the page, then make the change again."
 	return e
 }
 

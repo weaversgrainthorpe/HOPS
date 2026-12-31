@@ -8,6 +8,13 @@ vi.mock('#lib/utils/api.ts', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
+/** No way to place the drop is left (none is tried). */
+const plans = vi.hoisted(() => ({ none: false }));
+vi.mock('./stacked', async () => {
+  const real = await vi.importActual<typeof import('./stacked')>('./stacked');
+  return { ...real, stackPlans: (...a: Parameters<typeof real.stackPlans>) => (plans.none ? [] : real.stackPlans(...a)) };
+});
+
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { containerMetrics, readingOrder, type ContainerMetrics } from '#lib/layout/geometry.ts';
@@ -21,6 +28,7 @@ import TabCanvas from '#lib/components/layout/TabCanvas.svelte';
 import EditToolbar from '#lib/components/editor/EditToolbar.svelte';
 import { session } from '#lib/stores/editSession.ts';
 import { selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
+import { toast } from '#lib/stores/toast.ts';
 import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p, at } from '#lib/components/editor/editorTestKit.ts';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
@@ -78,6 +86,8 @@ function env() {
         container: { ...where, left: 0, top: 0 }, dx: x, dy: y,
         stackBoxes: live.map((b) => ({ id: b.id, ...b.box }))
       };
+      const own = boxes.find((b) => dragged.has(b.id) && inBox(b.box, x, y));
+      if (own) out.stackOwn = { id: own.id, ...own.box };
       const n = live.find((b) => inBox(b.box, x, y));
       if (n) {
         out.nodeId = n.id;
@@ -225,6 +235,122 @@ describe('stacked (phone) drag: reorder in reading order', () => {
   });
 });
 
+// A26-1: in a window 720 to 831 px wide the tab is one column of tiles, so a gap left on purpose on a wide screen isn't
+// seen there: a drag that ends where it began must never close it.
+describe('stacked (phone) drag: put back in its own place, with gaps between the tiles', () => {
+  /** a at the left edge, b and c each after a gap, e alone further down. */
+  function gapped(): TreeDashboard {
+    const d = phoneDash();
+    d.tabs[0].items = [tile('a', at(0, 0)), tile('b', at(10, 0)), tile('c', at(20, 0)), tile('e', at(0, 15))];
+    return d;
+  }
+  const places = () => draft().tabs[0].items.map((n) => [n.id, n.placement?.x, n.placement?.y]);
+
+  beforeEach(() => {
+    resetEditor();
+    setLayout([gapped()]);
+    startSession('d1');
+    boxes = [
+      { id: 'a', box: { left: 0, top: 0, width: 120, height: 120 } },
+      { id: 'b', box: { left: 120, top: 0, width: 120, height: 120 } },
+      { id: 'c', box: { left: 240, top: 0, width: 120, height: 120 } },
+      { id: 'e', box: { left: 0, top: 120, width: 120, height: 120 } }
+    ];
+  });
+
+  it.each([
+    ['b, dropped just after a', 'b', [180, 60], [115, 60]],
+    ['b, dropped just before c', 'b', [180, 60], [245, 60]],
+    ['the last tile, a long way below the rest, dropped just after c', 'e', [60, 180], [350, 130]],
+    ['the first tile, over itself (e below is the nearest other)', 'a', [60, 60], [20, 70]],
+    ['b, over itself (e below is as near as a and c)', 'b', [180, 60], [180, 115]]
+  ] as [string, string, [number, number], [number, number]][])('%s: nothing moves, no Undo step, no message', (_what, id, from, to) => {
+    const before = places();
+    dragTo(id, from, to);
+    expect(get(drag)!.target?.kind).toBe('place'); // the marker shows as for any place
+    drop(...to);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+    expect(get(toast)).toEqual([]);
+  });
+
+  it('over itself, the marker shows its own place, not the tile nearest to it', () => {
+    dragTo('a', [60, 60], [20, 110]);
+    expect(get(drag)!.marker).toMatchObject({ left: 0, top: 0, height: 120 });
+  });
+
+  it('a group put back where it is: nothing moves', () => {
+    toggleNode('b', true);
+    toggleNode('c', true);
+    const before = places();
+    dragTo('b', [180, 60], [130, 60]);
+    drop(130, 60);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+  });
+
+  // R26-2: over another ticked tile is not "back where it was" unless they stand side by side.
+  it.each([
+    ['a later one', 'b', [180, 60], 'e', [30, 180], ['a', 'c', 'b', 'e'], { left: 0, top: 120 }],
+    ['an earlier one', 'e', [60, 180], 'b', [150, 60], ['a', 'b', 'e', 'c'], { left: 120, top: 0 }]
+  ] as [string, string, [number, number], string, [number, number], string[], { left: number; top: number }][])(
+    'ticked tiles that are not side by side, dropped on %s: gathered there, where the marker is, one Undo step', (_what, id, from, other, to, order, marker) => {
+      toggleNode(id, true);
+      toggleNode(other, true);
+      dragTo(id, from, to);
+      expect(get(drag)!.target?.kind).toBe('place');
+      expect(get(drag)!.marker).toMatchObject(marker);
+      drop(...to);
+      expect(orderOf(draft(), 't1')).toEqual(order);
+      expect(get(session)!.undo.length).toBe(1);
+    });
+
+  it('ticked tiles that are not side by side, over the one grabbed: nothing moves', () => {
+    toggleNode('b', true);
+    toggleNode('e', true);
+    const before = places();
+    dragTo('b', [180, 60], [130, 60]);
+    drop(130, 60);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+  });
+
+  it('ticked tiles side by side, dropped on each other: nothing moves', () => {
+    toggleNode('b', true);
+    toggleNode('c', true);
+    const before = places();
+    dragTo('b', [180, 60], [300, 60]);
+    drop(300, 60);
+    expect(places()).toEqual(before);
+    expect(get(session)!.undo.length).toBe(0);
+  });
+
+  it('no room for that order: refused, saying to make the window wider (R27-4)', () => {
+    plans.none = true;
+    try {
+      dragTo('b', [180, 60], [20, 60]);
+      expect(get(drag)!.target).toEqual({
+        kind: 'invalid', reason: "There's no room to put it there in this order — make this window wider, or Cut and Paste."
+      });
+    } finally {
+      plans.none = false;
+    }
+  });
+
+  it('put back with Ctrl held is still a copy, and a tile really moved still moves', () => {
+    source('b').dispatchEvent(pe('pointerdown', 180, 60, { ctrlKey: true }));
+    document.body.dispatchEvent(pe('pointermove', 186, 60, { ctrlKey: true }));
+    document.body.dispatchEvent(pe('pointermove', 130, 60, { ctrlKey: true }));
+    flush();
+    drop2(130, 60);
+    expect(draft().tabs[0].items).toHaveLength(5);
+    dragTo('c', [300, 60], [20, 60]);
+    drop(20, 60);
+    expect(orderOf(draft(), 't1')[0]).toBe('c');
+    expect(get(session)!.undo.length).toBe(2);
+  });
+});
+
 describe('stacked (phone) drag: folders, merge and other tabs', () => {
   it('into a collapsed folder (its centre) and out of a folder to the root', () => {
     dragTo('a', [60, 60], [180, 180]); // centre of fc
@@ -237,14 +363,6 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
     drop(125, 60);
     expect(orderOf(draft(), 't1')).toEqual(['e1', 'b', 'c', 'd', 'fc', 'fe']);
     expect(orderOf(draft(), 't1', 'fe')).toEqual([]);
-  });
-
-  it('into an expanded folder\'s stacked content at a position', () => {
-    where = { ref: { tabId: 't1', folderId: 'fe' }, metrics: STACK, layout: 'stacked' };
-    boxes = [{ id: 'e1', box: { left: 0, top: 0, width: 120, height: 120 } }];
-    dragTo('a', [60, 60], [10, 60]); // before e1
-    drop(10, 60);
-    expect(orderOf(draft(), 't1', 'fe')).toEqual(['a', 'e1']);
   });
 
   it('holding over a tile\'s centre merges into a new folder', () => {
@@ -361,11 +479,15 @@ describe('hitTest in a stacked container', () => {
       [b, { left: 130, top: 20, width: 120, height: 120 }],
       [c, { left: 250, top: 20, width: 120, height: 120 }]
     ]);
-    const h = hitTest(140, 30, new Set(['a']), { elementFromPoint: () => b, rectOf: (e) => rects.get(e)! });
+    const env = { rectOf: (e: Element) => rects.get(e)! };
+    const h = hitTest(140, 30, new Set(['a']), { ...env, elementFromPoint: () => b });
     expect(h.stackBoxes).toEqual([
       { id: 'b', left: 120, top: 0, width: 120, height: 120 },
       { id: 'c', left: 240, top: 0, width: 120, height: 120 }
     ]);
+    expect(h.stackOwn).toBeUndefined();
+    // Over the dragged item itself (it stays drawn in its place): said, so a drop there puts it back (A26-1).
+    expect(hitTest(20, 30, new Set(['a']), { ...env, elementFromPoint: () => a }).stackOwn).toEqual({ id: 'a', left: 0, top: 0, width: 120, height: 120 });
     unregisterContainer(root);
   });
 });
@@ -384,13 +506,16 @@ describe('phone editing rules', () => {
     }
     vi.stubGlobal('ResizeObserver', RO);
     const tb = render(EditToolbar, { tabId: 't1', onAddTab: () => {} });
-    expect(tb.queryByText('Resizing needs a wider screen')).toBeNull();
+    expect(tb.queryByText('To resize folders and notes, make this window at least 870 px wide')).toBeNull();
     const d = draft();
     const { container } = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
     await tick();
     expect(container.querySelector('.container-stacked')).not.toBeNull();
     expect(container.querySelector('[data-resize]')).toBeNull();
-    expect(tb.getByText('Resizing needs a wider screen')).toBeInTheDocument();
+    expect(tb.getByText('To resize folders and notes, make this window at least 870 px wide')).toBeInTheDocument();
+    // The tab alone is stacked: an open folder on it still draws its own page (A26-7).
+    expect(Array.from(container.querySelectorAll('.container-stacked')).map((x) => x.getAttribute('data-container-id'))).toEqual(['t1']);
+    expect(container.querySelector('[data-container-id="fe"]')).toHaveClass('container-flow');
   });
 });
 
@@ -414,18 +539,6 @@ describe('stacked (phone) drag: a ticked group (multi-select, Task 6)', () => {
     expect(size('a')).toEqual(before.a);
     expect(size('fe')).toEqual(before.fe);
     expect(size('fe')).not.toEqual(size('a'));
-    expect(get(session)!.undo.length).toBe(1);
-  });
-
-  it('a group on a stacked folder goes in at the marker in reading order', () => {
-    toggleNode('c', true);
-    toggleNode('a', true);
-    where = { ref: { tabId: 't1', folderId: 'fe' }, metrics: STACK, layout: 'stacked' };
-    boxes = [{ id: 'e1', box: { left: 0, top: 0, width: 120, height: 120 } }];
-    dragTo('c', [300, 60], [100, 60]); // the right half of e1: after it
-    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 1, ids: ['a', 'c'] });
-    drop(100, 60);
-    expect(orderOf(draft(), 't1', 'fe')).toEqual(['e1', 'a', 'c']);
     expect(get(session)!.undo.length).toBe(1);
   });
 });

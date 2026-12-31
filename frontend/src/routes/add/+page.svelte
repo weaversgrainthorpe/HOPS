@@ -5,7 +5,7 @@
   import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -22,7 +22,7 @@
   // Which of these happens is asked on load and shown at the top before the form is filled in.
   // The default target is the dashboard you came from (resolveAddDefault). Cancel goes back where
   // you came from inside HOPS; opened by the bookmark in a new tab, it closes it (or says to).
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto, afterNavigate } from '$app/navigation';
   import LoginDialog from '#lib/components/LoginDialog.svelte';
@@ -42,12 +42,14 @@
   import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
   import { iconUrlSummary } from '#lib/icons/iconManage.ts';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '#lib/utils/addressLookup.ts';
-  import { blankTile, withNewTile } from '#lib/editor/editorActions.ts';
+  import { blankTile, tileProblem, withNewTile } from '#lib/editor/editorActions.ts';
+  import { refusalWords } from '#lib/editor/treeOps.ts';
   import { newItemWords, showNewOnArrival, showSafely } from '#lib/editor/showCopies.ts';
   import { showTabRequest } from '#lib/editor/editorUi.ts';
   import { session, parkedDraft, begin, apply, addPictureEntry } from '#lib/stores/editSession.ts';
   import { editMode } from '#lib/stores/editMode.ts';
   import { toast } from '#lib/stores/toast.ts';
+  import { named } from '#lib/utils/untitled.ts';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '#lib/utils/editPresence.ts';
   import {
     parseAddParams, foldersOf, treePlace, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
@@ -130,7 +132,7 @@
   // With no remembered place it opens with nothing chosen.
   $effect(() => {
     if (treeReady || !list.length) return;
-    if (dash && !tabId) return; // the dashboard's tab is still being picked
+    if (dash && tabs.length && !tabId) return; // the dashboard's tab is still being picked (one with no tabs has none to pick)
     treeOpen = dash && tabId ? treePlace(dash, tabId, folderId || undefined) : { expanded: [], chosen: '' };
     treeChosen = treeOpen.chosen;
     treeReady = true;
@@ -312,6 +314,11 @@
       error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
       return;
     }
+    const why = tileProblem({ kind: 'link', name: cleaned, link: { statusCheck: false, url: address } });
+    if (why) {
+      error = why;
+      return;
+    }
     // Only now, with the checks passed, does the page's own icon become one of your icons; the tile holds its
     // pointer. If it can't be saved, nothing is added and that is said.
     if (foundOffered) {
@@ -322,6 +329,9 @@
         iconEntry = saved.entry;
         found = '';
         suggested = { ...suggested, icon: saved.entry.ref };
+        // The new icon changes the form, which renews the id: let that happen before the id is made below, so a
+        // Retry sends the same one.
+        await tick();
       } catch (err) {
         const why = err instanceof Error && err.message ? errorReasonShort(err) : "the page's icon couldn't be added to your icons";
         error = `The tile was not added: ${why}. Choose another icon, or No icon, and click Add again.`;
@@ -340,7 +350,7 @@
     try {
       next = withNewTile(target, tile, to);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "That tile can't be added.";
+      error = refusalWords(err, "That tile can't be added.");
       return;
     }
     if (!addId) addId = newId();
@@ -355,7 +365,7 @@
         if (watch) presence = await watch.query(1000);
         const again = chooseRoute(target.id, editingId, presence);
         if (again.kind === 'handoff' && decided.kind !== 'handoff') {
-          note = `${target.name} has unsaved changes in another tab now, so the tile went to that edit instead of being saved here.`;
+          note = `"${named(target.name)}" has unsaved changes in another tab now, so the tile went to that edit instead of being saved here.`;
         }
         decided = again;
       }
@@ -397,13 +407,13 @@
     const r = watch ? await watch.handOff({ addId, tabKey, dashboardId: target.id, tile, to, icons: tileIcons() }, 3000) : 'timeout';
     if (r === 'timeout') {
       handoffFailed = true;
-      error = `Your other tab editing ${target.name} didn't confirm it took the tile (no answer within 3 seconds; it may have been closed), so it may not have been added. Nothing was saved from here.`;
+      error = `Your other tab editing "${named(target.name)}" didn't confirm it took the tile (no answer within 3 seconds; it may have been closed), so it may not have been added. Nothing was saved from here.`;
       return;
     }
     if (!r.ok) {
       addId = ''; // refused: nothing was added, so a retry is a new attempt
       handoffFailed = true;
-      error = `Your other tab editing ${target.name} couldn't take the tile: ${r.reason}. Nothing was added.`;
+      error = `Your other tab editing "${named(target.name)}" couldn't take the tile: ${errorReasonInline(r.reason)}. Nothing was added.`;
       return;
     }
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
@@ -441,15 +451,11 @@
   function addIntoDraft(target: TreeDashboard) {
     const address = url.trim();
     const tile: TileItem = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
-    if (address.length > URL_MAX) {
-      error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
-      return;
-    }
     // A parked draft (kept from before a sign-out) comes back into the session first.
     if ($session?.dashboardId !== target.id) begin(target.id);
     const draft = $session?.dashboardId === target.id ? $session.draft : null;
     if (!draft) {
-      error = `Your unsaved changes on ${target.name} couldn't be reopened, so the tile was not added.`;
+      error = `Your unsaved changes on "${named(target.name)}" couldn't be reopened, so the tile was not added.`;
       return;
     }
     let next: TreeDashboard;
@@ -457,12 +463,12 @@
     try {
       ({ dashboard: next, id: newTileId } = withNewTile(draft, tile, folderId ? { tabId, folderId } : { tabId }));
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "That tile can't be added.";
+      error = refusalWords(err, "That tile can't be added.");
       return;
     }
     if (!apply('Add tile', () => next)) {
       // The change was refused, and why was said as a message at the bottom of the screen, which goes by itself.
-      error = `The tile was not added to ${target.name}. The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.`;
+      error = `The tile was not added to "${named(target.name)}". The message at the bottom of the screen says why (click Add to see it again). Put that right, or choose another place for the tile.`;
       return;
     }
     for (const e of tileIcons()) addPictureEntry('icons', e);
@@ -470,7 +476,7 @@
     if (!$editMode) forgetTemporaryFolderViews();
     editMode.set(true);
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
-    toast.success(`Added "${tile.name}" to your unsaved changes on ${target.name}. Save to keep it.`);
+    toast.success(`Added "${tile.name}" to your unsaved changes on "${named(target.name)}". Save to keep it.`);
     showTabRequest.set(tabId);
     // Shown where it lands once the editor is back (tenet 12: as a tile added in the editor is).
     const words = newItemWords(tile.kind);
@@ -524,11 +530,11 @@
     <h1 id="add-title">Add to HOPS</h1>
     {#if ready && stored && !added}
       <p class="target" data-testid="add-target">Adding to <strong>{stored.name}</strong></p>
-      {#if intoDraft}<p class="draft-note" role="note">Adds to {stored.name}, which you are editing. Click Save there to keep it.</p>
-      {:else if !presenceChecked}<p class="muted presence" role="status">Checking whether another tab is editing {stored.name}…</p>
-      {:else if route.kind === 'handoff'}<p class="draft-note" role="note" data-testid="presence-note">{stored.name} is open for editing in another tab — the tile will be added to that edit.</p>
-      {:else if route.kind === 'save-notify'}<p class="draft-note" role="note" data-testid="presence-note">{stored.name} is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.</p>
-      {:else}<p class="muted presence" role="note" data-testid="presence-note">The tile is saved to {stored.name} straight away.</p>{/if}
+      {#if intoDraft}<p class="draft-note" role="note">Adds to "{named(stored.name)}", which you are editing. Click Save there to keep it.</p>
+      {:else if !presenceChecked}<p class="muted presence" role="status">Checking whether another tab is editing "{named(stored.name)}"…</p>
+      {:else if route.kind === 'handoff'}<p class="draft-note" role="note" data-testid="presence-note">"{named(stored.name)}" is open for editing in another tab — the tile will be added to that edit.</p>
+      {:else if route.kind === 'save-notify'}<p class="draft-note" role="note" data-testid="presence-note">"{named(stored.name)}" is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.</p>
+      {:else}<p class="muted presence" role="note" data-testid="presence-note">The tile is saved to "{named(stored.name)}" straight away.</p>{/if}
     {/if}
 
     {#if !$authChecked}
@@ -542,12 +548,12 @@
     {:else if added}
       {#if added.how === 'handoff'}
         <PanelClose onclick={closeWindow} label="Close this tab" />
-        <p class="ok" role="status">Added to your edit of {added.dashboardName} in your other tab. You can close this tab.</p>
+        <p class="ok" role="status">Added to your edit of "{named(added.dashboardName)}" in your other tab. You can close this tab.</p>
         {#if added.note}<p class="muted">{added.note}</p>{/if}
         <p class="muted small">It is part of that tab's unsaved changes: save there to keep it.</p>
       {:else}
         <PanelClose onclick={closeWindow} label="Close this tab" />
-        <p class="ok" role="status">Added "{cleanName(name)}" to {added.dashboardName}.{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
+        <p class="ok" role="status">Added "{cleanName(name)}" to "{named(added.dashboardName)}".{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
         <div class="actions">
           <a class="btn btn-primary" href={added.href}>Open the dashboard</a>
         </div>
@@ -590,7 +596,7 @@
           <p class="field-error" role="alert">That place no longer exists. Choose another.</p>
         {/if}
         <p class="hint" id="add-where-hint">
-          {#if stored}Adds to {stored.name}{#if tabs.find((t) => t.id === tabId)}{' › '}{tabs.find((t) => t.id === tabId)?.name}{/if}{#if folderId && folders.find((f) => f.id === folderId)}{' › '}{folders.find((f) => f.id === folderId)?.label}{/if}.{/if}
+          {#if stored && !treeGone && tabs.some((t) => t.id === tabId)}Adds to "{named(stored.name)}{' › '}{named(tabs.find((t) => t.id === tabId)?.name)}{#if folderId && folders.find((f) => f.id === folderId)}{' › '}{folders.find((f) => f.id === folderId)?.label}{/if}".{/if}
           Open a dashboard to see its tabs and folders.
         </p>
 
@@ -607,7 +613,7 @@
 
         <span class="field-label">Icon</span>
         <TileIconField bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name}
-          bind:entry={iconEntry} found={foundOffered ? found : undefined} />
+          bind:entry={iconEntry} {found} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}

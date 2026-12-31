@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -228,20 +228,21 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
   afterEach(() => toast.clear());
 
   it('an open edit session: refused with the reason before the question, nothing sent', async () => {
-    const { begin } = await import('#lib/stores/editSession.ts');
-    begin('v3d');
+    const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+    setOtherTabsEditing(() => new Set(['v3d']));
+    onTestFinished(() => setOtherTabsEditing(null));
     render(DashboardList);
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await tick();
     expect(get(confirmModalState).isOpen).toBe(false);
     expect(lastError()).toBe(
-      'Not deleted: "Fancy" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.'
+      'Not deleted: "Fancy" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboard.'
     );
     expect(api.deleteDashboard).not.toHaveBeenCalled();
   });
 
-  it('a parked draft: refused the same way (its draft would have nothing to save to)', async () => {
+  it('a parked draft: refused, saying its changes are kept and the 2 ways out (its draft would have nothing to save to)', async () => {
     const { begin, apply, park } = await import('#lib/stores/editSession.ts');
     begin('v3d');
     apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
@@ -250,7 +251,9 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await tick();
-    expect(lastError()).toMatch(/^Not deleted: "Fancy" has unsaved changes in this browser/);
+    expect(lastError()).toBe(
+      'Not deleted: you still have unsaved changes to "Fancy", kept from before you were signed out. Open "Fancy" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then delete the dashboard.'
+    );
     expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(screen.getByText('Fancy')).toBeInTheDocument();
   });
@@ -760,13 +763,14 @@ describe('DashboardList: delete the ticked dashboards', () => {
   });
 
   it('off, with its reason, while a ticked one has unsaved changes in this browser; a click says why and asks nothing', async () => {
-    const { begin } = await import('#lib/stores/editSession.ts');
-    begin('a');
+    const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+    setOtherTabsEditing(() => new Set(['a']));
+    onTestFinished(() => setOtherTabsEditing(null));
     render(DashboardList);
     await tick();
     await tickRow('Zeta');
     await tickRow('alpha');
-    const reason = 'Can\'t delete: "alpha" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboards. Or untick it.';
+    const reason = 'Can\'t delete: "alpha" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboards. Or untick it.';
     expect(bulk()).toHaveAttribute('aria-disabled', 'true');
     expect(bulk()).toHaveAttribute('title', reason);
     expect(bulk()).toHaveAccessibleDescription(reason);
@@ -832,7 +836,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await tickRow('Beta 10');
     await fireEvent.click(btn('Delete 2 dashboards'));
     await confirmYes();
-    await vi.waitFor(() => expect(lastToast('error')).toMatch(/^An error \(502\) came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the 2 dashboards were deleted/));
+    await vi.waitFor(() => expect(lastToast('error')).toMatch(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the 2 dashboards were deleted/));
   });
 
   it('ticked dashboards hidden by the search: the question says so (several, and one)', async () => {
@@ -905,7 +909,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     begin('a');
     await tick();
     expect(bulk()).toHaveAttribute('aria-disabled', 'true');
-    expect(bulk()!.getAttribute('title')).toMatch(/^Can't delete: "alpha" has unsaved changes in this browser/);
+    expect(bulk()!.getAttribute('title')).toMatch(/^Can't delete: "alpha" is being edited in another tab or window of this browser/);
   });
 
   it('with an unsaved order: the deleted ones leave it, the rest of it stays unsaved, and the page says which', async () => {

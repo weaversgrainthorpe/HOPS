@@ -9,6 +9,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
 import { getDatabaseCheck, startDatabaseCheck } from '#lib/utils/api.ts';
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
 import type { CheckPart, CheckResult, CheckStatus } from '#lib/utils/databaseCheck.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -338,6 +339,28 @@ describe('DatabaseCheck', () => {
     expect(await screen.findByTestId('database-check-ok', {}, { timeout: 3000 })).toBeTruthy();
     expect(onfinished).toHaveBeenCalled();
   });
+
+  it('one missed answer while a check runs: the page says so, stops saying the check is running, and goes on asking until the result shows', async () => {
+    const running = { running: true, runningSince: '2026-11-25T10:59:59Z', runningTrigger: 'button', runningFull: true, runningPart: 1, runningParts: 5, runningPartName: 'file', last: null } as CheckStatus;
+    vi.mocked(getDatabaseCheck)
+      .mockResolvedValueOnce(running)
+      .mockRejectedValueOnce(new HopsUnreachableError())
+      .mockResolvedValue(idle(result()));
+    const onfinished = vi.fn();
+    render(DatabaseCheck, { onfinished });
+    expect(await screen.findByRole('progressbar')).toBeTruthy();
+    const said = await screen.findByText(/Couldn't load the database check/, {}, { timeout: 3000 });
+    const shown = { words: said.textContent?.replace(/\s+/g, ' ').trim(), bar: screen.queryByRole('progressbar'), row: screen.getByTestId('database-check-last').textContent };
+    // Nobody clicks Retry: the page asks again by itself.
+    expect(await screen.findByTestId('database-check-ok', {}, { timeout: 3000 })).toBeTruthy();
+    expect(shown.words).toBe(
+      "Couldn't load the database check: HOPS couldn't be reached. Check that it's running and your network is up, then try again. This page keeps trying by itself, and shows the result here when the check is done."
+    );
+    expect(shown.bar).toBeNull();
+    expect(shown.row).not.toContain('Checking the database');
+    expect(screen.queryByText(/Couldn't load the database check/)).toBeNull();
+    expect(onfinished).toHaveBeenCalledTimes(1);
+  }, 10000);
 
   it('a check already running: no second one is started, and the page says so', async () => {
     vi.mocked(getDatabaseCheck)

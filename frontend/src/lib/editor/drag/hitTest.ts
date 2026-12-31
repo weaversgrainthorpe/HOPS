@@ -44,7 +44,7 @@ export interface HitResult {
    * bar order, viewport px. Tab reorder resolves to the nearest gap from these.
    */
   tabBoxes?: { id: string; left: number; top: number; width: number; height: number }[];
-  /** A drag-breadcrumb crumb under the pointer (`data-drag-crumb`: "tab:<id>" or "folder:<depth>"). */
+  /** A drag-breadcrumb crumb under the pointer (`data-drag-crumb`: "tab:<id>"). */
   crumb?: string;
   /**
    * A STACKED container (phones): the rendered boxes of its own items (its direct `data-node-id`
@@ -52,6 +52,8 @@ export interface HitResult {
    * goes before / after the nearest one.
    */
   stackBoxes?: { id: string; left: number; top: number; width: number; height: number }[];
+  /** A STACKED container: the dragged item under the pointer (it stays drawn in its place), px as above: a drop there puts it back. */
+  stackOwn?: { id: string; left: number; top: number; width: number; height: number };
   /** The scrollable panel (`data-drag-scroll`) holding the container, for auto-scroll. */
   scroller?: Element;
   /**
@@ -245,9 +247,11 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
     out.stackBoxes = [];
     for (const k of Array.from(cEl.children)) {
       const id = k.getAttribute('data-node-id');
-      if (id === null || dragged.has(id)) continue;
-      const kr = env.rectOf(k);
-      out.stackBoxes.push({ id, left: kr.left - r.left, top: kr.top - r.top, width: kr.width ?? 0, height: kr.height ?? 0 });
+      if (id === null) continue;
+      const kr = box(k);
+      const at = { id, left: kr.left - r.left, top: kr.top - r.top, width: kr.width, height: kr.height };
+      if (!dragged.has(id)) out.stackBoxes.push(at);
+      else if (x >= kr.left && x < kr.left + kr.width && y >= kr.top && y < kr.top + kr.height) out.stackOwn = at;
     }
   }
   const shown = info.layout === 'flow' ? cEl.closest('[data-folder-page]') : null;

@@ -12,10 +12,6 @@ export function reportBackgroundError(url: string): void {
   console.error('Background image could not be shown', url);
 }
 
-export function clearBackgroundErrors(): void {
-  failedBackgroundPictures.set([]);
-}
-
 /**
  * A URL that failed earlier has now loaded: drop it, so the
  * edit-mode indicator never shows a stale failure.

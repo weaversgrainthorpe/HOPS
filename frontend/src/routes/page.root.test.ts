@@ -47,6 +47,7 @@ describe('/ (the home page)', () => {
 		render(Page);
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledTimes(1));
 		expect(gotoMock).toHaveBeenCalledWith('/first', { replace: true });
+		expect(screen.getByRole('status').textContent).toBe('Opening "First"…');
 	});
 
 	it('a redirect that fails says so, with a plain link to the dashboard (never "Opening…" forever, never the raw reason)', async () => {
@@ -55,10 +56,10 @@ describe('/ (the home page)', () => {
 		configLoading.set(false);
 		render(Page);
 		const alert = await screen.findByRole('alert');
-		expect(alert.textContent).toContain("Couldn't open First");
+		expect(alert.textContent).toContain('Couldn\'t open "First"');
 		expect(alert.textContent).not.toContain('route failed to load');
 		expect(screen.getByRole('link', { name: /Open First/ }).getAttribute('href')).toBe('/first');
-		expect(screen.queryByText(/Opening First/)).toBeNull();
+		expect(screen.queryByText(/Opening "First"/)).toBeNull();
 	});
 
 	it('waits for the config before redirecting (no redirect, no empty state while loading)', async () => {

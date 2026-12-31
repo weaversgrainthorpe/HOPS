@@ -29,18 +29,19 @@
     reload: () => Promise<void>;
     /** After a category was added: its name and id. */
     onadded?: (c: { name: string; id: string }) => void;
+    /** Out: a category is being added (the dialog that holds the form can't be closed then). */
+    adding?: boolean;
     /** More room above the form (it follows "No categories of your own yet."). */
     spaced?: boolean;
   }
 
-  let { takenNames, create, reload, onadded, spaced = false }: Props = $props();
+  let { takenNames, create, reload, onadded, adding = $bindable(false), spaced = false }: Props = $props();
 
   const fieldId = $props.id();
   let newName = $state('');
   let error = $state('');
   // The category was added but the list couldn't be read again: said under the row (not a Name problem).
   let reloadError = $state('');
-  let adding = $state(false);
 
   const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 

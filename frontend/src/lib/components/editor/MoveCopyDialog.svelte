@@ -15,7 +15,7 @@
   // strip), this one included for Copy. The same pre-checks: size limits (tabs and items per
   // dashboard), being edited elsewhere, busy, and Save first while the draft has unsaved changes; a
   // move never leaves this dashboard without a tab.
-  import Icon from '@iconify/svelte';
+  import { onDestroy } from 'svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
   import { isDescendant, type ContainerRef } from '#lib/editor/treeOps.ts';
@@ -78,7 +78,7 @@
     const r = dest;
     if (!r || r.dashboardId === currentId || !editingElsewhere.has(r.dashboardId)) return '';
     const name = named(dashboards.find((d) => d.id === r.dashboardId)?.name);
-    return beingEditedMessage('Not moved or copied', name, 'move or copy here');
+    return beingEditedMessage(r.dashboardId, name, 'Not moved or copied', 'move or copy here');
   });
 
   /** Which rows can take the items, and why not. */
@@ -128,8 +128,17 @@
   let chosen = $state('');
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
-  let busy = $state(false);
+  /** Which button's request is on its way (its spinner shows). */
+  let running = $state<'move' | 'copy' | null>(null);
+  const busy = $derived(running !== null);
   let saving = $state(false);
+  // The dialog has gone (the browser's Back, or editing ended): a move or copy still on its way must not close the
+  // dialog opened next.
+  let closed = false;
+  onDestroy(() => (closed = true));
+  const done = () => {
+    if (!closed) onClose();
+  };
   const count = $derived(
     tabMode
       ? tabs.length === 1 ? 'this tab' : `these ${countWords(tabs.length, 'tab')}`
@@ -194,32 +203,34 @@
     if (!r || !s || busy) return;
     if (tabMode) {
       if (r.dashboardId === s.dashboardId) {
-        if (mode === 'copy') copyTabsHere(tabIds, { onDone: onClose });
+        if (mode === 'copy') copyTabsHere(tabIds, { onDone: done });
         return;
       }
-      busy = true;
+      running = mode;
       try {
-        await transferTabs(tabIds, mode, r.dashboardId, { onDone: onClose });
+        await transferTabs(tabIds, mode, r.dashboardId, { onDone: done });
       } finally {
-        busy = false;
+        running = null;
       }
       return;
     }
     const to = destRef(r);
     if (r.dashboardId === s.dashboardId) {
-      moveOrCopyHere(targets, mode, to, { onDone: onClose });
+      moveOrCopyHere(targets, mode, to, { onDone: done });
       return;
     }
-    busy = true;
+    running = mode;
     try {
-      await transferSelection(targets, mode, r.dashboardId, to, { onDone: onClose });
+      await transferSelection(targets, mode, r.dashboardId, to, { onDone: done });
     } finally {
-      busy = false;
+      running = null;
     }
   }
 </script>
 
-<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} size="medium">
+<!-- While its move, copy or Save is on its way it can't be closed (Cancel, ×, a click outside, Escape), as Edit
+     dashboard while it saves: closing wouldn't stop it. -->
+<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} onBeforeClose={() => !busy && !saving} size="medium">
   <div class="body">
     <span class="field-label" id="move-copy-lbl">Destination</span>
     {#if tabMode}
@@ -247,6 +258,8 @@
     />
     {#if gone}
       <p class="why" role="status">That destination no longer exists. Choose another.</p>
+    {:else if chosen && !dest}
+      <p class="why" role="status">The destination you chose is inside a row you closed. Open that row, or choose another destination.</p>
     {/if}
     {#if editingReason}
       <p class="why" role="status">{editingReason}</p>
@@ -259,8 +272,9 @@
       <p class="hint note">Moving or copying to another dashboard saves both dashboards straight away.</p>
     {:else if allTabsTicked && !limits.copy}
       <!-- Move's reason is said above, from the start. -->
-    {:else if limits.move && limits.move === limits.copy}
-      <p class="why" role="status">{limits.move} Choose another destination.</p>
+    {:else if limits.copy && (dest?.noMove || limits.move)}
+      <!-- Neither can be done here: Copy is never offered. -->
+      <p class="why" role="status">{limits.copy} Choose another destination.</p>
     {:else if dest?.noMove}
       <p class="why" role="status">{dest.noMove}: choose Copy, or another destination to move.</p>
     {:else if limits.move}
@@ -271,11 +285,9 @@
   </div>
   {#snippet footer()}
     <div class="actions">
-      <ActionButton action="cancel" onclick={onClose} />
-      <ActionButton action="copy" disabled={copyOff} onclick={() => go('copy')} />
-      <Button variant="primary" disabled={moveOff} onclick={() => go('move')}>
-        <Icon icon="mdi:folder-move" width="18" />Move
-      </Button>
+      <ActionButton action="cancel" onclick={onClose} disabled={busy || saving} />
+      <ActionButton action="copy" busy={running === 'copy'} disabled={copyOff} onclick={() => go('copy')} />
+      <Button variant="primary" icon="mdi:folder-move" loading={running === 'move'} disabled={moveOff} onclick={() => go('move')}>Move</Button>
     </div>
   {/snippet}
 </Modal>

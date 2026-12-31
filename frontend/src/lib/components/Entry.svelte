@@ -736,7 +736,7 @@
   }
 
   .entry:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-solid);
     transform: translateY(-2px);
     box-shadow: 0 4px 12px var(--shadow);
   }
@@ -744,7 +744,7 @@
   /* Keyboard focus ring — visible only for keyboard navigation (focus-visible),
      not after a click. Two ring layers so it stands out on any background. */
   .entry:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-solid);
     outline-offset: 3px;
     box-shadow: 0 0 0 4px rgba(79, 140, 255, 0.15);
   }

@@ -273,7 +273,7 @@ describe('the edit lease', () => {
 		vi.advanceTimersByTime(LEASE_RENEW_MS);
 		await flush();
 		expect(warn).toHaveBeenCalledTimes(1);
-		expect(warn.mock.calls[0][0]).toMatch(/^HOPS lost touch while you edit 'D' \(Failed to fetch\)/);
+		expect(warn.mock.calls[0][0]).toMatch(/^HOPS lost touch while you edit "D" \(Failed to fetch\)/);
 		expect(get(session)).not.toBeNull();
 	});
 

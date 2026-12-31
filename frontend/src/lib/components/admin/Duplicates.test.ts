@@ -38,6 +38,14 @@ describe('Duplicates merge and the signed-out view', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(SIGNED_OUT_VIEW);
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
+
+  it('the question before a merge names each tile and its place in quotes (R7)', async () => {
+    withGroups(1);
+    render(Duplicates);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
+    const asked = document.querySelector('[data-merge-preview] p')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(asked).toBe('Keeps "Home › Main › a0". Deletes 1 tile: "Home › b0"');
+  });
 });
 
 describe('what differs between the copies is said in the tile dialog\'s words', () => {
@@ -58,5 +66,24 @@ describe('what differs between the copies is said in the tile dialog\'s words', 
     expect(differ).toContain('opens: In this tab');
     expect(differ).not.toMatch(/newtab|sametab/);
     expect(await show(undefined, 'newtab')).not.toContain('opens');
+  });
+
+  it("each copy's icon, in the tile dialog's words: every kind reads differently, and never by a stored name (A24-12, R24-3)", async () => {
+    const pointers = ['app:plex', 'app:plexamp', 'yours:7', 'yours:8', 'yours:9', 'mdi:home', 'none', undefined];
+    const t = (id: string, icon?: string) => { const { icon: _, ...rest } = tile(id, 'https://x.example.lan/'); return { ...rest, name: 'X', ...(icon ? { icon } : {}) }; };
+    config.set({
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
+      dashboards: [{
+        id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1,
+        icons: [{ ref: 'yours:7', name: 'Router', address: '/pictures/r.png' }, { ref: 'yours:8', name: 'Switch', address: '/pictures/s.png' }],
+        tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(pointers.map((x, i) => t(`c${i}`, x))) }]
+      }]
+    } as unknown as Config);
+    render(Duplicates);
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-dup-tile]')).toHaveLength(pointers.length));
+    const said = [...document.querySelectorAll('[data-dup-tile]')].map((r) => r.querySelector('.detail')!.textContent);
+    expect(said).toEqual([
+      'Dashboard icon: plex', 'Dashboard icon: plexamp', 'Your icon: Router', 'Your icon: Switch', 'Icon missing', 'Built-in icon: home', 'No icon', 'Default icon'
+    ]);
   });
 });

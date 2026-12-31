@@ -250,7 +250,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			const err = await screen.findByTestId('category-added-missing');
 			expect(err.getAttribute('role')).toBe('alert');
-			expect(err.textContent).toBe(`"Lost" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`);
+			expect(err.textContent).toBe(`"Lost" was added, but it isn't in the list above, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`);
 			expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 		});
 

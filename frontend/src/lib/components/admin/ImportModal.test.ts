@@ -329,21 +329,25 @@ describe('ImportModal', () => {
 
   it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
     const { config } = await import('#lib/stores/config.ts');
-    const { begin, apply, park, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
+    const { begin, apply, park, setOtherTabsEditing, resetEditSessionForTests } = await import('#lib/stores/editSession.ts');
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
     try {
-      begin('d1');
+      setOtherTabsEditing(() => new Set(['d1']));
       render(ImportModal, { props: { onClose: vi.fn() } });
       await toChoices();
       await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       expect(await screen.findByTestId('import-error')).toHaveTextContent(
-        'Not imported: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then import.'
+        'Not imported: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then import.'
       );
+      setOtherTabsEditing(null);
+      begin('d1');
       apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
       expect(park()).toBe(true);
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
-      expect(screen.getByTestId('import-error')).toHaveTextContent(/"Home" has unsaved changes in this browser/);
+      expect(screen.getByTestId('import-error')).toHaveTextContent(
+        'Not imported: you still have unsaved changes to "Home", kept from before you were signed out. Open "Home" and click the pencil in the top bar to save them, or click Discard at the top of this page (close any open dialog first), then import.'
+      );
       expect(api.importConfig).not.toHaveBeenCalled();
       // Keep both writes nothing to Home, so it goes ahead.
       vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', notCarried: [] } as never);
@@ -351,6 +355,7 @@ describe('ImportModal', () => {
       await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
       await vi.waitFor(() => expect(api.importConfig).toHaveBeenCalled());
     } finally {
+      setOtherTabsEditing(null);
       resetEditSessionForTests();
       config.set(null);
     }
@@ -446,6 +451,24 @@ describe('ImportModal', () => {
     await screen.findByTestId('import-success');
     // No preview, so no choices: HOPS checks the file again and adds clashes beside yours.
     expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ autoMatchIcons: true });
+  });
+
+  it('no other file can be chosen while one is imported, so what went wrong is always about the file shown (R24-2)', async () => {
+    vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards: [preview.dashboards[1]] });
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(api.importConfig).mockReturnValue(new Promise((_, rej) => { fail = rej; }));
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await pickFile();
+    await screen.findByTestId('import-rows');
+    const another = () => screen.getByRole('button', { name: 'Choose another file' });
+    expect(another()).toBeEnabled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await vi.waitFor(() => expect(api.importConfig).toHaveBeenCalledTimes(1));
+    expect(another()).toBeDisabled();
+    fail(httpError("Couldn't import the file, nothing was changed: the disk is full.", 507));
+    expect(await screen.findByTestId('import-error')).toHaveTextContent('nothing was changed: the disk is full.');
+    expect(screen.getByTestId('import-chosen-file')).toHaveTextContent('conf.json');
+    expect(another()).toBeEnabled();
   });
 
   it('the chosen file is a chip with its size and ×; removing it clears the reading', async () => {
@@ -565,5 +588,43 @@ describe('ImportModal preview', () => {
     await fireEvent.click(screen.getByTestId('import-confirm'));
     expect((await screen.findByTestId('import-copying')).textContent).toBe('Importing and copying 8 pictures into HOPS…');
     finish({ success: true, message: 'ok', notCarried: [], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });
+  });
+
+  // A24-3: the import goes on whatever the dialog does, and its result (what was left out) is said only here.
+  it.each([
+    ['ends with something left out', true],
+    ['is refused', false]
+  ])('while it imports it cannot be closed (Cancel, ×, Escape, a click outside); it can once the import %s', async (_, works) => {
+    let finish: (v: unknown) => void = () => {};
+    let fail: (e: unknown) => void = () => {};
+    vi.mocked(api.importConfig).mockReturnValue(new Promise((res, rej) => { finish = res; fail = rej; }) as never);
+    vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards: [preview.dashboards[1]] } as never);
+    const onClose = vi.fn();
+    render(ImportModal, { props: { onClose, onImportSuccess: vi.fn() } });
+    await pickFile();
+    await screen.findByTestId('import-rows');
+    const cancel = () => screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    expect(cancel().disabled).toBe(false);
+    await fireEvent.click(screen.getByTestId('import-confirm'));
+
+    const tryToClose = async () => {
+      screen.getByRole('button', { name: /^Close/ }).click();
+      await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await fireEvent.click(document.querySelector('.modal-backdrop')!);
+    };
+    await tryToClose();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cancel().disabled).toBe(true);
+
+    if (works) {
+      finish({ success: true, message: 'From a HOPS 3.2.0 export: added 1 dashboard, "Garage".', notCarried: ['A picture was left out'], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });
+      expect(await screen.findByTestId('import-warning')).toHaveTextContent('A picture was left out');
+    } else {
+      fail(new Error("Not imported: HOPS couldn't be reached."));
+      expect(await screen.findByTestId('import-error')).toHaveTextContent("Not imported: HOPS couldn't be reached.");
+      expect(cancel().disabled).toBe(false);
+    }
+    await tryToClose();
+    expect(onClose).toHaveBeenCalled();
   });
 });

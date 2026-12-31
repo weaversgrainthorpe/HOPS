@@ -1,3 +1,11 @@
+<script module lang="ts">
+  /**
+   * Tick all's ticks still being saved, held outside the page: the save goes on after the page is left, and the next
+   * visit waits for it before it reads the scan, so it never shows a tick the admin took off (R32-2).
+   */
+  let ticksSaving: Promise<unknown> = Promise.resolve();
+</script>
+
 <script lang="ts">
   import { formatDate, dateStyle } from '#lib/utils/dateTime.ts';
   import { formatCount } from '#lib/utils/formatCount.ts';
@@ -203,7 +211,7 @@
       return;
     }
     void loadCategories();
-    void refresh();
+    void ticksSaving.then(() => refresh());
     await loadConfig();
   });
 
@@ -331,13 +339,10 @@
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
-    try {
-      await createDetector(input);
-      bootstrapSeed = null;
-      toast.success(detectorCreatedText(input.name));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't create the detector");
-    }
+    // A refused save throws: the form shows why and stays open, as on the Detectors page.
+    await createDetector(input);
+    bootstrapSeed = null;
+    toast.success(detectorCreatedText(input.name));
   }
 
   async function handleCancel() {
@@ -426,14 +431,14 @@
   function toggleAll(state: boolean) {
     // Added rows are read-only: bulk actions skip them. They also act on the rows shown only; ticks on rows the
     // search hides stay as they are. Rows already on your dashboards are never ticked by it: each is ticked by hand,
-    // if at all (unticking all unticks them too). Ticks are saved by Add, not one by one here.
-    for (const r of visibleResults) {
-      if (r.added) continue;
-      if (state && isAlready(r)) continue;
+    // if at all (unticking all unticks them too).
+    const rows = visibleResults.filter((r) => !r.added && !(state && isAlready(r)));
+    for (const r of rows) {
       selected[r.id] = state;
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
     }
+    saveTicks(rows);
   }
   function selectAllHigh() {
     // A row already on your dashboards keeps its tick as it is: never ticked for you.
@@ -441,6 +446,7 @@
       selected[r.id] = r.confidence === 'high';
       autoTicked.delete(r.id);
     }
+    saveTicks(tickable);
   }
 
   const addedCount = $derived(results.reduce((n, r) => n + (r.added ? 1 : 0), 0));
@@ -479,11 +485,52 @@
   const rowNameOf = (r: ShownResult) => nameDrafts[r.id] || r.name || r.host;
   const changesFailed = (r: ShownResult) => `The changes to "${rowNameOf(r)}" weren't saved`;
 
+  /** A tick given or taken off by the admin, as saved: 'none' is a row nobody touched (a likely one comes ticked). */
+  const choiceOf = (r: ShownResult) => (selected[r.id] ? 'ticked' : 'ignored');
+
   /** The row's tick (by hand), saved on it. */
-  function saveTick(r: ShownResult) {
+  async function saveTick(r: ShownResult): Promise<void> {
     autoTicked.delete(r.id);
     waitingTick.delete(r.id);
-    void change(r, { choice: selected[r.id] ? 'ticked' : 'none' }, changesFailed(r));
+    const sent = choiceOf(r), ofScan = heldScan;
+    // Ticked or unticked again meanwhile (Tick all): this row once more, as it is now.
+    if ((await change(r, { choice: sent }, changesFailed(r))) && heldScan === ofScan && choiceOf(r) !== sent) return saveTick(r);
+  }
+
+  /**
+   * Tick all's and Tick all likely matches' ticks, each saved on its row as one given by hand is; a row the next visit
+   * would show the same anyway is not sent. The first one HOPS refuses or doesn't answer ends it, said once with how
+   * many weren't saved; one that became a tile meanwhile is passed over (it is then shown as Added).
+   */
+  function saveTicks(rows: ShownResult[]) {
+    ticksSaving = Promise.allSettled([ticksSaving, sendTicks(rows)]);
+  }
+  async function sendTicks(rows: ShownResult[]) {
+    const comesBackTicked = (r: ShownResult) => r.choice === 'ticked' || (r.choice === 'none' && r.confidence === 'high' && !isAlready(r));
+    const left = rows.filter((r) => comesBackTicked(r) !== !!selected[r.id]);
+    const ofScan = heldScan;
+    let nowTiles = false;
+    for (let i = 0; i < left.length; i++) {
+      if (heldScan !== ofScan) return; // another scan's rows are on show now
+      const sent = choiceOf(left[i]);
+      if (await change(left[i], { choice: sent }, '', true)) {
+        if (choiceOf(left[i]) !== sent) i--; // ticked or unticked again meanwhile: this row once more, as it is now
+        continue;
+      }
+      const e = lastChangeError;
+      if (httpStatusOf(e) === 409) {
+        nowTiles = true;
+        continue;
+      }
+      if (await saidGone(e)) return;
+      const n = left.length - i;
+      const failed = `Couldn't save your ticks for ${formatCount(n)} result${n === 1 ? '' : 's'} (${errorReasonShort(e)}).`;
+      toast.error(destroyed // the page was left meanwhile: words that are true on any page
+        ? `${failed} On Settings › Discovery, check the ticks before you click Add.`
+        : `${failed} They stay as you set them only until you leave this page, so add the ones you want before then.`);
+      break;
+    }
+    if (nowTiles) await refresh();
   }
 
   /** Your domain's switch, or another path: the row's link becomes that one, saved as a typed one is. */
@@ -638,12 +685,17 @@
       applySavedLayout(resp);
       stopReading();
       // Take the user to where their new tiles now live; without one, this page reads the scan again (its rows Added).
-      if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
-      else {
-        promoting = false;
-        showPromote = false;
-        await refresh();
+      if (resp.dashboardPath) {
+        try {
+          await goto(dashboardHref(resp.dashboardPath));
+        } catch (e) {
+          toast.error(`Couldn't open "${dashName}": ${errorReason(e)}`);
+        }
+        if (destroyed) return;
       }
+      promoting = false;
+      showPromote = false;
+      await refresh();
     } catch (e) {
       promoting = false;
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
@@ -1056,10 +1108,11 @@
             {#if scan.file?.countsWords}
               The groups above say where each address went.
             {:else}
-              The check finished with no sites to add, and HOPS can't say why: the note above says what went wrong.
+              The check finished with no sites to add. The note above says what went wrong.
             {/if}
           {:else}
-            The scan finished and found nothing at {scan.ranges}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
+            The scan finished and found {scan.leftOut.length > 0 ? 'no web pages' : 'nothing'} at {scan.ranges}. Check the
+            addresses{scan.intensity === 'full' ? '' : `, or scan again with ${scan.intensity === 'light' ? '' : 'Light or '}Thorough`} (Edit &amp; re-scan).
           {/if}
         </EmptyState>
       {:else if scan.state === 'failed'}
@@ -1149,6 +1202,7 @@
     onSave={(e, extra) => finishRowEdit(r, e, extra)}
     onCancel={() => (editingRow = null)}
     saveError={rowEditError}
+    busy={rowEditBusy ? 'save' : undefined}
   />
 {/if}
 

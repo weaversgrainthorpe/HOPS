@@ -1,6 +1,8 @@
 import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 // /settings/helpers: how it works, the computers paired with this HOPS (each with its scripts and a
@@ -137,13 +139,13 @@ beforeEach(() => {
 	api.listSettings.mockRejectedValue(new Error('not asked in these tests'));
 	globalAnimations.set(null);
 	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
-	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
+	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 	api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, at: iso(Date.now()) });
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe('/settings/helpers: how it works', () => {
-	it('says how remote script tiles work in 3 steps, and has no Refresh button (it updates by itself)', async () => {
+	it('says how remote script tiles work in 3 steps, and the computers have no Refresh button (they update by themselves)', async () => {
 		render(Page);
 		const how = screen.getByRole('list', { name: 'How remote script tiles work' });
 		expect(within(how).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -152,7 +154,7 @@ describe('/settings/helpers: how it works', () => {
 			'3 · Make a tileAdd a remote script tile and pick the computer and script.'
 		]);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+		for (const b of screen.queryAllByRole('button', { name: /Refresh/ })) expect(b.closest('[data-testid="scripts"]'), 'only a scripts list has one').not.toBeNull();
 		expect(screen.getByText('Updates by itself')).toBeTruthy();
 	});
 });
@@ -177,7 +179,7 @@ describe('/settings/helpers: your computers', () => {
 		// Show how opens its Update panel: the update command keeps the pairing (the update key, no code).
 		await fireEvent.click(within(row('oldpi')).getByRole('button', { name: 'Show how' }));
 		expect(within(row('oldpi')).getByText(LINUX_UPDATE)).toBeTruthy();
-		expect(within(row('oldpi')).getByText('Works for 1 hour.')).toBeTruthy();
+		expect(within(row('oldpi')).getByText(/^Works for 1 hour \((about 1 hour|about 59 minutes) left\)\.$/)).toBeTruthy();
 
 		expect(row('strange').dataset.state).toBe('offline');
 		expect(within(row('strange')).queryByText('Online')).toBeNull();
@@ -263,6 +265,15 @@ describe('/settings/helpers: your computers', () => {
 		expect(document.activeElement).toBe(btn);
 	});
 
+	// A33-13: the job pointed at had the menu's own background, so nothing showed. The Recently used menu's colour.
+	it("a job in the Manage menu shows it is pointed at: a colour that isn't the menu's own", () => {
+		const css = readFileSync(resolve(process.cwd(), 'src/routes/settings/helpers/+page.svelte'), 'utf8').replace(/^[\s\S]*<style>/, '');
+		const rule = (sel: string) => new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+		const background = (sel: string) => /background: ([^;]+);/.exec(rule(sel))?.[1];
+		expect(background('.menu')).toBe('var(--bg-secondary)');
+		expect(background('.menu button:hover,\n  .menu button:focus-visible')).toBe('var(--bg-tertiary)');
+	});
+
 	it('one panel at a time: Uninstall shows its command; choosing Update replaces it', async () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
@@ -310,6 +321,15 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('pgdev')).getByLabelText('Address computers use for HOPS')).toBeTruthy();
 	});
 
+	// A33-6: the update command's hour starts when the page loads, not when Update the helper is opened.
+	it('the update command says how long is left, not only that it works for 1 hour', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() + 5.5 * 60_000) }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		expect(within(row('pgdev')).getByText('Works for 1 hour (about 5 minutes left).')).toBeTruthy();
+	});
+
 	it('an expired update command is struck through, its Copy off, with Get a new command', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() - 1000) }));
 		render(Page);
@@ -320,6 +340,29 @@ describe('/settings/helpers: your computers', () => {
 		const calls = api.getHelperInstallInfo.mock.calls.length;
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Get a new command' }));
 		await waitFor(() => expect(api.getHelperInstallInfo.mock.calls.length).toBe(calls + 1));
+	});
+
+	// A33-7: the update command's Get a new command says it is asking, and why it failed, where it was clicked.
+	it('Get a new command on the update command: busy while it asks, its failure under it, then the new command', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() - 1000) }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		const pg = within(row('pgdev'));
+		const again = () => pg.getByRole('button', { name: 'Get a new command' }) as HTMLButtonElement;
+		let fail: (e: Error) => void = () => {};
+		api.getHelperInstallInfo.mockImplementationOnce(() => new Promise((_r, no) => (fail = no)));
+		await fireEvent.click(again());
+		expect(again().disabled).toBe(true);
+		expect(again().getAttribute('aria-busy')).toBe('true');
+		fail(new Error('HOPS is busy'));
+		expect((await pg.findByText("Couldn't get a command: HOPS is busy")).getAttribute('role')).toBe('alert');
+		expect(again().disabled).toBe(false);
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKey: '2000.new' }));
+		await fireEvent.click(again());
+		await waitFor(() => expect(row('pgdev').querySelector('code[data-line="update"]')?.textContent).toContain('update=2000.new'));
+		expect(pg.queryByText(/Couldn't get a command/)).toBeNull();
+		expect(pg.queryByRole('button', { name: 'Get a new command' })).toBeNull();
 	});
 
 	// Task 5.B1b, W3 and W4: a helper was uninstalled with HOPS's own command, and the page said to check it was
@@ -657,6 +700,42 @@ describe('/settings/helpers: your computers', () => {
 		expect(pg.queryByText(problem)).toBeNull();
 	});
 
+	// A33-3: a list that came is asked for again only when the computer reconnects, so after putting a script in the
+	// folder (what the page says to do) nothing but a reload showed it.
+	it('a list that came has a Refresh, which asks that computer again and shows a script added since', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const pg = within(row('pgdev'));
+		await pg.findByText(/^No scripts in/);
+		const calls = (id: string) => api.getHelperActions.mock.calls.filter(([i]) => i === id).length;
+		const others = calls('c3');
+		let answer: (v: unknown) => void = () => {};
+		api.getHelperActions.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+		const refresh = pg.getByRole('button', { name: 'Refresh the scripts on pgdev' }) as HTMLButtonElement;
+		expect(refresh.textContent?.trim()).toBe('Refresh');
+		await fireEvent.click(refresh);
+		// Busy while it asks, the last answer still shown with its time.
+		expect(refresh.disabled).toBe(true);
+		expect(pg.getByText(/^No scripts in/)).toBeTruthy();
+		answer({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: iso(Date.now()) });
+		expect(await pg.findByText('backup')).toBeTruthy();
+		expect(calls('a1')).toBe(2);
+		expect(calls('c3')).toBe(others);
+		// Refreshed again when the computer can't be reached: that is said, never the old list.
+		api.getHelperActions.mockRejectedValueOnce(new Error('HOPS is busy'));
+		await fireEvent.click(pg.getByRole('button', { name: 'Refresh the scripts on pgdev' }));
+		expect(await pg.findByText(/Couldn't get its scripts: HOPS is busy/)).toBeTruthy();
+		expect(pg.queryByText('backup')).toBeNull();
+	});
+
+	it("a folder the helper can't read has a Refresh too", async () => {
+		api.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: "The HOPS helper can't read the HOPS actions folder /x." }, at: iso(Date.now()) });
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await within(row('pgdev')).findByText(/can't read the HOPS actions folder/);
+		expect(within(row('pgdev')).getByRole('button', { name: 'Refresh the scripts on pgdev' })).toBeTruthy();
+	});
+
 	it('a failed script request has Retry too', async () => {
 		api.getHelperActions.mockRejectedValue(new Error('HOPS is busy'));
 		render(Page);
@@ -886,7 +965,7 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(lineOf('linux')).toBeNull();
 			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
 			// Add another computer gets a fresh command; Close closes.
-			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
+			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
 			await waitFor(() => expect(lineOf('linux')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
 			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
@@ -938,7 +1017,8 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(screen.queryByRole('listitem', { name: 'newbox' })).toBeNull());
-			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText('"newbox" was connected.')).toBeTruthy();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.getByText('Command used.')).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
@@ -947,6 +1027,81 @@ describe('/settings/helpers: Add a computer', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	// A33-1: a computer is on the list as soon as it has PAIRED, before its helper is even written there: "is connected"
+	// is said only once the helper has been in touch.
+	describe('paired, but its helper has not connected', () => {
+		const added = (over: Partial<Computer> = {}) =>
+			computer({ id: 'e5', name: 'newbox', online: false, lastSeen: null, link: 0, createdAt: iso(Date.now()), factsAt: iso(Date.now()), ...over });
+		async function addNewbox(over: Partial<Computer> = {}) {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({}), added(over)]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(row('newbox')).toBeTruthy());
+			return within(row('newbox')).getByTestId('just-connected');
+		}
+		const WAITING = '"newbox" was added. Waiting for its helper to connect…';
+		beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+		afterEach(() => vi.useRealTimers());
+
+		it('says it was added and is waited for, with what to do if it never connects; then, once it is online, that it is connected', async () => {
+			const note = await addNewbox();
+			expect(within(note).getByText(WAITING).closest('[role="status"]')).toBeTruthy();
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+			expect(note.textContent).not.toContain('put your scripts in');
+			expect(row('newbox').classList.contains('just-connected')).toBe(false);
+			expect(within(note).getByText("This usually takes under a minute. If it doesn't connect, look at what the install said on that computer, and at its security software's notifications, which can stop an install. Then use Add a computer to get a new command and run it there.")).toBeTruthy();
+			// The command is used: it isn't offered again.
+			expect(lineOf('linux')).toBeNull();
+			api.getHelperComputers.mockResolvedValue([computer({}), added({ online: true, lastSeen: iso(Date.now()), link: 1 })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.queryByText(WAITING)).toBeNull();
+			expect(row('newbox').classList.contains('just-connected')).toBe(true);
+		});
+
+		it('still waited for after 2 minutes, beside the note that it has never connected, which then says what to do', async () => {
+			const paired = iso(Date.now() - 3 * 60_000);
+			const note = await addNewbox({ createdAt: paired, factsAt: paired });
+			expect(within(note).getByText(WAITING)).toBeTruthy();
+			expect(within(row('newbox')).getByTestId('never-connected')).toBeTruthy();
+			expect(note.textContent).not.toContain('This usually takes under a minute');
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+		});
+
+		it('it said hello between 2 looks at the list and is offline now: it has connected', async () => {
+			await addNewbox({ link: 1, lastSeen: iso(Date.now() + 1000), factsAt: iso(Date.now() + 1000) });
+			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+		});
+
+		it('a computer HOPS already had, paired again: the link HOPS just closed is not a new connection', async () => {
+			const minted = Date.now();
+			api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(minted + hour), mintedAt: iso(minted) });
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({ online: false, pairedAt: iso(minted + 2000), lastSeen: iso(minted + 2001) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('"pgdev" was added. Waiting for its helper to connect…')).toBeTruthy();
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+		});
+
+		it('taken out of HOPS again before it connected (the install failed there): says so, never that it was connected', async () => {
+			await addNewbox();
+			api.getHelperComputers.mockResolvedValue([computer({})]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText(/^"newbox" was added, then removed from HOPS before its helper connected\./)).toHaveTextContent(
+				`"newbox" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.`
+			);
+			expect(screen.queryByText(/(is|was) connected\./)).toBeNull();
+			expect(screen.getByRole('button', { name: 'Add another computer' })).toBeTruthy();
+			expect(lineOf('linux')).toBeNull();
+		});
 	});
 
 	it('connected, then removed here and dismissed: still done', async () => {
@@ -966,7 +1121,8 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Dismiss' }));
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText('"newbox" was connected.')).toBeTruthy();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
 			expect(lineOf('linux')).toBeNull();
@@ -1322,7 +1478,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
 
-		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour) });
+		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 		await manage('winbox', 'HOPS has a new address');
 		const move = await waitFor(() => {
 			const el = row('winbox').querySelector('code[data-line="move"]');
@@ -1332,6 +1488,60 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(move.textContent).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:9090/api/helpers/install.ps1?code=MOVE-MOVE-MOVE-MOVE')))");
 		expect(within(row('winbox')).getByText(/Works once, for 1 hour \(/)).toBeTruthy();
 		expect(row('pgdev').querySelector('code[data-line="move"]')).toBeNull();
+	});
+
+	// A33-5: the banner goes once every computer it is about has paired again (each does with its new-address command).
+	it('the "HOPS has a new address" banner stays until every computer was moved, then goes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const winbox = (over: Partial<Computer> = {}) => computer({ id: 'b2', name: 'winbox', os: 'windows', ...over });
+			// Its helper is uninstalled: there is nothing to move there.
+			const gone = computer({ id: 'g7', name: 'oldnas', online: false, uninstalledAt: iso(Date.now() - hour) });
+			api.getHelperComputers.mockResolvedValue([computer({}), winbox(), gone]);
+			render(Page);
+			await screen.findByRole('listitem', { name: 'pgdev' });
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			await changeAddress();
+			await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Save the address' })[0]);
+			const banner = () => screen.queryByText(/Computers already set up still use http:\/\/hops\.example\.lan:8080\./);
+			await waitFor(() => expect(banner()).toBeTruthy());
+			// One moved, one not: still said, naming the one left (R33-2).
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox(), gone]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(banner()).toBeNull());
+			const left = screen.getByText(/HOPS has a new address: http:\/\/hops\.example\.lan:9090\. Still using http:\/\/hops\.example\.lan:8080: "winbox"\./);
+			expect(left.textContent).toMatch(/choose Manage › HOPS has a new address on that computer: it keeps the computer and its tiles\./);
+			// Both moved, and one added since: gone.
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox({ pairedAt: iso(Date.now()) }), gone, computer({ id: 'n8', name: 'newbox' })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(screen.queryByText(/HOPS has a new address: /)).toBeNull());
+			// Another change later says it again, from the address they use now.
+			await manage('winbox', 'HOPS has a new address');
+			await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:8080' } });
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Save the address' })[0]);
+			expect(await screen.findByText(/HOPS has a new address: http:\/\/hops\.example\.lan:8080\. Computers already set up still use http:\/\/hops\.example\.lan:9090\./)).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	// A33-4: any button that saves the address drops the new-address commands (they name the old one); the open one is
+	// made again whichever button it was, never left at "Getting a command…".
+	it('HOPS has a new address, open while Add a computer saves another address: its command is made again', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		const move = () => row('pgdev').querySelector('code[data-line="move"]')?.textContent ?? '';
+		await waitFor(() => expect(move()).toContain('http://hops.example.lan:8080/'));
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Change' }));
+		await fireEvent.input(within(row('pgdev')).getByLabelText('Address computers use for HOPS'), { target: { value: 'http://hops.example.lan:9090' } });
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).toContain('http://hops.example.lan:9090/'));
+		await waitFor(() => expect(move()).toContain('http://hops.example.lan:9090/api/helpers/install.sh?code=NEW1-NEW1-NEW1-NEW1'));
+		expect(within(row('pgdev')).queryByText('Getting a command…')).toBeNull();
 	});
 
 	it('a refused address says why and gets no command', async () => {
@@ -1348,7 +1558,7 @@ describe('/settings/helpers: Add a computer', () => {
 	});
 
 	it('an expired command is struck through, its Copy off, with one Get a new command', async () => {
-		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000) });
+		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000), mintedAt: iso(Date.now()) });
 		render(Page);
 		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
 		await startAdding();
@@ -1358,7 +1568,7 @@ describe('/settings/helpers: Add a computer', () => {
 		expect((within(cmd).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.queryByText(/Works once, for 1 hour \(/)).toBeNull();
 		expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
-		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour) });
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour), mintedAt: iso(Date.now()) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Get a new command' }));
 		await waitFor(() => expect(lineOf('linux')).toContain('code=NEW1-NEW1-NEW1-NEW1'));
 	});
@@ -1383,6 +1593,15 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		expect(warnings).toHaveLength(2);
 		for (const w of warnings) expect(w.getAttribute('role')).toBe('note');
 		expect(warnings[0].textContent).toContain('Use an https address if you can.');
+	});
+
+	// A33-11: the address below the command ends with the same warning.
+	it('HOPS has a new address over http: the warning once, not above the command as well', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		await waitFor(() => expect(row('pgdev').querySelector('code[data-line="move"]')).not.toBeNull());
+		expect(within(row('pgdev')).getAllByText(/uses plain http/)).toHaveLength(1);
 	});
 
 	it('no http warning for an https address', async () => {

@@ -12,7 +12,7 @@
  * All px are in the folder's padding box (inside its 1px border), where its header and FolderShape are.
  */
 import { tabPositionOf, TAB_EDGE_PX, TAB_MAX_SHARE, TAB_MIN_PX, hasTab, type InsetRect } from './geometry';
-import { fitNav, innerBarMetrics, innerNavMetrics, navParts, navWidthPx, INNER_NOTE_PX, NAME_MIN_PX, NAV_ARROWS_ONLY } from './pageNav';
+import { fitNav, innerBarMetrics, innerNavMetrics, navParts, navWidthPx, CTL_GAP_PX, INNER_NOTE_PX, NAME_MIN_PX, NAV_ARROWS_ONLY } from './pageNav';
 
 export interface InPlaceTabInput {
   shape: unknown;
@@ -61,7 +61,7 @@ export function inPlaceTab(o: InPlaceTabInput): InPlaceTab | null {
   const rightPad = c * 0.25;
   const gap = c * 0.25;
   const edge = Math.min(TAB_EDGE_PX, c * 0.5);
-  const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+  const close = m.ctlPx + m.ctlMarginPx + CTL_GAP_PX + Math.max(0, m.ctlMarginPx - c * 0.25);
   const metrics = innerNavMetrics(c);
   const paged = o.nav && o.nav.pages > 1 ? o.nav : null;
   // The arrows as the bar draws them (the name there gives way to them, down to its minimum).

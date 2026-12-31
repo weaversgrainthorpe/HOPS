@@ -119,6 +119,7 @@
   function clearSaid() {
     actionError = '';
     actionInfo = '';
+    actionWarning = '';
   }
   let creating = $state(false);
   let actionInProgress = $state<string | null>(null);
@@ -554,7 +555,6 @@
   // archive can't include are checked and said, so a download never silently lacks images.
   async function handleDownload(backup: BackupRow) {
     clearSaid();
-    actionWarning = '';
     const label = backupLabel(backup);
     const missing = new Set<string>();
     const check = async () => {
@@ -786,7 +786,6 @@
     if (!file) return;
     uploading = true;
     clearSaid();
-    actionWarning = '';
     let had: BackupAlreadyHadError | null = null;
     try {
       const r = await uploadBackup(file);
@@ -863,7 +862,7 @@
     if (p.kind === BACKUP_PROBLEMS.rotationFailed) {
       // Each named as the rows name a backup (its time to the second, what made it), never by its file name.
       if (p.backups?.length) {
-        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${p.count ? `; the other ${formatCount(p.count)} were deleted` : ''}`;
+        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${p.count ? `; ${p.count === 1 ? 'the other was' : `the other ${formatCount(p.count)} were`} deleted` : ''}`;
       }
       return `Old backups couldn't be deleted (${at}): ${p.reason}`;
     }
@@ -1068,17 +1067,12 @@
 
     {#if unknownPreview && !leftoverPicturesWait}
       <div class="cleanup-preview" role="region" aria-label="Leftover pictures preview">
-        {#if unknownPreview.length === 0}
-          <PanelClose onclick={() => (unknownPreview = null)} />
-          <p>Nothing to delete: no leftover pictures.</p>
-        {:else}
-          <p><strong>{leftoverPicturesSummary(unknownPreview)}</strong></p>
-          <div class="preview-actions">
-            <ActionButton action="cancel" onclick={() => (unknownPreview = null)} disabled={unknownBusy} />
-            <ActionButton action="delete" label={`Delete ${unknownPreview.length === 1 ? 'it' : `these ${formatCount(unknownPreview.length)}`}`}
-              onclick={handleUnknownConfirm} disabled={unknownBusy} />
-          </div>
-        {/if}
+        <p><strong>{leftoverPicturesSummary(unknownPreview)}</strong></p>
+        <div class="preview-actions">
+          <ActionButton action="cancel" onclick={() => (unknownPreview = null)} disabled={unknownBusy} />
+          <ActionButton action="delete" label={`Delete ${unknownPreview.length === 1 ? 'it' : `these ${formatCount(unknownPreview.length)}`}`}
+            onclick={handleUnknownConfirm} disabled={unknownBusy} />
+        </div>
       </div>
     {/if}
 

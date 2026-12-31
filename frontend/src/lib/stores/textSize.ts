@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/env';
+import { rememberChoice, storedChoice } from '#lib/utils/storedChoice.ts';
 
 export type TextSize = 'small' | 'medium' | 'large' | 'xlarge';
 
@@ -18,10 +19,10 @@ export const textSizeConfigs: Record<TextSize, TextSizeConfig> = {
 
 const textSizeOrder: TextSize[] = ['small', 'medium', 'large', 'xlarge'];
 
-// Get initial text size from localStorage or default to 'medium'
+// Get initial text size from this browser or default to 'medium'
 const getInitialTextSize = (): TextSize => {
   if (!browser) return 'medium';
-  const stored = localStorage.getItem('hops_text_size');
+  const stored = storedChoice('hops_text_size');
   if (stored && stored in textSizeConfigs) {
     return stored as TextSize;
   }
@@ -40,7 +41,7 @@ function applyTextSize(size: TextSize) {
   root.style.setProperty('--text-size-scale', config.scale.toString());
   root.style.fontSize = config.fontSize;
 
-  localStorage.setItem('hops_text_size', size);
+  rememberChoice('hops_text_size', size);
 }
 
 // Subscribe to text size changes and update DOM

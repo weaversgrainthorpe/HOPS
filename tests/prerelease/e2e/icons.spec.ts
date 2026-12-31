@@ -214,7 +214,7 @@ test.describe('Settings › Icons', () => {
 		await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 tile');
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: `Delete "${name}"?` });
-		await expect(dlg.getByRole('list', { name: 'Where it is used' }).locator('li .where')).toHaveText([`Tile "Synthetic tile" on ${dashName} › Main`]);
+		await expect(dlg.getByRole('list', { name: 'Where it is used' }).locator('li .where')).toHaveText([`Tile "Synthetic tile" on "${dashName} › Main"`]);
 		// Each place has Locate (one in-use question for icons and pictures); Cancel backs out.
 		await expect(dlg.getByRole('list', { name: 'Where it is used' }).getByRole('button', { name: 'Locate' })).toHaveCount(1);
 		await dlg.getByRole('button', { name: 'Cancel' }).click();

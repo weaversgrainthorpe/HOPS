@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonShort } from '#lib/utils/errors.ts';
   /**
    * THE "delete a category" flow, shared by Settings › Icons and Settings › Backgrounds
    * (PictureCategoryManager) and Settings › Discovery:
@@ -16,6 +16,7 @@
   import { toast } from '#lib/stores/toast.ts';
   import { confirm } from '#lib/stores/confirmModal.ts';
   import { CategoryNotEmptyError } from '#lib/utils/api.ts';
+  import { countWords } from '#lib/utils/formatCount.ts';
 
   type Category = { id: string; name: string };
 
@@ -32,7 +33,7 @@
     defaultTarget: string;
     /** Deletes it (moving its contents to `moveTo` when given); a failure throws. */
     deleteCategory: (id: string, moveTo: string) => Promise<void>;
-    /** Reads what lists the categories again, after a delete. */
+    /** Reads what lists the categories again, after a delete; a failed read may throw (the category was deleted: the toast says so). */
     reload: () => Promise<void>;
     /** True while a category is being deleted. */
     busy?: boolean;
@@ -58,7 +59,6 @@
   const movedWhat = $derived(words?.moved ?? `its ${noun.many}`);
 
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
-  const many = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   // Where its contents go by default: Uploads, else the first other category.
   const moveTarget = (fromId: string) =>
@@ -98,9 +98,6 @@
     busy = true;
     try {
       await deleteCategory(c.id, moveTo);
-      open = null;
-      toast.success(moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
-      await reload();
     } catch (err) {
       if (err instanceof CategoryNotEmptyError) {
         // It gained some since the list was read: ask where they go.
@@ -112,6 +109,17 @@
       } else {
         toast.error(`Couldn't delete "${c.name}": ${errorReason(err)}`);
       }
+      busy = false;
+      return;
+    }
+    // It was deleted: from here on, never "Couldn't delete" (as CategoryAddForm).
+    open = null;
+    const done = moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`;
+    try {
+      await reload();
+      toast.success(done);
+    } catch (err) {
+      toast.warning(`${done}, but the list couldn't be reloaded: ${errorReasonShort(errorReason(err))}. Reload the page to see the list as it is now.`);
     } finally {
       busy = false;
     }
@@ -120,9 +128,9 @@
 
 {#if open}
   {@const cd = open}
-  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" initialFocus=".close-btn">
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} onBeforeClose={() => !busy} size="small" initialFocus=".close-btn">
     <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
-      <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
+      <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${countWords(cd.count, noun.one, noun.many)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
         <label for="category-delete-target">{fieldLabel}</label>
         <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
@@ -130,7 +138,7 @@
       {#if error}<p class="field-error" role="alert">{error}</p>{/if}
     </form>
     {#snippet footer()}
-      <ActionButton action="cancel" onclick={() => (open = null)} />
+      <ActionButton action="cancel" onclick={() => (open = null)} disabled={busy} />
       <ActionButton action="delete" label={moveLabel} type="submit" form="category-delete-form" {busy} disabled={!target} />
     {/snippet}
   </Modal>

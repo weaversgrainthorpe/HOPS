@@ -13,7 +13,7 @@
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
-import { UNTITLED } from '#lib/utils/untitled.ts';
+import { UNTITLED, named } from '#lib/utils/untitled.ts';
 
 export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';
@@ -49,8 +49,7 @@ export function tileSetting(tile: { link?: { statusCheck?: boolean } }): TileSet
 
 /**
  * The two top gates from GET /api/dashboards/{id}/settings (the dashboard's stored override) and
- * the global setting. Only a stored false disables the dashboard; a wrong type there is ignored,
- * as the backend's Resolve ignores it.
+ * the global setting. Only a stored false disables the dashboard; true and nothing stored leave it Enabled.
  */
 export function dashboardBase(dashboardId: string, override: unknown, global: boolean): DashboardBase {
   return { dashboardId, global, dashboard: override !== false };
@@ -127,7 +126,7 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
     return undefined;
   };
   for (const d of dashboards) {
-    if (d.id === id) return label(d) ?? 'this dashboard';
+    if (d.id === id) return label(d) ?? UNTITLED;
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
       if (t.id === id) return label(t) ?? UNTITLED;
       const r = walk((t.items ?? []));
@@ -137,21 +136,19 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
   return undefined;
 }
 
-/** The name of the level a status response names ("Settings" for the global setting). */
+/** The name of the dashboard, tab or folder that stops the checks (never asked for the setting for all of HOPS). */
 export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | string, sourceId: string): string {
-  if (source === 'global') return 'Settings';
   // Never the id: a level that is no longer there is said so.
   return nameIn(dashboards, sourceId) ?? `a ${source} that is no longer on this dashboard`;
 }
 
 /**
- * Where a gate is, as the sentences say it: "in Settings › Global settings", or "for <level> <name>"
- * (a nameless one reads "for folder Untitled").
+ * Where a gate is, as the sentences say it: "in Settings › Global settings", or `for <level> "<name>"`
+ * (a nameless one reads `for folder "Untitled"`).
  */
 export function gatePlace(source: GateLevel, name: string | undefined): string {
   if (source === 'global') return 'in Settings › Global settings';
-  const n = name?.trim();
-  return n ? `for ${source} ${n}` : `for ${source} ${UNTITLED}`;
+  return `for ${source} "${named(name)}"`;
 }
 
 /** The badge tooltip for a tile that is not checked. */
@@ -212,12 +209,14 @@ export function contextForTab(d: Pick<TreeDashboard, 'id' | 'name'>): StatusCont
   return { dashboardId: d.id, dashboardName: d.name, tab: null, folders: [] };
 }
 
-/** The name of a gate in a dialog context (the dashboard, the tab or a folder); undefined if untitled. */
+/**
+ * The name of a gate in a dialog context (the dashboard, the tab or a folder); undefined if untitled. `b` comes from
+ * gatesAbove on the same tab and folders, so its level is always among them.
+ */
 export function contextGateName(ctx: StatusContext, b: Block): string | undefined {
   if (b.source === 'global') return undefined;
-  if (b.source === 'dashboard') return ctx.dashboardName?.trim() || 'this dashboard';
+  if (b.source === 'dashboard') return label({ name: ctx.dashboardName });
   const lv: { id: string; name?: unknown } | undefined =
     ctx.tab && ctx.tab.id === b.sourceId ? ctx.tab : ctx.folders.find((f) => f.id === b.sourceId);
-  if (lv) return label(lv);
-  return b.sourceId;
+  return lv && label(lv);
 }

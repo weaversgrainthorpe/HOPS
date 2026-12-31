@@ -145,6 +145,20 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     expect(nodeIn(draft(), 'a')).toBeUndefined();
   });
 
+  it.each(['Move', 'Copy'] as const)('%s shows its spinner while it is on its way, and the other button does not', async (mode) => {
+    let end: () => void = () => {};
+    vi.mocked(api.transferNodes).mockImplementation(() => new Promise((_, no) => (end = () => no(new Error('stopped by the test')))));
+    await chooseLab(['a'], 'Tools');
+    await fireEvent.click(btn(mode));
+    await waitFor(() => expect(btn(mode)).toHaveAttribute('aria-busy', 'true')); // the shared buttons' spinner
+    const rest = btn(mode === 'Move' ? 'Copy' : 'Move');
+    expect(rest).toBeDisabled();
+    expect(rest).not.toHaveAttribute('aria-busy');
+    end();
+    await waitFor(() => expect(btn(mode)).toBeEnabled());
+    expect(btn(mode)).not.toHaveAttribute('aria-busy');
+  });
+
   it('failure toasts with its reason, leaves the draft untouched and the dialog open', async () => {
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const err = vi.spyOn(toast, 'error');
@@ -206,9 +220,9 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     await waitFor(() => expect(toasts().some((t) => t.action?.label === 'Undo')).toBe(true));
     const t = toasts().find((x) => x.action?.label === 'Undo')!;
     expect(t.type).toBe('success');
-    expect(t.message).toBe('Moved the 2 tiles to Lab \u203a Main and saved both dashboards.');
+    expect(t.message).toBe('Moved the 2 tiles to "Lab \u203a Main" and saved both dashboards.');
     expect(get(crossMoveUndoable)).toBe(true);
-    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: 'Lab \u203a Main', nodeIds: ['a', 'b'] });
+    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: '"Lab \u203a Main"', nodeIds: ['a', 'b'] });
 
     // Undo sends both dashboards' exact pre-move copies, at the revisions the move left.
     vi.mocked(api.undoTransfer).mockResolvedValue({
@@ -222,7 +236,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
       source: { id: 'd1', revision: 6, dashboard: home() },
       target: { id: 'lab', revision: 4, dashboard: lab() }
     });
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab \u203a Main'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from "Lab \u203a Main"'));
     expect(nodeIn(draft(), 'a')).toBeTruthy();
     expect(get(session)!.baseRevision).toBe(7);
     expect([...get(selectedNodes)]).toEqual(['a', 'b']);
@@ -329,7 +343,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the tiles and folders were moved`)));
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^An error came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the tiles and folders were moved/));
     expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
     expect(api.getConfig).toHaveBeenCalled();
   });
@@ -369,5 +383,70 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('A35-2: the dialog stays open while its own move or copy is on its way', () => {
+  const dialog = () => screen.getByRole('dialog', { name: 'Move or copy' });
+  const closers: [string, () => Promise<unknown>][] = [
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['the ×', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => fireEvent.keyDown(dialog(), { key: 'Escape' })]
+  ];
+
+  /** Every way to close it, while `what` waits for its answer: none closes it. */
+  async function tryAll() {
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    for (const [, close] of closers) await close();
+    expect(onClose).not.toHaveBeenCalled();
+  }
+
+  it('Cancel, the × and Escape do nothing while a move is on its way; its end closes the dialog once', async () => {
+    let answer!: (v: Awaited<ReturnType<typeof api.transferNodes>>) => void;
+    vi.mocked(api.transferNodes).mockReturnValue(new Promise((r) => { answer = r; }));
+    await chooseLab(['a'], 'Tools');
+    await fireEvent.click(btn('Move'));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    await tryAll();
+    answer({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lt') });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('a move that failed lets go: the dialog can be closed again', async () => {
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
+    await chooseLab(['a'], 'Tools');
+    await fireEvent.click(btn('Move'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
+    expect(onClose).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor while the Save it offers is on its way', async () => {
+    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<TreeItem>));
+    let answer!: (v: { revision: number }) => void;
+    vi.mocked(api.saveDashboard).mockReturnValue(new Promise((r) => { answer = r; }));
+    await chooseLab(['a'], 'Tools');
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled());
+    try {
+      await tryAll();
+    } finally {
+      answer({ revision: 6 });
+      await waitFor(() => expect(get(dirty)).toBe(false));
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
+  });
+
+  it("the move's end closes only its own dialog: one that has gone (the browser's Back) closes nothing", async () => {
+    let answer!: (v: Awaited<ReturnType<typeof api.transferNodes>>) => void;
+    vi.mocked(api.transferNodes).mockReturnValue(new Promise((r) => { answer = r; }));
+    const { unmount } = await chooseLab(['a'], 'Tools');
+    await fireEvent.click(btn('Move'));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    unmount();
+    answer({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lt') });
+    await waitFor(() => expect(toasts().some((t) => t.type === 'success')).toBe(true));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

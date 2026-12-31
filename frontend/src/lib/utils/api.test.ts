@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
-import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
+import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError, mintHelperCode } from './api';
 import { KEPT_HEADER, isKept, keptTime } from './swCache';
 import { ANSWER_UNREADABLE } from './errors';
 
@@ -576,6 +576,22 @@ describe('login: only the password', () => {
 });
 
 // Phase 3.8 a4: the scripts list is asked live and never stored. HOPS answers {listing, at} or {problem} only.
+// A33-14: HOPS sends all 3 with every code, so an answer without one isn't readable; the page guesses nothing for it.
+describe('mintHelperCode', () => {
+	const answer = { code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: '2026-12-13T11:00:00Z', mintedAt: '2026-12-13T10:00:00Z' };
+	const respond = (body: unknown) =>
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }));
+	afterEach(() => vi.unstubAllGlobals());
+	it('the code, when it expires and when it was made', async () => {
+		respond(answer);
+		expect(await mintHelperCode()).toEqual(answer);
+	});
+	it.each(['code', 'expiresAt', 'mintedAt'])('without its %s: not readable', async (field) => {
+		respond({ ...answer, [field]: undefined });
+		await expect(mintHelperCode()).rejects.toThrow(ANSWER_UNREADABLE);
+	});
+});
+
 describe('getHelperActions', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	const answer = (body: unknown) =>

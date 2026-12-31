@@ -16,7 +16,6 @@ import * as api from '#lib/utils/api.ts';
 import EntryEditModal from './admin/EntryEditModal.svelte';
 import TabEditModal from './admin/TabEditModal.svelte';
 import LoginDialog from './LoginDialog.svelte';
-import RestoreBackupDialog from './admin/RestoreBackupDialog.svelte';
 import { editMode } from '#lib/stores/editMode.ts';
 import type { TileItem } from '#lib/types/index.ts';
 
@@ -85,14 +84,5 @@ describe('a box left empty: HOPS\'s own words', () => {
 		await fireEvent.submit(screen.getByLabelText('Password').closest('form')!);
 		expect(screen.getByText('Type the password, then click Sign in.')).toBeTruthy();
 		expect(api.login).not.toHaveBeenCalled();
-	});
-
-	it('Restore with the boxes empty: each box says what to type', async () => {
-		const onrestore = vi.fn();
-		render(RestoreBackupDialog, { title: 'Restore the backup?', onrestore, oncancel: vi.fn() });
-		await fireEvent.submit(document.getElementById('restore-backup-form')!);
-		expect(screen.getByText('Type a new password.')).toBeTruthy();
-		expect(screen.getByText('Type the new password again.')).toBeTruthy();
-		expect(onrestore).not.toHaveBeenCalled();
 	});
 });

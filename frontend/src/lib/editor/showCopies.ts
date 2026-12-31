@@ -136,10 +136,6 @@ export function showNewOnArrival(d: TreeDashboard, ids: string[], called?: strin
   requestReveal(revealFor(d.id, places.filter((p) => p.tabId === places[0].tabId), called));
 }
 
-/**
- * The Show button for copies just saved on ANOTHER dashboard `target` (as stored now, after the copy):
- * opens it, switches to the tab and marks the copies. `tabs`: the copies are whole tabs.
- */
 /** showOnDashboard, loaded when Show is clicked (it needs the app's router; the editor's modules don't). */
 function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): void {
   import('#lib/utils/showIt.ts').then(
@@ -151,6 +147,10 @@ function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): 
   );
 }
 
+/**
+ * The Show button for copies just saved on ANOTHER dashboard `target` (as stored now, after the copy):
+ * opens it, switches to the tab and marks the copies. `tabs`: the copies are whole tabs.
+ */
 export function showElsewhereAction(target: TreeDashboard, ids: string[], tabs = false): Toast['action'] | undefined {
   if (ids.length === 0) return undefined;
   const at = { dashboardId: target.id, dashboardPath: target.path, dashboardName: named(target.name) };

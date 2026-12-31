@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('#lib/utils/api.ts', async () => ({
@@ -165,12 +165,14 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
   });
 
   it('refuses while that dashboard is being edited, and sends nothing', async () => {
-    startSession('d1');
+    const { setOtherTabsEditing } = await import('#lib/stores/editSession.ts');
+    setOtherTabsEditing(() => new Set(['d1']));
+    onTestFinished(() => setOtherTabsEditing(null));
     open();
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(
-      'Not saved: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the tab order.'
+      'Not saved: "Home" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then save the tab order.'
     );
     expect(save).not.toHaveBeenCalled();
     expect(rows()[0]).toBe('t2');
@@ -334,6 +336,17 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not saved: The tab order is not valid. Your order is kept.'));
   });
 
+  it.each([
+    ["HOPS couldn't store it", "Couldn't save the dashboard, nothing was changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings."],
+    ['HOPS refused what the page sent', "Not saved: HOPS couldn't read what this page sent; reload the page and try again."]
+  ])("%s: said once, in HOPS's own words, with your order kept", async (_what, words) => {
+    save.mockRejectedValue(new Error(words));
+    open();
+    await fireEvent.click(btn('Move t6 to the top'));
+    await fireEvent.click(btn('Save'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(`${words} Your order is kept.`));
+  });
+
   it('the drag handle is no keyboard stop (the move buttons are the keyboard path)', () => {
     open();
     expect(screen.queryByRole('button', { name: 'Drag t1' })).toBeNull();
@@ -414,12 +427,12 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       open();
       expect(said()).toBe('');
       await fireEvent.click(btn('Move t2 down'));
-      expect(said()).toBe('t2 moved to position 3 of 6.');
+      expect(said()).toBe('"t2" moved to position 3 of 6.');
       const row = (id: string) => document.querySelector(`[data-tab-row="${id}"]`)!;
       await fireEvent.dragStart(row('t6'));
       await fireEvent.dragOver(row('t1'));
       await fireEvent.drop(row('t1'));
-      expect(said()).toBe('t6 moved to position 1 of 6.');
+      expect(said()).toBe('"t6" moved to position 1 of 6.');
       await tickRow('t3');
       await tickRow('t4');
       await fireEvent.click(btn('Move ticked to bottom'));
@@ -431,7 +444,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       await tickRow('t3');
       await fireEvent.click(btn('Move ticked to top'));
       const first = said();
-      expect(first).toBe('t3 moved to position 1 of 6.');
+      expect(first).toBe('"t3" moved to position 1 of 6.');
       await fireEvent.click(btn('Move ticked to top'));
       const second = said();
       expect(second).not.toBe(first);

@@ -2,9 +2,9 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
 import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Item as WireItem, type Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
-// One form marker, in a REAL browser against a real server. A page loaded before HOPS was updated runs the old
+// One form marker, in a REAL browser against a real server. A page loaded before HOPS was upgraded runs the old
 // code: it holds another form and sends no (or another) `format`. The server must refuse every dashboard write
-// from it with a visible 409 ("HOPS was updated…; reload the page") and leave the stored dashboards exactly as
+// from it with a visible 409 ("HOPS was upgraded…; reload the page") and leave the stored dashboards exactly as
 // they were; the current page sends `format: READ_FORMAT` on each such write, and when a write is refused the user
 // sees why and keeps the draft.
 
@@ -74,7 +74,7 @@ test.describe('a stale (pre-update) client cannot write an old layout form', () 
       expect(r.status(), `${w.what}: ${await r.text()}`).toBe(409);
       const body = await r.json();
       expect(body.error, w.what).toBe('page_out_of_date');
-      expect(body.detail, w.what).toMatch(/HOPS was updated.*reload the page/);
+      expect(body.detail, w.what).toMatch(/HOPS was upgraded.*reload the page/);
       expect(await storedConfig(page), `${w.what} left the stored dashboards unchanged`).toEqual(before);
     }
   });
@@ -112,7 +112,7 @@ test.describe('a stale (pre-update) client cannot write an old layout form', () 
     expect((await refused).status()).toBe(409);
     expect((sent[0] as { format?: number }).format, 'the editor sent this build\'s format').toBe(READ_FORMAT);
     expect(sent[0], 'and no retired gridUnit').not.toHaveProperty('gridUnit');
-    await expect(page.locator('.toast-error').filter({ hasText: /HOPS was updated.*reload the page/ })).toBeVisible();
+    await expect(page.locator('.toast-error').filter({ hasText: /HOPS was upgraded.*reload the page/ })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(1);
     await expect(alpha).toContainText('Alpha edited');
     expect(await storedConfig(page), 'the refused save changed nothing').toEqual(before);
