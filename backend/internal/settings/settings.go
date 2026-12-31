@@ -513,7 +513,7 @@ func ProxyRange(cidr string) (netip.Prefix, bool) {
 func checkCIDRs(list []string) error {
 	for _, cidr := range list {
 		if _, ok := ProxyRange(cidr); !ok {
-			return fmt.Errorf("%q isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", cidr)
+			return fmt.Errorf("%s isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", plainerr.Quoted(cidr))
 		}
 	}
 	return nil
