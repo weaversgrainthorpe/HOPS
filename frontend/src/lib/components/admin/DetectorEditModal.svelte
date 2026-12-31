@@ -3,7 +3,7 @@
   import Modal from '../shared/Modal.svelte';
   import { editTitle } from '#lib/utils/editTitle.ts';
   import TileIconField from './TileIconField.svelte';
-  import { addFoundIcon } from '#lib/utils/api.ts';
+  import { addFoundIcon, foundIconFailed } from '#lib/utils/api.ts';
   import type { DetectorSave, ListedDetector, PictureEntry } from '#lib/generated/wire.ts';
   import type { DetectorRuleKind } from '#lib/generated/lists.ts';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
@@ -12,7 +12,6 @@
     MAX_PATTERN_LEN, MIN_PATTERN_LEN, MIN_TITLE_TEXT_LEN, MAX_PER_LIST,
   } from '#lib/settings/detectorPatterns.ts';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
-  import { errorReasonShort } from '#lib/utils/errors.ts';
 
   interface Props {
     /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */
@@ -141,7 +140,7 @@
           iconEntry = kept.entry;
           found = '';
         } catch (e) {
-          saveError = `Not saved: ${e instanceof Error && e.message ? errorReasonShort(e) : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+          saveError = `Not saved: ${foundIconFailed(e, 'save again')}`;
           return;
         }
       }

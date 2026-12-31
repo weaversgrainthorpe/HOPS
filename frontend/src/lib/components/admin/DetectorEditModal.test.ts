@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 const api = vi.hoisted(() => ({ addFoundIcon: vi.fn() }));
 vi.mock('#lib/utils/api.ts', async () => ({ ...(await vi.importActual<object>('#lib/utils/api.ts')), ...api }));
 
+import { HopsUnreachableError } from '#lib/utils/errors.ts';
 import DetectorEditModal from './DetectorEditModal.svelte';
 
 // A detector made from a scan's result, with the page's own icon the scan found.
@@ -46,6 +47,15 @@ describe('the detector dialog', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
+  });
+
+  it("HOPS can't be reached while the icon is saved: save again once it answers, and nothing about the icon", async () => {
+    api.addFoundIcon.mockRejectedValue(new HopsUnreachableError());
+    const onSave = vi.fn();
+    render(DetectorEditModal, { detector: null, seed, onSave, onCancel: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText("Not saved: HOPS couldn't be reached. Save again once HOPS answers.")).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("the page's own icon is said for the detector being made, never for a tile", () => {

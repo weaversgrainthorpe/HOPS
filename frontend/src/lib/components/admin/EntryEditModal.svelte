@@ -23,7 +23,7 @@
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '#lib/utils/colorContrast.ts';
-  import { lookupAddress, addFoundIcon, checkFrame, type FrameVerdict } from '#lib/utils/api.ts';
+  import { lookupAddress, addFoundIcon, foundIconFailed, checkFrame, type FrameVerdict } from '#lib/utils/api.ts';
   import { FRAME_CHECKING, frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, type FrameLine } from '#lib/utils/frameCheck.ts';
   import { errorReasonShort, errorReason } from '#lib/utils/errors.ts';
   import { toast } from '#lib/stores/toast.ts';
@@ -667,7 +667,7 @@
         iconEntry = saved.entry;
         foundIcon = '';
       } catch (e) {
-        iconSaveError = `Not saved: ${e instanceof Error && e.message ? errorReasonShort(e) : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+        iconSaveError = `Not saved: ${foundIconFailed(e, 'save again')}`;
         return;
       } finally {
         iconSaving = false;

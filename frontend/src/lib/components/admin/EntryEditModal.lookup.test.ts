@@ -14,6 +14,8 @@ vi.mock('#lib/stores/editSession.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
+import { withHttpStatus } from '#lib/utils/api.ts';
+import { ANSWER_CUT_OFF, HopsUnreachableError, SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import EntryEditModal from './EntryEditModal.svelte';
 import EditorDialogs from '#lib/components/editor/EditorDialogs.svelte';
 import { draft, home, nodeIn, resetEditor, setLayout, startSession } from '#lib/components/editor/editorTestKit.ts';
@@ -353,6 +355,23 @@ describe("EntryEditModal and the page's own icon", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(saveFound).not.toHaveBeenCalled();
     expect((onSave.mock.calls[0][0] as TileItem).icon ?? '').toBe('');
+  });
+
+  // F11: another icon is the way out only when the icon is the trouble (the test below).
+  it.each([
+    ["HOPS can't be reached", () => new HopsUnreachableError(), "Not saved: HOPS couldn't be reached. Save again once HOPS answers."],
+    ['signed out meanwhile', () => new Error(SIGNED_OUT_TEXT), 'Not saved: You were signed out. Sign in and save again.'],
+    ["HOPS couldn't write it", () => withHttpStatus(new Error("Couldn't add the icon: the disk is full."), 500), "Not saved: Couldn't add the icon: the disk is full. Save again."],
+    ['the answer was cut off', () => new Error(ANSWER_CUT_OFF), "Not saved: HOPS's answer was cut off before it all arrived. Save again."]
+  ])('%s while the icon is saved: what to do about that, and nothing about the icon', async (_what, why, words) => {
+    saveFound.mockRejectedValue(why());
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.getByTestId('entry-save-error').textContent?.trim()).toBe(words));
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it('a save that fails is said in the dialog, which stays open; nothing is saved', async () => {

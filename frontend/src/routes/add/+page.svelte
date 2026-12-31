@@ -5,7 +5,7 @@
   import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED, isSignedOut } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, mayBeDone, MAYBE_ADDED, isSignedOut } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -36,7 +36,7 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '#lib/stores/config.ts';
   import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboard, lookupAddress, addFoundIcon, ConflictError } from '#lib/utils/api.ts';
+  import { saveDashboard, lookupAddress, addFoundIcon, foundIconFailed, ConflictError } from '#lib/utils/api.ts';
   import type { PictureEntry } from '#lib/generated/wire.ts';
   import TileIconField from '#lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
@@ -333,9 +333,8 @@
         // Retry sends the same one.
         await tick();
       } catch (err) {
-        const why = err instanceof Error && err.message ? errorReasonShort(err) : "the page's icon couldn't be added to your icons";
-        // Signed out: the icon isn't the trouble. The form comes back with these words once signed in again.
-        error = `The tile was not added: ${why}. ${isSignedOut(err) ? 'Click' : 'Choose another icon, or No icon, and click'} Add again.`;
+        // Signed out: the form comes back with these words once signed in again.
+        error = `The tile was not added: ${isSignedOut(err) ? `${errorReason(err)} Click Add again.` : foundIconFailed(err, 'click Add again')}`;
         return;
       } finally {
         waitingForLookup = false;

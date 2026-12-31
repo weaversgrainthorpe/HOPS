@@ -20,7 +20,7 @@ import { isIconUse, ICON_UPLOAD_TYPES } from '#lib/icons/iconManage.ts';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '#lib/helper/computers.ts';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
-import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, MAYBE_CREATED, MAYBE_SAVED, noAnswer, SIGNED_OUT_TEXT } from './errors';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, errorReason, errorReasonShort, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, isSignedOut, MAYBE_CREATED, MAYBE_SAVED, noAnswer, SIGNED_OUT_TEXT } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
@@ -1408,6 +1408,21 @@ export async function addFoundIcon(dataUrl: string, name: string): Promise<Pictu
   // The tile holds the answer's pointer: an answer without one is an error, never a tile pointing at nothing.
   if (!r?.entry?.ref) throw new Error("HOPS's answer didn't say which icon it added, so the tile can't use it");
   return r;
+}
+
+/**
+ * Why a page's own icon couldn't be added (addFoundIcon), and what to do: `again` is "save again" or "click Add again".
+ * Another icon, or none, is the way out only when HOPS refused this one: not when it couldn't be reached, its answer
+ * couldn't be read, it couldn't write anything, or you were signed out.
+ */
+export function foundIconFailed(e: unknown, again: string): string {
+  const why = e instanceof Error && e.message ? errorReasonShort(e).replace(/\. Try again$/, '') : "the page's icon couldn't be added to your icons";
+  const words = errorReason(e);
+  const notTheIcon = (httpStatusOf(e) ?? 0) >= 500 || words === ANSWER_CUT_OFF || words === ANSWER_UNREADABLE;
+  const Again = again[0].toUpperCase() + again.slice(1);
+  if (e instanceof HopsUnreachableError) return `${why}. ${Again} once HOPS answers.`;
+  if (isSignedOut(e)) return `${why}. Sign in and ${again}.`;
+  return notTheIcon ? `${why}. ${Again}.` : `${why}. Choose another icon, or No icon, and ${again}.`;
 }
 
 /**
