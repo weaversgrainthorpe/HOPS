@@ -164,8 +164,9 @@ var (
 	// A web address. The authority may hold user:password@ and [IPv6];
 	// url.Parse sorts the parts out and the secrets are dropped. It ends at a
 	// "," or ";": in a password list saved as CSV the user name and the
-	// password stand right after it.
-	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>(){},;\\^` + "`" + `|]*`)
+	// password stand right after it. And at any space, those \s doesn't know
+	// too: text copied from a web page can have one before the password.
+	fileURLRe = regexp.MustCompile(`(?i)\bhttps?://[^\s\p{Z}\x{0B}\x{85}"'<>(){},;\\^` + "`" + `|]*`)
 	// The heading of a password list saved as CSV, as browsers and password
 	// managers write it ("name,url,username,password,note"): the file's first
 	// line, with a column whose name ends in "password", and not only an
