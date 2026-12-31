@@ -2,6 +2,8 @@
 # and lists an entry no longer found as stale. One line per finding key, TAB-separated:
 #   rule  file (from the repo root)  where (its func or block)  its code (spaces squeezed, no trailing comment)  xN  reason
 # Draft the keys for new findings with: scripts/security/gosec_baseline.py --draft REPORT.json REPO_ROOT; every reason is written by hand.
+G101	backend/cmd/hops/start.go	func howByHand	const password = "; if a line asks for a password, type your Mac's: nothing shows as you type it)"	x1	on-screen words that say what to type when a Mac asks for a password; no password is in them
+G101	backend/internal/status/shown.go	const (block)	shownSecretLeftOut = "HOPS leaves a password or key in a tile's address out of its checks, so the site may have asked it to sign in."	x1	the sentence a tile's status shows; it only names a password or key, and holds none
 G101	backend/internal/store/scrub.go	const (block)	keepWithParent = "one row per entry of its parent row, and goes with it (ON DELETE CASCADE)"	x1	a plain-words description of a table keep rule, not a credential
 G101	backend/internal/store/scrub.go	var keepRules	var keepRules = map[string]string{	x1	a plain-words description of a table keep rule, not a credential
 G104	backend/internal/converters/heimdall_sqlite.go	func checkHeimdallSchema	crows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
@@ -9,6 +11,23 @@ G104	backend/internal/converters/heimdall_sqlite.go	func checkHeimdallSchema	row
 G104	backend/internal/converters/heimdall_sqlite.go	func queryHeimdall	irows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/converters/heimdall_sqlite.go	func queryHeimdall	trows.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/packedfs/packedfs.go	func FS.Open	file.Close()	x3	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
+G104	backend/internal/selfinstall/linux_words.go	func decider.inContainer	p.WriteString(d.couldntLook(""))	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/linux_words.go	func s.oldService	p.WriteString(" " + hopsfind.Shown(l.text) + "\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/linux_words.go	func s.oldService	p.WriteString(" " + hopsfind.Shown(section) + "\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/linux_words.go	func s.oldService	p.WriteString("\n")	x3	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.aboutHost	p.WriteString("\n")	x2	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.aboutKeptUnit	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.aboutStart	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.alsoFound	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.inContainers	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func decider.notes	p.WriteString("\n")	x4	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.gap	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.lostOptions	p.WriteString(" " + hopsfind.Shown(l.text) + "\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.lostOptions	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.put	p.WriteString(line + "\n")	x2	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.run	func (p *page) run(command string) { p.WriteString(" " + command + "\n") }	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.staysOff	p.WriteString("\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
+G104	backend/internal/selfinstall/text.go	func page.steps	p.WriteString(first + string(part) + "\n")	x1	the screen is a strings.Builder in memory, whose WriteString never fails
 G104	backend/internal/store/assemble.go	func readBackgrounds	rows.Close()	x1	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/store/backup_reuse.go	func ContentPrint	rows.Close()	x2	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/store/backup_reuse.go	func tablesPrint	rows.Close()	x4	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
@@ -26,15 +45,40 @@ G104	backend/internal/store/save.go	func saver.newIDsFree	rows.Close()	x1	Close 
 G104	backend/internal/store/usage.go	func Pictures.sweep	rows.Close()	x2	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/store/usage.go	func clearSlides	rows.Close()	x2	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
 G104	backend/internal/store/usage.go	func clearSlides	rs.Close()	x2	Close on a read-only query or file: nothing to lose, and read errors are caught where it is read (rows.Err)
+G104	helper/internal/install/account_folder.go	func RunAccountFolder	json.NewEncoder(stdout).Encode(fr)	x1	the install reads this answer from the pipe, and one that is missing or cut short is an error there (runAccountFolder)
+G104	helper/internal/install/example.go	var writeExample	os.Remove(p)	x2	the failure to write the example is returned and told; this only tidies what is left of one of the 4 harmless examples
+G104	helper/internal/install/install.go	func Uninstall	os.Remove(sys.Local(dirPath(goos, lay.Binary)))	x1	on a Mac only: removes the program's folder only when it is empty; one that something else was put in is kept on purpose
+G104	helper/internal/install/install.go	func installer.copyBinary	os.Remove(name)	x2	the failure to copy the program is returned and told; this only tidies the unused temporary copy beside it
+G104	helper/internal/install/service_schtasks.go	func taskXML	xml.EscapeText(&b, []byte(s))	x1	it writes to a strings.Builder in memory, which never fails
+G104	helper/internal/install/service_systemd.go	func writeFileAtomic	os.Remove(name)	x1	tidies the temporary file after a failure that is already being returned
+G104	helper/internal/install/service_systemd.go	func writeFileAtomic	tmp.Close()	x1	tidies the temporary file after a failure that is already being returned
+G104	helper/internal/instance/instance.go	func Acquire	f.Close()	x1	the lock file was only opened, not written, and the failure to lock it is returned
+G104	helper/internal/instance/lock_unix.go	func unlockFile	func unlockFile(f *os.File) { syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }	x1	Release closes the file on its next line and returns that result; closing it gives the lock up by itself
+G104	helper/internal/link/link.go	func Client.report	io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))	x1	HOPS has already said it took the report; what is left of its answer is only read so that the connection can be used again
+G104	helper/internal/link/link.go	func refusal	json.Unmarshal(body, &e)	x1	an answer that isn't HOPS's JSON leaves both fields empty, and the error then gives the web status instead
+G104	helper/internal/logfile/logfile.go	func Log.Write	l.f.Close()	x1	each line's own write has already given its result; this lets the full log go before it is moved aside
+G104	helper/internal/logfile/logfile.go	func Log.open	f.Close()	x1	nothing was written yet, and the failure to look at the file is returned
+G104	helper/internal/logfile/logfile.go	func tee.Write	t.also.Write(p)	x1	standard error is only a second copy of the log, and a service may have none; the log file's own result is returned
+G104	helper/internal/settings/settings.go	func writeAtomic	d.Close()	x1	the settings file itself is already synced and in place, with errors returned; syncing its folder is an extra some systems don't allow
+G104	helper/internal/settings/settings.go	func writeAtomic	d.Sync()	x1	the settings file itself is already synced and in place, with errors returned; syncing its folder is an extra some systems don't allow
+G104	helper/internal/settings/settings.go	func writeAtomic	os.Remove(name)	x1	tidies the temporary file after a failure that is already being returned
+G104	helper/internal/settings/settings.go	func writeAtomic	tmp.Close()	x1	tidies the temporary file after a failure that is already being returned
 G110	backend/internal/packedfs/packedfs.go	func FS.Serve	_, _ = io.Copy(w, zr)	x1	HOPS's own embedded files, of known size, unpacked from its program file: not user input
 G115	backend/internal/api/syslog.go	func Router.syslogNotice	text += " " + counted.Words(int(st.MaybeLost), "line", "lines") + " sent over UDP while it refused may not have arrived."	x1	a count of syslog lines shown on screen: never near the int limit
 G115	backend/internal/api/syslog.go	func waitingText	s += ", " + counted.Text(int(st.Dropped)) + " dropped"	x1	a count of syslog lines shown on screen: never near the int limit
 G115	backend/internal/discovery/gateway.go	func hexLEIPv4	return net.IPv4(byte(v), byte(v>>8), byte(v>>16), byte(v>>24)).String(), true	x3	ParseUint with bitSize 32 bounds v to 32 bits; each byte() takes one octet on purpose
+G115	backend/internal/hopsfind/datafind.go	func unescaped	return string([]byte{byte(ch)}), len(s) - len(rest)	x1	UnquoteChar says multibyte for anything it reads as a character; what is left is one byte (0 to 255) from \x, an octal escape or one like \n
 G115	backend/internal/icodecode/decode.go	func decodeDIB	h := int(int32(binary.LittleEndian.Uint32(pic[8:]))) / 2	x1	the DIB header's width and height are signed 32-bit by the format; the next line refuses <= 0 or > 256
 G115	backend/internal/icodecode/decode.go	func decodeDIB	w := int(int32(binary.LittleEndian.Uint32(pic[4:])))	x1	the DIB header's width and height are signed 32-bit by the format; the next line refuses <= 0 or > 256
-G115	backend/internal/store/backup_archive.go	func BackupService.readArchive	if int64(f.UncompressedSize64) != listed[name].Size {	x1	a size above the int64 range only fails the equality, which leaves the picture out as changed or damaged
 G115	backend/internal/store/backup_archive.go	func BackupService.readArchive	if f.UncompressedSize64 > uint64(lim.Total)-total {	x1	lim.Total is checked positive in AddFromFile and total never passes it, so neither the conversion nor the subtraction wraps (Task 5.A4b)
+G115	backend/internal/store/backup_archive.go	func BackupService.readArchive	if int64(f.UncompressedSize64) != listed[name].Size {	x1	a size above the int64 range only fails the equality, which leaves the picture out as changed or damaged
 G115	backend/internal/store/backup_archive.go	func extractChecked	if f.UncompressedSize64 > uint64(limit) {	x1	limit is a positive Settings value, so the uint64 conversion keeps it
+G115	helper/internal/install/service_schtasks.go	func utf16File	b[2+2*i], b[3+2*i] = byte(c), byte(c>>8)	x1	splits one 16-bit unit of UTF-16 text into its 2 bytes on purpose
+G115	helper/internal/install/sys_unix.go	func accountCommand	Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}	x2	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
+G115	helper/internal/install/sys_unix.go	func groupsFor	groups = []uint32{uint32(gid)}	x1	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
+G115	helper/internal/install/sys_unix.go	func groupsFor	groups = append(groups, uint32(n))	x1	user and group numbers from the computer's own account list, which only root can change and where they are 32-bit
+G115	helper/tools/checkres/main.go	func numeric	v[i] = uint16(n)	x1	a build tool, not part of the helper: the version's text must match exactly too, so a number that wrapped can't pass
+G117	helper/internal/settings/settings.go	func Store.commitLocked	raw, err := json.MarshalIndent(next, "", " ")	x1	this is the helper's settings file, where its secret is kept: made for its owner alone (0600), then root's and read by the helper's group; on Windows its folder's permissions let only administrators change it and the account read it
 G202	backend/internal/store/backup_make.go	func copyKept	if _, err := tx.ExecContext(ctx, `INSERT INTO hops_copy.`+quoted+` SELECT * FROM main.`+quoted); err != nil {	x1	a table's name read from HOPS's own database, quoted with double quotes doubled; SQLite takes no parameter for a table's name
 G202	backend/internal/store/backup_reuse.go	func tablesPrint	rows, err := db.QueryContext(ctx, `SELECT * FROM `+quoted)	x1	a table name read from the database's own list, quoted with double quotes doubled; ORDER BY holds only column numbers
 G202	backend/internal/store/backup_reuse.go	func tablesPrint	rows, err = db.QueryContext(ctx, `SELECT * FROM `+quoted+` ORDER BY `+strings.Join(order, ", "))	x1	a table name read from the database's own list, quoted with double quotes doubled; ORDER BY holds only column numbers
@@ -43,7 +87,22 @@ G202	backend/internal/store/datafolder_write.go	func FolderConverted.pointAt	if 
 G202	backend/internal/store/picture_replace.go	func Pictures.replacePicture	if _, err := tx.ExecContext(ctx, `UPDATE `+list.table+` SET picture_sha256 = ? WHERE id = ?`, sha, id); err != nil {	x1	the table is one of HOPS's 2 lists (icons or backgrounds), fixed in the code, never user input
 G202	backend/internal/store/places.go	func Usage	rows, err := tx.QueryContext(ctx, `SELECT id, builtin_key FROM `+table)	x1	table is checked to be icons or backgrounds just above
 G202	backend/internal/store/status_tiles.go	func PruneUnchecked	if _, err := tx.ExecContext(ctx, `DELETE FROM tile_status WHERE item_id IN (`+placeholders(len(part))+`)`,	x1	only ? placeholders are joined in; the ids are passed as parameters
+G204	helper/internal/actions/actions.go	func Command	cmd := exec.Command(args[0], args[1:]...)	x1	runs only a script of the owner's found in his own actions folder; HOPS sends a name that must match one there, never a path or a command
+G204	helper/internal/install/command.go	func runCommand	return exec.CommandContext(ctx, name, args...).CombinedOutput()	x1	every caller gives a system tool by its full path, with arguments set in the code or a path the install itself named
+G204	helper/internal/install/sys_unix.go	func accountCommand	cmd := exec.Command(binary, accountFolderArgs(folder)...)	x1	runs the helper's own installed program, in a folder of root's, as the account; the folder is one argument and no shell reads it
+G204	helper/internal/install/sys_unix.go	func getentGroup	out, err := exec.Command(getent, "group", name).Output()	x1	getent by its full path in the system's folders, with the group name set in the code
+G204	helper/internal/install/sys_unix.go	func s.LookupAccount	out, gerr := exec.Command(getent, "passwd", name).Output()	x1	getent by its full path in the system's folders; the name is the one sudo or doas gives, passed as one argument with no shell
 G301	backend/cmd/twinsgen/main.go	func Write	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(g)), 0o755); err != nil {	x1	a developer tool run by hand on the checked-in source, not part of HOPS
+G301	helper/internal/install/example.go	func prepareFolder	makePath = func(p string) error { return os.MkdirAll(p, 0o755) }	x1	the owner's own folder of scripts, made as his account: others may look in it but not change it
+G301	helper/internal/install/install.go	func installer.copyBinary	if err := os.MkdirAll(in.local(dirPath(in.goos, in.lay.Binary)), 0o755); err != nil {	x1	the folder for programs, which every account has to be able to use; only an administrator (root) may change it
+G301	helper/internal/install/sys_unix.go	func prepareLogRoot	if err := os.Mkdir(dir, 0o755); err == nil {	x1	on a Mac only: root's folder that the account has to pass through; the logs in it are the account's alone (0600, 0700)
+G301	helper/internal/install/sys_unix.go	func s.MakeRootDir	if err := os.Mkdir(dir, 0o755); err != nil {	x1	on a Mac only: root's folder for the program, which the account has to be able to run; nothing secret is in it
+G302	helper/internal/install/install.go	func installer.copyBinary	if err := errors.Join(werr, serr, tmp.Close(), os.Chmod(name, 0o755)); err != nil {	x1	the program itself, which the account has to be able to run; only an administrator (root) may change it and it holds no secret
+G302	helper/internal/install/sys_unix.go	func osSys.SecureSettings	return created, os.Chmod(dir, 0o750)	x1	a folder needs the x bit; only root may change it, and only the helper's own group may look in it
+G302	helper/internal/install/sys_unix.go	func prepareAccountDir	if err := os.Chmod(dir, 0o700); err != nil {	x1	on a Mac only: a folder needs the x bit; 0700 lets in the account alone
+G302	helper/internal/install/sys_unix.go	func prepareLogRoot	if err := os.Chmod(dir, 0o755); err != nil {	x1	on a Mac only: root's folder that the account has to pass through; the logs in it are the account's alone (0600, 0700)
+G302	helper/internal/install/sys_unix.go	func s.MakeRootDir	return errors.Join(os.Lchown(dir, 0, 0), os.Chmod(dir, 0o755))	x1	on a Mac only: root's folder for the program, which the account has to be able to run; nothing secret is in it
+G302	helper/internal/install/sys_unix.go	func s.SecureSettingsFile	return os.Chmod(file, 0o640)	x1	the helper runs as the account and has to read its settings, so its own group may read them; everyone else may not
 G304	backend/cmd/twinsgen/main.go	func Compare	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(n)))	x1	a developer tool run by hand on the checked-in source, not part of HOPS
 G304	backend/internal/api/backups_tables.go	func Router.handleDownloadBackupTables	f, err := os.Open(path)	x1	the path is BuildArchive's own temporary file, for a backup found by its checked name
 G304	backend/internal/api/reports.go	func writeReportFile	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)	x1	a report file HOPS names itself in its own reports folder
@@ -56,20 +115,30 @@ G304	backend/internal/store/backup_archive.go	func extractChecked	out, err := os
 G304	backend/internal/store/backup_archive.go	func readHead	f, err := os.Open(path)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
 G304	backend/internal/store/backup_archive.go	func writeLimited	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
 G304	backend/internal/store/backup_make.go	func gunzipTo	in, err := os.Open(src)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
-G304	backend/internal/store/backup_make.go	func gunzipTo	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
+G304	backend/internal/store/backup_make.go	func gunzipTo	out, err := gunzip(in, limit, func() (*os.File, error) { return os.OpenFile(dst, newFileOnly, 0o600) })	x1	every caller gives a path HOPS makes itself in its data folder or its backups folder; newFileOnly refuses a file already there, and a link
 G304	backend/internal/store/backup_make.go	func gzipTo	in, err := os.Open(src)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
 G304	backend/internal/store/backup_make.go	func gzipTo	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
 G304	backend/internal/store/backup_make.go	func makeEmptyCopy	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)	x1	a path HOPS makes itself (the backup's own temporary file), and never over a file already there
 G304	backend/internal/store/upgrade_backups.go	func backupPrep.filePrint	f, err := os.Open(src)	x1	a backup file in the backups folder, found by the upgrade itself
 G304	backend/tools/farenames/main.go	func main	b, err := os.ReadFile(filepath.Join(*pkg, "metadata", name))	x1	a developer tool run by hand on the checked-in source, not part of HOPS
+G304	helper/internal/install/example.go	var writeExample	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ex.Mode)	x1	one of 4 fixed names in the actions folder, written as the account on Linux and a Mac, and never over a file already there
+G304	helper/internal/install/install.go	func installer.copyBinary	src, err := os.ReadFile(self)	x1	this running program's own file, which the system names
+G304	helper/internal/install/install.go	func oldSettings	raw, err := os.ReadFile(file)	x1	the settings file's fixed path, read only once its folder is found to be root's (on Windows, the administrators')
+G304	helper/internal/install/install.go	func readRecord	raw, err = os.ReadFile(file)	x1	a fixed file name in the settings folder, read only once that folder is found to be root's (on Windows, the administrators')
+G304	helper/internal/install/sys_unix.go	func prepareLogRoot	f, err := os.OpenFile(stderr, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)	x1	on a Mac only: a fixed name in a folder just made root's alone, and only a new file, never through a link
+G304	helper/internal/runner/runner.go	func readable	f, err := os.Open(folder)	x1	the actions folder from the helper's settings, opened only to see whether its list of files can be read
+G304	helper/internal/settings/settings.go	func Load	raw, err := os.ReadFile(path)	x1	the settings file that the helper's service or its install names; nothing from the network reaches the path
+G304	helper/internal/settings/settings.go	func writeAtomic	if d, err := os.Open(dir); err == nil {	x1	the settings file's own folder, opened only to make the save last through a power cut
 G306	backend/cmd/twinsgen/main.go	func Write	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {	x1	a developer tool run by hand on the checked-in source, not part of HOPS
 G703	backend/internal/api/backups_tables.go	func Router.downloadBackupLeftover	f, err := os.Open(path)	x1	the name is checked against the backups' strict pattern (validBackupName) and joined to the backups folder
 G703	backend/internal/api/backups_tables.go	func Router.handleDownloadBackupTables	f, err := os.Open(path)	x1	the path is BuildArchive's own temporary file, for a backup found by its checked name
 G703	backend/internal/api/db_check.go	func addFileToZip	f, err := os.Open(path)	x1	a damaged copy's path, from a name checked against its strict pattern in the data folder
 G703	backend/internal/api/db_check.go	func damagedCopyDownloadName	if fi, err := os.Stat(file); err == nil {	x1	a damaged copy's path, from a name checked against its strict pattern in the data folder
+G703	backend/internal/api/db_check.go	func sendZip	if fi, err := os.Stat(f); err == nil {	x1	admin only: a damaged copy's files, found by a name checked against its strict pattern in the data folder, or HOPS's own temporary copy without the secrets
 G703	backend/internal/api/tables_read.go	func Router.servePictures	http.ServeFile(w, req, file)	x1	the file name is a checked sha256 fingerprint and a known extension, in the pictures folder
 G703	backend/internal/api/tables_read.go	func Router.servePictures	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() {	x1	the file name is a checked sha256 fingerprint and a known extension, in the pictures folder
 G703	backend/internal/discovery/gateway.go	func DetectContainerIn	if _, err := os.Stat(filepath.Join(root, marker)); err == nil {	x1	fixed marker names (.dockerenv, run/.containerenv) under the given root
 G703	backend/tools/iconminify/main.go	func decide	return v, os.WriteFile(out, b, 0o644)	x1	a developer tool run by hand, not part of HOPS: it writes where the developer tells it
+G703	helper/tools/checkres/main.go	func main	f, err := os.Open(os.Args[1])	x1	a build tool run by the release build on the file it just made, not part of the helper
 G705	backend/internal/api/helper_install.go	func plainText	_, _ = io.WriteString(w, text)	x1	sent as text/plain with nosniff: a browser never runs it as a page
 G710	backend/internal/api/host_add_name.go	func Router.backWithProblem	http.Redirect(w, req, ownPageAddress(req.URL.Query().Get(addNameFrom)), http.StatusSeeOther)	x1	ownPageAddress lets through only a page of this HOPS (a path starting with one /, no \ or spaces), else /
