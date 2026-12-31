@@ -155,6 +155,8 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   const row = y.locator('.dashboard-item', { hasText: name });
   await row.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(y.getByText(`Not deleted: "${name}" is being edited in another tab or window of this browser. Save or discard any changes there and leave edit mode there (click the pencil in the top bar), then delete the dashboard.`)).toBeVisible();
+  // The message covers the row's buttons in this small window, and stays while the pointer is on it: its × closes it.
+  await y.locator('.toast').getByRole('button', { name: 'Dismiss' }).click();
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
