@@ -19,7 +19,7 @@ type LayoutUpgrade struct {
 	// InnerFoldersClosed is how many folders inside folders were set closed
 	// (display "collapsed"); one that was already closed is not counted.
 	InnerFoldersClosed int
-	// LegacyKeysCleared is how many 2.x leftovers (legacyKeys) were removed.
+	// LegacyKeysCleared is how many tiles' 2.x drag tags (dragTagKey) were removed.
 	LegacyKeysCleared int
 	// TextColorsShown lists, by id, each folder, not an outline, with no
 	// colour of its own whose saved Light or Dark text colour the older HOPS
@@ -38,15 +38,9 @@ type LayoutUpgrade struct {
 	FoldersGrown []FolderGrowth
 }
 
-// legacyKeys are 2.x keys that early 3.0 builds carried over unconverted: a
-// group's collapsed, displayStyle and width (superseded by display, shape and
-// placement) and the 2.x editor's drag tag _sourceGroupId. Nothing reads them,
-// so dropping them draws nothing differently; the upgrade's protected copy
-// keeps the originals.
-var legacyKeys = map[string][]string{
-	"folder": {"collapsed", "displayStyle", "width", "_sourceGroupId"},
-	"tile":   {"_sourceGroupId"},
-}
+// dragTagKey is the 2.x editor's drag tag, which it saved on a tile by accident and 3.0 and 3.1 carried over. Nothing
+// reads it, so dropping it draws nothing differently; the upgrade's protected copy keeps the original.
+const dragTagKey = "_sourceGroupId"
 
 // hasOwnColour reports whether n has a colour of its own: a non-empty color.
 func hasOwnColour(n Obj) bool {
@@ -98,25 +92,20 @@ func noteTextColorShown(n Obj, res *LayoutUpgrade) {
 	}
 }
 
-// clearLegacyKeys removes n's legacyKeys and returns how many it removed.
-func clearLegacyKeys(n Obj) int {
-	k, _ := n["kind"].(string)
-	cleared := 0
-	for _, key := range legacyKeys[k] {
-		if _, has := n[key]; has {
-			delete(n, key)
-			cleared++
-		}
+// clearDragTag removes tile n's dragTagKey, counting it into res.
+func clearDragTag(n Obj, res *LayoutUpgrade) {
+	if _, has := n[dragTagKey]; has && n["kind"] == "tile" {
+		delete(n, dragTagKey)
+		res.LegacyKeysCleared++
 	}
-	return cleared
 }
 
 // UpgradeLayout turns a layoutVersion 2 document (3.0.x and 3.1.x: 24 columns,
 // sizes 1/2/4 cells) into layoutVersion 3 (48 columns, sizes 2/3/4/6/8)
 // exactly: every tab-level placement's x, y, w and h doubles (z and every
 // other key stay), every tab's root.columns goes 24 → 48, every folder below
-// tab level is set closed (display "collapsed", no openSize: 3.1 drilled into
-// them), the 2.x leftovers in legacyKeys are removed from every item, each
+// tab level is set closed (display "collapsed": 3.1 drilled into
+// them), the 2.x drag tag (dragTagKey) is removed from every tile, each
 // folder whose kept text colour 3.2 now shows is named (textColorNowShown),
 // every tab-level folder below the 3.2 minimum (ruling E:
 // room for a folder inside it open) is made bigger once with its neighbours
@@ -147,7 +136,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		if !ok {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
-		r, err := upgradeDashboardInPlace(dm, true)
+		r, err := upgradeDashboardInPlace(dm)
 		if err != nil {
 			if le, ok := err.(*LayoutUpgradeError); ok {
 				le.Dashboard = i
@@ -182,7 +171,7 @@ func layoutErr(tab int, format string, args ...any) *LayoutUpgradeError {
 
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
 // what it did (Dashboards is left 0). A refusal is a *LayoutUpgradeError.
-func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
+func upgradeDashboardInPlace(d Obj) (LayoutUpgrade, error) {
 	var res LayoutUpgrade
 	tabs, ok := asList(d["tabs"])
 	if !ok {
@@ -213,7 +202,7 @@ func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 			if err := doublePlacement(km); err != nil {
 				return res, layoutErr(j, "tabs[%d].children[%d]: %w", j, i, err)
 			}
-			res.LegacyKeysCleared += clearLegacyKeys(km)
+			clearDragTag(km, &res)
 			noteTextColorShown(km, &res)
 			if km["kind"] == "folder" {
 				if err := closeInnerFolders(km, &res); err != nil {
@@ -225,11 +214,8 @@ func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 	// Ruling E: a folder's minimum counts the room a folder inside it needs
 	// open (its chrome around a row of its tiles), which 3.1's did not. A box
 	// the doubling leaves below it is made bigger once, here, its neighbours
-	// pushed aside (B3 in the upgrade proof); each is reported. A single
-	// dashboard (an import) is grown by the import, which lists it.
-	if grow {
-		res.FoldersGrown = GrowFolderMinimums(d)
-	}
+	// pushed aside (B3 in the upgrade proof); each is reported.
+	res.FoldersGrown = GrowFolderMinimums(d)
 	return res, nil
 }
 
@@ -295,8 +281,8 @@ func doublePlacement(n Obj) error {
 	return nil
 }
 
-// closeInnerFolders sets every folder below f closed, at any depth, drops its
-// openSize, clears every item's legacyKeys, names every folder whose text
+// closeInnerFolders sets every folder below f closed, at any depth, clears every
+// tile's dragTagKey, names every folder whose text
 // colour 3.2 now shows, and counts what it changed into res.
 func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 	content, ok := f["content"].(Obj)
@@ -312,7 +298,7 @@ func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 		if !ok {
 			return fmt.Errorf("content child %d is %T, want object", i, k)
 		}
-		res.LegacyKeysCleared += clearLegacyKeys(km)
+		clearDragTag(km, res)
 		noteTextColorShown(km, res)
 		if km["kind"] != "folder" {
 			continue
@@ -321,7 +307,6 @@ func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 			km["display"] = "collapsed"
 			res.InnerFoldersClosed++
 		}
-		delete(km, "openSize")
 		if err := closeInnerFolders(km, res); err != nil {
 			return err
 		}
@@ -332,7 +317,7 @@ func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 // VerifyLayoutUpgrade proves after is the exact layout-2 → 3 upgrade of
 // before, independently of UpgradeLayout's code path: it rebuilds the
 // expected document from before by the stated rule (doubled tab-level
-// placements, columns 48, inner folders closed with no openSize, legacyKeys
+// placements, columns 48, inner folders closed, every tile's dragTagKey
 // gone, every textColor kept, layoutVersion 3, every other key and value untouched) and requires equality, so one
 // placement off by one, an added or dropped key, or a changed value is named.
 // It returns a *VerifyError.
@@ -397,19 +382,19 @@ next:
 
 // compareItems checks a list of items: the same ids in the same order, each
 // node unchanged except its tab-level placement (doubled) or, below a
-// folder, its display (closed) and openSize (gone).
+// folder, its display (closed), and a tile's dragTagKey (gone).
 func (v *verifier) compareItems(owner, path string, before, after []any, tabLevel bool) {
 	v.compareLevel("item", owner, path+".children", before, after, "", func(b, a Obj, id, p string) {
 		what := "item " + id
 		skip := []string{"placement"}
 		if b["kind"] == "folder" {
-			skip = []string{"placement", "content", "display", "openSize"}
+			skip = []string{"placement", "content", "display"}
+		} else {
+			skip = append(skip, dragTagKey)
+			v.noKeys(what, a, dragTagKey)
 		}
-		kind, _ := b["kind"].(string)
-		skip = append(skip, legacyKeys[kind]...)
 		v.compareKeys(what, b, a, skip...)
 		v.noExtraKeys(what, b, a, skip...)
-		v.noKeys(what, a, legacyKeys[kind]...)
 		if tabLevel {
 			v.comparePlacement(what, b, a)
 		} else if _, has := a["placement"]; has {
@@ -423,15 +408,9 @@ func (v *verifier) compareItems(owner, path string, before, after []any, tabLeve
 			if show(b["display"]) != show(a["display"]) {
 				v.add("%s: display changed (%s to %s)", what, show(b["display"]), show(a["display"]))
 			}
-			if show(b["openSize"]) != show(a["openSize"]) {
-				v.add("%s: openSize changed on a tab-level folder", what)
-			}
 		default:
 			if a["display"] != "collapsed" {
 				v.add("%s: inner folder display is %s, want \"collapsed\"", what, show(a["display"]))
-			}
-			if _, has := a["openSize"]; has {
-				v.add("%s: inner folder still has an openSize", what)
 			}
 		}
 		bc, _ := b["content"].(Obj)

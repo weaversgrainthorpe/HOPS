@@ -11,7 +11,10 @@ points to in there, and upgrade HOPS:
        sudo systemctl stop hops.service
   2. Put a copy in the place of the link. If it says there is no such file, the disk that
      it is on isn't connected: connect that first.
-       sudo cp -a /mnt/pictures '/home/sam/HOPS/data/my icons.copy' && sudo rm '/home/sam/HOPS/data/my icons' && sudo mv '/home/sam/HOPS/data/my icons.copy' '/home/sam/HOPS/data/my icons'
+       if sudo test -e '/home/sam/HOPS/data/my icons.copy'; then echo 'Not copied: there is already something at /home/sam/HOPS/data/my icons.copy'; else sudo cp -a /mnt/pictures '/home/sam/HOPS/data/my icons.copy' && sudo rm '/home/sam/HOPS/data/my icons' && sudo mv '/home/sam/HOPS/data/my icons.copy' '/home/sam/HOPS/data/my icons'; fi
+     If it says that there is already something there, that is a copy that wasn't
+     finished. This deletes it, and then you type the line above again:
+       sudo rm -r '/home/sam/HOPS/data/my icons.copy'
   3. Upgrade it:
        curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --from /home/sam/HOPS/data
 

@@ -276,10 +276,18 @@ const (
 )
 
 // inPlace reports whether a HOPS is in the standard place: its program is the standard one, or it uses the standard data
-// folder. The one of the guide for 2.2.1 has its data in the program folder, so it is moved like any other.
+// folder. The one of the guide for 2.2.1 has its data in the program folder, so it is moved like any other, and so is one with its
+// data in somebody's home folder.
 func (d *decider) inPlace(in *hopsfind.Install) bool {
 	return d.sameFolder(in.DataDir, d.Layout.Data()) ||
-		in.Program == d.Layout.Program() && (in.DataDir == "" || !inside(d.Layout.ProgramDir(), d.real(in.DataDir)))
+		in.Program == d.Layout.Program() && (in.DataDir == "" || !inside(d.Layout.ProgramDir(), d.real(in.DataDir)) && !d.closedToService(in.DataDir))
+}
+
+// closedToService reports whether the new service couldn't see a folder: on Linux it has ProtectHome=true, which closes these to it.
+func (d *decider) closedToService(folder string) bool {
+	return d.Layout.On == Linux && slices.ContainsFunc([]string{"/home", "/root"}, func(home string) bool {
+		return inside(d.Layout.at(home), folder) || inside(d.Layout.at(home), d.real(folder))
+	})
 }
 
 // choose is the HOPS to upgrade, nil if there is none, or a Plan that stops here.
@@ -343,7 +351,8 @@ func (d *decider) upgrade(in *hopsfind.Install) Plan {
 	older, comparable := Newer(d.Self, version)
 	same := inPlace && known && comparable && !older
 	proper := d.Layout.isService(in) && in.Program == d.Layout.Program()
-	if same && d.Healthy && proper && !d.otherHost(in) {
+	// One that works from a home folder has been let in there (systemctl edit, ProtectHome=false), so it is left alone too.
+	if (same || known && comparable && !older && d.closedToService(in.DataDir)) && d.Healthy && proper && !d.otherHost(in) {
 		return Plan{Action: Nothing, Old: in, Screen: d.nothing(in), Host: in.Host}
 	}
 	host := cmp.Or(d.o.Host, in.Host)
@@ -743,6 +752,8 @@ func (d *decider) needs(a Action, target string, tree Tree) []need {
 		extra.bytes = 2 * size
 	case d.DataInPlace != nil:
 		extra.bytes = size + d.DataInPlace.Room
+	default:
+		extra.bytes = size
 	}
 	if extra.bytes == 0 {
 		return []need{data, program}

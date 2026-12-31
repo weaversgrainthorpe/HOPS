@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
+	"time"
 )
 
 // Every spelling of the metadata address normalises to it and is
@@ -83,8 +85,7 @@ func TestBlockedPolicy(t *testing.T) {
 
 // DNS rebinding. The resolver answers "safe" first and the
 // metadata address next; the second dial is refused because the address
-// checked is the one dialled. A mixed answer (one safe, one blocked) is
-// refused outright rather than round-robined.
+// checked is the one dialled. (A mixed answer: metadata_forms_test.go.)
 func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()
@@ -93,7 +94,6 @@ func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	answers := [][]netip.Addr{
 		{netip.MustParseAddr("127.0.0.1")},
 		{netip.MustParseAddr("169.254.169.254")},
-		{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::ffff:169.254.169.254")},
 		{netip.MustParseAddr("fd00:ec2::254")},
 	}
 	calls := 0
@@ -123,5 +123,60 @@ func TestDialerPinsAndRefusesRebinding(t *testing.T) {
 	}
 	if calls != len(answers) {
 		t.Errorf("lookup calls = %d", calls)
+	}
+}
+
+// A name whose first address never answers (an old IPv6 address, say) doesn't use the whole wait: the next address is
+// tried in time (A20-5). Asked as a status check asks: the wait is the request's, which net/http doesn't pass on to
+// the dial.
+func TestAnAddressThatNeverAnswersLeavesTimeForTheNext(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	old := dialLiteral
+	defer func() { dialLiteral = old }()
+	dialLiteral = func(d *net.Dialer, ctx context.Context, network, address string) (net.Conn, error) {
+		if strings.HasPrefix(address, "[2001:db8::1]") {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return old(d, ctx, network, address)
+	}
+	d := &Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("2001:db8::1"), netip.MustParseAddr("127.0.0.1")}, nil
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "http://nas.example.lan:"+port+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &http.Transport{DialContext: d.DialContext, DisableKeepAlives: true}
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("the address that answers was never tried: %v", err)
+	}
+	resp.Body.Close()
+}
+
+// A slow first address that works isn't given up for the next one, which is dead (R20-4): it is waited for as long as
+// Go's own dialer waits at least. The stand-in answers after 1.2 seconds without waiting: it looks at the time it is given.
+func TestASlowAddressIsWaitedForThoughTheNameHasAnother(t *testing.T) {
+	old := dialLiteral
+	defer func() { dialLiteral = old }()
+	ours, theirs := net.Pipe()
+	defer func() { ours.Close(); theirs.Close() }()
+	dialLiteral = func(_ *net.Dialer, ctx context.Context, _, address string) (net.Conn, error) {
+		until, limited := ctx.Deadline()
+		if address != "192.0.2.1:80" || limited && time.Until(until) < 1200*time.Millisecond {
+			return nil, context.DeadlineExceeded
+		}
+		return ours, nil
+	}
+	d := &Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")}, nil
+	}}
+	if _, err := d.DialContext(context.Background(), "tcp", "nas.example.lan:80"); err != nil {
+		t.Fatalf("the address that answers after 1.2 seconds was given up: %v", err)
 	}
 }

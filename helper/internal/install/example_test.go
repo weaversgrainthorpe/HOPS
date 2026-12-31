@@ -178,17 +178,16 @@ func TestUnixStartersRun(t *testing.T) {
 	})
 }
 
-// prepareFolder writes all four starters in a new folder, only the named
-// retries in one already there, never over the person's own file; a failed
-// write is reported per file, not fatal, and the others are still written.
-// The pending note records only the failed ones for the next install.
-func TestPrepareFolderAndPending(t *testing.T) {
+// prepareFolder writes all four starters in a new folder and none in one
+// already there; a failed write is reported per file, not fatal, and the
+// others are still written.
+func TestPrepareFolder(t *testing.T) {
 	id := func(p string) string { return p }
 	folder := filepath.Join(t.TempDir(), "a", "HOPS actions")
 	path := func(name string) string { return filepath.Join(folder, name) }
 	all := starterFileNames(runtime.GOOS)
 
-	fr, err := prepareFolder(runtime.GOOS, id, folder, nil, nil)
+	fr, err := prepareFolder(runtime.GOOS, id, folder, nil)
 	if err != nil || !fr.Made || len(fr.Examples) != 4 || fr.ExampleErrs != nil {
 		t.Fatalf("%+v %v", fr, err)
 	}
@@ -201,27 +200,12 @@ func TestPrepareFolderAndPending(t *testing.T) {
 			t.Errorf("%s: %v %q", ex.Name, err, b)
 		}
 	}
-	// An existing folder gets none unless asked; deleted ones stay deleted.
+	// An existing folder gets none; deleted ones stay deleted.
 	for _, n := range all {
 		os.Remove(path(n))
 	}
-	if fr, _ := prepareFolder(runtime.GOOS, id, folder, nil, nil); fr.Made || fr.Examples != nil {
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, nil); fr.Made || fr.Examples != nil {
 		t.Errorf("existing folder: %+v", fr)
-	}
-	// A retry writes only the named ones, and never over the person's file.
-	mine := []byte("echo mine\n")
-	os.WriteFile(path(all[0]), mine, 0o644)
-	fr, _ = prepareFolder(runtime.GOOS, id, folder, []string{all[0], all[2], "not-a-starter.sh"}, nil)
-	if !reflect.DeepEqual(fr.Examples, []string{path(all[2])}) || fr.ExampleErrs != nil {
-		t.Errorf("retry: %+v", fr)
-	}
-	if b, _ := os.ReadFile(path(all[0])); string(b) != string(mine) {
-		t.Errorf("the person's file was touched: %q", b)
-	}
-	for _, n := range []string{all[1], all[3], "not-a-starter.sh"} {
-		if _, err := os.Lstat(path(n)); err == nil {
-			t.Errorf("%s written without being asked", n)
-		}
 	}
 	// One failed write is reported; the others are still written.
 	os.RemoveAll(folder)
@@ -233,7 +217,7 @@ func TestPrepareFolderAndPending(t *testing.T) {
 		return old(dir, ex)
 	}
 	t.Cleanup(func() { writeExample = old })
-	fr, err = prepareFolder(runtime.GOOS, id, folder, nil, nil)
+	fr, err = prepareFolder(runtime.GOOS, id, folder, nil)
 	if err != nil || !fr.Made || len(fr.Examples) != 3 || !reflect.DeepEqual(fr.ExampleErrs, []ExampleErr{{Name: all[1], Err: "sync lock"}}) {
 		t.Errorf("%+v %v", fr, err)
 	}
@@ -241,39 +225,8 @@ func TestPrepareFolderAndPending(t *testing.T) {
 	// A file where the folder should be is an error.
 	file := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(file, nil, 0o644)
-	if _, err := prepareFolder(runtime.GOOS, id, file, nil, nil); err == nil {
+	if _, err := prepareFolder(runtime.GOOS, id, file, nil); err == nil {
 		t.Error("a file taken for a folder")
-	}
-
-	x := examples{goos: runtime.GOOS, local: id, configDir: t.TempDir()}
-	w := x.failed(folder, []ExampleErr{{Name: all[1], Err: "sync lock"}, {Name: all[3], Err: "disk full"}})
-	for _, s := range []string{path(all[1]) + " couldn't be written: sync lock.", path(all[3]) + " couldn't be written: disk full.", "Run the install command again"} {
-		if !strings.Contains(w, s) {
-			t.Errorf("warning %q lacks %q", w, s)
-		}
-	}
-	// The note keeps only the names: the folder is settings.json's.
-	if b, _ := os.ReadFile(x.record()); string(b) != `{"names":["`+all[1]+`","`+all[3]+`"]}` {
-		t.Errorf("note %s", b)
-	}
-	if names, ok, _ := x.pendingExample(); !ok || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
-		t.Errorf("pending = %q %v", names, ok)
-	}
-	x.dropPending()
-	if _, ok, err := x.pendingExample(); ok || err != nil {
-		t.Errorf("still pending, or %v", err)
-	}
-	// A note that can't be read, or names no example, is told, not taken
-	// for none, and removed.
-	for _, bad := range []string{"{not json", `{}`, `{"names":[]}`} {
-		os.WriteFile(x.record(), []byte(bad), 0o600)
-		_, ok, err := x.pendingExample()
-		if ok || err == nil || !strings.Contains(err.Error(), x.record()) || !strings.Contains(err.Error(), "none is retried") {
-			t.Errorf("%s: %v %v", bad, ok, err)
-		}
-		if _, err := os.Stat(x.record()); err == nil {
-			t.Errorf("%s: the bad note is kept", bad)
-		}
 	}
 }
 
@@ -281,34 +234,19 @@ func TestPrepareFolderAndPending(t *testing.T) {
 func TestRunAccountFolder(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "HOPS actions")
 	var out, errOut strings.Builder
-	if code := RunAccountFolder([]string{"--folder", folder, "--retry="}, &out, &errOut); code != 0 {
+	if code := RunAccountFolder(accountFolderArgs(folder)[1:], &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	var fr FolderResult
 	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || !fr.Made || len(fr.Examples) != 4 {
 		t.Errorf("%q: %+v %v", out.String(), fr, err)
 	}
-	all := starterFileNames(runtime.GOOS)
-	os.Remove(filepath.Join(folder, all[0]))
-	os.Remove(filepath.Join(folder, all[3]))
-	out.Reset()
-	if code := RunAccountFolder(accountFolderArgs(folder, []string{all[0], all[3]})[1:], &out, &errOut); code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
-	}
-	fr = FolderResult{}
-	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || fr.Made ||
-		!reflect.DeepEqual(fr.Examples, []string{filepath.Join(folder, all[0]), filepath.Join(folder, all[3])}) {
-		t.Errorf("retry %q: %+v %v", out.String(), fr, err)
-	}
 	// A failed write reaches the parent, by name, through the child's JSON.
-	old := writeExample
-	writeExample = func(string, example) (string, error) { return "", errors.New("sync lock") }
-	t.Cleanup(func() { writeExample = old })
-	os.Remove(filepath.Join(folder, all[2]))
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAccountFolderChild$")
-	cmd.Env = append(os.Environ(), "HOPS_TEST_CHILD_FOLDER="+folder, "HOPS_TEST_CHILD_RETRY="+all[2])
+	cmd.Env = append(os.Environ(), "HOPS_TEST_CHILD_FOLDER="+folder+"-2")
 	fr, err := runAccountFolder(cmd)
-	if err != nil || !reflect.DeepEqual(fr.ExampleErrs, []ExampleErr{{Name: all[2], Err: "sync lock"}}) || fr.Examples != nil {
+	if err != nil || !fr.Made || fr.Examples != nil || len(fr.ExampleErrs) != 4 ||
+		fr.ExampleErrs[2] != (ExampleErr{Name: starterFileNames(runtime.GOOS)[2], Err: "sync lock"}) {
 		t.Errorf("child: %+v %v", fr, err)
 	}
 	if code := RunAccountFolder(nil, &out, &errOut); code != 2 {
@@ -324,5 +262,5 @@ func TestAccountFolderChild(t *testing.T) {
 		t.Skip("only as a child")
 	}
 	writeExample = func(string, example) (string, error) { return "", errors.New("sync lock") }
-	os.Exit(RunAccountFolder(accountFolderArgs(folder, []string{os.Getenv("HOPS_TEST_CHILD_RETRY")})[1:], os.Stdout, os.Stderr))
+	os.Exit(RunAccountFolder(accountFolderArgs(folder)[1:], os.Stdout, os.Stderr))
 }

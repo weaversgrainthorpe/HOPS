@@ -206,6 +206,9 @@ func TestFailures(t *testing.T) {
 		{"DNS", func(*http.Request) (*http.Response, error) {
 			return nil, &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "api.github.com", IsNotFound: true}}
 		}, "couldn't reach GitHub (couldn't look up api.github.com)"},
+		{"DNS, the name server doesn't answer", func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Err: &net.DNSError{Err: "i/o timeout", Name: "api.github.com", IsTimeout: true}}
+		}, "couldn't reach GitHub (couldn't look up api.github.com)"},
 		{"refused", func(*http.Request) (*http.Response, error) {
 			return nil, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 		}, "couldn't reach GitHub (the connection was refused)"},

@@ -64,7 +64,10 @@ func (unixWords) accountMade(l Layout) prose { return words("the account %s", l.
 func (unixWords) starts() prose              { return "a line in cron" }
 func (unixWords) starters() string           { return "a cron job, a script or another service" }
 
-func (unixWords) copyOf(from, to string) typed           { return sudo("cp", "-a", from, to) }
+// copyOf makes the folder first: cp would put the copy inside one that is there already.
+func (unixWords) copyOf(from, to string) typed {
+	return sudo("mkdir", "-m", "700", to) + " && " + sudo("cp", "-a", from+"/.", to+"/")
+}
 func (unixWords) remove(path string) typed               { return sudo("rm", path) }
 func (unixWords) removeProgram(path string) typed        { return sudo("rm", "-f", path) }
 func (unixWords) programBack(kept, program string) typed { return sudo("mv", kept, program) }
@@ -74,10 +77,14 @@ func (unixWords) into(folder string, files []string) typed {
 func (w unixWords) intoNew(folder string, files []string) typed {
 	return sudo("mkdir", "-m", "700", folder) + " && " + w.into(folder, files)
 }
+
+// inPlaceOf asks first whether the copy is there: cp would put the next one inside it. It asks as root, as others may not see into the folder.
 func (unixWords) inPlaceOf(link, target string) typed {
 	copied := link + ".copy"
-	return sudo("cp", "-a", target, copied) + " && " + sudo("rm", link) + " && " + sudo("mv", copied, link)
+	return "if " + sudo("test", "-e", copied) + "; then echo " + typed(hopsfind.ShellQuote(notCopied+copied)) + "; else " +
+		sudo("cp", "-a", target, copied) + " && " + sudo("rm", link) + " && " + sudo("mv", copied, link) + "; fi"
 }
+func (unixWords) removeCopy(link string) typed { return sudo("rm", "-r", link+".copy") }
 
 // The slash after a folder has the lines do for a link to a folder too.
 func (unixWords) giveBack(data string, o *Owners) []typed {
@@ -92,8 +99,18 @@ func (unixWords) toStart(user string) prose {
 	if user == "" {
 		return "To start it, type:"
 	}
-	return words("To start it, sign in as %s and type:", user)
+	return words("%s type:", toStartAs(user))
 }
+
+// toStartAs is how to become the account that a HOPS is started by hand as, up to what is typed then. Root most often has no password, so nobody
+// can sign in as root.
+func toStartAs(user string) prose {
+	if user == rootAccount {
+		return words("To start it, type %s and press Enter, then", "sudo -i")
+	}
+	return words("To start it, sign in as %s and", user)
+}
+
 func (unixWords) startLine(old *hopsfind.Install) string {
 	all := []string{hopsfind.ShellQuote(old.Program)}
 	for _, a := range old.Args {

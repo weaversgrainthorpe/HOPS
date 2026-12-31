@@ -223,15 +223,16 @@ func follow(t *testing.T, f *Facts, was Options, text string) {
 			t.Errorf("this takes away the service that others are made from: %s", text)
 		}
 		each(func(in *hopsfind.Install) bool { return in.Service != filepath.Base(w[3]) })
-	case strings.HasPrefix(text, "sudo mv -T "), strings.HasPrefix(text, "sudo cp -a ") && len(w) == 5:
+	case strings.HasPrefix(text, "sudo mv -T "):
 		from, to := w[3], w[4]
 		f.HasDatabase[to], f.Sizes[to] = f.HasDatabase[from], f.Sizes[from]
-		if w[1] == "mv" {
-			f.HasDatabase[from], f.Sizes[from] = false, Tree{}
-		}
-		if from == f.Layout.Data() && w[1] == "mv" {
+		f.HasDatabase[from], f.Sizes[from] = false, Tree{}
+		if from == f.Layout.Data() {
 			f.DataInPlace = nil
 		}
+	case strings.HasPrefix(text, "sudo mkdir ") && strings.Contains(text, " && sudo cp -a "): // a copy of a folder in a new one
+		from, to := strings.TrimSuffix(w[9], "/."), w[4]
+		f.HasDatabase[to], f.Sizes[to] = f.HasDatabase[from], f.Sizes[from]
 	case strings.HasPrefix(text, "sudo mkdir ") && len(w) > 10: // and the files of HOPS go there, out of a folder with other things in it
 		from := filepath.Dir(w[8])
 		f.HasDatabase[last], f.Sizes[last], f.HasDatabase[from] = true, f.Sizes[from], false

@@ -94,6 +94,7 @@ func TestASignedOutViewerSeesNoFolderOrLogPathInARunsEnd(t *testing.T) {
 	// HOPS's own reason (the helper restarted) names only the computer: everyone sees it.
 	g := newRig(t)
 	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "x")})
 	g.runs.Hello(g.id, nil, 0)
 	for _, by := range []Caller{{SignedIn: false}, {SignedIn: true}} {
 		l := g.runs.Visible("home", by)

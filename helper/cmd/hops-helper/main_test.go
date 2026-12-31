@@ -3,15 +3,21 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
@@ -62,41 +68,82 @@ func TestNoArgumentsShowsUsage(t *testing.T) {
 	}
 }
 
-func TestDefaultFolderFlag(t *testing.T) {
-	t.Setenv("HOME", "/home/jo")
-	if code, out, _ := capture(t, "--default-folder"); code != 0 || out != "/home/jo/HOPS actions\n" {
-		t.Errorf("exit %d, printed %q", code, out)
+// "hops-helper run" typed by hand is refused, pointing at the service and its
+// log, and leaves nothing behind (A22-2).
+func TestRunByHandRefused(t *testing.T) {
+	cfg := sandbox(t)
+	code, _, errOut := capture(t, "run")
+	want := "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand. Its log is "
+	if code != 2 || !strings.HasPrefix(errOut, want) || !strings.Contains(errOut, "helper.log") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	if left, _ := os.ReadDir(cfg); len(left) != 0 {
+		t.Errorf("left %v in the account's config folder", left)
 	}
 }
 
 func TestSecondStartRefused(t *testing.T) {
-	cfg := sandbox(t)
-	lock, err := instance.Acquire(filepath.Join(cfg, "hops-helper", "helper.lock"))
+	dir := t.TempDir()
+	lock, err := instance.Acquire(filepath.Join(dir, "helper.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Release()
-	if code, _, errOut := capture(t, "run"); code != 1 || errOut != "The HOPS helper is already running\n" {
+	if code, _, errOut := capture(t, "run", "--settings", filepath.Join(dir, "settings.json")); code != 1 || errOut != "The HOPS helper is already running\n" {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
 	// The refusal is in helper.log too.
-	b, err := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	b, err := os.ReadFile(filepath.Join(dir, "helper.log"))
 	if err != nil || !strings.Contains(string(b), "The HOPS helper is already running") {
 		t.Errorf("helper.log %q, %v", b, err)
 	}
 }
 
-// A service that was never paired says what to do, on standard error and
-// in its log; it never sits there looking fine.
-func TestNotLinkedSaysSo(t *testing.T) {
-	cfg := sandbox(t)
-	code, _, errOut := capture(t, "run")
-	if code != 1 || !strings.Contains(errOut, "isn't linked to a HOPS yet") || !strings.Contains(errOut, "Settings › HOPS helpers › Add a computer") {
-		t.Errorf("exit %d, said %q", code, errOut)
-	}
-	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
-	if !strings.Contains(string(b), "isn't linked to a HOPS yet") {
-		t.Errorf("helper.log %q", b)
+// A service whose settings file is damaged or missing says which, and what to
+// do, on standard error and in its log. Its settings folder is read-only to
+// it, as an install makes it on Linux and macOS.
+func TestUnusableSettingsSayWhatToDo(t *testing.T) {
+	const again = "Get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer. " +
+		"HOPS then lists it as a new computer: choose that one in your remote script tiles."
+	for _, c := range []struct {
+		name, content string
+		readOnly      bool
+		want          string // %s: the settings file
+	}{
+		{"damaged", "{not json", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"empty", "", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"nothing in it", "{}", true, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+		{"missing", "no file", true, "The HOPS helper can't start: its settings file %s is missing. " + again},
+		// One that may write there (as root, or on Windows) changes nothing either.
+		{"damaged, not read-only", "{not json", false, "The HOPS helper can't start: its settings file %s is damaged. " + again},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sandbox(t)
+			dir := t.TempDir()
+			file := filepath.Join(dir, "settings.json")
+			if c.content != "no file" {
+				if err := os.WriteFile(file, []byte(c.content), 0o400); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.readOnly {
+				os.Chmod(dir, 0o500)
+				t.Cleanup(func() { os.Chmod(dir, 0o700) })
+			}
+			state := t.TempDir()
+			want := strings.Replace(c.want, "%s", file, 1)
+			code, _, errOut := capture(t, "run", "--settings", file, "--state", state)
+			if code != 1 || errOut != want+"\n" {
+				t.Errorf("exit %d, said %q\nwant %q", code, errOut, want)
+			}
+			if b, _ := os.ReadFile(filepath.Join(state, "helper.log")); !strings.HasSuffix(string(b), want+"\n") {
+				t.Errorf("helper.log %q", b)
+			}
+			left, _ := filepath.Glob(filepath.Join(dir, "*"))
+			if kept := c.content != "no file"; (len(left) == 1) != kept {
+				t.Errorf("the settings folder holds %v", left)
+			}
+		})
 	}
 }
 
@@ -161,7 +208,7 @@ func TestRunUsesSettingsFlag(t *testing.T) {
 // A helper HOPS has removed logs why and exits 0, so a service manager
 // that restarts only on failure leaves it stopped.
 func TestRemovedHelperExitsZero(t *testing.T) {
-	cfg := sandbox(t)
+	file := filepath.Join(t.TempDir(), "settings.json")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/helpers/link" {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
@@ -170,18 +217,21 @@ func TestRemovedHelperExitsZero(t *testing.T) {
 		io.WriteString(w, `{"error":"helper-removed"}`)
 	}))
 	defer srv.Close()
-	st, err := settings.Open(filepath.Join(cfg, "hops-helper", "settings.json"))
+	st, err := settings.Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetLink(srv.URL, "h-gone", "sec"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := capture(t, "run")
+	if err := st.SetFolder(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := capture(t, "run", "--settings", file)
 	if code != 0 || !strings.Contains(errOut, "HOPS no longer knows this helper") {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "helper.log"))
 	if !strings.Contains(string(b), "HOPS no longer knows this helper") {
 		t.Errorf("helper.log %q", b)
 	}
@@ -238,5 +288,123 @@ func TestServiceStderr(t *testing.T) {
 	os.Stderr = old
 	if serviceStderr(p) {
 		t.Error("a terminal's standard error taken as the service's")
+	}
+}
+
+// waitingScript puts a script in a new actions folder that runs until the
+// test ends (it goes with its folder).
+func waitingScript(t *testing.T) (folder string) {
+	t.Helper()
+	folder = t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "backup.sh"), []byte("echo started\nwhile [ -f \"$0\" ]; do sleep 0.1; done\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+// What the log says of a script still running as the helper quits: on Linux
+// systemd ends it, on Windows its job does (A22-3).
+func TestQuitSaysWhatEndsTheScripts(t *testing.T) {
+	folder := waitingScript(t)
+	rn := runner.New(outputCap)
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	log.SetFlags(0)
+	start := func() {
+		t.Helper()
+		if _, err := rn.Start(actions.Action{Name: "backup", File: "backup.sh"}, folder, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start()
+	t.Cleanup(func() { rn.StopAll(5 * time.Second) })
+	for goos, want := range map[string]string{
+		"linux":   "HOPS helper quitting; systemd ends the 1 script still running: backup\n",
+		"windows": "HOPS helper quitting; Windows ends the 1 script still running: backup\n",
+	} {
+		buf.Reset()
+		warnActive(rn, goos)
+		if buf.String() != want {
+			t.Errorf("%s: %q, want %q", goos, buf.String(), want)
+		}
+	}
+	// 2 of them; and on macOS the helper stops them itself.
+	start()
+	buf.Reset()
+	warnActive(rn, "linux")
+	stopAll(rn)
+	if want := "HOPS helper quitting; systemd ends the 2 scripts still running: backup, backup\n" +
+		"HOPS helper quitting; it stopped the 2 scripts still running: backup, backup\n"; buf.String() != want {
+		t.Errorf("%q, want %q", buf.String(), want)
+	}
+}
+
+// Which scripts the helper stopped on a Mac as it quits, and which it
+// couldn't: with none stopped it doesn't say "0 scripts ()" (R22-3).
+func TestQuitSaysWhatWasStopped(t *testing.T) {
+	for _, c := range []struct {
+		stopped, left []string
+		want          string
+	}{
+		{nil, nil, "HOPS helper quitting"},
+		{[]string{"backup"}, nil, "HOPS helper quitting; it stopped the 1 script still running: backup"},
+		{[]string{"backup"}, []string{"sync"}, "HOPS helper quitting; it stopped 1 script (backup), but these still run: sync"},
+		{nil, []string{"sync"}, "HOPS helper quitting; it couldn't stop the 1 script still running: sync"},
+		{nil, []string{"backup", "sync"}, "HOPS helper quitting; it couldn't stop the 2 scripts still running: backup, sync"},
+	} {
+		if got := stoppedWords(c.stopped, c.left); got != c.want {
+			t.Errorf("stopped %q, left %q: %q, want %q", c.stopped, c.left, got, c.want)
+		}
+	}
+}
+
+// Removing the computer in HOPS while a script runs there cuts the script
+// off: helper.log names it (A22-4).
+func TestRemovedDuringARunNamesTheScript(t *testing.T) {
+	var removed atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/helpers/link", func(w http.ResponseWriter, r *http.Request) {
+		if removed.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"helper-removed"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		io.WriteString(w, `{"type":"run","runId":"r-1","action":"backup"}`+"\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("POST /api/helpers/report", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), `"started"`) { // the script's first line: it runs
+			removed.Store(true)
+		}
+		if removed.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"helper-removed"}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "settings.json")
+	st, err := settings.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(st.SetLink(srv.URL, "h-1", "sec"), st.SetFolder(waitingScript(t))); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := capture(t, "run", "--settings", file); code != 0 {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	want := "HOPS helper quitting; systemd ends the 1 script still running: backup\n"
+	if stopsScripts {
+		want = "HOPS helper quitting; it stopped the 1 script still running: backup\n"
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "helper.log")); !removed.Load() || !strings.Contains(string(b), want) {
+		t.Errorf("removed %v, helper.log %q", removed.Load(), b)
 	}
 }

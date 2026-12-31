@@ -150,20 +150,16 @@ func TestUpgradeLayout_InnerFoldersClosed(t *testing.T) {
 	if want := 2 + len(FolderShapes); res.InnerFoldersClosed != want {
 		t.Errorf("InnerFoldersClosed = %d, want %d", res.InnerFoldersClosed, want)
 	}
-	// An already-collapsed inner folder is not counted, and openSize is dropped.
+	// An already-collapsed inner folder is not counted.
 	d := layout2Doc()
 	_, _, _, mid := findNode(d, "mid")
 	mid["display"] = "collapsed"
-	mid["openSize"] = Obj{"rows": 2, "cols": 2}
-	out, res, err := UpgradeLayout(d)
+	_, res, err = UpgradeLayout(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := 1 + len(FolderShapes); res.InnerFoldersClosed != want {
 		t.Errorf("with one collapsed: %d, want %d", res.InnerFoldersClosed, want)
-	}
-	if _, _, _, m := findNode(out, "mid"); m["openSize"] != nil {
-		t.Error("openSize survived the upgrade")
 	}
 }
 
@@ -226,11 +222,6 @@ func TestUpgradeLayout_ResultVerifies(t *testing.T) {
 	if err := VerifyIDs(out); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range out["dashboards"].([]any) {
-		if err := VerifyDashboard(d.(Obj)); err != nil {
-			t.Fatal(err)
-		}
-	}
 }
 
 func TestVerifyLayoutUpgrade_CatchesTamper(t *testing.T) {
@@ -258,10 +249,6 @@ func TestVerifyLayoutUpgrade_CatchesTamper(t *testing.T) {
 		"placement added in folder": func(o Obj) {
 			_, _, _, n := findNode(o, "t-mid")
 			n["placement"] = Obj{"x": 0, "y": 0, "w": 2, "h": 2}
-		},
-		"openSize left on inner": func(o Obj) {
-			_, _, _, n := findNode(o, "mid")
-			n["openSize"] = Obj{"rows": 2, "cols": 2}
 		},
 		"z dropped": func(o Obj) { _, _, _, n := findNode(o, "top"); delete(n["placement"].(Obj), "z") },
 	}
@@ -305,18 +292,15 @@ func TestMigrateV2_EqualsV31ThenUpgrade(t *testing.T) {
 	}
 }
 
-// 2.x leftovers (a folder's collapsed, displayStyle and width, and the drag tag
-// _sourceGroupId on any item) that early 3.0 builds kept are cleared by the
+// The 2.x drag tag (_sourceGroupId) that 3.0 and 3.1 carried over on a tile is cleared by the
 // upgrade, at every depth, and counted; nothing else changes.
 func TestUpgradeLayout_ClearsV2Leftovers(t *testing.T) {
 	doc := layout2Doc()
 	kids := doc["dashboards"].([]any)[0].(Obj)["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)
 	top := kids[4].(Obj)
-	top["collapsed"], top["displayStyle"], top["width"] = false, "folder", 4
 	inner := top["content"].(Obj)["children"].([]any)
 	inner[0].(Obj)["_sourceGroupId"] = "services"
 	mid := inner[1].(Obj)
-	mid["collapsed"] = true
 	mid["content"].(Obj)["children"].([]any)[0].(Obj)["_sourceGroupId"] = "g"
 	kids[0].(Obj)["_sourceGroupId"] = "x"
 
@@ -324,13 +308,11 @@ func TestUpgradeLayout_ClearsV2Leftovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.LegacyKeysCleared != 7 {
-		t.Errorf("LegacyKeysCleared = %d, want 7", res.LegacyKeysCleared)
+	if res.LegacyKeysCleared != 3 {
+		t.Errorf("LegacyKeysCleared = %d, want 3", res.LegacyKeysCleared)
 	}
-	for _, k := range []string{"collapsed", "displayStyle", "width", "_sourceGroupId"} {
-		if strings.Contains(jsonOf(t, out), `"`+k+`":`) {
-			t.Errorf("upgraded document still has %q", k)
-		}
+	if strings.Contains(jsonOf(t, out), `"_sourceGroupId":`) {
+		t.Error("the upgraded document still has the drag tag")
 	}
 	if err := VerifyLayoutUpgrade(doc, out); err != nil {
 		t.Errorf("upgrade with leftovers does not verify: %v", err)

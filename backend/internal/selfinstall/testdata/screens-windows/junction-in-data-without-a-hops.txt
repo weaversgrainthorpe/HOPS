@@ -6,7 +6,10 @@ data, and this command can't make a copy of it, for the reason below. Nothing wa
 These steps put what it leads to in the data folder, and go on:
   1. Put a copy in the place of the junction. If it says there is no such file, the disk
      that it is on isn't connected: connect that first.
-       Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy' -Recurse -Force -ErrorAction Stop; (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete(); Rename-Item -LiteralPath 'C:\ProgramData\HOPS\aside.copy' -NewName 'aside'
+       if (Test-Path -LiteralPath 'C:\ProgramData\HOPS\aside.copy') { 'Not copied: there is already something at C:\ProgramData\HOPS\aside.copy' } else { Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy' -Recurse -Force -ErrorAction Stop; (Get-Item -LiteralPath 'C:\ProgramData\HOPS\aside' -Force).Delete(); Rename-Item -LiteralPath 'C:\ProgramData\HOPS\aside.copy' -NewName 'aside' }
+     If it says that there is already something there, that is a copy that wasn't
+     finished. This deletes it, and then you type the line above again:
+       Remove-Item -LiteralPath 'C:\ProgramData\HOPS\aside.copy' -Recurse -Force
   2. Run this command again:
        irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1 | iex
 

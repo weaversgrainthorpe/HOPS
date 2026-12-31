@@ -1,0 +1,13 @@
+Found 2 copies of HOPS on this computer:
+
+  1. HOPS 3.1.0 in /home/sam/HOPS/backend
+     It runs as the service hops
+     Its data is in /home/sam/HOPS/data, last changed on 27 December 2026 at 14:05
+
+  2. HOPS in /srv/hops. Its version can't be read until it runs.
+     It is the service dashboards, which isn't running
+     Its data is in /srv/hops/data, last changed on 27 December 2026 at 14:05
+
+Only the one you choose is upgraded. The other is left alone.
+
+That isn't a number in the list. Type a number from 1 to 2, or q to stop.

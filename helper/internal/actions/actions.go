@@ -6,6 +6,7 @@
 //     -ExecutionPolicy Bypass -File) and .exe.
 //   - Linux and Unix: an executable regular file (run directly, so its #!
 //     line is honoured, .sh or not), or a non-executable .sh (via sh).
+//     An executable .sh with no #! line is run via sh too, as a shell does.
 //   - macOS: as Unix, and a non-executable .command (Terminal's script
 //     type) is run via sh like a .sh.
 //   - Everything else is ignored with "not a script type HOPS runs", and
@@ -70,24 +71,18 @@ type Listing struct {
 // List reads folder and sorts each entry into an action or an ignored file,
 // using the rules for goos ("windows", or any Unix name).
 //
-// A folder that is unset, missing, not a folder or unreadable gives a Listing
-// with FolderError naming the path and what to do (the OS error in Detail),
-// and a nil error. The
-// error return is reserved for failures that are not about the folder.
-func List(folder, goos string) (Listing, error) {
+// A folder that is missing, not a folder or unreadable gives a Listing with
+// FolderError naming the path and what to do (the OS error in Detail).
+func List(folder, goos string) Listing {
 	l := Listing{Folder: folder, Actions: []Action{}, Ignored: []Ignored{}}
-	if folder == "" {
-		l.FolderError = "No HOPS actions folder is set"
-		return l, nil
-	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		l.FolderError, l.Detail = folderError(folder, err, goos)
-		return l, nil
+		return l
 	}
 	if why := FolderTrust(folder, goos); why != "" {
 		l.FolderError = why
-		return l, nil
+		return l
 	}
 
 	type candidate struct {
@@ -115,7 +110,7 @@ func List(folder, goos string) (Listing, error) {
 			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonOthersCanChange})
 			continue
 		}
-		name := nameOf(file)
+		name := NameOf(file)
 		cands = append(cands, candidate{file, name})
 		byName[nameKey(name, goos)]++
 	}
@@ -134,7 +129,7 @@ func List(folder, goos string) (Listing, error) {
 		return l.Actions[i].Name < l.Actions[j].Name
 	})
 	sort.Slice(l.Ignored, func(i, j int) bool { return l.Ignored[i].File < l.Ignored[j].File })
-	return l, nil
+	return l
 }
 
 // MacPrivacyHint is what to add to a "can't be read" on macOS: its privacy
@@ -210,11 +205,9 @@ func OSErrText(err error) string {
 
 func ext(file string) string { return strings.ToLower(filepath.Ext(file)) }
 
-// nameOf is the file name without its extension.
-// NameOf is the action name a file in the folder would have.
-func NameOf(file string) string { return nameOf(file) }
-
-func nameOf(file string) string {
+// NameOf is the action name a file in the folder would have: its name without
+// the extension.
+func NameOf(file string) string {
 	if e := filepath.Ext(file); e != "" && e != file {
 		return strings.TrimSuffix(file, e)
 	}
@@ -293,7 +286,7 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 			// (bash, python, ...) is honoured.
 			args = []string{path}
 		case shFile(a.File, goos):
-			args = []string{"sh", path}
+			return ShCommand(a, folder, goos), nil
 		case goos == "darwin":
 			return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh or .command", a.File)
 		default:
@@ -304,6 +297,18 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 	cmd.Dir = folder
 	applyPlatform(cmd, args, goos)
 	return cmd, nil
+}
+
+// ShCommand runs a with sh, or is nil when a isn't a file sh may run: a
+// script that isn't executable, or one with no #! line, which the system
+// itself doesn't start.
+func ShCommand(a Action, folder, goos string) *exec.Cmd {
+	if goos == "windows" || !shFile(a.File, goos) {
+		return nil
+	}
+	cmd := exec.Command("sh", filepath.Join(folder, a.File))
+	cmd.Dir = folder
+	return cmd
 }
 
 // windowsArgs is the argument list for a Windows script. It joins with a

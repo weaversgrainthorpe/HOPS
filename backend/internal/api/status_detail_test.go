@@ -126,7 +126,7 @@ func TestGetStatus_WordsForEachReader(t *testing.T) {
 		status        string
 		admin, viewer string
 	}{
-		{store.OutcomeTimeout, 0, "down", "no answer in 5 s; check that the service is running, or give it longer (edit the tile › " +
+		{store.OutcomeTimeout, 0, "down", "no answer within 5 seconds; check that the service is running, or give it longer (edit the tile › " +
 			"Status check › Wait for an answer for)", "no answer in time"},
 		{store.OutcomeCode, 404, "error", "page not found (404); edit the tile and check its address", "page not found (404)"},
 		{store.OutcomeCode, 503, "down", "the service says it's unavailable (503); check that the service is working",
@@ -177,7 +177,7 @@ func TestGetStatus_SignedOutNeverToldTheTilesOwnRules(t *testing.T) {
 		{store.OutcomeCode, 503, "down", "it answered 503" + list, "the service says it's unavailable (503)"},
 		{store.OutcomeCode, 200, "down", "it answered 200" + list, nil},
 		{store.OutcomeCode, 401, "error", "it answered 401" + list, nil},
-		{store.OutcomeTimeout, 0, "down", "no answer in 5 s; check that the service is running, or give it longer (edit the tile › " +
+		{store.OutcomeTimeout, 0, "down", "no answer within 5 seconds; check that the service is running, or give it longer (edit the tile › " +
 			"Status check › Wait for an answer for)", "no answer in time"},
 	} {
 		_, h, storeDB := statusRouter(t) // e1 has its own wait, 5 s

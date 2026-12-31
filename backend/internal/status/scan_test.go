@@ -393,7 +393,7 @@ func TestScanReasonUsesTheBadgeWords(t *testing.T) {
 			store.CheckedTile{Rules: configdoc.StatusRules{UpCodes: []configdoc.CodeRange{{Lo: 200, Hi: 299}}}},
 			`Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, "http4"},
 		{statusCheckResult{status: "down", shown: shownTimedOut(10 * time.Second), cause: causeTimeout}, store.CheckedTile{TimeoutSeconds: 10},
-			"Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "timeout"},
+			"Offline: no answer within 10 seconds; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "timeout"},
 		{statusCheckResult{status: "error", shown: shownBadAddress, cause: causeBadAddress}, store.CheckedTile{},
 			"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "other"},
 		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, store.CheckedTile{},

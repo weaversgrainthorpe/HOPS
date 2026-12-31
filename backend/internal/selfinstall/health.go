@@ -43,13 +43,14 @@ func healthClient() *http.Client {
 
 // healthAddress is where a HOPS that listens on host and port is asked. One that listens everywhere is asked on this
 // computer's own address.
-func healthAddress(host string, port int) string {
+func healthAddress(host string, port int) string { return healthURL(host, port).String() }
+
+func healthURL(host string, port int) *url.URL {
 	host = withoutBrackets(host)
 	if a, err := netip.ParseAddr(host); host == "" || err == nil && a.IsUnspecified() {
 		host = "127.0.0.1"
 	}
-	at := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-	return at.String()
+	return &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 }
 
 // askHealth is Sys.Health.
@@ -58,7 +59,10 @@ func askHealth(host string, port int) (Health, error) { return askWith(healthCli
 func askWith(client *http.Client, host string, port int) (Health, error) {
 	at := healthAddress(host, port)
 	defer client.CloseIdleConnections()
-	res, err := client.Get(at + "/api/health") // #nosec G107 -- this computer's own HOPS
+	ask := healthURL(host, port)
+	ask.Path = "/api/health"
+	// HOPS answers to any address, but only to the names it knows, which one after --host may not be: so that is only called.
+	res, err := client.Do(&http.Request{URL: ask, Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}) // #nosec G107 -- this computer's own HOPS
 	if err != nil {
 		reason := why(err)
 		if slow := net.Error(nil); errors.As(err, &slow) && slow.Timeout() {

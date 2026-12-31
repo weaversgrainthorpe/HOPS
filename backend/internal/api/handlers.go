@@ -552,17 +552,13 @@ const tooBigNext = "To bring in a file this big, split it into smaller files and
 
 // tooBigNextFor is what to do about the limit err (wrapping converters.ErrImportTooLarge) is over: the one place that
 // chooses the ending (review 3.6c list r17, R17-1; R29 4 + 7). A file too big in size takes tooBigNext; splitting is no
-// help for a file nested too deep, a Heimdall app in too many tags or Heimdall's own database, so each says its own.
+// help for a file nested too deep or for Heimdall's, so each says its own.
 func tooBigNextFor(err error) string {
 	switch converters.TooBigKindOf(err) {
 	case converters.TooBigDepth:
 		return "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
-	case converters.TooBigAppTags:
-		return "To bring it in, take that app out of the tags it doesn't need in Heimdall, then import Heimdall's file again."
-	case converters.TooBigHeimdallRows:
-		return "To bring it in, delete the apps and tags you no longer use in Heimdall, then copy app.sqlite again and import the copy."
-	case converters.TooBigHeimdallTagLinks:
-		return "To bring it in, take apps out of the tags they don't need in Heimdall, then copy app.sqlite again and import the copy."
+	case converters.TooBigHeimdall:
+		return "Delete the apps and tags you no longer use in Heimdall, then get its file again, as you did before, and import the new one."
 	}
 	return tooBigNext
 }

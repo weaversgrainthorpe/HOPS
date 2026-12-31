@@ -25,7 +25,7 @@ func TestFolderItemSizing_OwnOneAndAbsentAccepted(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		for _, v := range []any{nil, "one", "own"} {
 			d := itemSizingDash(v, nested)
-			if err := VerifyDashboard(d); err != nil {
+			if err := verifyOne(d); err != nil {
 				t.Errorf("nested=%v itemSizing %s refused: %v", nested, describeMinimisedIcon(v), err)
 			}
 		}
@@ -35,7 +35,7 @@ func TestFolderItemSizing_OwnOneAndAbsentAccepted(t *testing.T) {
 func TestFolderItemSizing_OtherValuesRefused(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		for _, bad := range []any{"each", "", 1.0, true, "<b>"} {
-			err := VerifyDashboard(itemSizingDash(bad, nested))
+			err := verifyOne(itemSizingDash(bad, nested))
 			if err == nil {
 				t.Errorf("nested=%v itemSizing %#v accepted", nested, bad)
 				continue
@@ -51,11 +51,11 @@ func TestFolderItemSizing_OtherValuesRefused(t *testing.T) {
 
 func TestFolderMinimisedIcon_Contents9Accepted(t *testing.T) {
 	for _, nested := range []bool{false, true} {
-		if err := VerifyDashboard(minimisedIconDash("contents9", nested)); err != nil {
+		if err := verifyOne(minimisedIconDash("contents9", nested)); err != nil {
 			t.Errorf("nested=%v minimisedIcon contents9 refused: %v", nested, err)
 		}
 	}
-	err := VerifyDashboard(minimisedIconDash("contents16", false))
+	err := verifyOne(minimisedIconDash("contents16", false))
 	if err == nil || !strings.Contains(err.Error(), `"contents", "contents9" or "own"`) {
 		t.Errorf("contents16: %v, want a refusal naming the three values", err)
 	}

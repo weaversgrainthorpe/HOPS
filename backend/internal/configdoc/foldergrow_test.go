@@ -45,6 +45,18 @@ func TestGrowFolderMinimums_NestedAndPush(t *testing.T) {
 	}
 }
 
+// The widest minimum a folder can have, Large inside Large as deep as HOPS allows (BoundCrossed refuses a deeper one before
+// any upgrade), fits a tab: growing never meets one wider (A17-7).
+func TestTheWidestFolderMinimumFitsATab(t *testing.T) {
+	f := Obj{"kind": "folder", "contentSize": "large", "content": Obj{"children": []any{}}}
+	for range MaxNestingDepth - 1 {
+		f = Obj{"kind": "folder", "contentSize": "large", "content": Obj{"children": []any{f}}}
+	}
+	if w, _ := FolderMinCellsOf(f); w > RootColumns {
+		t.Errorf("the widest minimum is %d columns, more than a tab's %d", w, RootColumns)
+	}
+}
+
 // Each neighbour a growth pushes down is reported with its name and new place, in the tab's order, so the
 // upgrade names it (never moved without being listed); one left where it was is not.
 func TestGrowFolderMinimums_ReportsWhatMoved(t *testing.T) {

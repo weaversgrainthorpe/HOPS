@@ -339,7 +339,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		const axOptions = shown.filter((n) => n.role?.value === 'option').map((n) => n.name?.value);
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
-		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
+		expect(labels.find((l) => l.startsWith('Media & streaming'))).toMatch(/\([1-9][\d,]*\)$/);
 		// One list, no notes (owner 2026-12-04, replacing review ruling B13): under All icons the list holds exactly
 		// the server's categories with something in them, each with the server's count, plus Uploads and Discovered
 		// (where a new icon goes) even when empty. No line about a set's own categories, no note about the counts, and
@@ -361,8 +361,8 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await chooseSource(page, 'All icons');
 		await chooseCategory(page, 'media');
 		const rows = results(page).locator(':scope > li');
-		await expect(rows.first().locator('.details')).toContainText('Media & Streaming');
-		for (const t of await rows.locator('.details').allTextContents()) expect(t).toContain('Media & Streaming');
+		await expect(rows.first().locator('.details')).toContainText('Media & streaming');
+		for (const t of await rows.locator('.details').allTextContents()) expect(t).toContain('Media & streaming');
 	});
 
 	test('"where used" works for a built-in icon used by a seeded tile', async ({ page }) => {
@@ -481,7 +481,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(sel).toHaveValue('');
 	});
 
-	test("Dashboard Icons (owner 2026-11-29): app logos are in HOPS's categories, with no set-category list of their own; Media & Streaming lists only those, its count matches; 720 px fits", async ({ page }) => {
+	test("Dashboard Icons (owner 2026-11-29): app logos are in HOPS's categories, with no set-category list of their own; Media & streaming lists only those, its count matches; 720 px fits", async ({ page }) => {
 		const apps = await sourceCount(page, 'app');
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
@@ -496,7 +496,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(found(page)).toHaveText(`Found ${fmt(media)} of ${fmt(apps)}`);
 		const keys = await allRefs(page, media);
 		expect(keys.every((k) => k.startsWith('app:'))).toBe(true);
-		for (const t of await results(page).locator(':scope > li .details').allTextContents()) expect(t).toContain('Media & Streaming');
+		for (const t of await results(page).locator(':scope > li .details').allTextContents()) expect(t).toContain('Media & streaming');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 		await chooseSource(page, 'Yours');
 		await expect(page.getByLabel('Dashboard Icons category')).toHaveCount(0);
@@ -547,12 +547,12 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 		// photoprism-light has no library row (a copy of a shipped logo gets none); it is listed with its logo
-		// photoprism, which HOPS puts in Media & Streaming (Task 154).
+		// photoprism, which HOPS puts in Media & streaming (Task 154).
 		await chooseSource(page, 'All icons');
 		await searchFor(page, 'photoprism-light');
 		await chooseCategory(page, 'media');
 		await expect(rowOf(page, 'app:photoprism-light')).toHaveCount(1);
-		await expect(rowOf(page, 'app:photoprism-light')).toContainText('Media & Streaming');
+		await expect(rowOf(page, 'app:photoprism-light')).toContainText('Media & streaming');
 		await chooseCategory(page, 'other-apps');
 		await expect(rowOf(page, 'app:photoprism-light')).toHaveCount(0);
 	});

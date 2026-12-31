@@ -30,8 +30,8 @@
 #                       first active storage that does.
 #   --yes               Do not ask; use the flags and defaults as given.
 #                       Needed when there is no terminal.
-#   --dry-run           Print every pct/pveam/pvesm/pvesh command that
-#                       would run, change nothing, and exit 0.
+#   --dry-run           Print each command that would change something, run
+#                       none of them, and exit 0.
 #   -h, --help          Show this help.
 #
 # HOPS listens on port 8080 on a fresh install (change it later in HOPS,
@@ -50,38 +50,34 @@ CT_HEALTH_TIMEOUT=60
 
 # ---- output / failure ------------------------------------------------------
 
-step="start-up"
-created=0           # 1 once the container exists
 tmp=""
 id=""
+RELEASES="https://github.com/weaversgrainthorpe/HOPS/releases"
+ISSUES="https://github.com/weaversgrainthorpe/HOPS/issues"
 
 log()  { echo "hops-proxmox: $*"; }
 warn() { echo "hops-proxmox: WARNING: $*" >&2; }
 
-# fail <what went wrong> [what to do]
+# What is so on this server when the script stops here, and then, line by line, how to remove what it left behind.
+left=("HOPS wasn't installed, and nothing was changed on this server.")
+
+# fail <what went wrong> [what to do]... ends the script. Each text is a line of its own, and one that starts with 2
+# spaces is to be typed.
 fail() {
   trap - ERR
-  echo >&2
-  echo "hops-proxmox: ERROR during step '$step': $1" >&2
-  [[ -n ${2:-} ]] && echo "hops-proxmox: what to do: $2" >&2
-  if (( created )); then
-    echo "hops-proxmox: container $id WAS CREATED and is left as it is for inspection (root shell: pct enter $id)." >&2
-    echo "hops-proxmox: to remove it:  pct destroy $id --purge --force" >&2
-  fi
-  if (( ${dry:-0} )); then
-    echo "hops-proxmox: dry run stopped; nothing was changed." >&2
-  else
-    echo "hops-proxmox: HOPS was NOT installed successfully." >&2
-  fi
+  if (( ${dry:-0} )); then left=("The dry run stopped here. Nothing was changed on this server."); fi
+  printf '%s\n' "" "$1" "${left[0]}" "${@:2}" "${left[@]:1}" >&2
   exit 1
 }
 
 # shellcheck disable=SC2317  # called from the ERR trap
 on_err() {
-  fail "unexpected failure (exit $1) at line $2 running: $3" "re-run with the same options; if it fails again, report this message"
+  if (( BASH_SUBSHELL )); then exit 1; fi # in a $( ): the script itself comes here next, and says it once
+  fail "This script stopped at something that it didn't expect." \
+    "If the same command stops here again, please tell us, with everything that this window shows:" "  $ISSUES"
 }
-trap 'on_err $? $LINENO "$BASH_COMMAND"' ERR
-trap 'step="$step (interrupted)"; fail "interrupted by a signal" "re-run when ready"' INT TERM HUP
+trap on_err ERR
+trap 'fail "Stopped before it was done."' INT TERM HUP
 trap 'if [[ -n $tmp ]]; then rm -rf "$tmp"; fi' EXIT
 
 usage() {
@@ -110,7 +106,8 @@ Options:
   --template-storage <name> Where the Debian 12 template is kept (default:
                             local, else the first storage allowing templates)
   --yes                     No questions; use flags and defaults
-  --dry-run                 Print the commands that would run; change nothing
+  --dry-run                 Print each command that would change something, and
+                            run none of them
   -h, --help                This help
 EOF
 }
@@ -119,7 +116,11 @@ EOF
 ct_storages() { pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1}'; }
 tmpl_storages() { pvesm status -content vztmpl 2>/dev/null | awk 'NR>1 && $3=="active" {print $1}'; }
 
-need() { [[ $# -ge 2 ]] || fail "$1 needs a value" "see --help"; }
+# What was typed, as it is shown: an address in it without its name and password.
+without_password() { printf '%s' "$1" | sed 's|://[^/]*@|://|g'; }
+
+HELP=("To see the options and what each one needs, type:" "  bash hops-proxmox.sh --help")
+need() { [[ $# -ge 2 ]] || fail "\"$1\" needs a value after it." "${HELP[@]}"; }
 
 main() {
 # ---- options ---------------------------------------------------------------
@@ -143,21 +144,25 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) yes=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) fail "unknown option '$1'" "see --help" ;;
+    --id=*|--hostname=*|--cores=*|--memory=*|--disk=*|--storage=*|--bridge=*|--url=*|--version=*|--ssh-key=*|--template-storage=*)
+      fail "\"${1%%=*}\" needs a space after it, not \"=\"." "${HELP[@]}" ;;
+    *) fail "There is no option \"$(without_password "$1")\"." "${HELP[@]}" ;;
   esac
 done
 
-# run <cmd...> — a command that changes something. Printed always; skipped in
-# --dry-run.
-show() {
-  local a out="+"
+# typed <cmd...> — a command as it has to be typed, but for a password in an address.
+typed() {
+  local a out=""
   for a in "$@"; do
+    a=$(without_password "$a")
     if [[ $a =~ ^[][A-Za-z0-9_./:=,@\<\>+-]+$ ]]; then out+=" $a"; else out+=" $(printf '%q' "$a")"; fi
   done
-  echo "$out"
+  echo "${out# }"
 }
+# run <cmd...> — a command that changes something. Printed always; skipped in
+# --dry-run.
 run() {
-  show "$@"
+  echo "+ $(typed "$@")"
   (( dry )) && return 0
   "$@"
 }
@@ -175,7 +180,16 @@ query() {
 
 # ---- preflight -------------------------------------------------------------
 
-step="preflight"
+# First, as an ordinary account doesn't find Proxmox's commands. (Where nothing is found, not even id, the next check says so.)
+if [[ $(id -u 2>/dev/null) -ne 0 ]]; then
+  if (( dry )); then
+    warn "not root; a real run needs root"
+  else
+    fail "This script has to be run by root, and this window is signed in as somebody else." \
+      "Sign in to the Proxmox web page as root, click your server's name on the left, then Shell, and run the command there."
+  fi
+fi
+
 is_pve=1
 for c in pveversion pct pveam pvesm pvesh; do
   command -v "$c" >/dev/null 2>&1 || is_pve=0
@@ -187,29 +201,25 @@ if (( ! is_pve )); then
   if (( dry )); then
     warn "this is not a Proxmox VE host; --dry-run uses placeholders for Proxmox queries"
   else
-    fail "this is not a Proxmox VE host (pveversion/pct/pveam/pvesm/pvesh not all found)" \
-      "run this script in the shell of a Proxmox VE node (Datacenter > node > Shell)"
+    fail "This isn't a Proxmox VE server: Proxmox's own commands weren't found here." \
+      "In the Proxmox web page, click your server's name on the left, then Shell, and run the command there."
   fi
 else
   log "Proxmox: $pve_ver"
 fi
-if [[ $(id -u) -ne 0 ]]; then
-  if (( dry )); then
-    warn "not root; a real run needs root"
-  else
-    fail "must run as root" "run it as root in the Proxmox host shell"
-  fi
-fi
-[[ $(uname -m) == x86_64 ]] || fail "this host is $(uname -m); the script supports x86_64 Proxmox VE only"
-(( dry )) || command -v curl >/dev/null 2>&1 || fail "curl is not installed on this host" "apt install curl"
+[[ $(uname -m) == x86_64 ]] || fail "This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind." \
+  "On a 64-bit ARM processor, make a Debian container yourself and install HOPS in it. The guide says how:" \
+  "  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#hops-in-a-container-you-already-have"
+(( dry )) || command -v curl >/dev/null 2>&1 || fail "curl isn't installed on this server, and this script downloads HOPS with it." \
+  "To install it, type this, then run the same command again:" "  apt install curl"
 
 # interactive: 0 = no questions (--yes / --dry-run), 1 = whiptail menus,
 # 2 = a plain y/N question (a terminal but no whiptail).
 interactive=0
 if (( ! yes && ! dry )); then
   if ! [[ -t 0 && -t 1 ]]; then
-    fail "no terminal to ask on, and --yes not given" \
-      "re-run with --yes plus any options you want (see --help)"
+    fail "There is no terminal here to ask you in." \
+      "Run the same command again with --yes at its end: it then doesn't ask, and goes ahead with the options you gave."
   elif command -v whiptail >/dev/null 2>&1; then
     interactive=1
   else
@@ -219,12 +229,12 @@ fi
 
 # ---- choices ---------------------------------------------------------------
 
-step="choices"
 wt() { whiptail --backtitle "HOPS on Proxmox VE" "$@" 3>&1 1>&2 2>&3; }
 cancelled() { echo "hops-proxmox: cancelled; nothing was changed." >&2; exit 1; }
 
 if [[ -z $id ]]; then
-  id=$(query "<next-free-id>" pvesh get /cluster/nextid) || fail "could not get the next free ID (pvesh get /cluster/nextid)" "pass one with --id"
+  id=$(query "<next-free-id>" pvesh get /cluster/nextid) || fail "Proxmox didn't say which container ID is free." \
+    "Run the same command again with --id at its end, and after it a number that isn't in use, such as --id 105."
 fi
 
 if [[ -z $storage ]]; then
@@ -232,7 +242,9 @@ if [[ -z $storage ]]; then
     local list
     list=$(ct_storages) || list=""
     if grep -qx local-lvm <<<"$list"; then storage=local-lvm; else storage=$(head -n1 <<<"$list"); fi
-    [[ -n $storage ]] || fail "no active storage can hold a container disk" "pass one with --storage (see: pvesm status -content rootdir)"
+    [[ -n $storage ]] || fail "No active storage of this server can hold the disk of a container." \
+      "In the Proxmox web page, click Datacenter, then Storage, then the storage to use, then Edit. Tick Enable, and choose Container under Content." \
+      "Then run the same command again."
   else
     storage="<storage>"
   fi
@@ -242,18 +254,21 @@ if [[ -z $tstore ]]; then
     local tlist
     tlist=$(tmpl_storages) || tlist=""
     if grep -qx local <<<"$tlist"; then tstore=local; else tstore=$(head -n1 <<<"$tlist"); fi
-    [[ -n $tstore ]] || fail "no active storage allows container templates" \
-      "allow 'Container template' content on a storage (Datacenter > Storage > Edit > Content), or pass --template-storage (see: pvesm status -content vztmpl)"
+    [[ -n $tstore ]] || fail "No active storage of this server can hold container templates." \
+      "In the Proxmox web page, click Datacenter, then Storage, then the storage to use, then Edit. Tick Enable, and choose Container template under Content." \
+      "Then run the same command again."
   else
     tstore="<template-storage>"
   fi
 fi
 url=${url%/}
+boxes=0             # 1 once the settings were typed in the boxes, and not as options
 
 if (( interactive )); then
   summary() {
     printf 'Container ID: %s\nHostname: %s\nCores: %s\nMemory: %s MB\nDisk: %s GB on %s\nTemplates on: %s\nNetwork: DHCP on %s\nDownload from: %s\n' \
-      "$id" "$hostname" "$cores" "$memory" "$disk" "$storage" "$tstore" "$bridge" "${url:-GitHub release}"
+      "$id" "$hostname" "$cores" "$memory" "$disk" "$storage" "$tstore" "$bridge" "$(without_password "${url:-GitHub release}")"
+    if [[ -n $version ]]; then echo "Version: ${version#v}"; fi
   }
 fi
 if (( interactive == 2 )); then
@@ -264,6 +279,7 @@ if (( interactive == 2 )); then
   [[ $answer =~ ^[Yy] ]] || cancelled
 elif (( interactive == 1 )); then
   if ! wt --title "Settings" --yes-button "Install" --no-button "Change" --yesno "$(summary)" 18 70; then
+    boxes=1
     id=$(wt --inputbox "Container ID" 8 60 "$id") || cancelled
     hostname=$(wt --inputbox "Hostname" 8 60 "$hostname") || cancelled
     cores=$(wt --inputbox "CPU cores" 8 60 "$cores") || cancelled
@@ -272,82 +288,112 @@ elif (( interactive == 1 )); then
     storage=$(wt --inputbox "Disk storage" 8 60 "$storage") || cancelled
     tstore=$(wt --inputbox "Template storage" 8 60 "$tstore") || cancelled
     bridge=$(wt --inputbox "Network bridge (DHCP)" 8 60 "$bridge") || cancelled
-    url=$(wt --inputbox "Download address (empty = GitHub release)" 8 70 "$url") || cancelled
-    url=${url%/}
-    wt --title "Settings" --yesno "$(summary)" 18 70 || cancelled
+    local shown
+    shown=$(without_password "$url")
+    answer=$(wt --inputbox "Download address (empty = GitHub release)" 8 70 "$shown") || cancelled
+    [[ $answer == "$shown" ]] || url=${answer%/} # left as it is, a password in it still counts
+    wt --title "Settings" --yes-button "Install" --no-button "Cancel" --yesno "$(summary)" 18 70 || cancelled
   fi
 fi
 
 # ---- validation ------------------------------------------------------------
 
-step="validation"
+# named <option> <box> sets $what to where the value was typed, for a message.
+named() { if (( boxes )); then what="\"$2\""; else what="\"$1\""; fi; }
+AGAIN="Run the command again with that put right."
 num() {
-  if ! [[ $2 =~ ^[0-9]+$ ]] || (( 10#$2 < $3 )); then fail "--$1 must be a whole number of at least $3 (got '$2')"; fi
+  named "$1" "$2"
+  if ! [[ $3 =~ ^[0-9]+$ ]] || (( 10#$3 < $4 )); then fail "$what has to be a whole number, $4 or more, not \"$3\"." "$AGAIN"; fi
 }
-[[ $id == "<next-free-id>" ]] || num id "$id" 100
-num cores "$cores" 1
-num memory "$memory" 128
-num disk "$disk" 1
-[[ $hostname =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || fail "--hostname '$hostname' is not a valid host name"
-[[ $bridge =~ ^[A-Za-z0-9._-]+$ ]] || fail "--bridge '$bridge' is not a valid bridge name"
+[[ $id == "<next-free-id>" ]] || num --id "Container ID" "$id" 100
+num --cores "CPU cores" "$cores" 1
+num --memory "Memory (MB)" "$memory" 128
+num --disk "Disk (GB)" "$disk" 1
+named --hostname "Hostname"
+[[ $hostname =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || fail "$what has to be made of letters, digits and hyphens, such as hops, not \"$hostname\"." "$AGAIN"
+named --bridge "Network bridge (DHCP)"
+BRIDGES="The bridges of this server are in the Proxmox web page: click your server's name on the left, then Network, which is under System."
+[[ $bridge =~ ^[A-Za-z0-9._-]+$ ]] || fail "$what has to be the name of a network bridge, such as vmbr0, not \"$bridge\"." "$BRIDGES" "$AGAIN"
 version=${version#v}
 if [[ -n $version && ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
-  fail "--version '$version' is not a version like 3.2.0 or 3.2.0-rc1"
+  fail "\"--version\" has to be a version, such as 3.2.0, not \"$version\"." "$AGAIN"
 fi
 # An older install.sh doesn't know --yes, and an older HOPS can't install itself.
 if [[ $version =~ ^([0-9]+)\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} < 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} < 2) )); then
-  fail "This script only installs HOPS 3.2.0 and newer, not HOPS $version. Nothing was downloaded or created." \
-    "the steps for HOPS $version are in the guide of that version: https://github.com/weaversgrainthorpe/HOPS/blob/v$version/DEPLOY.md"
+  fail "This script only installs HOPS 3.2.0 and newer, not HOPS $version." \
+    "The steps for HOPS $version are in the guide of that version: https://github.com/weaversgrainthorpe/HOPS/blob/v$version/DEPLOY.md"
+fi
+named --url "Download address"
+from=GitHub
+reach="Check that this server can reach the internet"
+if [[ -n $url ]]; then
+  from="\"$(without_password "$url")\""
+  where=after
+  if (( boxes )); then where=in; fi
+  reach="Check that the address $where $what is right, and that this server can reach it"
+elif [[ -n $version ]]; then
+  reach="Check that HOPS $version is in the list at $RELEASES, and that this server can reach the internet"
 fi
 if [[ -z $url ]]; then
   if [[ -n $version ]]; then url="$RELEASE_URL_PREFIX/v$version"; else url=$DEFAULT_URL; fi
 fi
-[[ $url =~ ^https?://[^[:space:]\'\"\\]+$ ]] || fail "--url '$url' must be an http:// or https:// address"
+[[ $url =~ ^https?://[^[:space:]\'\"\\]+$ ]] || fail "$what has to be an address that starts with http:// or https://, without spaces or quotes." "$AGAIN"
 ssh_pub=""
 if [[ -n $ssh_key ]]; then
-  [[ -r $ssh_key ]] || fail "--ssh-key file '$ssh_key' cannot be read"
+  [[ -r $ssh_key ]] || fail "The file \"$ssh_key\" can't be read." "Run the command again with the public key's own file name after --ssh-key. The file has to be on this server."
   ssh_pub=$(grep -E '^(ssh-|ecdsa-|sk-)' "$ssh_key" | head -n1) || true
-  [[ -n $ssh_pub ]] || fail "--ssh-key file '$ssh_key' holds no public key line (ssh-ed25519 ..., ssh-rsa ...)"
-  [[ $ssh_pub != *"'"* ]] || fail "--ssh-key: the key line contains a quote character; remove it from the key's comment"
+  [[ -n $ssh_pub ]] || fail "The file \"$ssh_key\" holds no public key: a line that starts with ssh-ed25519 or ssh-rsa." \
+    "It is in the file of the same name that ends in .pub. Run the command again with that one after --ssh-key."
 fi
 
 if (( is_pve )); then
   if [[ $id != "<next-free-id>" ]]; then
-    pvesh get /cluster/nextid --vmid "$id" >/dev/null 2>&1 || fail "ID $id is already in use" "choose another --id, or leave it out for the next free one"
+    named --id "Container ID"
+    pvesh get /cluster/nextid --vmid "$id" >/dev/null 2>&1 || fail "The ID $id is taken already, by another container or virtual machine." \
+      "Run the command again with another number for $what. The one that this script chooses by itself is free."
   fi
+  named --template-storage "Template storage"
   tmpl_storages | grep -qx -- "$tstore" \
-    || fail "template storage '$tstore' does not exist, is not active, or does not allow container templates" "see: pvesm status -content vztmpl; pass --template-storage"
+    || fail "Proxmox has no active storage \"$tstore\" that can hold container templates." \
+      "To see the ones that can, type:" "  pvesm status -content vztmpl" "Then run the command again with the name of one of them for $what."
+  named --storage "Disk storage"
   ct_storages | grep -qx -- "$storage" \
-    || fail "storage '$storage' does not exist, is not active, or does not allow container disks" "see: pvesm status -content rootdir; pass --storage"
-  ip link show "$bridge" >/dev/null 2>&1 || fail "network bridge '$bridge' does not exist on this host" "see: ip link (or Datacenter > node > Network); pass --bridge"
+    || fail "Proxmox has no active storage \"$storage\" that can hold the disk of a container." \
+      "To see the ones that can, type:" "  pvesm status -content rootdir" "Then run the command again with the name of one of them for $what."
+  ip link show "$bridge" >/dev/null 2>&1 || fail "This server has no network bridge \"$bridge\"." "$BRIDGES" "$AGAIN"
 fi
 
-log "plan: CT $id '$hostname', $cores core(s), ${memory} MB, ${disk} GB on $storage, templates on $tstore, DHCP on $bridge"
-log "HOPS download: $url${version:+ (version $version)}"
+log "plan: container $id '$hostname', $cores core(s), ${memory} MB, ${disk} GB on $storage, templates on $tstore, DHCP on $bridge"
+shown_url=$(without_password "$url")
+log "HOPS download: $shown_url${version:+ (version $version)}"
 (( dry )) && log "DRY RUN — the commands below are printed, not run."
 
 # ---- install.sh: download + verify on this host ----------------------------
 
-step="download install.sh"
+# What to do when the files that came aren't right.
+broken=("Run the same command again. If it says this once more, please tell us:" "  $ISSUES")
+[[ $from == GitHub ]] || broken=("Run the same command again. If it says this once more, put the files of that HOPS there again: install.sh, SHA256SUMS and hops-linux-amd64.")
+# get <name>: that file, into $tmp.
+get() {
+  curl -fsSL --retry 3 --connect-timeout 15 -o "$tmp/$1" "$url/$1" || fail "Couldn't download $1 from $from." \
+    "$reach. To see what goes wrong, type:" "  $(typed curl -IL "$url/$1")" "Once that is put right, run the same command again."
+}
 tmp=$(mktemp -d /var/tmp/hops-proxmox.XXXXXX 2>/dev/null || mktemp -d)
 install_sha="<sha256-of-install.sh>"
 if (( dry )); then
-  echo "+ curl -fsSL $url/install.sh  (verified against $url/SHA256SUMS)"
+  echo "+ curl -fsSL $shown_url/install.sh  (verified against $shown_url/SHA256SUMS)"
 else
-  curl -fsSL --retry 3 --connect-timeout 15 -o "$tmp/install.sh" "$url/install.sh" \
-    || fail "could not download $url/install.sh" "check --url and that this host can reach it (curl -I $url/install.sh)"
-  curl -fsSL --retry 3 --connect-timeout 15 -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" \
-    || fail "could not download $url/SHA256SUMS" "check --url; the directory must hold SHA256SUMS"
-  [[ -s $tmp/install.sh ]] || fail "$url/install.sh was empty"
+  get install.sh
+  get SHA256SUMS
+  [[ -s $tmp/install.sh ]] || fail "The file install.sh from $from is empty." "${broken[@]}"
   listed=$(awk '$2=="install.sh" || $2=="*install.sh" {print $1; exit}' "$tmp/SHA256SUMS")
-  [[ -n $listed ]] || fail "SHA256SUMS at $url has no entry for install.sh — refusing to run an unverified installer"
+  [[ -n $listed ]] || fail "The list of checksums from $from (SHA256SUMS) doesn't have install.sh in it, so that can't be checked and wasn't used." "${broken[@]}"
   install_sha=$(sha256sum "$tmp/install.sh" | awk '{print $1}')
-  [[ $install_sha == "$listed" ]] || fail "install.sh checksum mismatch: expected $listed, got $install_sha" \
-    "the download is corrupt or was tampered with; nothing was created"
+  [[ $install_sha == "$listed" ]] || fail "The file install.sh arrived damaged: it isn't the one in the list at $from (SHA256SUMS), and it wasn't used." "${broken[@]}"
   log "install.sh checksum OK ($install_sha)"
   # Seen before the container is made: an install.sh of before 3.2.0 would refuse --yes in it.
-  grep -q '^INSTALLS_ITSELF=' "$tmp/install.sh" || fail "What is at $url is a HOPS older than 3.2.0, and this script only installs HOPS 3.2.0 and newer. Nothing was created." \
-    "re-run with --version and a newer one from https://github.com/weaversgrainthorpe/HOPS/releases, or with a --url that holds HOPS 3.2.0 or newer"
+  grep -q '^INSTALLS_ITSELF=' "$tmp/install.sh" || fail "What is at $from is a HOPS older than 3.2.0, and this script only installs HOPS 3.2.0 and newer." \
+    "Run the command again with --version and a newer one from $RELEASES, or with a --url that holds HOPS 3.2.0 or newer."
 fi
 
 # There is nobody to ask in the container: the questions were asked here.
@@ -382,42 +428,48 @@ done_banner() {
 # ---- CT --------------------------------------------------------------------
 
 install_ct() {
-  step="CT template"
   local tmpl=""
+  local remove="  pct destroy $id --purge --force"
   if (( is_pve )); then
     tmpl=$(pveam list "$tstore" 2>/dev/null | awk '{print $1}' | sed -n 's#^.*vztmpl/\(debian-12-standard_[^ ]*\)$#\1#p' | sort -V | tail -n1) || tmpl=""
   fi
   if [[ -z $tmpl ]]; then
-    run pveam update || fail "pveam update failed" "check this host's internet access, then re-run"
+    left=("HOPS wasn't installed, and no container was made.")
+    run pveam update || fail "Proxmox couldn't renew its list of container templates. It says why above." \
+      "Check that this server can reach the internet, then run the same command again."
     if (( is_pve )); then
       tmpl=$(pveam available --section system | awk '{print $2}' | grep '^debian-12-standard_' | sort -V | tail -n1) || tmpl=""
       # --dry-run skips 'pveam update', so the index may be empty here.
       if [[ -z $tmpl ]] && (( dry )); then tmpl="debian-12-standard_<latest>_amd64.tar.zst"; fi
-      [[ -n $tmpl ]] || fail "no Debian 12 template is listed by 'pveam available --section system'" "run 'pveam update' and check its output"
+      [[ -n $tmpl ]] || fail "There is no Debian 12 in Proxmox's list of container templates, and the container for HOPS is made from it." \
+        "To renew that list, type this, and look at what it says:" "  pveam update" \
+        "Then run the same command again. If it says this once more, please tell us:" "  $ISSUES"
     else
       tmpl="debian-12-standard_<ver>_amd64.tar.zst"
     fi
-    run pveam download "$tstore" "$tmpl" || fail "downloading the template $tmpl to '$tstore' failed" \
-      "check that storage '$tstore' allows 'Container templates' (pvesm status -content vztmpl); pass --template-storage"
+    run pveam download "$tstore" "$tmpl" || fail "The Debian 12 template couldn't be downloaded to the storage \"$tstore\". Proxmox says why above." \
+      "Check that this server can reach the internet, and that \"$tstore\" has room, then run the same command again." \
+      "To keep it on another storage, run it with --template-storage and the name of that one."
   else
     log "using template $tstore:vztmpl/$tmpl"
   fi
 
-  step="pct create"
   local create=(pct create "$id" "$tstore:vztmpl/$tmpl"
     --hostname "$hostname" --cores "$cores" --memory "$memory" --swap 256
     --rootfs "$storage:$disk" --net0 "name=eth0,bridge=$bridge,ip=dhcp"
     --unprivileged 1 --features nesting=1 --onboot 1 --ostype debian
     --description "HOPS (installed by hops-proxmox.sh)")
   [[ -n $ssh_key ]] && create+=(--ssh-public-keys "$ssh_key")
-  run "${create[@]}" || fail "pct create failed (see the message above)" "fix the cause (storage, ID, template) and re-run"
-  (( dry )) || created=1
+  # Proxmox mostly clears up after itself. The name is looked at, as the ID can be of somebody else's by now.
+  left=("HOPS wasn't installed. Container $id may be there, half made." "This lists the containers of this server:" "  pct list"
+    "If $id is there with the name $hostname, this removes it, with everything in it:" "$remove")
+  run "${create[@]}" || fail "Proxmox couldn't make container $id. It says why above." "Once that is put right, run the same command again."
 
-  step="pct start"
-  run pct start "$id" || fail "pct start $id failed" "see: pct start $id --debug"
+  left=("The new container $id is still there, without a working HOPS."
+    "To start over, remove that container, with everything in it, then run the same command again. This removes it:" "$remove")
+  run pct start "$id" || fail "Container $id didn't start. Proxmox says why above." "To see more about it, type:" "  pct start $id --debug"
 
-  step="CT network"
-  echo "+ wait up to ${CT_NET_TIMEOUT}s for an IPv4 address and DNS inside CT $id (pct exec)"
+  echo "+ wait up to ${CT_NET_TIMEOUT}s for an IPv4 address and DNS inside container $id (pct exec)"
   if (( ! dry )); then
     local deadline=$((SECONDS + CT_NET_TIMEOUT)) ok=0
     while (( SECONDS < deadline )); do
@@ -426,33 +478,49 @@ install_ct() {
       fi
       sleep 2
     done
-    (( ok )) || fail "CT $id got no IPv4 address / DNS within ${CT_NET_TIMEOUT}s" \
-      "check DHCP on bridge '$bridge' and DNS (pct enter $id; ip a; cat /etc/resolv.conf)"
+    if (( ! ok )) && pct exec "$id" -- sh -c 'ip -4 -o addr show scope global | grep -q inet' >/dev/null 2>&1; then
+      fail "Container $id has an address on your network, but it can't look up names on the internet, such as deb.debian.org." \
+        "It gets curl from there, and HOPS is downloaded with that. Check that this server can reach the internet, and that the name server (DNS) works. To see which one the container uses, type:" \
+        "  pct exec $id -- cat /etc/resolv.conf"
+    fi
+    (( ok )) || fail "Container $id got no address from your router within $CT_NET_TIMEOUT seconds." \
+      "Check that the network bridge \"$bridge\" is connected to your network, and that your router gives out addresses (DHCP). To see what the container has now, type:" \
+      "  pct exec $id -- ip address"
   fi
 
-  step="curl in CT"
   run pct exec "$id" -- bash -c 'dpkg -s curl ca-certificates >/dev/null 2>&1 || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q curl ca-certificates; }' \
-    || fail "installing curl + ca-certificates in CT $id failed" "pct enter $id; apt-get update; apt-get install curl ca-certificates"
+    || fail "curl couldn't be installed in container $id, and HOPS is downloaded with it. The lines above say why." \
+      "The container has to reach the internet for that. To see if it can now, type:" "  pct exec $id -- apt-get update"
 
-  step="install.sh in CT"
-  run pct push "$id" "$tmp/install.sh" /root/hops-install.sh --perms 0755 || fail "pct push of install.sh failed"
-  log "running install.sh inside CT $id (its output follows)"
+  run pct push "$id" "$tmp/install.sh" /root/hops-install.sh --perms 0755 || fail "install.sh couldn't be copied into container $id. Proxmox says why above."
+  log "running install.sh inside container $id (its output follows)"
   local rc=0
   run pct exec "$id" -- bash /root/hops-install.sh "${inst_args[@]}" || rc=$?
-  (( rc == 0 )) || fail "install.sh inside CT $id exited with code $rc (its error is above)" \
-    "fix the cause, then re-run it in place: pct exec $id -- bash /root/hops-install.sh ${inst_args[*]}"
+  local first=":"
+  [[ $url == "$shown_url" ]] || first=". First type the name and the password back into the address:"
+  (( rc == 0 )) || fail "HOPS couldn't be installed in container $id. Its own lines above say why, and what to do." \
+    "Once that is put right, this tries it again in the same container$first" "  $(typed pct exec "$id" -- bash /root/hops-install.sh "${inst_args[@]}")"
+  left=("HOPS was installed in the new container $id, which is still there."
+    "If you don't want to keep that container, this removes it, with everything in it:" "$remove")
 
-  step="health from host"
   local ip="<ct-ip>"
   if (( ! dry )); then
     ip=$(pct exec "$id" -- hostname -I 2>/dev/null | awk '{print $1}') || ip=""
-    [[ -n $ip ]] || fail "could not read CT $id's IP address (pct exec $id -- hostname -I)"
+    [[ -n $ip ]] || fail "The address of container $id couldn't be read." \
+      "To see that address, type this. It is the first one shown:" "  pct exec $id -- hostname -I" \
+      "Then type http://, that address and :$HOPS_PORT in a web browser."
   fi
   echo "+ poll http://$ip:$HOPS_PORT/api/health from this host (up to ${CT_HEALTH_TIMEOUT}s)"
   if (( dry )); then return 0; fi
-  health_from_host "$ip" "$CT_HEALTH_TIMEOUT" \
-    || fail "HOPS is healthy inside CT $id but http://$ip:$HOPS_PORT/api/health does not answer${version:+ version $version} from this host${health_body:+ (last answer: $health_body)}" \
-      "check firewalls between this host and the CT (Proxmox firewall on net0)"
+  if ! health_from_host "$ip" "$CT_HEALTH_TIMEOUT"; then
+    if [[ -n $health_body ]]; then
+      fail "What answers at http://$ip:$HOPS_PORT isn't a working HOPS${version:+ $version}." \
+        "To see what HOPS says about itself, type:" "  pct exec $id -- journalctl -u hops --no-pager"
+    fi
+    fail "This server gets no answer from HOPS at http://$ip:$HOPS_PORT." \
+      "Type that address in a web browser on your own computer. If it opens, HOPS works, and only this server can't reach it." \
+      "If it doesn't, check that the network bridge \"$bridge\" is on the same network as your computer."
+  fi
   done_banner "$ip"
 }
 

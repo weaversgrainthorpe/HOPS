@@ -147,6 +147,11 @@ func TestCommand_Answers(t *testing.T) {
 	w = newWindow(t, "move", "9", "2", "yes")
 	w.samsOther()
 	w.ends("number", exitOK, true, "There is no number 9 in the list.", "Found HOPS 3.1.0 in /home/sam/HOPS It runs", "Go ahead? [y/N] yes The work begins.")
+	for _, typed := range []string{"y", "0", "-1", "hops"} {
+		w = newWindow(t, "move", typed, "q")
+		w.samsOther()
+		w.ends("typed "+typed, exitNot, false, typed+" Found 2 copies", "That isn't a number in the list. Type a number from 1 to 2, or q to stop. q Nothing was changed.")
+	}
 	w = newWindow(t, "move", "q")
 	w.samsOther()
 	w.ends("no number", exitNot, false, "or q to stop. q Nothing was changed.")
@@ -221,6 +226,13 @@ func TestCommand_NoSudo(t *testing.T) {
 			t.Errorf("sudo %v, and the log is:\n%s", sudo, text)
 		}
 	}
+	// Whoever types the line that starts a HOPS that ran as root has to be root, which is so already where there is no sudo.
+	for noSudo, says := range map[bool]string{false: "To start it, type sudo -i and press Enter, then type: cd /home/sam/hops && ", true: "To start it, type: cd /home/sam/hops && "} {
+		w := newWindow(t, "by hand", "y")
+		w.asRoot()
+		w.bad["3.2.0"], w.noSudo = "dies", noSudo
+		w.ends("as root", exitNot, true, says)
+	}
 	// Whoever isn't root is told what gives them the rights, also when it can't be seen here.
 	w := newWindow(t, "move")
 	w.notRoot, w.noSudo = true, true
@@ -274,6 +286,26 @@ func TestCommand_StoppedMeanwhile(t *testing.T) {
 		}
 	}
 	w.ends("ctrl-c-during", exitNot, false)
+}
+
+// The last thing that is waited for is the new HOPS's answer. Ctrl+C while that is on its way puts everything back too, as it says.
+func TestCommand_StoppedAtTheLastAnswer(t *testing.T) {
+	for _, last := range []string{"Health", "Listens"} {
+		w := newWindow(t, "move", "y")
+		started := false
+		w.onHit = func(name string) {
+			started = started || name == "Start"
+			if started && name == last {
+				w.onHit = nil
+				w.signals <- os.Interrupt
+				w.signals <- syscall.SIGHUP
+			}
+		}
+		w.ends(last, exitNot, false, "Stopping. Everything is put back first", "Stopped, as you asked", "HOPS 3.1.0 is back as it was, with all your data, and it is running")
+		if text := flat(w.screen.String()); strings.Contains(text, "installed and running") {
+			t.Errorf("%s: it was stopped, and says that it worked:\n%s", last, text)
+		}
+	}
 }
 
 // The window is closed, or the connection lost: the work goes on to its end, and the log says how it ended.

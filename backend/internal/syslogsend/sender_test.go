@@ -697,7 +697,7 @@ func TestTestLineResultMessages(t *testing.T) {
 	}
 	// An address HOPS never sends to (refused before any packet).
 	res = SendTest(ctx, Config{Host: "169.254.169.254", Port: 514, Protocol: ProtoUDP}, "box")
-	if res.OK || !strings.Contains(res.Text, "HOPS won't send to 169.254.169.254") {
+	if want := "HOPS won't send to 169.254.169.254: it never contacts this kind of address, for safety. Type your syslog server's own address in Server."; res.OK || res.Text != want {
 		t.Fatalf("blocked: %+v", res)
 	}
 	// A name that doesn't exist (no real DNS asked).

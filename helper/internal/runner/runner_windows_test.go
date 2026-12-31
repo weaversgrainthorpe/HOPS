@@ -93,7 +93,7 @@ func TestWindowsBatExitCodeAndOrder(t *testing.T) {
 		"echo last",
 		"exit /b 3",
 	))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestWindowsBatExitCodeAndOrder(t *testing.T) {
 	}
 
 	ok := winScript(t, dir, "Fine.cmd", bat("@echo off", "echo fine"))
-	id, _, err = r.Start("d/2", ok, dir, 0)
+	id, err = r.Start(ok, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestWindowsPs1ExitCodeAndStreams(t *testing.T) {
 		"[Console]::Error.WriteLine('ps1 problem')",
 		"exit 4",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +151,21 @@ func TestWindowsPs1ExitCodeAndStreams(t *testing.T) {
 	}
 	if got := lines(ev, "err"); strings.Join(got, "|") != "ps1 problem" {
 		t.Errorf("err = %q", got)
+	}
+}
+
+// £ and ° from PowerShell and from cmd, in this computer's console character
+// set, arrive as letters. (Its set must hold them: 437, 850 and 1252 do.)
+func TestWindowsConsoleCharacters(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	a := winScript(t, dir, "Cost.ps1", "Write-Output ('Cost ' + [char]0xA3 + '5, 21' + [char]0xB0 + 'C')")
+	id, err := r.Start(a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lines(collect(t, r, id, 30*time.Second), "out"); strings.Join(got, "|") != "Cost £5, 21°C" {
+		t.Errorf("out = %q", got)
 	}
 }
 
@@ -172,7 +187,7 @@ func TestWindowsExe(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst.Close()
-	id, _, err := r.Start("d/1", actions.Action{Name: "Who is this", File: "Who is this.exe"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "Who is this", File: "Who is this.exe"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +201,42 @@ func TestWindowsExe(t *testing.T) {
 	}
 }
 
+// The examples leftProgramWords gives, with a quoted path: the program starts
+// and runs on after the run, which needs no word about it (R21-5, R22-5). The
+// program is a PowerShell that writes its process id down. (It starts in the
+// Windows folder, so the test's own can be deleted while it runs.) This file is
+// only built for Windows, so anywhere else this proves nothing: a check there
+// (go vet) shows at most that it compiles.
+func TestWindowsLeftProgramExamplesWork(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	const ps = `\System32\WindowsPowerShell\v1.0\powershell.exe"`
+	batPid, ps1Pid := filepath.Join(dir, "bat.pid"), filepath.Join(dir, "ps1.pid")
+	for _, c := range []struct {
+		action  actions.Action
+		pidFile string
+	}{
+		{winScript(t, dir, "left.bat", bat("@echo off", `cd /d "%SystemRoot%"`,
+			`start "" /b "%SystemRoot%`+ps+` -NoProfile -Command "Set-Content -LiteralPath '`+batPid+`' -Value $PID; Start-Sleep 300" > nul 2>&1`)), batPid},
+		{winScript(t, dir, "left too.ps1", "Set-Location $env:SystemRoot\r\n"+
+			`Start-Process "$env:SystemRoot`+ps+` -ArgumentList '-NoProfile -Command "Set-Content -LiteralPath ''`+ps1Pid+`'' -Value $PID; Start-Sleep 300"'`+"\r\n"), ps1Pid},
+	} {
+		id, err := r.Start(c.action, dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev := collect(t, r, id, 30*time.Second)
+		if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" || len(lines(ev, "err")) != 0 {
+			t.Errorf("%s: end %+v (err %q), want finished, no reason and no error", c.action.File, end, lines(ev, "err"))
+		}
+		pid := readPid(t, c.pidFile)
+		if !winAlive(t, pid) {
+			t.Errorf("%s: the program it started doesn't run on", c.action.File)
+		}
+		winKill(pid)
+	}
+}
+
 // Names with spaces, & and % (in the folder and the file) reach the script
 // whole, for .bat and .ps1.
 func TestWindowsAwkwardNames(t *testing.T) {
@@ -196,7 +247,7 @@ func TestWindowsAwkwardNames(t *testing.T) {
 		`echo "%~nx0"`,
 		`echo "%~dp0"`,
 	))
-	id, _, err := r.Start("d/1", b, dir, 0)
+	id, err := r.Start(b, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +261,7 @@ func TestWindowsAwkwardNames(t *testing.T) {
 	}
 
 	p := winScript(t, dir, "Also & 100% here.ps1", "[Console]::Out.WriteLine($MyInvocation.MyCommand.Path)\r\n")
-	id, _, err = r.Start("d/2", p, dir, 0)
+	id, err = r.Start(p, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +286,7 @@ func TestWindowsStopKillsTree(t *testing.T) {
 		"echo started",
 		"ping -n 300 127.0.0.1 >nul",
 	))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +330,7 @@ func TestWindowsTimeLimit(t *testing.T) {
 		"ping -n 60 127.0.0.1 >nul",
 	))
 	t0 := time.Now()
-	id, _, err := r.Start("d/1", a, dir, 3*time.Second)
+	id, err := r.Start(a, dir, 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +366,7 @@ func TestWindowsLargeOutput(t *testing.T) {
 		fmt.Sprintf("for ($i = 1; $i -le %d; $i++) { $o.WriteLine(\"line $i $pad\") }", n),
 		"$o.Flush()",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +442,7 @@ func TestWindowsScriptsRunWithOrdinaryRights(t *testing.T) {
 		"'child ' + (& powershell -NoProfile -Command '(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)')",
 		"'env ' + [bool]$env:USERPROFILE",
 	}, "\r\n"))
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +467,7 @@ func TestWindowsAdminOnlyProgram(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "Admin only.exe"), b, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", actions.Action{Name: "Admin only", File: "Admin only.exe"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "Admin only", File: "Admin only.exe"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

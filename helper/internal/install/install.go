@@ -15,13 +15,11 @@
 //     account (StateDirectory) and the install never writes into; a systemd
 //     unit with User= the account (SUDO_USER).
 //   - macOS (run with sudo): the program in /Library/Application
-//     Support/HOPS helper, a folder only root may change (it was in
-//     /usr/local/bin, which the admin group may change: an update moves it
-//     and never runs the old one); as on Linux, the settings in
-//     /etc/hops-helper and the hops-helper group (made with dseditgroup);
-//     the log and lock in /Library/Logs/HOPS helper, which the install
-//     makes for the account; a LaunchDaemon (lan.hops.helper) with UserName
-//     the account (SUDO_USER) and GroupName hops-helper.
+//     Support/HOPS helper, a folder only root may change; as on Linux, the
+//     settings in /etc/hops-helper and the hops-helper group (made with
+//     dseditgroup); the log and lock in /Library/Logs/HOPS helper, which the
+//     install makes for the account; a LaunchDaemon (lan.hops.helper)
+//     with UserName the account (SUDO_USER) and GroupName hops-helper.
 //   - Windows (run as administrator): the program in %ProgramFiles%\HOPS
 //     helper; the settings in %ProgramData%\HOPS helper, owned by
 //     Administrators, which only SYSTEM and Administrators may change and
@@ -88,12 +86,9 @@ type Result struct {
 	HOPS      string   // the HOPS it is linked to
 	Replaced  string   // the version of the program this install replaced
 	MovedFrom string   // the HOPS address it was linked to before this line moved it
+	New       bool     // with MovedFrom: HOPS there didn't know it, so it is a new computer in it
 	Examples  []string // the example scripts this install put there
 	Warning   string   // something to tell although it worked
-	Later     bool     // Windows: the program is deleted once this one exits
-	// MovedBinary (macOS) is the old place of the program, when this
-	// install moved it from there.
-	MovedBinary string
 	// StillListed: after an uninstall, HOPS still lists this computer (it
 	// keeps one that has linked, or couldn't be asked).
 	StillListed bool
@@ -176,14 +171,14 @@ type Sys interface {
 	// the administrator owns, else ErrUntrusted), never changed.
 	// Linux: nothing, systemd makes it as the account.
 	PrepareState(dir string, a Account) (created bool, err error)
-	// AccountFolder makes folder (and the example scripts: all when the
-	// folder is new, else those named in retry) as the account: on Linux a child process (the
-	// installed program at binary) with the account's ids, in a session
-	// of its own. protect (Windows, a folder outside the account's
-	// profile): a folder made now is made with an ACL of its own (the
-	// account, SYSTEM and Administrators only) in the same step; one
-	// already there is left as it is.
-	AccountFolder(binary string, a Account, folder string, retry []string, protect bool) (FolderResult, error)
+	// AccountFolder makes folder (and, when it is new, the example scripts)
+	// as the account: on Linux and macOS a child process (the installed
+	// program at binary) with the account's ids, in a session of its own.
+	// protect (Windows, a folder outside the account's profile): a folder
+	// made now is made with an ACL of its own (the account, SYSTEM and
+	// Administrators only) in the same step; one already there is left as
+	// it is.
+	AccountFolder(binary string, a Account, folder string, protect bool) (FolderResult, error)
 	// LooseWhy (Windows) says which groups of other accounts may change
 	// folder p (self: the HOPS actions folder itself; else a folder above
 	// it), "" if none. It reads p by a handle that follows no link.
@@ -196,19 +191,13 @@ type Sys interface {
 	Unpair(hops, helperID, secret string) error
 	// Version runs binary --version.
 	Version(binary string) (string, error)
-	// StopLeftRuns (macOS, as root, at uninstall) stops what is left of
-	// the runs recorded in the state folder's runs.json, by a helper that
-	// was killed outright, for the account that owns that folder only.
-	// It says what it did ("" if nothing); scripts it couldn't stop are an
-	// error. Elsewhere: nothing.
-	StopLeftRuns(stateDir string) (string, error)
 	// MakeRootDir (macOS) makes dir, whose parent exists, owned by root
 	// (root:wheel, 0755).
 	MakeRootDir(dir string) error
-	// RemoveLater deletes binary (and its folder) once this program has
-	// exited, then shows finalMsg (Windows, where a running program can't
-	// delete itself).
-	RemoveLater(binary, finalMsg string) error
+	// RemoveAtRestart has the system delete p (a file, or a folder that is
+	// empty by then) when this computer next restarts (Windows, where a
+	// running program can't delete itself).
+	RemoveAtRestart(p string) error
 	Sleep(d time.Duration)
 }
 
@@ -227,7 +216,8 @@ const (
 	noCodeText      = "This install command has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
 	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s: in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command."
-	notRunningText  = "The HOPS helper isn't running now."
+	notRunningText  = " The HOPS helper isn't running now, so tiles can't run scripts on this computer."
+	runningText     = " The HOPS helper is running again."
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
 	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this command again."
 	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder in File Explorer (it asks for administrator permission: click Continue), then run this command again."
@@ -264,24 +254,15 @@ const (
 // On macOS the helper's logs are in macLogDir, where Console shows them:
 // a folder only root may change, holding stderr.log (launchd's
 // StandardErrorPath, the account's file, which the account can't swap for
-// a link) and the account's own state folder (helper.log, lock, runs.json).
+// a link) and the account's own state folder (helper.log, lock).
 const (
 	macLogDir   = "/Library/Logs/HOPS helper"
 	macStateDir = macLogDir + "/state"
 	macStderr   = macLogDir + "/" + launchdStderr
 )
 
-// macBinary is the program on macOS, in a folder only root may change;
-// oldMacBinary is where installs before 3.2 put it (in /usr/local/bin,
-// which anyone in the admin group may change).
-const (
-	macBinary    = "/Library/Application Support/HOPS helper/hops-helper"
-	oldMacBinary = "/usr/local/bin/hops-helper"
-)
-
-// movedBinaryText (macOS) follows an update that moved the program.
-const movedBinaryText = "The program moved from " + oldMacBinary + " to " + macBinary + ". If this computer's actions folder needed " +
-	"Full Disk Access, give it to the program at its new place (System Settings › Privacy & Security › Full Disk Access)."
+// macBinary is the program on macOS, in a folder only root may change.
+const macBinary = "/Library/Application Support/HOPS helper/hops-helper"
 
 // The folders install.sh's root stage checks the download in (a folder of
 // root's, never $TMPDIR or /tmp): removed at uninstall.
@@ -417,7 +398,7 @@ func dirPath(goos, p string) string {
 
 func absPath(goos, p string) bool {
 	if goos == "windows" {
-		return len(p) >= 3 && p[1] == ':' && p[2] == '\\' || strings.HasPrefix(p, `\\`)
+		return len(p) >= 3 && p[1] == ':' && p[2] == '\\'
 	}
 	return strings.HasPrefix(p, "/")
 }
@@ -613,23 +594,26 @@ func install(o Options, sys Sys) (Result, error) {
 	if goos == "windows" {
 		folder = strings.ReplaceAll(folder, "/", `\`) // C:\Tools/x is C:\Tools\x: every folder above it is checked
 	}
+	what := "folder"
 	switch {
 	case folder != "":
-		if !absPath(goos, folder) {
-			return res, fmt.Errorf("%sthe folder %q must be a full path.", installFailedText, folder)
-		}
 	case prev.Folder != "":
 		folder = prev.Folder
 	case strings.TrimSpace(o.DefaultFolder) != "":
-		folder = strings.TrimSpace(o.DefaultFolder)
+		folder, what = strings.TrimSpace(o.DefaultFolder), "default folder"
 		if goos == "windows" {
 			folder = strings.ReplaceAll(folder, "/", `\`)
 		}
-		if !absPath(goos, folder) {
-			return res, fmt.Errorf("%sthe default folder %q must be a full path.", installFailedText, folder)
-		}
 	default:
 		folder = acct.Folder
+	}
+	if goos == "windows" && strings.HasPrefix(folder, `\\`) {
+		// The startup task (S4U, no password kept) has no network sign-in.
+		return res, fmt.Errorf("%s%s is a network folder, which the HOPS helper can't open on Windows. "+
+			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed.", installFailedText, folder)
+	}
+	if !absPath(goos, folder) {
+		return res, fmt.Errorf("%sthe %s %q must be a full path.", installFailedText, what, folder)
 	}
 	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary), lay.Stage} {
 		if own != "" && settings.PathWithin(goos, folder, own) {
@@ -696,13 +680,6 @@ func install(o Options, sys Sys) (Result, error) {
 			v = "an unknown version"
 		}
 		res.Replaced = v
-	} else if goos == "darwin" {
-		// The program at its old place is never run: anyone in the admin
-		// group may have changed it, and this runs as root.
-		if _, err := os.Lstat(sys.Local(oldMacBinary)); err == nil {
-			hadBinary = true
-			res.Replaced = "an earlier version"
-		}
 	}
 
 	// Pair before anything is written.
@@ -738,7 +715,7 @@ func install(o Options, sys Sys) (Result, error) {
 		}
 		res.HOPS, paired = hops, true
 		if linked && hops != strings.TrimRight(prev.HOPS, "/") {
-			res.MovedFrom = prev.HOPS
+			res.MovedFrom, res.New = prev.HOPS, id != prev.HelperID
 		}
 	}
 
@@ -749,27 +726,32 @@ func install(o Options, sys Sys) (Result, error) {
 	if paired && linked {
 		if err := saveRepair(sys, goos, lay, res.HOPS, id, secret); err != nil {
 			return res, fmt.Errorf("%sHOPS has paired this computer again, but the new pairing couldn't be saved in %s: %v. "+
-				"Run the command again with a new code (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
+				"Get a new command (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
 		}
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir, prevFolder: prev.Folder}
+		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
-		msg := sentence(installFailedText + err.Error())
+		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
 		if in.fresh {
 			in.undo(svc)
 			msg += " Nothing was installed."
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
-				// The note to retry them went with the settings folder,
-				// so the next install won't: say which are missing.
-				if in.madeSettingsDir && len(in.exampleErrs) > 0 {
+				if len(in.exampleErrs) > 0 {
 					msg += " " + missingExamplesText(goos, folder, in.exampleErrs)
 				}
 			}
-		} else if in.stopped {
-			msg += " " + notRunningText
+		} else {
+			// The helper that was here is started again, if it was linked.
+			state := notRunningText
+			if linked && svc.Start() == nil {
+				if ok, err := waitRunning(svc, sys); ok && err == nil {
+					state = runningText
+				}
+			}
+			msg += state
 		}
 		if paired && !linked {
 			// HOPS added this computer in this run (a new pairing, also
@@ -779,12 +761,13 @@ func install(o Options, sys Sys) (Result, error) {
 			// written they hold a dead pairing, which the next line's
 			// pairing replaces with a new computer.
 			if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
+				next = ""
 				msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %s)", sentence(uerr.Error()))
 			} else {
 				msg += unpairedText
 			}
 		}
-		return res, errors.New(msg)
+		return res, errors.New(msg + next)
 	}
 	running, rerr := waitRunning(svc, sys)
 	if rerr != nil || !running {
@@ -793,9 +776,6 @@ func install(o Options, sys Sys) (Result, error) {
 			why = fmt.Sprintf("its state couldn't be read (%v)", rerr)
 		}
 		msg := fmt.Sprintf("The HOPS helper was installed and set to start at boot, but %s. %s", why, logHint(goos, lay))
-		if res.MovedBinary != "" {
-			msg += "\n" + movedBinaryText
-		}
 		if res.Warning != "" {
 			msg += "\n" + res.Warning
 		}
@@ -803,6 +783,15 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 	res.Text = installedText(goos, res, o.Version)
 	return res, nil
+}
+
+// nextText is what to do after a failure once its cause is put right: a
+// command whose one-time code was used can't be run again.
+func nextText(codeUsed bool) string {
+	if codeUsed {
+		return " Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer)."
+	}
+	return " Once the cause is put right, run the same command again."
 }
 
 // saveRepair writes a re-pair's new link into the settings an earlier
@@ -830,7 +819,6 @@ func saveRepair(sys Sys, goos string, lay layout, hops, id, secret string) error
 	return sys.SecureSettingsFile(lay.Settings, gid)
 }
 
-// sentence ends msg with a full stop.
 // sentenceError is a worded message that still wraps its cause.
 type sentenceError struct {
 	msg string
@@ -840,11 +828,21 @@ type sentenceError struct {
 func (e *sentenceError) Error() string { return e.msg }
 func (e *sentenceError) Unwrap() error { return e.err }
 
+// sentence ends msg with a full stop.
 func sentence(msg string) string {
 	if strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "?") {
 		return msg
 	}
 	return msg + "."
+}
+
+// ByHandText answers someone who types the service's own command.
+func ByHandText(sys Sys) string {
+	text := "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand."
+	if lay, err := layoutFor(sys.GOOS(), sys); err == nil {
+		text += " " + logHint(sys.GOOS(), lay)
+	}
+	return text
 }
 
 func logHint(goos string, lay layout) string {
@@ -891,7 +889,11 @@ func installedText(goos string, r Result, version string) string {
 		fmt.Fprintf(&b, "The HOPS helper is updated (it was %s) and running", r.Replaced)
 	}
 	fmt.Fprintf(&b, " as %s. It starts when this computer starts, and is linked to HOPS at %s.\n", r.Account, r.HOPS)
-	if r.MovedFrom != "" {
+	switch {
+	case r.MovedFrom != "" && r.New:
+		fmt.Fprintf(&b, "It is a new computer in this HOPS. It was linked to HOPS at %s, where its tiles can't run scripts any more: "+
+			"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n", r.MovedFrom)
+	case r.MovedFrom != "":
 		fmt.Fprintf(&b, "It moved from HOPS at %s, and is the same computer in HOPS, with its tiles.\n", r.MovedFrom)
 	}
 	if goos != "windows" && r.Account == "root" {
@@ -906,9 +908,6 @@ func installedText(goos string, r Result, version string) string {
 		fmt.Fprintf(&b, " (%d example scripts are in it to try)", len(r.Examples))
 	}
 	b.WriteString("\nCheck that this computer shows online in HOPS: Settings › HOPS helpers.")
-	if r.MovedBinary != "" {
-		b.WriteString("\n" + movedBinaryText)
-	}
 	if r.Warning != "" {
 		b.WriteString("\n" + r.Warning)
 	}
@@ -930,14 +929,12 @@ type installer struct {
 	hadState    bool
 	hadBinDir   bool // macOS: the program's folder was there
 
-	stopped         bool
 	madeBinary      bool
 	madeBinDir      bool
 	madeSettingsDir bool
 	madeGroup       bool
 	madeState       bool
 	settingsRaw     []byte // the settings file as it was before this install
-	prevFolder      string // the HOPS actions folder that file held ("": none)
 	wroteSettings   bool
 	wroteRecord     bool
 	folderMade      bool
@@ -953,7 +950,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		if err := svc.Stop(); err != nil {
 			return fmt.Errorf("stopping the HOPS helper that is running: %w", err)
 		}
-		in.stopped = true
 	}
 
 	if in.goos == "darwin" && !in.hadBinDir {
@@ -968,7 +964,7 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		}
 	}
 
-	// The settings: in the administrator's folder, made (or checked and
+	// The settings folder: the administrator's, made (or checked and
 	// secured, by a handle that follows no link) before the secret goes in.
 	gid := 0
 	if in.goos != "windows" {
@@ -1005,21 +1001,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	in.wroteRecord = true
 
-	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
-	in.wroteSettings = true
-	st, err := settings.Open(in.local(in.lay.Settings))
-	if err != nil {
-		return err
-	}
-	if err := st.SetLink(hops, id, secret); err != nil {
-		return err
-	}
-	if err := st.SetFolder(folder); err != nil {
-		return fmt.Errorf("saving the HOPS actions folder: %w", err)
-	}
-	if err := in.sys.SecureSettingsFile(in.lay.Settings, gid); err != nil {
-		return fmt.Errorf("making %s private: %w", in.lay.Settings, err)
-	}
 	madeState, err := in.sys.PrepareState(in.lay.StateDir, in.acct)
 	in.madeState = madeState
 	if errors.Is(err, ErrUntrusted) {
@@ -1031,20 +1012,9 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 
 	// The HOPS actions folder, made as the account. A folder made now
 	// gets the starter examples; one that was already there is the
-	// person's (an example they deleted never comes back), except for
-	// those an earlier install failed to write there (the pending note,
-	// kept in the settings folder where only the administrator writes).
-	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
-	names, pending, perr := ex.pendingExample()
-	if perr != nil {
-		res.Warning = joinLines(res.Warning, perr.Error())
-	}
-	var retry []string
-	if pending && in.prevFolder != "" && in.prevFolder == folder {
-		retry = names
-	}
+	// person's (an example they deleted never comes back).
 	protect := in.goos == "windows" && !settings.PathWithin(in.goos, folder, in.acct.Home)
-	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, retry, protect)
+	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, protect)
 	if err != nil {
 		return fmt.Errorf("making the HOPS actions folder %s as %s: %w", folder, in.acct.Name, err)
 	}
@@ -1061,11 +1031,26 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	res.Examples = fr.Examples
 	in.exampleErrs = fr.ExampleErrs
-	switch {
-	case len(fr.ExampleErrs) > 0:
-		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErrs))
-	case pending:
-		ex.dropPending()
+	if len(fr.ExampleErrs) > 0 {
+		res.Warning = joinLines(res.Warning, missingExamplesText(in.goos, folder, fr.ExampleErrs))
+	}
+
+	// The settings, only now: a failure before this leaves the folder in use
+	// as it was.
+	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
+	in.wroteSettings = true
+	st, err := settings.Open(in.local(in.lay.Settings))
+	if err != nil {
+		return err
+	}
+	if err := st.SetLink(hops, id, secret); err != nil {
+		return err
+	}
+	if err := st.SetFolder(folder); err != nil {
+		return fmt.Errorf("saving the HOPS actions folder: %w", err)
+	}
+	if err := in.sys.SecureSettingsFile(in.lay.Settings, gid); err != nil {
+		return fmt.Errorf("making %s private: %w", in.lay.Settings, err)
 	}
 
 	spec := ServiceSpec{Binary: in.lay.Binary, Account: serviceAccount(in.goos, in.acct),
@@ -1079,9 +1064,6 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	if err := svc.Install(spec); err != nil {
 		return fmt.Errorf("setting up the service: %w", err)
-	}
-	if in.goos == "darwin" {
-		in.removeOldBinary(res)
 	}
 	return nil
 }
@@ -1106,22 +1088,6 @@ func (in *installer) rootBinDir() error {
 	return nil
 }
 
-// removeOldBinary (macOS): once the LaunchDaemon runs the program at its
-// new place, the one at the old place (a file, or a link: removed, never
-// followed) goes.
-func (in *installer) removeOldBinary(res *Result) {
-	old := in.local(oldMacBinary)
-	st, err := os.Lstat(old)
-	if err != nil || !(st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0) {
-		return
-	}
-	res.MovedBinary = oldMacBinary
-	if err := os.Remove(old); err != nil {
-		res.Warning = joinLines(res.Warning, fmt.Sprintf("The old program %s couldn't be removed (%v): remove it yourself (sudo rm %s).",
-			oldMacBinary, err, oldMacBinary))
-	}
-}
-
 // macPrivacyWarning (macOS): its privacy protection keeps a service like
 // the helper out of these folders (seen on macOS 14: "operation not
 // permitted"), though the install, run from Terminal, could make the
@@ -1138,8 +1104,8 @@ func macPrivacyWarning(goos, folder, home string) string {
 	for _, p := range places {
 		if settings.PathWithin(goos, folder, p) { // case-insensitively, as the Mac's disk
 			return fmt.Sprintf("macOS keeps background services such as the HOPS helper out of %s, so it can't see the scripts in %s. "+
-				"Run the command again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
-				"or give "+macBinary+" Full Disk Access in System Settings › Privacy & Security.", p, folder)
+				"To use another folder (such as ~/HOPS actions), install the helper again with it (Settings › HOPS helpers › Add a computer › Options). "+
+				"To keep this one, give "+macBinary+" Full Disk Access in System Settings › Privacy & Security.", p, folder)
 		}
 	}
 	return ""
@@ -1168,9 +1134,6 @@ func looseWarning(sys Sys, folder, accountSID string) string {
 // winParent is the folder above a Windows path; a drive's root (C:\) is
 // its own.
 func winParent(p string) string {
-	if rest, ok := strings.CutPrefix(p, `\\`); ok && strings.Count(strings.TrimRight(rest, `\`), `\`) <= 1 {
-		return p // a share's root, \\server\share
-	}
 	d := windowsDir(strings.TrimRight(p, `\`))
 	if len(d) == 2 && d[1] == ':' {
 		d += `\`
@@ -1229,7 +1192,7 @@ func untrustedNow(goos, dir string) error {
 		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
 	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
-		"nothing was written into it. Delete it %s, then run this command again", dir, how)
+		"nothing was written into it. Delete it %s", dir, how)
 }
 
 // undo takes a failed first install back out: the service, the program
@@ -1326,13 +1289,6 @@ func Uninstall(sys Sys) (Result, error) {
 	_, berr := os.Stat(sys.Local(lay.Binary))
 	hasSettings, terr := sys.TrustedDir(lay.SettingsDir)
 	_, lerr := os.Stat(sys.Local(lay.logRoot()))
-	// macOS: a program left at the place installs before 3.2 used.
-	hasOld := false
-	if goos == "darwin" {
-		if st, err := os.Lstat(sys.Local(oldMacBinary)); err == nil && (st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0) {
-			hasOld = true
-		}
-	}
 	if svc != nil {
 		// Removed even if its files are gone; nothing to do if it isn't there.
 		if err := svc.Remove(); err != nil {
@@ -1341,18 +1297,11 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	_, sterr := os.Lstat(sys.Local(lay.Stage))
 	hasStage := lay.Stage != "" && sterr == nil
-	if errors.Is(berr, os.ErrNotExist) && !hasOld && !hasStage && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
+	if errors.Is(berr, os.ErrNotExist) && !hasStage && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
 		res.StillListed = true
 		res.Text = notInstalledTxt + "\n" + fmt.Sprintf(notAskedText, "nothing of the HOPS helper is here to ask with")
 		return res, nil
 	}
-	// With the service gone, scripts a killed helper left running are
-	// stopped before their record goes with the log folder.
-	left, err := sys.StopLeftRuns(lay.StateDir)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("stopping the scripts a stopped helper left running: %w", err))
-	}
-
 	var rec installRecord
 	var prev settings.Settings
 	notAsked := "its settings weren't there" // why HOPS can't be asked, when it can't
@@ -1403,12 +1352,6 @@ func Uninstall(sys Sys) (Result, error) {
 			errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
 		}
 	}
-	if hasOld {
-		// Removed, never followed (a link goes, not what it points to).
-		if err := os.Remove(sys.Local(oldMacBinary)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("removing %s: %w", oldMacBinary, err))
-		}
-	}
 	// install.sh's root folder for checking downloads (root's; a link in
 	// its place is removed, not followed).
 	if hasStage {
@@ -1428,24 +1371,20 @@ func Uninstall(sys Sys) (Result, error) {
 		listed = fmt.Sprintf(notAskedText, notAsked)
 	}
 
-	final := "The HOPS helper is uninstalled."
+	res.Text = "The HOPS helper is uninstalled."
 	if res.Folder != "" {
-		final = UninstalledText + res.Folder
+		res.Text = UninstalledText + res.Folder
 	}
-	// W3: whether HOPS still lists the computer is its own paragraph (the
-	// pop-up on Windows wraps a long folder path into the next sentence).
-	final += "\n\n" + listed
+	later := "" // said whether or not another step failed
 	if berr == nil {
 		self, _ := sys.Self()
 		if goos == "windows" && self != "" && samePath(goos, self, sys.Local(lay.Binary)) {
-			msg := final
-			if len(errs) > 0 {
-				msg = UninstallFailedText + errors.Join(errs...).Error() + "\n\n" + listed
-			}
-			if err := sys.RemoveLater(lay.Binary, msg); err != nil {
+			goes, err := removeAtRestart(sys.Local(lay.Binary), sys.RemoveAtRestart)
+			if err != nil {
 				errs = append(errs, err)
-			} else {
-				res.Later = true
+			}
+			if goes {
+				later = "\nThe HOPS helper's program goes when this computer next restarts."
 			}
 		} else if err := removeProgram(goos, sys, lay.Binary); err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", lay.Binary, err))
@@ -1460,15 +1399,10 @@ func Uninstall(sys Sys) (Result, error) {
 		os.Remove(sys.Local(dirPath(goos, lay.Binary)))
 	}
 	if len(errs) > 0 {
-		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed))
+		res.Text = ""
+		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error()+later, listed))
 	}
-	res.Text = final
-	if left != "" {
-		res.Text = "Before that: " + left + ".\n" + final
-	}
-	if res.Later {
-		res.Text = joinLines("The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done.", listed)
-	}
+	res.Text += later + "\n\n" + listed
 	return res, nil
 }
 

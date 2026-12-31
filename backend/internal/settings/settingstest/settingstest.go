@@ -1,7 +1,6 @@
 // Package settingstest is a settings.Reader for tests of the packages that can't use the real one
 // (store.LiveSettings: the store imports configdoc and discovery). It is as strict as the real one: a
-// key that isn't a setting with a value of its own (no such setting, one of the three lists, syslog's old
-// On/Off), or one read as the wrong kind, panics; and only a setting with a value or a list can be
+// key that isn't a setting with a value of its own (no such setting, one of the three lists), or one read as the wrong kind, panics; and only a setting with a value or a list can be
 // followed. Only test files import it.
 package settingstest
 
@@ -50,7 +49,7 @@ func (r *Reader) textLocked(key string) string {
 		panic("settingstest: no setting " + key)
 	}
 	if !settings.HasValue(key) {
-		panic("settingstest: setting " + key + " has no value of its own to read (a list, or syslog's old On/Off)")
+		panic("settingstest: setting " + key + " has no value of its own to read (a list)")
 	}
 	if v, ok := r.values[key]; ok {
 		return v

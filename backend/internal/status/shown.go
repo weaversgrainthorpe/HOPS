@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -44,7 +45,7 @@ const (
 
 // shownTimedOut is the badge text for a check that ran out of time.
 func shownTimedOut(timeout time.Duration) string {
-	return "no answer in " + strconv.Itoa(int(timeout/time.Second)) + " s"
+	return "no answer within " + hopstime.DurationWords(timeout)
 }
 
 // failCause is the one classification of a failed check, shared by the

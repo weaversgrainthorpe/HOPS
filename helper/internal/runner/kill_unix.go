@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// consoleText: scripts print UTF-8 here.
+var consoleText func(string) (string, error)
+
 // procTree is a run's process group: the script and everything it starts,
 // unless a child deliberately leaves the group (setsid).
 type procTree struct {
@@ -79,7 +82,8 @@ func (t *procTree) waitGone(d time.Duration) bool {
 
 // close is called when the run has ended. On Unix a script's background
 // children that outlive a normal end are left alone (a script may start an
-// app on purpose); a stop or a timeout has already ended the whole group.
+// app on purpose), though what they print is no longer read; a stop or a
+// timeout has already ended the whole group.
 //
 // If the helper itself quits or crashes mid-run, the script ends with it on
 // Linux and Windows: as a systemd service (the only way it is installed on
@@ -87,9 +91,8 @@ func (t *procTree) waitGone(d time.Duration) bool {
 // script and its children included (seen on a Debian 13 test machine), and
 // on Windows the job closes and ends the script. launchd (macOS) ends only
 // the helper's own process group, so there the helper stops every running
-// script itself as it quits (Runner.StopAll), and records each run
-// (Ledger) so that after a helper killed outright (SIGKILL, a crash) the
-// next one stops what was left (Sweep). Run by hand outside a service, a
-// Unix script would keep running. The quit path logs which runs were still
-// going.
+// script itself as it quits (Runner.StopAll); a helper killed outright
+// (SIGKILL, a crash) can't, and its scripts run on. Run by hand outside a
+// service, a Unix script would keep running. The quit path logs which runs
+// were still going.
 func (t *procTree) close(endedByItself bool) error { return nil }

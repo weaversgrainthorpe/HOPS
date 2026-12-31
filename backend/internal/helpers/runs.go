@@ -16,15 +16,16 @@ import (
 // Run statuses HOPS adds to the helper's own (finished, failed, stopped,
 // timed-out, could-not-start, missing-action).
 const (
-	// StatusLost: the helper no longer has the run (it restarted), or the
-	// computer was removed; its end wasn't seen.
+	// StatusLost: the helper no longer has the run (it restarted, which stops
+	// a running script; on a Mac that isn't sure, so there it is
+	// StatusNoAnswer).
 	StatusLost = "lost"
-	// StatusNoAnswer: a stop got no answer, so whether the script stopped
-	// isn't known (the browser says "Lost contact", never "Ended early").
+	// StatusNoAnswer: HOPS can't tell what the script did, as a stop got no
+	// answer, nothing ever came back from the run, the helper's link went away
+	// during it and didn't come back, a Mac's helper restarted, or the computer
+	// was removed: the script may still be running (the browser says "Lost
+	// contact", never "Ended early").
 	StatusNoAnswer = "no-answer"
-	// StatusOffline: the helper's link went away during the run and didn't
-	// come back.
-	StatusOffline = "offline"
 	// StateRunning is RunInfo.State for a run that hasn't ended.
 	StateRunning = "running"
 )
@@ -107,7 +108,7 @@ func (e *EndInfo) shownTo(by Caller) *EndInfo {
 	}
 	c := *e
 	switch c.Status {
-	case StatusLost, StatusNoAnswer, StatusOffline:
+	case StatusLost, StatusNoAnswer:
 	case "could-not-start":
 		c.Reason = viewerCantStart
 	case "stopped", "timed-out":
@@ -191,6 +192,7 @@ type sub struct {
 
 type run struct {
 	id, helperID, computerName  string
+	computerOS                  string // Computer.OS as the run started
 	dashboardID, tileID, action string
 	signedInOnly                bool
 	showOutput                  bool
@@ -255,6 +257,18 @@ func lostReason(computer string) string {
 	return fmt.Sprintf("The helper on \"%s\" restarted, which stops a running script, so this run ended early.", computer)
 }
 
+// macRestartReason: on a Mac nothing but the helper ends its scripts, so one that was killed or crashed leaves its script
+// running (systemd and Windows end it). HOPS can't tell that from an update or a restart of the Mac.
+func macRestartReason(computer string) string {
+	return fmt.Sprintf("The helper on \"%s\" restarted during this run, so HOPS can't tell whether the script finished. It may still be running: look on that computer.", computer)
+}
+
+// nothingBackReason: the helper doesn't have the run, and no event of it ever came. The link may have dropped as HOPS sent
+// it, or the helper restarted while a script that prints nothing ran, so it says neither.
+func nothingBackReason(computer string) string {
+	return fmt.Sprintf("\"%s\" sent nothing back during this run, so HOPS can't tell whether the script started. Look on that computer.", computer)
+}
+
 // noStopAnswerReason: Stop got no answer in StopLost. Why isn't known (the computer may have dropped off the network, and
 // then the script runs on), so it says neither that the helper restarted nor that the script stopped.
 func noStopAnswerReason(computer string) string {
@@ -262,11 +276,11 @@ func noStopAnswerReason(computer string) string {
 }
 
 func offlineReason(computer, action string) string {
-	return fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran; its end wasn't seen.", computer, action)
+	return fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran, so HOPS can't tell whether the script finished. Look on that computer.", computer, action)
 }
 
 func removedReason(computer string) string {
-	return fmt.Sprintf("\"%s\" was removed from HOPS during this run; its end wasn't seen.", computer)
+	return fmt.Sprintf("\"%s\" was removed from HOPS during this run, so HOPS can't tell whether the script finished. Look on that computer.", computer)
 }
 
 // What a remote script tile's dot says about its computer (ComputerStates).
@@ -414,7 +428,7 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 		return "", false, &Error{Code: CodeBusy, Computer: h.Name}
 	}
 	ru := &run{
-		id: id, helperID: h.ID, computerName: h.Name, dashboardID: tile.DashboardID, tileID: tile.TileID,
+		id: id, helperID: h.ID, computerName: h.Name, computerOS: h.OS, dashboardID: tile.DashboardID, tileID: tile.TileID,
 		action: tile.Action, signedInOnly: tile.SignedInOnly, showOutput: tile.ShowOutput, started: r.Now(), subs: map[*sub]struct{}{},
 	}
 	cmd := Command{Type: "run", RunID: id, Action: tile.Action}
@@ -804,7 +818,8 @@ func (r *Runs) endLocked(ru *run, status, reason string) {
 // Hello applies a helper's hello on its link of generation gen: every run
 // HOPS holds for that helper that was queued on an earlier link and isn't
 // in the helper's list ended without HOPS seeing its end, so it is ended
-// lost (never left running for ever). Runs in the list that HOPS doesn't
+// lost, or no answer when nothing ever came back from it or the computer is a
+// Mac (never left running for ever). Runs in the list that HOPS doesn't
 // have (it restarted while they ran) are only logged: how many, never the
 // ids, which are the helper's own words.
 func (r *Runs) Hello(helperID string, active []string, gen uint64) {
@@ -818,9 +833,16 @@ func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 		if ru.helperID != helperID || ru.end != nil || have[ru.id] || (gen != 0 && ru.queuedGen >= gen) {
 			continue
 		}
-		slog.Warn("script run: the helper doesn't have it any more; the run is shown as lost",
-			"component", "helpers", "run", ru.id, "helper", helperID)
-		r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+		slog.Warn("script run: the helper doesn't have it any more; HOPS stops following the run",
+			"component", "helpers", "run", ru.id, "helper", helperID, "anything_came_back", ru.lastSeq > 0)
+		switch {
+		case ru.lastSeq == 0:
+			r.endLocked(ru, StatusNoAnswer, nothingBackReason(ru.computerName))
+		case ru.computerOS == "darwin":
+			r.endLocked(ru, StatusNoAnswer, macRestartReason(ru.computerName))
+		default:
+			r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+		}
 	}
 	unknown := 0
 	for id := range have {
@@ -848,9 +870,9 @@ func (r *Runs) helperGone(helperID string) {
 	delete(r.unknownByHelper, helperID)
 	for _, ru := range r.runs {
 		if ru.helperID == helperID && ru.end == nil {
-			slog.Warn("script run: the helper's link stayed away; the run is shown as offline",
+			slog.Warn("script run: the helper's link stayed away; HOPS stops following the run",
 				"component", "helpers", "run", ru.id, "helper", helperID)
-			r.endLocked(ru, StatusOffline, offlineReason(ru.computerName, ru.action))
+			r.endLocked(ru, StatusNoAnswer, offlineReason(ru.computerName, ru.action))
 		}
 	}
 }
@@ -861,7 +883,7 @@ func (r *Runs) HelperRemoved(helperID string) {
 	defer r.mu.Unlock()
 	for _, ru := range r.runs {
 		if ru.helperID == helperID && ru.end == nil {
-			r.endLocked(ru, StatusLost, removedReason(ru.computerName))
+			r.endLocked(ru, StatusNoAnswer, removedReason(ru.computerName))
 		}
 	}
 }

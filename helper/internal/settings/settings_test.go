@@ -2,6 +2,7 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,8 +21,8 @@ func open(t *testing.T) (*Store, string) {
 
 func TestOpenMissingIsEmpty(t *testing.T) {
 	s, path := open(t)
-	if s.Folder() != "" || s.Problem() != "" {
-		t.Errorf("folder %q problem %q", s.Folder(), s.Problem())
+	if s.Folder() != "" {
+		t.Errorf("folder %q", s.Folder())
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("opening wrote a file: %v", err)
@@ -113,29 +114,23 @@ func TestSetLinkNeedsEveryPart(t *testing.T) {
 	}
 }
 
-// A settings file from the version-1 helper (folder plus browser
-// connections) keeps its folder and is simply not linked.
-func TestVersion1FileKeepsFolder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "settings.json")
-	os.WriteFile(path, []byte(`{"folder":"/home/x/HOPS actions","connections":[{"origin":"http://hops.example.lan"}]}`), 0o600)
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.Folder() != "/home/x/HOPS actions" || s.Linked() || s.Problem() != "" {
-		t.Errorf("folder %q linked %v problem %q", s.Folder(), s.Linked(), s.Problem())
-	}
-}
-
-func TestCorruptFileIsKeptAndReported(t *testing.T) {
+// Load (the service) says a damaged file is one and leaves it alone; Open
+// (the install) keeps it aside and starts empty.
+func TestDamagedFileIsKept(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	os.WriteFile(path, []byte("{not json"), 0o600)
+	if _, err := Load(path); !errors.Is(err, ErrDamaged) {
+		t.Errorf("Load = %v, want ErrDamaged", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{not json" {
+		t.Errorf("Load changed the file to %q", b)
+	}
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Problem() == "" {
-		t.Error("a corrupt file was dropped silently")
+	if s.Get() != (Settings{}) {
+		t.Errorf("settings %+v from a damaged file", s.Get())
 	}
 	matches, _ := filepath.Glob(path + ".unreadable-*")
 	if len(matches) != 1 {
@@ -145,19 +140,6 @@ func TestCorruptFileIsKeptAndReported(t *testing.T) {
 		t.Error("kept copy differs")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Error("corrupt file still in place")
-	}
-}
-
-func TestProblemClearedOnLink(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "settings.json")
-	os.WriteFile(path, []byte("{not json"), 0o600)
-	s, _ := Open(path)
-	if s.Problem() == "" {
-		t.Fatal("no problem")
-	}
-	s.SetLink("http://hops.example.lan", "h1", "s")
-	if s.Problem() != "" {
-		t.Error("problem still reported after linking again")
+		t.Error("damaged file still in place")
 	}
 }

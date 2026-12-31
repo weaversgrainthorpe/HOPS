@@ -311,10 +311,11 @@ func (f *FS) ETag(name string) (string, bool) {
 	return tag, true
 }
 
-// builtinTypes are the packed UI's file types that Go's own MIME table may
-// lack (it has no .webmanifest, and a minimal image such as the Docker one
-// has no /etc/mime.types). net/http won't guess the type of a response that
-// carries Content-Encoding, so a packed file must always be given one.
+// builtinTypes are the packed UI's file types, HOPS's own word on them: Go's
+// table may lack one (it has no .webmanifest, and a minimal image such as the
+// Docker one has no /etc/mime.types), or have it wrong from Windows' registry.
+// net/http won't guess the type of a response that carries Content-Encoding,
+// so a packed file must always be given one.
 var builtinTypes = map[string]string{
 	".webmanifest": "application/manifest+json",
 	".map":         "application/json",
@@ -328,14 +329,14 @@ var builtinTypes = map[string]string{
 	".xml":         "text/xml; charset=utf-8",
 }
 
-// contentType is the Content-Type of name, by its extension: Go's table,
-// else builtinTypes, else "" (a plain file is then sniffed by ServeContent).
+// contentType is the Content-Type of name, by its extension: builtinTypes,
+// else Go's table, else "" (a plain file is then sniffed by ServeContent).
 func contentType(name string) string {
 	ext := strings.ToLower(path.Ext(name))
-	if ct := mime.TypeByExtension(ext); ct != "" {
+	if ct := builtinTypes[ext]; ct != "" {
 		return ct
 	}
-	return builtinTypes[ext]
+	return mime.TypeByExtension(ext)
 }
 
 // AcceptsGzip reports whether an Accept-Encoding header allows gzip (a

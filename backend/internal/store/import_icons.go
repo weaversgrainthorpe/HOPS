@@ -62,6 +62,8 @@ func readIconLibrary(ctx context.Context, q querier) (*IconMatcher, error) {
 	for _, p := range builtinicons.BuiltInIconPicks {
 		lib = append(lib, MatchIcon{ID: p.ID, Name: shown(p.Icon, p.Name), Ref: p.Icon})
 	}
+	// A tile may have the name with its other spelling (Virtualisation is HOPS's).
+	lib = append(lib, MatchIcon{ID: "virtualization-generic", Name: "Virtualization", Ref: "mdi:server-network"})
 	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
 	if err != nil {
 		return nil, err

@@ -160,8 +160,8 @@ var fullActivePorts = []int{
 
 // dialer returns the SSRF-safe dialer with the configured timeout. Every
 // outbound connection the discovery scanner makes goes through it: it
-// resolves once, refuses the host if any resolved address is blocked, and
-// connects to the vetted IP (no DNS-rebinding window). Built per probe so
+// resolves once, leaves out the host's blocked addresses (refusing it when no
+// other is left), and connects to a vetted IP (no DNS-rebinding window). Built per probe so
 // timeout settings can change live.
 func dialer(timeout time.Duration) *netguard.Dialer {
 	return &netguard.Dialer{Timeout: timeout}

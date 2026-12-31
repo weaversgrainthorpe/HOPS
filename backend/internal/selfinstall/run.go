@@ -270,6 +270,9 @@ func Run(ctx context.Context, sys Sys, l Layout, p Plan, with With, say func(str
 			return w.putBack(err)
 		}
 	}
+	if err := ctx.Err(); err != nil { // while the last answer was on its way
+		return w.putBack(err)
+	}
 	if with.Works != nil {
 		with.Works()
 	}

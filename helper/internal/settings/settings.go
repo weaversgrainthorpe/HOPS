@@ -2,14 +2,14 @@
 // linked to (its address, this helper's id and secret) and the HOPS actions
 // folder.
 //
-// The file holds {hops, helperId, secret, folder}. The installed service
-// names it with "run --settings" (Linux /etc/hops-helper/settings.json,
-// Windows %ProgramData%\HOPS helper\settings.json): the install writes it
-// as the administrator and the service only reads it. Without that flag
-// it is os.UserConfigDir()/hops-helper/settings.json. Only the helper writes it (mode 0600),
-// always atomically (a temporary file, synced, then renamed over the old
-// one), so a crash or a full disk never leaves half a file. Nobody is ever
-// asked to edit it: the install line sets it.
+// The file holds {hops, helperId, secret, folder}. The install writes it as
+// the administrator, and the installed service, which names it with
+// "run --settings", only reads it: /etc/hops-helper/settings.json on Linux
+// and macOS (root's, mode 0640, readable through the hops-helper group),
+// %ProgramData%\HOPS helper\settings.json on Windows (readable by the
+// account through the folder's permissions). It is always written atomically
+// (a temporary file, synced, then renamed over the old one), so a crash or a
+// full disk never leaves half a file. Nobody is ever asked to edit it.
 package settings
 
 import (
@@ -19,7 +19,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -39,26 +38,17 @@ type Settings struct {
 type Store struct {
 	path string
 
-	mu      sync.Mutex
-	s       Settings
-	problem string
+	mu sync.Mutex
+	s  Settings
 }
 
-// DefaultPath is os.UserConfigDir()/hops-helper/settings.json.
-func DefaultPath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("finding the settings folder: %w", err)
-	}
-	return filepath.Join(dir, "hops-helper", "settings.json"), nil
-}
+// ErrDamaged: the file isn't valid settings.
+var ErrDamaged = errors.New("the HOPS helper settings are damaged")
 
-// Open reads the settings at path. A missing file is a first start: empty
-// settings, nothing written yet. A file that isn't valid settings is moved
-// aside to path.unreadable-<time> (never silently overwritten or used) and
-// the store starts empty, with Problem saying so. A file that can't be read
-// at all is an error.
-func Open(path string) (*Store, error) {
+// Load reads the settings at path and changes nothing there (the service may
+// only read them). A missing file is empty settings; one that isn't valid
+// settings is ErrDamaged; one that can't be read at all is another error.
+func Load(path string) (*Store, error) {
 	st := &Store{path: path}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -67,26 +57,25 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading the HOPS helper settings: %w", err)
 	}
-	var f Settings
-	if err := json.Unmarshal(raw, &f); err != nil {
-		aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
-		if rerr := os.Rename(path, aside); rerr != nil {
-			return nil, fmt.Errorf("the HOPS helper settings %s are damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
-		}
-		st.problem = fmt.Sprintf("The HOPS helper's settings were damaged, so it started afresh (the old file is kept as %s). "+
-			"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.", filepath.Base(aside))
-		return st, nil
+	if err := json.Unmarshal(raw, &st.s); err != nil {
+		return nil, fmt.Errorf("%w: %s (%v)", ErrDamaged, path, err)
 	}
-	st.s = f
 	return st, nil
 }
 
-// Problem is a message for the user if the settings had to be reset at
-// start-up, else "".
-func (st *Store) Problem() string {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.problem
+// Open is Load for the install, which writes them: a damaged file is moved
+// aside to path.unreadable-<time> (never silently overwritten or used) and
+// the store starts empty.
+func Open(path string) (*Store, error) {
+	st, err := Load(path)
+	if !errors.Is(err, ErrDamaged) {
+		return st, err
+	}
+	aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
+	if rerr := os.Rename(path, aside); rerr != nil {
+		return nil, fmt.Errorf("%w, and couldn't be moved aside: %w", err, rerr)
+	}
+	return &Store{path: path}, nil
 }
 
 // Folder is the HOPS actions folder, or "" if none is set.
@@ -97,12 +86,8 @@ func (st *Store) Folder() string {
 }
 
 // SetFolder sets the HOPS actions folder. If the write fails, nothing
-// changes. The helper's own settings folder (or one inside it) is refused
-// with ErrOwnFolder.
+// changes.
 func (st *Store) SetFolder(folder string) error {
-	if PathWithin(runtime.GOOS, folder, st.Dir()) {
-		return ErrOwnFolder
-	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	next := st.s
@@ -134,11 +119,7 @@ func (st *Store) SetLink(hops, id, secret string) error {
 	defer st.mu.Unlock()
 	next := st.s
 	next.HOPS, next.HelperID, next.Secret = hops, id, secret
-	if err := st.commitLocked(next); err != nil {
-		return err
-	}
-	st.problem = "" // linked again: the reset has been dealt with
-	return nil
+	return st.commitLocked(next)
 }
 
 // commitLocked writes next to the file atomically, then makes it current.

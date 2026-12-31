@@ -174,8 +174,9 @@ func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool)
 // was changed (the caller's transaction rolls back any picture brought in).
 type ConvertRefusal struct {
 	Problems []Problem
-	// HOPSFault: HOPS's own conversion failed its own check, which no data makes happen: HOPS's fault, never the
-	// file's or the data's (Plain and convertImportRefused say so, ask for a report and point to Settings › Logs).
+	// HOPSFault: HOPS's own conversion failed its own check, which no data a released HOPS wrote makes happen (data
+	// edited by hand can: a setting of the wrong type): said as HOPS's fault, never the file's or the data's (Plain and
+	// convertImportRefused say so, ask for a report and point to Settings › Logs).
 	HOPSFault bool
 	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
 	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
@@ -1625,7 +1626,6 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	case "slideshow":
 		out.Kind = BackgroundSlideshow
 		hide("value", reasonSlideshowOwn, value)
-		// At most MaxSlides pictures: configdoc.VerifyIDs refused more (MaxBackgroundImages, the same 200).
 		first := len(c.changes)
 		for _, im := range imgs {
 			s, ok := im.(string)
@@ -1640,6 +1640,14 @@ func (c *converter) background(x *rd, folder bool) *Background {
 			if ref := c.picture(b, "images", "backgrounds", s, reasonSlideGone); ref != "" {
 				out.Images = append(out.Images, ref)
 			}
+		}
+		if n := len(out.Images); n > MaxSlides {
+			// HOPS 2 had no limit (owner, 2026-12-30: keep the first 200 and carry on). Every one of them was brought
+			// in above, so the ones left out of the slideshow are still backgrounds of yours, as the line says.
+			ch := b.change(ChangeClamped, "images")
+			ch.Old, ch.New = float64(n), float64(MaxSlides)
+			c.note(ch)
+			out.Images = out.Images[:MaxSlides]
 		}
 		if len(out.Images) == 0 {
 			// Every picture gone (or none there): what's behind shows, never an empty slideshow, and the

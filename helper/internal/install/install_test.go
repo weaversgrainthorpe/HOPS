@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -630,13 +631,68 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	if s.HOPS != "http://other.example.lan:8080" || s.HelperID != first.HelperID || s.Secret != "new" || s.Folder != "/home/jo/HOPS actions" {
 		t.Errorf("settings %+v", s)
 	}
-	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS) {
+	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS+", and is the same computer in HOPS, with its tiles.") {
 		t.Errorf("result %+v", res)
 	}
 	_, err = Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
 	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
 		!strings.Contains(err.Error(), "click Manage › HOPS has a new address on this computer, and run the command it gives") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// Once pairing has used the command's one-time code, no message says to run
+// that command again: it says to get a new one.
+func TestNoRunAgainOnceTheCodeIsUsed(t *testing.T) {
+	const next = " Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer)."
+	again := regexp.MustCompile(`(?i)run (this|the) (install )?command again`)
+
+	// A first install that fails after pairing.
+	f := linuxBox(t)
+	f.svc.installErr = errors.New("systemctl enable: access denied")
+	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), next) || again.MatchString(err.Error()) {
+		t.Errorf("first install: %v", err)
+	}
+	// The settings folder is changed while the install runs.
+	f = linuxBox(t)
+	f.beforeSecure = func() { os.WriteFile(f.Local("/etc/hops-helper"), nil, 0o600) }
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "Delete it (sudo rm -r '/etc/hops-helper').") ||
+		!strings.HasSuffix(err.Error(), next) || again.MatchString(err.Error()) {
+		t.Errorf("changed folder: %v", err)
+	}
+	// A Mac's folder that macOS keeps from the helper.
+	m := macBox(t)
+	o := firstLine()
+	o.Folder = "/Users/jo/Documents/HOPS actions"
+	res, err := Install(o, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "To use another folder (such as ~/HOPS actions), install the helper again with it (Settings › HOPS helpers › Add a computer › Options)."
+	if !strings.Contains(res.Warning, want) || again.MatchString(res.Text) {
+		t.Errorf("mac: %q", res.Text)
+	}
+}
+
+// A line from another HOPS, which doesn't know this computer: it is new
+// there (HOPS gives a new id), so the install never calls it the same
+// computer with its tiles, and says what to do about the first HOPS.
+func TestLineFromAnotherHOPSIsANewComputer(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.pairID, f.pairSecret = "h-new", "new"
+	o := firstLine()
+	o.HOPS, o.Code = "http://other.example.lan:8080", "OTHER-CODE"
+	res, err := Install(o, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "It is a new computer in this HOPS. It was linked to HOPS at " + testHOPS + ", where its tiles can't run scripts any more: " +
+		"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n"
+	if strings.Contains(res.Text, "same computer") || !strings.Contains(res.Text, want) {
+		t.Errorf("text %q, want %q in it", res.Text, want)
 	}
 }
 
@@ -669,6 +725,36 @@ func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	}
 	if res.MovedFrom != "" {
 		t.Errorf("same address reads as a move: %+v", res)
+	}
+}
+
+// The helper's startup task has no network sign-in (S4U), so a network folder
+// is refused before pairing, wherever it came from: --folder, a Documents
+// folder kept on a server, or this account's own.
+func TestWindowsNetworkFolderRefused(t *testing.T) {
+	if !strings.Contains(taskXML(ServiceSpec{Account: `PC\jo`}), "<LogonType>S4U</LogonType>") {
+		t.Fatal("the task signs in another way now: look again at whether it can open network folders")
+	}
+	const share = `\\nas\scripts\HOPS actions`
+	for name, set := range map[string]func(*Options, *fakeSys){
+		"given":             func(o *Options, _ *fakeSys) { o.Folder = share },
+		"given with /":      func(o *Options, _ *fakeSys) { o.Folder = "//nas/scripts/HOPS actions" },
+		"default":           func(o *Options, _ *fakeSys) { o.DefaultFolder = share },
+		"account's default": func(o *Options, f *fakeSys) { a := f.accounts[f.current]; a.Folder = share; f.accounts[f.current] = a },
+	} {
+		f := windowsBox(t)
+		o := firstLine()
+		set(&o, f)
+		before := f.files()
+		_, err := Install(o, f)
+		want := installFailedText + share + " is a network folder, which the HOPS helper can't open on Windows. " +
+			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed."
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err %v, want %q", name, err, want)
+		}
+		if len(f.pairs) != 0 || !reflect.DeepEqual(f.files(), before) {
+			t.Errorf("%s: paired %v, wrote %v", name, f.pairs, f.files())
+		}
 	}
 }
 
@@ -737,6 +823,57 @@ func TestRepairSecretSavedEvenWhenTheUpdateFails(t *testing.T) {
 	}
 }
 
+// An update that fails partway starts the helper it stopped again, says so,
+// and leaves its folder as it was; when it doesn't start, it says that.
+func TestFailedUpdateStartsTheHelperAgain(t *testing.T) {
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		f := box(t, goos)
+		if _, err := Install(firstLine(), f); err != nil {
+			t.Fatal(goos, err)
+		}
+		first := readSettings(t, f, settingsOf(goos))
+		// The new program can't be copied (as with a full disk).
+		self := f.self
+		f.self = filepath.Join(t.TempDir(), "gone")
+		_, err := Install(Options{Version: "3.2.1"}, f)
+		if err == nil || !strings.Contains(err.Error(), "copying the program") ||
+			!strings.HasSuffix(err.Error(), " The HOPS helper is running again. Once the cause is put right, run the same command again.") {
+			t.Errorf("%s: err %v", goos, err)
+		}
+		if f.svc.stops != 1 || f.svc.starts != 1 || !f.svc.running {
+			t.Errorf("%s: service %+v, want it stopped once and started once", goos, f.svc)
+		}
+
+		// With a code, that command can't be run twice.
+		o := firstLine()
+		o.Code, o.Account = "NEW-CODE", f.current
+		f.pairID = first.HelperID
+		f.svc.neverRuns = true
+		_, err = Install(o, f)
+		if err == nil || !strings.HasSuffix(err.Error(), " The HOPS helper isn't running now, so tiles can't run scripts on this computer. "+
+			"Once the cause is put right, get a new command (Settings › HOPS helpers › Add a computer).") {
+			t.Errorf("%s: not running: err %v", goos, err)
+		}
+		f.svc.neverRuns = false
+		f.svc.startErr = errors.New("no such service")
+		if _, err = Install(Options{Version: "3.2.1"}, f); err == nil || !strings.Contains(err.Error(), "The HOPS helper isn't running now, so tiles can't run scripts on this computer.") {
+			t.Errorf("%s: can't start: err %v", goos, err)
+		}
+		f.svc.startErr, f.self = nil, self
+
+		// A new folder that can't be made leaves the one in use.
+		if goos == "windows" {
+			continue
+		}
+		if _, err = Install(Options{Folder: "/srv/actions", Version: "3.2.1"}, f); err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("%s: folder: err %v", goos, err)
+		}
+		if s := readSettings(t, f, settingsOf(goos)); s.Folder != first.Folder {
+			t.Errorf("%s: the running helper's folder is now %q, want %q", goos, s.Folder, first.Folder)
+		}
+	}
+}
+
 // With no code and nothing paired there is nothing to link with.
 func TestNoCodeNotLinked(t *testing.T) {
 	f := linuxBox(t)
@@ -786,7 +923,7 @@ func TestFolderOption(t *testing.T) {
 // The examples: a first install puts the four starters in a new folder;
 // an update never puts back one the person deleted, nor overwrites one
 // they changed; a folder that was already there is the person's and gets
-// none; a failed write warns and the update line tries that one again.
+// none.
 func TestFirstInstallAddsTheExamplesOnce(t *testing.T) {
 	for _, goos := range []string{"linux", "darwin", "windows"} {
 		f := box(t, goos)
@@ -827,172 +964,53 @@ func TestExistingFolderGetsNoExample(t *testing.T) {
 
 }
 
-func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
-	f := linuxBox(t)
+// An example that couldn't be written is said in one sentence, and that it
+// isn't needed; nothing is kept to try it again, and no later install does.
+func TestExampleWriteFailureIsSaidOnce(t *testing.T) {
 	dir := "/home/jo/HOPS actions/"
 	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
 	t.Cleanup(func() { writeExample = old })
+	failing := func(names ...string) {
+		writeExample = func(d string, ex example) (string, error) {
+			for _, n := range names {
+				if ex.Name == n {
+					return "", errors.New("disk full")
+				}
+			}
+			return old(d, ex)
+		}
+	}
+	f := linuxBox(t)
+	failing("example-slow-count.sh")
 	res, err := Install(firstLine(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only that one failed: the install worked, the others are there, and
-	// the failure is told, naming the file.
-	want := "The example script " + dir + "example-slow-count.sh couldn't be written: disk full. Run the install command again to try again."
-	if !strings.Contains(res.Warning, want) || !strings.Contains(res.Text, want) || len(res.Examples) != 3 ||
+	want := "The example script " + dir + "example-slow-count.sh couldn't be written (disk full). You don't need it to use HOPS."
+	if res.Warning != want || !strings.HasSuffix(res.Text, "\n"+want) || len(res.Examples) != 3 ||
 		!strings.Contains(res.Text, "(3 example scripts are in it to try)") {
 		t.Errorf("warning %q, text %q, examples %q", res.Warning, res.Text, res.Examples)
 	}
-	if f.exists(dir + "example-slow-count.sh") {
-		t.Error("the failed example is there")
-	}
-	// The update line writes that one only: one the person deleted since
-	// stays deleted.
-	writeExample = old
-	os.Remove(f.Local(dir + "example-fails.sh"))
-	res, err = Install(Options{Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !f.exists(dir+"example-slow-count.sh") ||
-		f.exists(dir+"example-fails.sh") || len(f.asAccount) != 2 || res.Warning != "" ||
-		!strings.Contains(res.Text, "(an example script is in it to try)") {
-		t.Errorf("retry: %+v", res)
-	}
-	// Done: the next update writes nothing.
-	os.Remove(f.Local(dir + "example-slow-count.sh"))
-	if res, err := Install(Options{Version: "3.2.0"}, f); err != nil || res.Examples != nil || f.exists(dir+"example-slow-count.sh") {
-		t.Errorf("after the retry: %+v %v", res, err)
-	}
-}
-
-// A retry that fails again warns again, and the note keeps only those still
-// missing.
-func TestExampleRetryThatFailsAgain(t *testing.T) {
-	f := linuxBox(t)
-	dir := "/home/jo/HOPS actions/"
-	old := writeExample
-	failing := map[string]bool{"example-slow-count.sh": true, "example-fails.sh": true}
-	writeExample = func(d string, ex example) (string, error) {
-		if failing[ex.Name] {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	delete(failing, "example-slow-count.sh")
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "The example script " + dir + "example-fails.sh couldn't be written: disk full. Run the install command again to try again."
-	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !strings.Contains(res.Text, want) ||
-		strings.Contains(res.Warning, "slow-count") {
-		t.Errorf("retry: %+v", res)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	if names, ok, err := ex.pendingExample(); !ok || err != nil || !reflect.DeepEqual(names, []string{"example-fails.sh"}) {
-		t.Errorf("pending %q %v %v", names, ok, err)
-	}
-}
-
-// The note holds only names; the next install that keeps the folder
-// settings.json held retries just those, and says nothing more.
-func TestPendingNamesRetriedInTheKeptFolder(t *testing.T) {
-	f := linuxBox(t)
-	dir := "/home/jo/HOPS actions/"
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	os.Remove(f.Local(dir + "example-say-hello.sh"))
-	os.Remove(f.Local(dir + "example-fails.sh"))
-	os.WriteFile(ex.record(), []byte(`{"names":["example-say-hello.sh"]}`), 0o600)
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil || res.Warning != "" || !reflect.DeepEqual(res.Examples, []string{dir + "example-say-hello.sh"}) ||
-		f.exists(dir+"example-fails.sh") {
-		t.Errorf("%+v %v", res, err)
-	}
-	if _, err := os.Stat(ex.record()); err == nil {
-		t.Error("the note is kept after the retry")
-	}
-}
-
-// An install that names another folder drops the note: the new folder
-// gets every starter, the old one nothing more.
-func TestPendingNoteDroppedForAnotherFolder(t *testing.T) {
-	f := linuxBox(t)
-	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
+	if left, _ := filepath.Glob(f.Local("/etc/hops-helper/*")); len(left) != 2 {
+		t.Errorf("kept in the settings folder: %q", left)
 	}
 	writeExample = old
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	if _, ok, _ := ex.pendingExample(); !ok {
-		t.Fatal("no note after the failed write")
+	if res, err := Install(Options{Version: "3.2.0"}, f); err != nil || res.Examples != nil || res.Warning != "" || f.exists(dir+"example-slow-count.sh") {
+		t.Errorf("the update: %+v %v", res, err)
 	}
-	res, err := Install(Options{Folder: "/home/jo/elsewhere", Version: "3.2.0"}, f)
-	if err != nil || res.Warning != "" || len(res.Examples) != 4 || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
-		t.Errorf("%+v %v", res, err)
+	// More than one, each with its reason.
+	f = linuxBox(t)
+	failing("example-slow-count.sh", "example-fails.sh")
+	if res, err = Install(firstLine(), f); err != nil || res.Warning != "The example script "+dir+"example-slow-count.sh couldn't be written (disk full).\n"+
+		"The example script "+dir+"example-fails.sh couldn't be written (disk full). You don't need them to use HOPS." {
+		t.Errorf("2 failed: %q %v", res.Warning, err)
 	}
-	if _, err := os.Stat(ex.record()); err == nil {
-		t.Error("the note is kept for another folder")
-	}
-	// Back to the first folder later: nothing is retried there.
-	res, err = Install(Options{Folder: "/home/jo/HOPS actions", Version: "3.2.0"}, f)
-	if err != nil || res.Examples != nil || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
-		t.Errorf("back: %+v %v", res, err)
-	}
-}
-
-// A first install that fails after an example couldn't be written takes
-// the retry note away with the settings folder: the failure says which
-// example is missing, since no later install will write it.
-func TestFailedFirstInstallNamesMissingExamples(t *testing.T) {
-	f := linuxBox(t)
-	old := writeExample
-	writeExample = func(d string, ex example) (string, error) {
-		if ex.Name == "example-slow-count.sh" {
-			return "", errors.New("disk full")
-		}
-		return old(d, ex)
-	}
-	t.Cleanup(func() { writeExample = old })
+	// An install that then fails keeps the folder it made: the same sentence.
+	f = linuxBox(t)
+	failing("example-slow-count.sh")
 	f.svc.installErr = errors.New("systemctl enable: access denied")
-	_, err := Install(firstLine(), f)
-	want := "The example script /home/jo/HOPS actions/example-slow-count.sh couldn't be written either: disk full."
-	if err == nil || !strings.Contains(err.Error(), "Nothing was installed.") || !strings.Contains(err.Error(), want) {
-		t.Errorf("err %v", err)
-	}
-}
-
-// An unreadable retry note is told by the next install, not ignored.
-func TestUnreadablePendingNoteWarns(t *testing.T) {
-	f := linuxBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	os.WriteFile(ex.record(), []byte("{trunc"), 0o600)
-	res, err := Install(Options{Version: "3.2.0"}, f)
-	if err != nil || !strings.Contains(res.Text, "can't be read") || !strings.Contains(res.Text, "none is retried") {
-		t.Errorf("%+v %v", res, err)
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), " was made and is kept.) "+want) {
+		t.Errorf("failed install: %v", err)
 	}
 }
 
@@ -1035,8 +1053,10 @@ func TestUninstallKeepsFolder(t *testing.T) {
 	}
 }
 
-// Run by the installed program itself on Windows, the program is deleted
-// after it exits, by a process that then shows the final message.
+// Run by the installed program itself, which Windows can't delete while it
+// runs: Windows deletes it, and its folder, when the computer next restarts.
+// No PowerShell is started for it (security software takes one that is hidden
+// for malware, Task 5.A8g).
 func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	f := windowsBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
@@ -1047,13 +1067,22 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Later || len(f.removeLate) != 2 || f.removeLate[0] != f.binary() ||
-		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions`+"\n\n"+unlistedText ||
-		!strings.HasSuffix(res.Text, "\n"+unlistedText) {
-		t.Errorf("result %+v, remove later %q", res, f.removeLate)
+	want := UninstalledText + `C:\Users\jo\OneDrive\Documents\HOPS actions` + "\nThe HOPS helper's program goes when this computer next restarts.\n\n" + unlistedText
+	if res.Text != want {
+		t.Errorf("text %q, want %q", res.Text, want)
 	}
 	if f.exists(dirPath("windows", settingsOf("windows"))) {
 		t.Error("settings left")
+	}
+	// The program is set aside under another name first, so a helper installed
+	// again before that restart isn't deleted by it.
+	dir := f.Local(dirPath("windows", f.binary()))
+	if f.exists(f.binary()) || len(f.atRestart) != 2 || filepath.Dir(f.atRestart[0]) != dir || f.atRestart[1] != dir ||
+		f.atRestart[0] == f.Local(f.binary()) {
+		t.Errorf("deleted at the next restart: %q", f.atRestart)
+	}
+	if _, err := os.Stat(f.atRestart[0]); err != nil {
+		t.Errorf("set aside: %v", err)
 	}
 }
 
@@ -1068,8 +1097,8 @@ func TestWindowsUninstallFromACopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Later || len(f.removeLate) != 0 || !strings.HasPrefix(res.Text, UninstalledText) {
-		t.Errorf("result %+v, remove later %q", res, f.removeLate)
+	if len(f.atRestart) != 0 || !strings.HasPrefix(res.Text, UninstalledText) {
+		t.Errorf("result %+v, at the next restart %q", res, f.atRestart)
 	}
 	if f.exists(f.binary()) || f.exists(dirPath("windows", f.binary())) {
 		t.Error("the program or its folder is left")
@@ -1144,21 +1173,13 @@ func TestUntrustedSettingsFolderRefused(t *testing.T) {
 }
 
 // I1: the account can't steer what root writes. Its HOPS actions folder
-// replaced by a link to a system folder, with an example retry pending
-// (which only the install, in root's settings folder, can record): the
-// update makes and writes nothing there, because the folder step runs as
-// the account.
+// replaced by a link to a system folder: the update makes and writes nothing
+// there, because the folder step runs as the account.
 func TestPlantedLinkCannotMakeRootWrite(t *testing.T) {
 	f := linuxBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	ex.failed("/home/jo/HOPS actions", []ExampleErr{{Name: "example-say-hello.sh", Err: "disk full"}})
-	if !strings.HasPrefix(ex.record(), f.Local("/etc/hops-helper")+string(os.PathSeparator)) {
-		t.Fatalf("the pending note %s isn't in root's settings folder", ex.record())
-	}
-
 	os.MkdirAll(f.Local("/etc/profile.d"), 0o755)
 	os.RemoveAll(f.Local("/home/jo/HOPS actions"))
 	if err := os.Symlink(f.Local("/etc/profile.d"), f.Local("/home/jo/HOPS actions")); err != nil {
@@ -1547,7 +1568,7 @@ func TestLooseWhy(t *testing.T) {
 			t.Errorf("%+v owner %s self %v: %q, want %q", c.aces, c.owner, c.self, got, c.want)
 		}
 	}
-	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`, `\\srv\share\x`: `\\srv\share`, `\\srv\share`: `\\srv\share`} {
+	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`} {
 		if got := winParent(in); got != want {
 			t.Errorf("winParent(%s) = %s, want %s", in, got, want)
 		}
@@ -1565,6 +1586,20 @@ func TestGroupLookupFailureRefuses(t *testing.T) {
 	}
 	if len(f.pairs) != 0 || f.groupMade != 0 || !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("something was done")
+	}
+}
+
+// "run" typed by hand names each system's own log (A22-2).
+func TestByHandText(t *testing.T) {
+	const service = "The HOPS helper runs as a service, which starts with this computer, so there is nothing to start by hand. Its log is "
+	for goos, want := range map[string]string{
+		"linux":   "/var/lib/hops-helper/helper.log (and: journalctl -u hops-helper).",
+		"windows": `C:\ProgramData\HOPS helper\state\helper.log.`,
+		"darwin":  "/Library/Logs/HOPS helper/state/helper.log (and /Library/Logs/HOPS helper/stderr.log, and: sudo launchctl print system/lan.hops.helper).",
+	} {
+		if got := ByHandText(newFake(t, goos)); got != service+want {
+			t.Errorf("%s: %q", goos, got)
+		}
 	}
 }
 
@@ -1688,40 +1723,13 @@ func TestMacProtectedFolderWarns(t *testing.T) {
 			t.Fatalf("%s: %v", folder, err)
 		}
 		got := strings.Contains(res.Warning, "macOS keeps background services such as the HOPS helper out of") &&
-			strings.Contains(res.Text, "--folder")
+			strings.Contains(res.Text, "Add a computer › Options")
 		if got != warn {
 			t.Errorf("%s: warning %v, want %v: %q", folder, got, warn, res.Warning)
 		}
 	}
 	if w := macPrivacyWarning("linux", "/home/jo/Desktop", "/home/jo"); w != "" {
 		t.Errorf("linux warning %q", w)
-	}
-}
-
-// Uninstall on a Mac stops what a killed helper left running, before the
-// log folder (and its record of runs) goes, and says so; scripts it
-// couldn't stop make the uninstall say it didn't fully work.
-func TestMacUninstallStopsLeftRuns(t *testing.T) {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	f.leftText = "stopped 1 script(s) the last helper left running: backup"
-	res, err := Uninstall(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(f.swept, []string{"/Library/Logs/HOPS helper/state"}) {
-		t.Errorf("swept %q", f.swept)
-	}
-	if !strings.HasPrefix(res.Text, "Before that: stopped 1 script(s) the last helper left running: backup.\n"+UninstalledText) {
-		t.Errorf("text %q", res.Text)
-	}
-	g := macBox(t)
-	Install(firstLine(), g)
-	g.leftErr = errors.New("these couldn't be stopped: backup (pid 812)")
-	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "pid 812") {
-		t.Errorf("err %v", err)
 	}
 }
 
@@ -1767,70 +1775,8 @@ func TestMacLayoutRootOnlyBinary(t *testing.T) {
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	if !f.exists(macBinary) || f.exists(oldMacBinary) || !reflect.DeepEqual(f.rootDirs, []string{"/Library/Application Support/HOPS helper"}) {
+	if !f.exists(macBinary) || !reflect.DeepEqual(f.rootDirs, []string{"/Library/Application Support/HOPS helper"}) {
 		t.Errorf("files %v, root folders made %q", f.files(), f.rootDirs)
-	}
-}
-
-// macInstalledAtOldPlace is a Mac the helper was installed on before
-// L14: linked, with its program in /usr/local/bin.
-func macInstalledAtOldPlace(t *testing.T) *fakeSys {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(f.Local(macBinary))
-	os.Remove(f.Local(dirPath("darwin", macBinary)))
-	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
-	f.versionRan, f.rootDirs = nil, nil
-	return f
-}
-
-// L14 (Review Focus 5): an update on a Mac installed at /usr/local/bin
-// never runs the old program (anyone in admin may have changed it), puts
-// the new one in the root-only folder, points the LaunchDaemon there and
-// removes the old one, and says so.
-func TestMacUpdateMovesBinaryWithoutRunningOldOne(t *testing.T) {
-	f := macInstalledAtOldPlace(t)
-	res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, b := range f.versionRan {
-		if b == oldMacBinary {
-			t.Errorf("the old program was run: %q", f.versionRan)
-		}
-	}
-	if !f.exists(macBinary) || f.exists(oldMacBinary) {
-		t.Errorf("files %v", f.files())
-	}
-	spec := f.svc.installs[len(f.svc.installs)-1]
-	if spec.Binary != macBinary || !strings.Contains(plistText(spec), "<array>\n\t\t<string>"+macBinary+"</string>") {
-		t.Errorf("service %+v", spec)
-	}
-	if res.MovedBinary != oldMacBinary || res.Replaced != "an earlier version" {
-		t.Errorf("result %+v", res)
-	}
-	if !strings.Contains(res.Text, "The program moved from /usr/local/bin/hops-helper to /Library/Application Support/HOPS helper/hops-helper.") ||
-		!strings.Contains(res.Text, "Full Disk Access") {
-		t.Errorf("text:\n%s", res.Text)
-	}
-	// An old "program" that is a link is removed, never followed.
-	g := macInstalledAtOldPlace(t)
-	os.Remove(g.Local(oldMacBinary))
-	target := g.Local("/Users/jo/keep")
-	os.WriteFile(target, []byte("keep"), 0o600)
-	os.Symlink(target, g.Local(oldMacBinary))
-	if res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, g); err != nil || res.MovedBinary != oldMacBinary {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if _, err := os.Lstat(g.Local(oldMacBinary)); !os.IsNotExist(err) || !g.exists("/Users/jo/keep") {
-		t.Errorf("link %v, target kept %v", err, g.exists("/Users/jo/keep"))
-	}
-	// A fresh install says nothing of a move.
-	h := macBox(t)
-	if res, err := Install(firstLine(), h); err != nil || res.MovedBinary != "" || strings.Contains(res.Text, "moved") {
-		t.Errorf("fresh: %+v %v", res, err)
 	}
 }
 
@@ -1851,71 +1797,41 @@ func TestMacBinaryFolderMustBeTrusted(t *testing.T) {
 	}
 }
 
-// L14: uninstall also removes a program left at the old place.
-func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
-	f := macBox(t)
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
-	if _, err := Uninstall(f); err != nil {
-		t.Fatal(err)
-	}
-	if f.exists(oldMacBinary) || f.exists(macBinary) || f.exists(dirPath("darwin", macBinary)) {
-		t.Errorf("left %v", f.files())
-	}
-	// Only the old program there (an install from before L14).
-	g := macInstalledAtOldPlace(t)
-	if _, err := Uninstall(g); err != nil {
-		t.Fatal(err)
-	}
-	if g.exists(oldMacBinary) {
-		t.Errorf("left %v", g.files())
-	}
-}
-
-// W3: the end-of-uninstall pop-up on Windows keeps "uninstalled, folder
-// kept" and whether HOPS still lists the computer as separate paragraphs,
-// whatever HOPS answered, and when something failed too.
-func TestWindowsPopUpKeepsSentencesApart(t *testing.T) {
-	folder := `C:\Users\jo\OneDrive\Documents\HOPS actions`
-	for _, c := range []struct {
-		err  error
-		want string
-	}{
-		{nil, unlistedText},
-		{link.ErrEstablished, stillListedText},
-		{errors.New("HOPS couldn't remove it: database is locked."), mayListText},
-		{link.Unreachable(testHOPS, refusedErr()), "Couldn't reach HOPS at " + testHOPS + ": nothing answered"},
-	} {
-		f := windowsBox(t)
-		if _, err := Install(firstLine(), f); err != nil {
-			t.Fatal(err)
-		}
-		f.selfIsBin = true
-		f.unpairErr = c.err
-		if _, err := Uninstall(f); err != nil {
-			t.Fatal(err)
-		}
-		if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstalledText+folder+"\n\n"+c.want) {
-			t.Errorf("%v: pop-up %q", c.err, f.removeLate)
-		}
-	}
-}
-
-// W3: a step that failed is its own paragraph in the pop-up too.
-func TestWindowsPopUpFailureKeepsSentencesApart(t *testing.T) {
+// A step that failed is said when the installed program uninstalls itself
+// too, and its program still goes at the next restart.
+func TestWindowsUninstallByItselfSaysWhatFailed(t *testing.T) {
 	f := windowsBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
 	f.selfIsBin = true
-	f.svc.stopErr = errors.New("the helper wouldn't stop")
 	f.svc.removeErr = errors.New("access denied")
-	Uninstall(f)
-	if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstallFailedText) ||
-		!strings.HasSuffix(f.removeLate[1], "\n\n"+unlistedText) || strings.Count(f.removeLate[1], "\n\n") != 1 {
-		t.Errorf("pop-up %q", f.removeLate)
+	if _, err := Uninstall(f); err == nil || !strings.HasPrefix(err.Error(), UninstallFailedText+"removing the service: access denied") ||
+		!strings.HasSuffix(err.Error(), "\nThe HOPS helper's program goes when this computer next restarts.\n"+unlistedText) || len(f.atRestart) != 2 {
+		t.Errorf("err %v, at the next restart %q", err, f.atRestart)
+	}
+	// A file of the person's in the program's folder is named: it stays.
+	h := windowsBox(t)
+	if _, err := Install(firstLine(), h); err != nil {
+		t.Fatal(err)
+	}
+	h.selfIsBin = true
+	mine := filepath.Join(h.Local(`C:\Program Files\HOPS helper`), "mine.txt")
+	if err := os.WriteFile(mine, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(h); err == nil || !strings.Contains(err.Error(), "these are left, for you to delete: "+mine+"\nThe HOPS helper's program goes when this computer next restarts.\n") {
+		t.Errorf("own file in the folder: err %v", err)
+	}
+	// Windows refuses to delete it later: that is said, with what is left.
+	g := windowsBox(t)
+	if _, err := Install(firstLine(), g); err != nil {
+		t.Fatal(err)
+	}
+	g.selfIsBin, g.atRestartErr = true, errors.New("access denied")
+	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "this is left, for you to delete once this computer has restarted: "+
+		g.Local(`C:\Program Files\HOPS helper`)) || strings.Contains(err.Error(), "program goes when") {
+		t.Errorf("not marked: err %v", err)
 	}
 }
 
@@ -2036,17 +1952,6 @@ func TestMissingSystemToolStopsInstall(t *testing.T) {
 	}
 	if len(f.pairs) != 0 {
 		t.Error("paired")
-	}
-}
-
-// M5: a move whose service then doesn't start still says the program
-// moved (the old one is gone) and that Full Disk Access is needed again.
-func TestMacMoveSaidWhenServiceFails(t *testing.T) {
-	f := macInstalledAtOldPlace(t)
-	f.svc.neverRuns = true
-	_, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err == nil || !strings.Contains(err.Error(), "isn't running") || !strings.Contains(err.Error(), movedBinaryText) {
-		t.Errorf("err %v", err)
 	}
 }
 

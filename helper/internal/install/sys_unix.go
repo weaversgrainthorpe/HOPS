@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
-	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 )
 
 type osSys struct{}
@@ -295,7 +293,7 @@ func prepareLogRoot(dir, state string, a Account) (bool, error) {
 	// An ACL entry left on a folder taken over (one that lets the account
 	// add or delete in it) would undo the mode: every entry goes.
 	if err := clearACL(dir); err != nil {
-		return created, fmt.Errorf("the access list (ACL) on %s couldn't be cleared, so it can't be made root's alone: %w. Remove it (sudo rm -r '%s'), then run this command again", dir, err, dir)
+		return created, fmt.Errorf("the access list (ACL) on %s couldn't be cleared, so it can't be made root's alone: %w. Remove it (sudo rm -r '%s')", dir, err, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -398,16 +396,16 @@ func prepareAccountDir(dir string, a Account) (bool, error) {
 // AccountFolder runs "binary account-folder" as the account: its own user
 // and group ids and groups, HOME its home, from /. Root itself (an
 // --as-root install) does it here.
-func (osSys) AccountFolder(binary string, a Account, folder string, retry []string, _ bool) (FolderResult, error) {
+func (osSys) AccountFolder(binary string, a Account, folder string, _ bool) (FolderResult, error) {
 	if a.UID == 0 {
-		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, retry, nil)
+		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, nil)
 	}
 	var ids []string
 	if u, err := user.LookupId(strconv.Itoa(a.UID)); err == nil {
 		ids, _ = u.GroupIds()
 	}
 	groups, dropped := groupsFor(runtime.GOOS, a.GID, ids)
-	fr, err := runAccountFolder(accountCommand(binary, a, groups, folder, retry))
+	fr, err := runAccountFolder(accountCommand(binary, a, groups, folder))
 	if err != nil && len(dropped) > 0 {
 		var names []string
 		for _, g := range dropped {
@@ -451,8 +449,8 @@ func (osSys) LooseWhy(string, bool, string) (string, error) { return "", nil }
 // accountCommand is the child that makes the folder as the account, in a
 // new session with no controlling terminal (so nothing running as the
 // account can reach the administrator's terminal through it).
-func accountCommand(binary string, a Account, groups []uint32, folder string, retry []string) *exec.Cmd {
-	cmd := exec.Command(binary, accountFolderArgs(folder, retry)...)
+func accountCommand(binary string, a Account, groups []uint32, folder string) *exec.Cmd {
+	cmd := exec.Command(binary, accountFolderArgs(folder)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: &syscall.Credential{
 		Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}
 	cmd.Env = []string{"HOME=" + a.Home, "USER=" + a.Name, "LOGNAME=" + a.Name, "PATH=/usr/bin:/bin"}
@@ -492,63 +490,6 @@ func (osSys) Unpair(hops, helperID, secret string) error {
 
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
 
-// StopLeftRuns: on macOS, the record in the state folder is read without
-// following a link (it is in the account's folder), and only processes of
-// the folder's owner are ever stopped, so a forged record can at most stop
-// what the account itself could. On Linux systemd ended them already.
-func (osSys) StopLeftRuns(stateDir string) (string, error) {
-	procs := runner.SystemProcs()
-	if procs == nil {
-		return "", nil
-	}
-	st, err := os.Lstat(stateDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	sys, ok := st.Sys().(*syscall.Stat_t)
-	if !st.IsDir() || !ok {
-		return "", nil
-	}
-	raw, err := readNoFollow(filepath.Join(stateDir, runner.LedgerFile), 1<<20)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", runner.LedgerFile, err)
-	}
-	l, err := runner.ReadLedger(raw)
-	if err != nil {
-		return "", fmt.Errorf("%s is damaged (%v), so scripts it names weren't checked", runner.LedgerFile, err)
-	}
-	owner := sys.Uid
-	res := runner.Sweep(l, procs, func(uid uint32) bool { return uid == owner }, time.Sleep)
-	if len(res.Left) > 0 {
-		return "", errors.New(res.Text())
-	}
-	return res.Text(), nil
-}
-
-// readNoFollow reads a plain file of at most max bytes, refusing a link
-// (or a FIFO, which would hang the read).
-func readNoFollow(p string, max int64) ([]byte, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, errors.New("it isn't a plain file")
-	}
-	return io.ReadAll(io.LimitReader(f, max))
-}
-
 // MakeRootDir: dir, root:wheel 0755 (made with umask, then set). One
 // already there is os.ErrExist.
 func (osSys) MakeRootDir(dir string) error {
@@ -558,8 +499,8 @@ func (osSys) MakeRootDir(dir string) error {
 	return errors.Join(os.Lchown(dir, 0, 0), os.Chmod(dir, 0o755))
 }
 
-func (osSys) RemoveLater(string, string) error {
-	return errors.New("removing a program later is only needed on Windows")
+func (osSys) RemoveAtRestart(string) error {
+	return errors.New("removing a program at the next restart is only needed on Windows")
 }
 
 func (osSys) Sleep(d time.Duration) { time.Sleep(d) }

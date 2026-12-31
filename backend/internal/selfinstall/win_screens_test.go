@@ -276,10 +276,10 @@ func winScreens() []winScreen {
 			"NOT finishing a backup", "NOT started again", "NOT Wait a few minutes", "NOT Couldn't"}},
 		{"junction-in-the-data", "installed", exitNot, false, func(w *winWindow) { w.junction("aside", "/pictures") },
 			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures", and what is there isn't copied`, "Nothing was changed.",
-				"Put a copy in the place of the junction.", `Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy'`,
+				"Put a copy in the place of the junction.", "This deletes it, and then you type the line above again: Remove-Item", `Copy-Item -LiteralPath 'C:\pictures' -Destination 'C:\ProgramData\HOPS\aside.copy'`,
 				"delete the junction instead. This deletes only the junction, not what it leads to.", "NOT There is no data in it"}},
 		{"junction-in-data-without-a-hops", "data without a HOPS", exitNot, false, func(w *winWindow) { w.junction("aside", "/pictures") },
-			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures"`, "Nothing was changed.", "Put a copy in the place of the junction.", "Run this command again:", "NOT There is no data in it"}},
+			[]string{`"C:\ProgramData\HOPS\aside" is a junction, which leads to "C:\pictures"`, "Nothing was changed.", "Put a copy in the place of the junction.", "This deletes it, and then you type the line above again: Remove-Item", "Run this command again:", "NOT There is no data in it"}},
 		{"junction-to-somewhere-unreadable", "installed", exitNot, false, func(w *winWindow) {
 			w.junction("aside", "/pictures")
 			was := readJunction

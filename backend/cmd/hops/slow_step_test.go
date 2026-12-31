@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -35,6 +36,13 @@ func TestSlowStepAhead(t *testing.T) {
 	})
 	if step := slowStepAhead(ctx, dir, "3.2.0"); step != stepRestore {
 		t.Errorf("a staged restore: %q", step)
+	}
+	// The same file once a start undid that restore and couldn't set it aside (R20-6): nothing slow, so no page.
+	if err := os.WriteFile(restoreswap.RestoreJournalPath(store.LiveDBPath(dir)), []byte(`{"stageSha256":"00","state":"undone"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if step := slowStepAhead(ctx, dir, "3.2.0"); step != "" {
+		t.Errorf("an undone restore still there: %q, want no page", step)
 	}
 	// Data in an older form: converted.
 	old := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))

@@ -56,7 +56,7 @@ func ProtocolName(p string) string { return strings.ToUpper(p) }
 
 // CheckHost checks a typed server name or address: a host name or an IP
 // address only (no scheme, no port, no path, no spaces). Empty is allowed
-// here (sending is off until one is typed: see CheckEnable).
+// here (sending is off until one is saved).
 func CheckHost(s string) error {
 	if s != strings.TrimSpace(s) {
 		return errors.New("Remove the spaces before or after the name.")
@@ -140,19 +140,10 @@ func ParseCerts(s string) ([]*x509.Certificate, error) {
 	return out, nil
 }
 
-// CheckEnable is why sending can't be turned on with this server name ("" when
-// it can).
-func CheckEnable(host string) string {
-	if strings.TrimSpace(host) == "" {
-		return "Type the server's name or address in Server and save it first."
-	}
-	return ""
-}
-
 // Check is why this configuration can't send (for a test line), "" when it can.
 func (c Config) Check() string {
-	if why := CheckEnable(c.Host); why != "" {
-		return why
+	if strings.TrimSpace(c.Host) == "" {
+		return "Type the server's name or address in Server and save it first."
 	}
 	if err := CheckHost(c.Host); err != nil {
 		return err.Error()
@@ -333,7 +324,7 @@ func Describe(c Config, err error) string {
 	var he *handshakeError
 	switch {
 	case errors.Is(err, netguard.ErrBlocked):
-		return fmt.Sprintf("HOPS won't send to %s: it is (or its name points to) a link-local, cloud-metadata, multicast or reserved address. Use your syslog server's own address.", c.Host)
+		return fmt.Sprintf("HOPS won't send to %s: it never contacts this kind of address, for safety. Type your syslog server's own address in Server.", c.Host)
 	case errors.As(err, &dnsErr):
 		return fmt.Sprintf("Couldn't find the server %q: %s. Check the spelling in Server, or type its address (like 192.168.1.5).", c.Host, reason)
 	case errors.As(err, &hostErr):

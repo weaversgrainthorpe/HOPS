@@ -84,7 +84,7 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 	n, ok := rt.syslogNotice(time.Now())
 	if !ok || n.ID != "syslog-failing" || !n.Sticky || n.Level != "warning" || n.Link == nil || n.Link.Href != "/settings/logs" ||
 		!strings.Contains(n.Text, "your syslog server 192.168.1.5:514") || !strings.Contains(n.Text, "connection refused") ||
-		!strings.Contains(n.Text, "120 lines waiting, 35 dropped.") || !strings.Contains(n.Text, "4 lines sent over UDP while it refused may not have arrived.") ||
+		!strings.Contains(n.Text, "120 lines waiting, 35 dropped. Lines written while it can't be reached may never arrive there, but HOPS's own log has them.") || !strings.Contains(n.Text, "4 lines sent over UDP while it refused may not have arrived.") ||
 		n.At != "2026-11-22T05:52:24Z" {
 		t.Fatalf("notice %+v", n)
 	}
@@ -211,11 +211,6 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 		}
 	}
 	// Syslog has no On/Off of its own: it is On exactly while a server is saved, and the answer says which.
-	for _, s := range list {
-		if s.Key == settings.KeySyslogEnabled {
-			t.Error("the old On/Off switch is still listed")
-		}
-	}
 	syslogOn := func() bool {
 		t.Helper()
 		req := authedRequest("GET", "/api/settings", nil, session, csrf)
@@ -229,10 +224,6 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 	}
 	if syslogOn() {
 		t.Fatal("no server saved, yet syslog is On")
-	}
-	if w := putSetting(t, router, session, csrf, settings.KeySyslogEnabled, "true"); w.Code != http.StatusBadRequest ||
-		!strings.Contains(w.Body.String(), "Syslog is On while a server is set") {
-		t.Fatalf("the old switch: %d %s", w.Code, w.Body.String())
 	}
 	if w := putSetting(t, router, session, csrf, settings.KeySyslogServer, "logs.example.lan"); w.Code != http.StatusOK || !syslogOn() {
 		t.Fatalf("a server saved: %d %s, on %v", w.Code, w.Body.String(), syslogOn())

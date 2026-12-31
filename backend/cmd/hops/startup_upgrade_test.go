@@ -17,12 +17,12 @@ import (
 func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	logs := captureStartLogs(t) // a failure's technical words: in HOPS's log only (review R24-7)
 	out := outcomeOf(&store.UpgradeResult{Form: "3.0-3.1", Converted: true,
-		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil, "3.2.0")
+		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil)
 	if out.Failed || len(out.Notices) != 2 || !out.Reported {
 		t.Fatalf("%+v", out)
 	}
 	// A start that converted nothing made no report.
-	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}, nil, "3.2.0"); out.Reported {
+	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}, nil); out.Reported {
 		t.Fatalf("an ordinary start: %+v", out)
 	}
 	// Facts, worded when shown (phase 3.6c); the cause is for the log alone (fix round 25), kept with the notice.
@@ -34,27 +34,23 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 		out.Notices[1].Detail != "database is locked" || strings.Contains(w.Words, "database is locked") {
 		t.Fatalf("%+v", w)
 	}
-	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew, NewerData: true}, nil, "3.2.0"); !out.Failed ||
-		!strings.Contains(out.Plain, "newer HOPS") {
-		t.Fatalf("newer data: %+v", out)
-	}
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped", BackupHolds: true,
 		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
-	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report ||
+	if out := outcomeOf(&store.UpgradeResult{}, f); !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report ||
 		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
 		t.Fatalf("failure: %+v", out)
 	}
 	// A rejected upgrade (the HOPS the admin had before still opens the data) asks for a report: the page gives the
 	// address (owner, 2026-12-08).
 	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
-		ToDo: store.UpgradeRejectedToDo}, "3.2.0"); !out.Report {
+		ToDo: store.UpgradeRejectedToDo}); !out.Report {
 		t.Fatalf("convert: %+v", out)
 	}
-	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {
+	if out := outcomeOf(nil, errors.New("boom")); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {
 		t.Fatalf("other: %+v", out)
 	}
 	// The can't-start page's one data-folder sentence (review M2; tenet 12).
-	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); out.Plain != "HOPS couldn't check its data before starting, so it "+
+	if out := outcomeOf(nil, errors.New("boom")); out.Plain != "HOPS couldn't check its data before starting, so it "+
 		"didn't change anything. Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use "+
 		"its data folder and that the disk it is on is working" {
 		t.Errorf("other's words: %q", out.Plain)
@@ -107,10 +103,10 @@ func TestTheCantStartPageSaysWhatToDoOnce(t *testing.T) {
 		step string
 	}{
 		{"a new install", newInstall, "HOPS can't start: HOPS couldn't make its database for a new install, so nothing was made.",
-			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again; if it " +
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops). Start HOPS again; if it " +
 				"keeps happening, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
 		{"another failure", errors.New("boom"), "HOPS can't start: HOPS couldn't check its data before starting, so it didn't change anything.",
-			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again to try " +
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops). Start HOPS again to try " +
 				"once more. If it happens again, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
 	} {
 		page := refusedStart("/data", "/data/hops.db", failedOutcome(c.err))

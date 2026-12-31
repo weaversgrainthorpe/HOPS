@@ -3,11 +3,11 @@ import { render } from '@testing-library/svelte';
 import CategorySelect from './CategorySelect.svelte';
 
 const cats = [
-	{ id: 'media', name: 'Media & Streaming' },
+	{ id: 'media', name: 'Media & streaming' },
 	{ id: 'mine', name: 'apps' },
 	{ id: 'found', name: 'Discovered' },
 	{ id: 'uploads', name: 'Uploads' },
-	{ id: 'os', name: 'Operating Systems' }
+	{ id: 'os', name: 'Operating systems' }
 ];
 
 describe('CategorySelect', () => {
@@ -17,7 +17,7 @@ describe('CategorySelect', () => {
 		});
 		const opts = [...container.querySelectorAll('option')];
 		expect(opts.map((o) => o.textContent)).toEqual([
-			'All categories', 'Uploads (3)', 'Discovered (0)', 'apps (0)', 'Media & Streaming (14)', 'Operating Systems (0)'
+			'All categories', 'Uploads (3)', 'Discovered (0)', 'apps (0)', 'Media & streaming (14)', 'Operating systems (0)'
 		]);
 		// The divider is the group's heading (a native list ignores <hr> styles; Chromium draws a black
 		// line, invisible on a dark list): no option, nothing to choose. No <hr> is left.
@@ -26,7 +26,7 @@ describe('CategorySelect', () => {
 		expect(group.label).toBe('Categories');
 		expect(group.previousElementSibling?.textContent).toBe('Discovered (0)');
 		expect([...group.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
-			'apps (0)', 'Media & Streaming (14)', 'Operating Systems (0)'
+			'apps (0)', 'Media & streaming (14)', 'Operating systems (0)'
 		]);
 		expect((container.querySelector('select') as HTMLSelectElement).options).toHaveLength(6);
 	});

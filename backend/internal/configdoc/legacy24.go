@@ -11,61 +11,19 @@ const (
 	// legacyLayoutVersion is the layout form 3.1 wrote and the converter
 	// still produces before UpgradeLayout.
 	legacyLayoutVersion = 2
+	// legacyMediumSpan is the side, in cells, of 3.1's Medium tile, and legacyFolderMinHeight the height of its smallest
+	// open folder of them.
+	legacyMediumSpan      = 2
+	legacyFolderMinHeight = 4
 )
 
-// legacySpans is 3.1's side, in cells, of each size.
-var legacySpans = map[string]int{"small": 1, "medium": 2, "large": 4}
-
-func legacySizeOf(size any) string {
-	if s, _ := size.(string); s == "small" || s == "large" {
-		return s
-	}
-	return "medium"
-}
-
-func legacyCeilCells(px int) int {
-	return (px + legacyReferenceCellPx - 1) / legacyReferenceCellPx
-}
-
-// legacyFolderMinCells is 3.1's FolderMinCells: Small 2×3, Medium 3×4, Large 5×6.
-func legacyFolderMinCells(contentSize any) (w, h int) {
-	span := legacySpans[legacySizeOf(contentSize)]
-	return span + legacyCeilCells(FolderPadPx), span + legacyCeilCells(folderChromeYPx+PageBarPx)
-}
-
-// legacyFolderMinCellsOf is legacyFolderMinCells at the folder's largest
-// contents size (3.1's FolderMinCellsOf).
-func legacyFolderMinCellsOf(folder Obj) (w, h int) {
-	best := legacySizeOf(folder["contentSize"])
-	var walk func(f Obj)
-	walk = func(f Obj) {
-		content, _ := f["content"].(Obj)
-		kids, _ := content["children"].([]any)
-		for _, k := range kids {
-			sub, _ := k.(Obj)
-			if sub == nil || sub["kind"] != "folder" {
-				continue
-			}
-			if s := legacySizeOf(sub["contentSize"]); legacySpans[s] > legacySpans[best] {
-				best = s
-			}
-			walk(sub)
-		}
-	}
-	walk(folder)
-	return legacyFolderMinCells(best)
-}
-
-// legacyFolderBoxFor is 3.1's FolderBoxFor: the open box, in 24-column cells,
-// of folder holding its n items all on page 1.
-func legacyFolderBoxFor(folder Obj, n, w int) (int, int) {
-	span := legacySpans[legacySizeOf(folder["contentSize"])]
-	mw, mh := legacyFolderMinCellsOf(folder)
-	w = min(legacyColumns, max(w, mw))
-	fit := max(1, (w*legacyReferenceCellPx-FolderPadPx)/(span*legacyReferenceCellPx))
+// legacyFolderHeight is the height, in 24-column cells, of 3.1's open box w cells wide with Medium contents, which holds its n
+// tiles all on page 1: never below 3.1's smallest for them. A HOPS 2 group has no other contents size and no group inside
+// it, and its box is always wider than 3.1's narrowest (groupWidth).
+func legacyFolderHeight(n, w int) int {
+	fit := (w*legacyReferenceCellPx - FolderPadPx) / (legacyMediumSpan * legacyReferenceCellPx)
 	rows := max(1, (n+fit-1)/fit)
-	h := rows*span + legacyCeilCells(folderChromeYPx)
-	return w, max(h, mh)
+	return max(legacyFolderMinHeight, rows*legacyMediumSpan+(folderChromeYPx+legacyReferenceCellPx-1)/legacyReferenceCellPx)
 }
 
 // legacySizeKnown reports whether a v2 entry's size is one 3.1 accepted:
@@ -75,7 +33,5 @@ func legacySizeKnown(size any) bool {
 	if size == nil || size == "" {
 		return true
 	}
-	s, _ := size.(string)
-	_, ok := legacySpans[s]
-	return ok
+	return size == "small" || size == "medium" || size == "large"
 }

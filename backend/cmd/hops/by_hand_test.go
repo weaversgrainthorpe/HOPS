@@ -14,6 +14,17 @@ import (
 // always did.
 func TestCantStart_WindowsWords(t *testing.T) {
 	win := howByHand("windows")
+	// Each says how to start HOPS again too, as the step often ends with that (R18-6). The lines are DEPLOY.md's.
+	theGuideHas(t, "DEPLOY.md", "#### Windows", "Stop-Service HOPSServer", "Start-Service HOPSServer")
+	if want := "Stop HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type Stop-Service HOPSServer; " +
+		"to start that service after that, type Start-Service HOPSServer)"; win.stop != want {
+		t.Errorf("stop:\n got %s\nwant %s", win.stop, want)
+	}
+	theGuideHas(t, "DEPLOY.md", "#### Linux", "sudo systemctl stop hops", "sudo systemctl start hops")
+	if want := "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type " +
+		"sudo systemctl start hops)"; howByHand("linux").stop != want {
+		t.Errorf("stop:\n got %s\nwant %s", howByHand("linux").stop, want)
+	}
 	for what, c := range map[string]struct{ got, line string }{"stop": {win.stop, "Stop-Service HOPSServer"}, "restart": {win.restart, "Restart-Service HOPSServer"}} {
 		for _, want := range []string{"HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type ", c.line} {
 			if !strings.Contains(c.got, want) {
@@ -23,7 +34,7 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	}
 	steps := settingsSteps("windows", `C:\ProgramData\HOPS`, `C:\Program Files\HOPS\hops.exe`)
 	all := strings.Join(steps, "\n")
-	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by`,
+	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by that file's full name, in quotes. It`,
 		`run & 'C:\Program Files\HOPS\hops.exe' reset-password and`, "6. Start HOPS (Start-Service HOPSServer) and sign in"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
@@ -91,6 +102,13 @@ func TestCantStart_MacWords(t *testing.T) {
 	}
 }
 
+// keepIt is step 4's start for the line that keeps the old database in folder. The line stops at a folder that is there already
+// (R16-7), and what to do then is said before the line, not after it. The words are DEPLOY-DETAILS.md's, Put a backup back by hand.
+func keepIt(folder, line string) string {
+	return "4. Keep the data HOPS can't read, as it may still hold what you changed since the backup. If the next line says that the folder is " +
+		"there already, you have done this before, and it moved nothing: type it again with another name in place of " + folder + ", each time. Type " + line + "."
+}
+
 // The steps for the HOPS that the install command put on a Mac: its data folder opens only with sudo, and the backup that is
 // put back has to be given to the account HOPS runs as.
 func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
@@ -110,7 +128,7 @@ func TestSettingsSteps_InstalledOnAMac(t *testing.T) {
 		"1. " + howByHand("darwin").restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same Terminal, type " + macStop + ". Then go to HOPS's folder: type " + folder + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
+		keepIt("data.before", aside+" && "+old) + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ", then " + own + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + macStart + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
@@ -131,7 +149,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 		start     = "systemctl start hops"
 		list      = "ls -ltr /var/lib/hops/backups"
 		unpack    = "runuser -u hops -- /opt/hops/hops unpack-backup /var/lib/hops/backups/<backup_name>.db.gz"
-		aside     = "mkdir /var/lib/hops-before"
+		aside     = "mkdir -m 700 /var/lib/hops-before" // closed, as the data folder is (Task 9.18, A18-4)
 		old       = "mv /var/lib/hops/hops.db* /var/lib/hops-before/"
 		put       = "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db"
 		reset     = "/opt/hops/hops reset-password --data /var/lib/hops"
@@ -144,7 +162,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 			"Then type " + stop + ", then " + start + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: in the same terminal, type " + stop + ".",
 		"3. Type " + list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + aside + ", then " + old + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
+		keepIt("hops-before", aside+" && "+old) + " Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + put + ".",
 		"5. A backup holds no admin password. Type " + reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}
@@ -156,6 +174,23 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password") ||
 			!strings.Contains(all, "If a line is refused for lack of rights, type sudo and a space before it.") {
 			t.Errorf("%q:\n%s", other, all)
+		}
+	}
+}
+
+// Task 9.18 (A18-7): a HOPS that somebody set up on Linux by hand: nothing of Windows's, and its program in quotes where it needs
+// them, so that each line works as typed.
+func TestSettingsSteps_SetUpByHandOnLinux(t *testing.T) {
+	all := strings.Join(settingsSteps("linux", "/home/sam/my apps/data", "/home/sam/my apps/hops"), "\n")
+	for _, want := range []string{"3. On the computer that runs HOPS, open a terminal and unpack", "run '/home/sam/my apps/hops' unpack-backup followed by that file's full name, in quotes. It",
+		"run '/home/sam/my apps/hops' reset-password and"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("%q isn't in\n%s", want, all)
+		}
+	}
+	for _, never := range []string{"Windows", "PowerShell"} {
+		if strings.Contains(all, never) {
+			t.Errorf("%q is in\n%s", never, all)
 		}
 	}
 }

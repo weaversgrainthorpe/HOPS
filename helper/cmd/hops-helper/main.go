@@ -4,7 +4,7 @@
 // computer's HOPS actions folder when a tile in HOPS asks. Nothing on this
 // computer listens on the network.
 //
-//	hops-helper run [--settings FILE --state DIR]   the service itself (the install sets it up)
+//	hops-helper run --settings FILE --state DIR     the service itself (the install sets it up)
 //	hops-helper install ...  install on this computer (from HOPS's install line)
 //	hops-helper uninstall    remove it (the HOPS actions folder is kept)
 //	hops-helper --version
@@ -49,9 +49,14 @@ const usage = `Usage:
   hops-helper licences      print the licences of the software built into the HOPS helper
   hops-helper --version     print the version`
 
-// notLinkedText: the service started, but no install has paired it.
-const notLinkedText = "This HOPS helper isn't linked to a HOPS yet. Run the install command from HOPS on this computer " +
-	"(Settings › HOPS helpers › Add a computer)."
+// newCommandText is the cure for settings the service can't use: a command's
+// one-time code can't be used again, so it takes a new one.
+const newCommandText = "Get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer."
+
+// badSettingsText: the settings file (%s) is damaged or missing (%s). Without
+// it HOPS can't tell the computer is the same one.
+const badSettingsText = "The HOPS helper can't start: its settings file %s is %s. " + newCommandText +
+	" HOPS then lists it as a new computer: choose that one in your remote script tiles."
 
 // devInstallText: a development build never installs itself.
 const devInstallText = "This is a development build of the HOPS helper, so it doesn't install itself. Use a release download, or run this build with its test flags."
@@ -96,13 +101,6 @@ func run(args []string) int {
 			return fail("Couldn't print all of the licences: %v", err)
 		}
 		return 0
-	case "--default-folder", "-default-folder":
-		dir, err := settings.DefaultFolder()
-		if err != nil {
-			return fail("%v", err)
-		}
-		fmt.Println(dir)
-		return 0
 	case "run":
 		return serve(args[1:])
 	case "install":
@@ -143,7 +141,7 @@ func run(args []string) int {
 	return 2
 }
 
-// newSys is the system the install works on; tests never reach it.
+// newSys is the system the install works on; no test installs on it.
 var newSys = install.OS
 
 // installOptions reads the install line's options. code >= 0: stop with
@@ -185,23 +183,10 @@ func serve(args []string) int {
 	if err := dev.check(); err != nil {
 		return fail("%v", err)
 	}
-	// macOS: the helper leads its session, so the scripts it starts carry
-	// its session id even after it is gone (see runner.Sweep).
-	procs := runner.SystemProcs()
-	if procs != nil {
-		runner.LeadSession()
-	}
-
 	// The service names its settings file, so it never depends on the
-	// account's HOME or profile folders being set up for it.
+	// account's HOME or profile folders being set up for it. Without it,
+	// someone typed the command: the service is what runs the helper.
 	settingsPath := *settingsFlag
-	if settingsPath == "" {
-		p, err := settings.DefaultPath()
-		if err != nil {
-			return fail("The HOPS helper can't start: %v", err)
-		}
-		settingsPath = p
-	}
 	devDir := ""
 	if dir, cleanup, err := dev.configDir(); err != nil {
 		return fail("%v", err)
@@ -209,6 +194,10 @@ func serve(args []string) int {
 		settingsPath = filepath.Join(dir, "settings.json")
 		devDir = dir
 		defer cleanup()
+	}
+	if settingsPath == "" {
+		fmt.Fprintln(os.Stderr, install.ByHandText(newSys()))
+		return 2
 	}
 	// The helper always writes its own log (a service has no terminal).
 	// Only the copy holding the lock may rotate it; a refused copy adds a
@@ -254,31 +243,12 @@ func serve(args []string) int {
 		defer func() { fileLog = nil; log.SetOutput(logfile.Stamped(os.Stderr)) }()
 	}
 
-	// macOS: what a helper killed outright left running is stopped first,
-	// before anything else can stop this start (settings, pairing). Only
-	// the copy holding the lock gets here, so it never stops a live
-	// helper's scripts.
-	var ledger *runner.Ledger
-	if procs != nil {
-		l, err := runner.OpenLedger(filepath.Join(stateDir, runner.LedgerFile))
-		if err != nil {
-			log.Print(err)
-		}
-		if l == nil {
-			return fail("The HOPS helper can't start: it can't keep a record of the scripts it runs.")
-		}
-		if text := runner.Sweep(l, procs, nil, time.Sleep).Text(); text != "" {
-			log.Printf("Checked the scripts the last HOPS helper recorded: %s.", text)
-		}
-		ledger = l
+	store, err := settings.Load(settingsPath)
+	if errors.Is(err, settings.ErrDamaged) {
+		return fail(badSettingsText, settingsPath, "damaged")
 	}
-
-	store, err := settings.Open(settingsPath)
 	if err != nil {
-		return fail("The HOPS helper can't start: %v", err)
-	}
-	if p := store.Problem(); p != "" {
-		log.Print(p)
+		return fail("The HOPS helper can't start: %v. %s", err, newCommandText)
 	}
 	hello := link.Hello{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Account: account()}
 	ctx, stop := stopContext()
@@ -286,25 +256,18 @@ func serve(args []string) int {
 	if err := dev.link(ctx, store, hello); err != nil {
 		return fail("%v", err)
 	}
-	if store.Folder() == "" {
-		def, err := settings.DefaultFolder()
-		if err == nil {
-			err = store.SetFolder(def)
+	// The install always saves the link and the folder.
+	if !store.Linked() || store.Folder() == "" {
+		what := "damaged"
+		if _, err := os.Stat(settingsPath); errors.Is(err, os.ErrNotExist) {
+			what = "missing"
 		}
-		if err != nil {
-			return fail("The HOPS helper can't start: %v", err)
-		}
-	}
-	if !store.Linked() {
-		return fail("%s", notLinkedText)
+		return fail(badSettingsText, settingsPath, what)
 	}
 
 	s := store.Get()
 	rn := runner.New(outputCap)
 	rn.LogPath = logPath
-	if ledger != nil {
-		rn.UseLedger(ledger, procs)
-	}
 	c := &link.Client{
 		HOPS: s.HOPS, HelperID: s.HelperID, Secret: s.Secret,
 		Runner: rn, Folder: store.Folder, Hello: hello, TimeScale: dev.timeScale(),
@@ -318,6 +281,8 @@ func serve(args []string) int {
 		// On macOS nothing else ends the scripts (each has its own process
 		// group, and launchd ends only the helper's).
 		stopAll(rn)
+	} else {
+		warnActive(rn, runtime.GOOS)
 	}
 	if errors.Is(err, link.ErrRemoved) {
 		// Logged by the link. Exit 0: a service manager restarting it
@@ -327,9 +292,6 @@ func serve(args []string) int {
 	}
 	if ctx.Err() == nil && err != nil {
 		return fail("The HOPS helper stopped: %v", err)
-	}
-	if !stopsScripts {
-		warnActive(rn)
 	}
 	return 0
 }
@@ -374,21 +336,34 @@ const stopAllWait = 10 * time.Second
 // stopAll stops every script still running as the helper quits, and logs
 // which, and any it couldn't.
 func stopAll(rn *runner.Runner) {
-	stopped, left := rn.StopAll(stopAllWait)
+	log.Print(stoppedWords(rn.StopAll(stopAllWait)))
+}
+
+// stoppedWords says it, going by the names of the scripts.
+func stoppedWords(stopped, left []string) string {
 	switch {
+	case len(left) > 0 && len(stopped) == 0:
+		return fmt.Sprintf("HOPS helper quitting; it couldn't stop the %s still running: %s", scripts(len(left)), strings.Join(left, ", "))
 	case len(left) > 0:
-		log.Printf("HOPS helper quitting; it stopped %d script(s) (%s), but these still run: %s",
-			len(stopped), strings.Join(stopped, ", "), strings.Join(left, ", "))
+		return fmt.Sprintf("HOPS helper quitting; it stopped %s (%s), but these still run: %s",
+			scripts(len(stopped)), strings.Join(stopped, ", "), strings.Join(left, ", "))
 	case len(stopped) > 0:
-		log.Printf("HOPS helper quitting; it stopped the %d script(s) still running: %s", len(stopped), strings.Join(stopped, ", "))
-	default:
-		log.Print("HOPS helper quitting")
+		return fmt.Sprintf("HOPS helper quitting; it stopped the %s still running: %s", scripts(len(stopped)), strings.Join(stopped, ", "))
 	}
+	return "HOPS helper quitting"
+}
+
+// scripts is a count of scripts in words: "1 script", "2 scripts".
+func scripts(n int) string {
+	if n == 1 {
+		return "1 script"
+	}
+	return fmt.Sprintf("%d scripts", n)
 }
 
 // warnActive says which scripts are still running as the helper quits, and
-// what happens to them.
-func warnActive(rn *runner.Runner) {
+// what ends them on goos (see stopsScripts).
+func warnActive(rn *runner.Runner, goos string) {
 	var names []string
 	for _, ri := range rn.Runs() {
 		if ri.State == runner.StateRunning {
@@ -399,11 +374,11 @@ func warnActive(rn *runner.Runner) {
 		log.Print("HOPS helper quitting")
 		return
 	}
-	fate := "they keep running on their own"
-	if runtime.GOOS == "windows" {
-		fate = "Windows ends them with the helper"
+	by := "systemd"
+	if goos == "windows" {
+		by = "Windows"
 	}
-	log.Printf("HOPS helper quitting with %d script(s) still running (%s): %s", len(names), fate, strings.Join(names, ", "))
+	log.Printf("HOPS helper quitting; %s ends the %s still running: %s", by, scripts(len(names)), strings.Join(names, ", "))
 }
 
 // account is the user account this helper runs as, without a Windows

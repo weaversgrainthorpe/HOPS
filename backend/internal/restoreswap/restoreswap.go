@@ -77,12 +77,35 @@ func RestoreJournalTempPath(dbPath string) string { return RestoreJournalPath(db
 
 type restoreJournal struct {
 	StageSHA256 string `json:"stageSha256"` // the staged file: proves hops.db IS the restored file
-	State       string `json:"state"`       // "moving" until the stage is in place, then "applied"
+	State       string `json:"state"`       // stateMoving until the stage is in place, then StateApplied, or StateUndone
 }
 
+// What a restore's journal says.
+const (
+	stateMoving = "moving" // the swap has begun: a start that finds it undoes it, or finishes it once the stage is in place
+	// StateApplied: the restored file is in place; only tidying up is left.
+	StateApplied = "applied"
+	// StateUndone: the restore was undone and told, and its staged file couldn't be set aside. Each start tries that
+	// again; the file is never put in place.
+	StateUndone = "undone"
+)
+
+// JournalSays: the restore's journal beside the database at dbPath says state. One that isn't there or can't be read
+// says nothing (RecoverAndApplyRestoreWith refuses to start on one it can't read).
+func JournalSays(dbPath, state string) bool {
+	raw, err := os.ReadFile(RestoreJournalPath(dbPath)) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
+	var j restoreJournal
+	return err == nil && json.Unmarshal(raw, &j) == nil && j.State == state
+}
+
+// couldntPutBack is what a refusal says when the files moved aside couldn't be moved back.
+const couldntPutBack = "HOPS couldn't put back the data you had before the restore"
+
 // unsafeStart is the refusal to start after an interrupted or half-failed restore: the can't-start page
-// (safemode.UnsafeStartError) names exactly the files present and the steps for them.
-func unsafeStart(dbPath, what string) error {
+// (safemode.UnsafeStartError) names exactly the files present and the steps for them. what is in plain words; err (nil
+// for none) is why, told on the page as plainerr.ReasonAtStart says it and in full in Msg, which is for HOPS's log (R4).
+// first are steps to try before those that stop HOPS and go by hand.
+func unsafeStart(dbPath, what string, err error, first ...string) error {
 	exists := func(f string) bool { _, err := os.Lstat(f); return err == nil }
 	var present []string
 	for _, f := range []string{dbPath, PendingRestorePath(dbPath), dbPath + restoreJournalSuffix} {
@@ -99,7 +122,7 @@ func unsafeStart(dbPath, what string) error {
 	}
 	// Steps for exactly the files present, after stopping HOPS (the page adds no "stop" of its own; review R26-8), each
 	// starting with a capital as every can't-start page's steps do (review R27-6).
-	steps := []string{"Stop HOPS"}
+	steps := append(first, "Stop HOPS")
 	if len(asides) > 0 {
 		for _, suf := range asides {
 			if exists(dbPath + suf) {
@@ -122,12 +145,16 @@ func unsafeStart(dbPath, what string) error {
 	for n := range steps {
 		steps[n] = fmt.Sprintf("%d. %s", n+1, steps[n])
 	}
+	logged, shown := what, what
+	if err != nil {
+		logged, shown = what+" ("+err.Error()+")", what+": "+plainerr.ReasonAtStart(err)
+	}
 	return &safemode.UnsafeStartError{
 		Msg: fmt.Sprintf("HOPS will not start: a restore was interrupted and %s. Nothing was deleted. Files present: %s. "+
-			"To recover: %s.", what, strings.Join(present, ", "), strings.Join(steps, "; ")),
+			"To recover: %s.", logged, strings.Join(present, ", "), strings.Join(steps, "; ")),
 		Files: present,
 		Steps: steps,
-		What:  what,
+		What:  shown,
 	}
 }
 
@@ -143,7 +170,7 @@ const (
 
 // RestoreResult reports RecoverAndApplyRestoreWith's outcome. Detail adds what
 // the admin must know about it (e.g. the stage couldn't be set aside);
-// JournalLeft is set when the restore journal couldn't be removed.
+// JournalLeft is why the restore's journal is still there: it, or a file it is kept for, couldn't be removed.
 type RestoreResult struct {
 	Outcome     Outcome
 	Detail      string
@@ -161,7 +188,8 @@ type RestoreResult struct {
 //
 // The aside files are deleted only once the restored file is provably in place (journal "applied", or the stage
 // gone and hops.db's hash equal to the stage's). On a failure the aside files are moved back and the stage is kept
-// as .restore-failed (an ordinary error: HOPS runs on its data). If moving back fails, or the state is ambiguous, a
+// as .restore-failed (an ordinary error: HOPS runs on its data); a stage that can't be kept so stays with the journal,
+// which then says "undone", and no later start applies it. If moving back fails, or the state is ambiguous, a
 // *safemode.UnsafeStartError is returned: the caller must exit without opening the database.
 //
 // prepare is the check of the staged file: it runs on the staged file before the journal is written (the new storage converts an older backup there and
@@ -178,7 +206,7 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 		}
 		return RestoreResult{}, fmt.Errorf("cannot read the staged restore: %w", err)
 	}
-	setAside := func(err error) error {
+	setAside := func(err error) *StagedNotUsable {
 		if rerr := MoveWithCompanions(pending, dbPath+FailedRestoreSuffix); rerr != nil {
 			return &StagedNotUsable{Err: err, SetAsideErr: rerr}
 		}
@@ -204,7 +232,7 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 	if err != nil {
 		return RestoreResult{}, setAside(fmt.Errorf("cannot read the staged restore: %w", err))
 	}
-	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: "moving"}); err != nil {
+	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: stateMoving}); err != nil {
 		os.Remove(dbPath + restoreJournalSuffix) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged); a leftover temporary file (RestoreJournalTempPath) is removed by the start's sweep
 		return RestoreResult{}, setAside(fmt.Errorf("cannot start the restore: %w", err))
 	}
@@ -213,19 +241,22 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 	}
 
 	// undo moves the aside files back. Any failure is unsafe: the stage and
-	// journal stay, so the next start resolves it (or a person does).
-	undo := func(cause error) error {
+	// journal stay, so the next start resolves it (or a person does). The stage is set aside before the journal goes: a
+	// stage with no journal is a restore that waits, and the next start would put it in place over everything saved since.
+	undo := func(cause error) (RestoreResult, error) {
 		if err := moveAsideBack(dbPath); err != nil {
-			return unsafeStart(dbPath, fmt.Sprintf("it failed (%v) and moving the current database back failed too (%v)", cause, err))
+			return RestoreResult{}, unsafeStart(dbPath, couldntPutBack, fmt.Errorf("%w; then moving the current database back: %w", cause, err))
 		}
-		if err := removeJournal(dbPath); err != nil {
-			slog.Error("could not remove the restore journal", "component", "backup", "error", err)
+		failed := setAside(cause)
+		if failed.SetAsideErr != nil {
+			noteUndone(dbPath, sum)
+			return RestoreResult{JournalLeft: failed.SetAsideErr.Error()}, failed
 		}
-		return setAside(cause)
+		return RestoreResult{JournalLeft: tryRemoveJournal(dbPath)}, failed
 	}
 	for _, suf := range dbFileSuffixes {
 		if err := renameFile(dbPath+suf, dbPath+preApplySuffix+suf); err != nil && !os.IsNotExist(err) {
-			return RestoreResult{}, undo(fmt.Errorf("cannot move the current database aside: %w", err))
+			return undo(fmt.Errorf("cannot move the current database aside: %w", err))
 		}
 		if err := SyncDir(filepath.Dir(dbPath)); err != nil {
 			slog.Warn("could not sync the data directory", "component", "backup", "error", err)
@@ -235,10 +266,10 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 		}
 	}
 	if err := syncFile(pending); err != nil {
-		return RestoreResult{}, undo(fmt.Errorf("cannot flush the staged restore to disk: %w", err))
+		return undo(fmt.Errorf("cannot flush the staged restore to disk: %w", err))
 	}
 	if err := renameFile(pending, dbPath); err != nil {
-		return RestoreResult{}, undo(fmt.Errorf("cannot put the restored database in place: %w", err))
+		return undo(fmt.Errorf("cannot put the restored database in place: %w", err))
 	}
 	if err := SyncDir(filepath.Dir(dbPath)); err != nil {
 		slog.Warn("could not sync the data directory", "component", "backup", "error", err)
@@ -253,32 +284,34 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 	return RestoreResult{Outcome: OutcomeApplied, JournalLeft: left}, nil
 }
 
-// finishApplied marks the journal applied, then removes the aside files and
-// the journal. If the journal can't be marked, HOPS must not start: opening
-// the restored DB would change it, and the next start could no longer prove
-// it is the restored file, leaving the originals unresolvable.
+// finishApplied marks the journal applied, then tidies up (tidyApplied). If the journal can't be marked, HOPS must not
+// start: opening the restored DB would change it, and the next start could no longer prove it is the restored file,
+// leaving the originals unresolvable.
 func finishApplied(dbPath, sum string) (string, error) {
-	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: "applied"}); err != nil {
-		return "", unsafeStart(dbPath, "the restored database is in place but the restore journal could not be updated ("+err.Error()+")")
+	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: StateApplied}); err != nil {
+		return "", unsafeStart(dbPath, "the restored data is in place, but HOPS couldn't note that the restore is finished", err,
+			"Restart HOPS the way you installed it: it tries to finish the restore. If this page comes back, go on with the steps below")
 	}
 	if crashed("mark-applied") {
 		return "", ErrSimulatedCrash
 	}
+	return tidyApplied(dbPath)
+}
+
+// tidyApplied removes the aside files, then the journal, of a restore whose journal says "applied"; left is why one of
+// them is still there.
+func tidyApplied(dbPath string) (left string, err error) {
 	for _, suf := range dbFileSuffixes {
-		if err := os.Remove(dbPath + preApplySuffix + suf); err != nil && !os.IsNotExist(err) {
+		if err := removeFile(dbPath + preApplySuffix + suf); err != nil && !os.IsNotExist(err) {
 			// Journal stays "applied": the next start removes them.
 			slog.Warn("could not remove the replaced database file; retried at the next start", "component", "backup", "file", dbPath+preApplySuffix+suf, "error", err)
-			return "", nil
+			return err.Error(), nil
 		}
 	}
 	if crashed("cleanup") {
 		return "", ErrSimulatedCrash
 	}
-	if err := removeJournal(dbPath); err != nil {
-		slog.Warn("could not remove the restore journal; retried before the next restore and at the next start", "component", "backup", "error", err)
-		return err.Error(), nil
-	}
-	return "", nil
+	return tryRemoveJournal(dbPath), nil
 }
 
 // sqliteCompanions are the files SQLite keeps beside a database file: its rollback journal (a hot one holds
@@ -320,12 +353,31 @@ func (e *StagedNotUsable) Error() string {
 }
 func (e *StagedNotUsable) Unwrap() error { return e.Err }
 
+// noteUndone marks the journal "undone", kept while the undone restore's staged file (its SHA-256: sum) can't be set
+// aside. One that can't be marked still says "moving", so the next start undoes the restore again, which moves nothing,
+// and says so again.
+func noteUndone(dbPath, sum string) {
+	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: StateUndone}); err != nil {
+		slog.Warn("could not note that the restore was undone; the next start undoes it again", "component", "backup", "error", err)
+	}
+}
+
 // removeJournal deletes the restore journal (fine if absent).
 func removeJournal(dbPath string) error {
 	if err := removeFile(dbPath + restoreJournalSuffix); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
+}
+
+// tryRemoveJournal deletes the restore journal; one that stays is logged, and why is returned for the admin
+// (RestoreResult.JournalLeft).
+func tryRemoveJournal(dbPath string) string {
+	if err := removeJournal(dbPath); err != nil {
+		slog.Warn("could not remove the restore journal; retried at the next start", "component", "backup", "error", err)
+		return err.Error()
+	}
+	return ""
 }
 
 // removeFile is os.Remove; tests inject failures.
@@ -344,7 +396,7 @@ func ClearLeftoverJournal(dbPath string) error {
 		return nil
 	}
 	var j restoreJournal
-	if err != nil || json.Unmarshal(raw, &j) != nil || j.State != "applied" {
+	if err != nil || json.Unmarshal(raw, &j) != nil || j.State != StateApplied {
 		return fmt.Errorf("an earlier restore's journal (%s) is still there and isn't from a finished restore; restart HOPS (Settings › Global settings › Restart HOPS) to resolve it first", dbPath+restoreJournalSuffix)
 	}
 	for _, suf := range dbFileSuffixes {
@@ -426,16 +478,16 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 	}
 	if jerr != nil {
 		if !os.IsNotExist(jerr) {
-			return RestoreResult{}, true, unsafeStart(dbPath, "its journal can't be read ("+jerr.Error()+")")
+			return RestoreResult{}, true, unsafeStart(dbPath, "HOPS couldn't read its own note of how far the restore got", jerr)
 		}
 		if asides {
-			return RestoreResult{}, true, unsafeStart(dbPath, "files it moved aside are present without its journal")
+			return RestoreResult{}, true, unsafeStart(dbPath, "files it moved aside are present without its journal", nil)
 		}
 		return RestoreResult{}, false, nil
 	}
 	var j restoreJournal
 	if err := json.Unmarshal(raw, &j); err != nil || j.StageSHA256 == "" {
-		return RestoreResult{}, true, unsafeStart(dbPath, "its journal is damaged")
+		return RestoreResult{}, true, unsafeStart(dbPath, "its journal is damaged", nil)
 	}
 	pending := PendingRestorePath(dbPath)
 	_, stageErr := os.Lstat(pending)
@@ -443,63 +495,69 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 	_, dbErr := os.Lstat(dbPath)
 	dbThere := dbErr == nil
 
-	if j.State == "applied" {
+	if j.State == StateApplied {
 		if stageThere {
-			return RestoreResult{}, true, unsafeStart(dbPath, "the journal says it was applied but the staged file is still there")
+			return RestoreResult{}, true, unsafeStart(dbPath, "the journal says it was applied but the staged file is still there", nil)
 		}
 		if !dbThere {
-			return RestoreResult{}, true, unsafeStart(dbPath, "the journal says it was applied but there is no database")
+			return RestoreResult{}, true, unsafeStart(dbPath, "the journal says it was applied but there is no database", nil)
 		}
-		hadAsides := asides
-		left, err := finishApplied(dbPath, j.StageSHA256)
-		if err != nil {
-			return RestoreResult{}, true, err
-		}
-		if !hadAsides {
-			// Only the journal was left (its removal failed last time): no news.
-			return RestoreResult{JournalLeft: left}, true, nil
-		}
-		slog.Warn("completed a restore that was interrupted after the restored database was put in place", "component", "backup")
-		return RestoreResult{Outcome: OutcomeRecoveredApplied, JournalLeft: left}, true, nil
+		// The restored database was in place at an earlier start; only its tidying up was left (a file that couldn't
+		// be removed then, say): no news. The journal says so already, so it isn't written again (a full disk must not
+		// stop HOPS on sound data).
+		left, err := tidyApplied(dbPath)
+		return RestoreResult{JournalLeft: left}, true, err
 	}
 
 	if stageThere {
 		// The rename-in never happened (it is atomic): hops.db, if present,
 		// is the original — unless the original is ALSO aside (ambiguous).
 		if _, err := os.Lstat(dbPath + preApplySuffix); err == nil && dbThere {
-			return RestoreResult{}, true, unsafeStart(dbPath, "both the original database (moved aside) and another "+dbPath+" exist")
+			return RestoreResult{}, true, unsafeStart(dbPath, "both the original database (moved aside) and another "+dbPath+" exist", nil)
 		}
 		if err := moveAsideBack(dbPath); err != nil {
-			return RestoreResult{}, true, unsafeStart(dbPath, "moving the current database back failed ("+err.Error()+")")
+			return RestoreResult{}, true, unsafeStart(dbPath, couldntPutBack, err)
 		}
 		if _, err := os.Lstat(dbPath); err != nil {
-			return RestoreResult{}, true, unsafeStart(dbPath, "there is no database to go back to")
+			return RestoreResult{}, true, unsafeStart(dbPath, "there is no database to go back to", nil)
 		}
 		res := RestoreResult{Outcome: OutcomeUndone}
-		if err := removeJournal(dbPath); err != nil {
-			res.JournalLeft = err.Error()
+		if j.State == StateUndone {
+			res.Outcome = OutcomeNone // the start that undid it said so, and the data has moved on since: no news
 		}
+		// The staged file goes first and the journal last, as in RecoverAndApplyRestoreWith's undo.
 		if err := MoveWithCompanions(pending, dbPath+FailedRestoreSuffix); err != nil {
 			slog.Error("could not set the undone restore aside", "component", "backup", "error", err)
-			if rerr := os.Remove(pending); rerr != nil { // never retried silently
-				slog.Error("could not remove the undone restore either", "component", "backup", "file", pending, "error", rerr)
-				res.Detail = fmt.Sprintf("The restore that was undone couldn't be put aside or deleted: delete %s from HOPS's data "+
-					"folder %s", filepath.Base(pending), plainerr.DataFolderWhere)
-			} else {
-				res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
+			if rerr := removeFile(pending); rerr != nil {
+				slog.Error("could not remove the undone restore either; retried at the next start", "component", "backup", "file", pending, "error", rerr)
+				res.JournalLeft = rerr.Error()
+				if j.State != StateUndone {
+					noteUndone(dbPath, j.StageSHA256)
+				}
+				return res, true, nil
 			}
+			slog.Warn("couldn't set the undone restore's unpacked copy aside, so HOPS deleted it; the backup it came from is untouched", "component", "backup", "file", pending)
+			res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
 		}
-		slog.Warn("undid an interrupted restore; running on the data from before it", "component", "backup")
+		res.JournalLeft = tryRemoveJournal(dbPath)
+		if res.Outcome == OutcomeUndone {
+			slog.Warn("undid an interrupted restore; running on the data from before it", "component", "backup")
+		}
 		return res, true, nil
 	}
 
 	// The stage is gone: the rename-in happened if hops.db is the staged file.
 	if !dbThere {
-		return RestoreResult{}, true, unsafeStart(dbPath, "neither the staged file nor a database is in place")
+		return RestoreResult{}, true, unsafeStart(dbPath, "neither the staged file nor a database is in place", nil)
 	}
 	sum, err := FileSHA256(dbPath)
+	if err == nil && sum != j.StageSHA256 && !asides {
+		// Nothing is moved aside, and the restored file never takes the database's place before the database is: an
+		// earlier start undid the restore and only its journal was left. No news.
+		return RestoreResult{JournalLeft: tryRemoveJournal(dbPath)}, true, nil
+	}
 	if err != nil || sum != j.StageSHA256 {
-		return RestoreResult{}, true, unsafeStart(dbPath, "the database in place can't be proven to be the restored file")
+		return RestoreResult{}, true, unsafeStart(dbPath, "the database in place can't be proven to be the restored file", nil)
 	}
 	left, err := finishApplied(dbPath, j.StageSHA256)
 	if err != nil {

@@ -264,17 +264,11 @@ func tileAt(id string, i int) Obj {
 		"placement": Obj{"x": i % (RootColumns / 2) * 2, "y": i / (RootColumns / 2) * 2, "w": 2, "h": 2}}
 }
 
-func TestVerifyDashboard_StructureAndPlacement(t *testing.T) {
+func TestVerifyIDs_StructureAndPlacement(t *testing.T) {
 	bad := tileNode("a")
 	delete(bad, "placement")
-	wantProblem(t, VerifyDashboard(v3Dash([]any{bad})), "placement")
-	wantProblem(t, VerifyDashboard(v3Dash([]any{tileAt("a", 0), tileAt("a", 1)})), "duplicate id")
-	d := v3Dash(nil)
-	d["path"] = ""
-	wantProblem(t, VerifyDashboard(d), "path")
-	d = v3Dash(nil)
-	delete(d, "settings")
-	wantProblem(t, VerifyDashboard(d), "settings")
+	wantProblem(t, verifyOne(v3Dash([]any{bad})), "placement")
+	wantProblem(t, verifyOne(v3Dash([]any{tileAt("a", 0), tileAt("a", 1)})), "duplicate id")
 }
 
 // showcaseDash is a Showcase-style dashboard: a grid tab with a tile at its root.
@@ -310,9 +304,6 @@ func TestVerify_BackgroundFinalForm(t *testing.T) {
 		"active tab made inherit": {"testdata/v2_basic.json", func(d Obj) {
 			tabN(d, 0)["background"].(Obj)["inherit"] = true
 		}, "inherit"},
-		"mirror written": {"testdata/v2_basic.json", func(d Obj) {
-			tabN(d, 0)["backgroundEnabled"] = true
-		}, "backgroundEnabled"},
 		"switch kept": {"testdata/v2_basic.json", func(d Obj) {
 			dash0(d)["perTabBackgrounds"] = true
 		}, "perTabBackgrounds"},

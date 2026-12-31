@@ -259,6 +259,17 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 	if a, _, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(restored) || why != "" {
 		t.Fatalf("a staged restore: %s (%q), want the restored backup's port %d", a, why, restored)
 	}
+	// The same file once a start undid that restore and couldn't set it aside (R20-6): HOPS starts on today's data.
+	journal := restoreswap.RestoreJournalPath(dbPath)
+	if err := os.WriteFile(journal, []byte(`{"stageSha256":"00","state":"undone"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, why := startListenAddr(cfg); a != want || why != "" {
+		t.Fatalf("an undone restore still there: %s (%q), want today's %s", a, why, want)
+	}
+	if err := os.Remove(journal); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(pending); err != nil {
 		t.Fatal(err)
 	}

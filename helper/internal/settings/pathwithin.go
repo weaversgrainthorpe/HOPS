@@ -1,19 +1,10 @@
 package settings
 
 import (
-	"errors"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
-
-// ErrOwnFolder: the helper's own settings folder, or a folder inside it,
-// can't be the HOPS actions folder (uninstalling removes that folder's
-// files).
-var ErrOwnFolder = errors.New("That's the helper's own settings folder — choose another.")
-
-// Dir is the helper's own settings folder.
-func (st *Store) Dir() string { return filepath.Dir(st.path) }
 
 // PathWithin reports whether child is parent or inside it, as goos compares
 // paths: on Windows and macOS case-insensitively (as their disks are by

@@ -57,8 +57,7 @@ func placementsProblem(tiles, folders int) error {
 var ErrImportTooLarge = errors.New("the file is more than HOPS can import")
 
 // TooBigKind is which of the import's limits a file is over, so the refusal can end with what to do about that limit
-// (review 3.6c list r17, R17-1: splitting a file is no help for one nested too deep, or for a Heimdall app in too many
-// tags). The api words the ending from it, in one place.
+// (review 3.6c list r17, R17-1: splitting a file is no help for one nested too deep, or for Heimdall's). The api words the ending from it, in one place.
 type TooBigKind int
 
 const (
@@ -67,12 +66,8 @@ const (
 	TooBigSize TooBigKind = iota
 	// TooBigDepth: nested deeper than any dashboard file, or a YAML alias that refers to itself.
 	TooBigDepth
-	// TooBigAppTags: a Heimdall app in more tags than HOPS takes for one app (its export or its database).
-	TooBigAppTags
-	// TooBigHeimdallRows: Heimdall's database holds more apps and tags than HOPS reads.
-	TooBigHeimdallRows
-	// TooBigHeimdallTagLinks: the apps in Heimdall's database are in tags more times than HOPS reads.
-	TooBigHeimdallTagLinks
+	// TooBigHeimdall: a Heimdall with more apps, tags, or tags on its apps than HOPS takes (its export or its database).
+	TooBigHeimdall
 )
 
 // tooBigError is a refusal wrapping ErrImportTooLarge that says which limit it was.
@@ -123,13 +118,14 @@ type ImportFile struct {
 // ReadImport checks data against the import's caps (CheckImportLimits' rules) and keeps what that read found: for a
 // YAML file, the first document's tree. A file over a cap is refused with an error wrapping ErrImportTooLarge.
 func ReadImport(data []byte) (*ImportFile, error) {
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // the byte order mark some editors write: no reader after this meets it
 	f := &ImportFile{data: data}
 	// A SQLite file (Heimdall's database) is neither: its reader caps the rows it reads.
 	if IsSQLite(data) {
 		f.sqlite = true
 		return f, nil
 	}
-	trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
+	trimmed := bytes.TrimLeft(data, " \t\r\n")
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		ok, err := checkJSONLimits(data)
 		if err != nil {

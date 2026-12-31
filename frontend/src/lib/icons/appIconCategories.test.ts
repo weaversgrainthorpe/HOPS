@@ -30,7 +30,7 @@ describe("the server's mapping table and data (one place: backend/internal/built
 	});
 
 	it('the Task 153 review: Database, bare Monitoring and Smart home (and Home automation) are not mapped', () => {
-		// (proxmox → Virtualization, not Operating systems, is the server's: its own app names come first; Go tests.)
+		// (proxmox → Virtualisation, not Operating systems, is the server's: its own app names come first; Go tests.)
 		const keys = GO_TABLE.map(([k]) => k);
 		for (const k of ['Database', 'Monitoring', 'Smart home', 'Home automation']) expect(keys).not.toContain(k);
 	});

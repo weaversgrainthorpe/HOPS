@@ -13,6 +13,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -309,4 +311,42 @@ func TestSafeModeTakesOverTheUpdatingPage(t *testing.T) {
 	if len(answers) == 0 || !strings.Contains(answers[len(answers)-1], "HOPS isn't available right now.") {
 		t.Fatal("the can't-start page never answered")
 	}
+}
+
+// tiredListener answers its first Accept with "too many open files", as a computer short of them does for a moment.
+type tiredListener struct {
+	net.Listener
+	once sync.Once
+}
+
+func (l *tiredListener) Accept() (net.Conn, error) {
+	var err error
+	l.once.Do(func() {
+		err = &net.OpError{Op: "accept", Net: "tcp", Err: os.NewSyscallError("accept4", syscall.EMFILE)}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return l.Listener.Accept()
+}
+
+// A passing "too many open files" never ends the listener the updating page handed over (A20-3): HOPS answers again once
+// it has passed, as with a listener of its own.
+func TestAPassingAcceptErrorDoesntEndTheSharedListener(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := share(&tiredListener{Listener: ln}).view()
+	view.owner = true
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }),
+		ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(view) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	c := &http.Client{Timeout: 5 * time.Second}
+	resp, err := c.Get("http://" + ln.Addr().String() + "/")
+	if err != nil {
+		t.Fatalf("HOPS answers nobody after one passing error: %v", err)
+	}
+	resp.Body.Close()
 }

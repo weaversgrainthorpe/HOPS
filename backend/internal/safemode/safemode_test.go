@@ -173,7 +173,21 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 	}
 	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
 	if !strings.Contains(page, "HOPS found its data somewhere else.") ||
+		!strings.Contains(page, "nothing has changed since it stopped.") || // true of every other refusal
 		strings.Contains(page, "A restore was interrupted") || !strings.Contains(page, "--data /srv/old/data") {
+		t.Errorf("page:\n%s", page)
+	}
+}
+
+// An interrupted restore may have moved the database or put the restored one in its place, so its page says that
+// nothing was deleted and never that nothing has changed (A20-6).
+func TestAnInterruptedRestoresPageDoesntSayNothingHasChanged(t *testing.T) {
+	u, _ := unsafeState(t)
+	u.DB = oldFormDB(t)
+	h := Handler(u, Options{})
+	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
+	if !strings.Contains(page, "A restore was interrupted and ") || !strings.Contains(page, "Nothing was deleted.") ||
+		strings.Contains(page, "nothing has changed") {
 		t.Errorf("page:\n%s", page)
 	}
 }

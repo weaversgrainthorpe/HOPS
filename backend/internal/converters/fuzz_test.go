@@ -75,7 +75,7 @@ func FuzzImport(f *testing.F) {
 				continue
 			}
 			if format == "hops-v3" {
-				_ = configdoc.VerifyDashboard(dm)
+				_ = configdoc.VerifyIDs(configdoc.Obj{"schemaVersion": configdoc.SchemaVersion, "dashboards": []any{dm}})
 				continue
 			}
 			v2 := configdoc.Obj{"dashboards": []any{dm}}

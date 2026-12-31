@@ -22,5 +22,5 @@ export const BUILTIN_DISCOVERY_CATEGORY_ROWS: readonly (readonly [string, string
   ["automation", "Smart home", "mdi:home-automation"],
   ["storage", "Storage", "mdi:nas"],
   ["surveillance", "Surveillance", "mdi:cctv"],
-  ["virtualization", "Virtualization", "mdi:server"],
+  ["virtualization", "Virtualisation", "mdi:server"],
 ];

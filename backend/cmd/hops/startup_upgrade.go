@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -34,7 +35,7 @@ func upgradeAtStart(ctx context.Context, db *sql.DB, dir, running string, backup
 		}
 	}
 	res, err := store.Upgrade(ctx, db, dir, running, backup, fetch, now)
-	out := outcomeOf(res, err, running)
+	out := outcomeOf(res, err)
 	if err == nil && !out.Failed && res.Form == store.FormNew {
 		if n, ok := recordRunning(ctx, db, running); !ok {
 			out.Notices = append(out.Notices, n)
@@ -70,14 +71,11 @@ func addSampleAtStart(ctx context.Context, db *sql.DB, dir string, now int64) er
 
 // outcomeOf is what the upgrade's answer means for the admin: a failure on the start-up page; what went
 // wrong after a committed conversion as a notice.
-func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeOutcome {
+func outcomeOf(res *store.UpgradeResult, err error) api.UpgradeOutcome {
 	if err != nil {
 		return failedOutcome(err)
 	}
 	var out api.UpgradeOutcome
-	if res.NewerData { // checked before the upgrade; kept so the store's own answer is never dropped
-		return newerDataOutcome(running, "", "the store found data last used by a newer HOPS")
-	}
 	if res.Converted {
 		slog.Info("converted the data to its new form", "component", "upgrade", "from", res.Form, "listed", res.Listed)
 		out.Reported = true // the conversion raised its report (the check at start is a line of it)
@@ -101,13 +99,11 @@ const (
 	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
 	// attempted").
 	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
-		"safety backup before using it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " +
-		plainerr.ThenStartAgain
+		"safety backup before using it, and that backup couldn't be made: %s." + dataUnchanged
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
-		"it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " + plainerr.ThenStartAgain
-	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
-		"HOPS again"
+		"it, and that backup couldn't be made: %s." + dataUnchanged
+	newerDataText = "This data was last used by a newer HOPS (%s), so this HOPS (%s) didn't change it"
 )
 
 // newFormVersionCheck is Task 199's version check on the new form, from data_facts: the same release again
@@ -136,7 +132,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.ReasonAtStart(err), startCheck(err))}, true
+			return noSafetyBackup(err, unknownRecordText), true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -144,8 +140,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.ReasonAtStart(err), startCheck(err))}, true
+			return noSafetyBackup(err, safetyBackupFailedText, version.Release(running), version.Release(f.LastRunVersion)), true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -170,12 +165,26 @@ func recordRunning(ctx context.Context, db *sql.DB, running string) (n store.New
 }
 
 func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
-	named := ""
-	if last != "" {
-		named = " (" + last + ")"
-	}
 	slog.Error("this data was last used by a newer HOPS; HOPS didn't change it", "component", "upgrade", "running", running, "detail", detail)
-	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running)}
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailNewer, What: fmt.Sprintf(newerDataText, last, running),
+		ToDo: "Start the newer HOPS again"})
+}
+
+// noSafetyBackup is the refusal of data in the new form whose safety backup couldn't be made for err: text says so, about
+// these HOPSes and last the reason. HOPS never backs up a damaged database, so with one the way on is to put a backup back.
+func noSafetyBackup(err error, text string, about ...any) api.UpgradeOutcome {
+	reason, toDo := plainerr.ReasonAtStart(err), startCheck(err)+", "+plainerr.ThenStartAgain
+	var damaged *store.DatabaseDamaged
+	if errors.As(err, &damaged) || dbcheck.MeansDamage(err) {
+		reason, toDo = "HOPS's database is damaged", store.DamagedToDoThisHOPS
+	}
+	return refusedOutcome(&store.UpgradeFailure{Kind: store.UpgradeFailBackup, What: fmt.Sprintf(text, append(about, reason)...),
+		ToDo: toDo, Err: err})
+}
+
+// refusedOutcome is a start refused for f, which the caller has logged.
+func refusedOutcome(f *store.UpgradeFailure) api.UpgradeOutcome {
+	return api.UpgradeOutcome{Failed: true, Plain: f.Plain(), Failure: f}
 }
 
 // failedOutcome is a refused or failed upgrade as the start-up page says it: the upgrade's own words.

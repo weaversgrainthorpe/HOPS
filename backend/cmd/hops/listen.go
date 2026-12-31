@@ -5,8 +5,10 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+	"syscall"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -31,7 +33,8 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 	if err != nil {
 		lastPort, lastListen, ok := safemode.LastAddr(dataDir)
 		if !ok {
-			return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to", api.ListenProblem(port, err))
+			return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to. %s",
+				api.ListenProblem(port, err), howToListen(err))
 		}
 		// Keep the Listen on choice you saved if it works on the last port that worked (so "This
 		// computer only" is never undone by a port problem); only then the whole last address.
@@ -60,10 +63,11 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 		}
 		if ln == nil {
 			if lastErr == nil {
-				return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to", api.ListenProblem(port, err))
+				return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to. %s",
+					api.ListenProblem(port, err), howToListen(err))
 			}
-			return nil, serving, fmt.Errorf("%s, and the last port that worked (%d) can't be used either: %s",
-				api.ListenProblem(port, err), lastPort, api.ListenProblem(lastPort, lastErr))
+			return nil, serving, fmt.Errorf("%s, and the last port that worked (%d) can't be used either: %s. %s",
+				api.ListenProblem(port, err), lastPort, api.ListenProblem(lastPort, lastErr), howToListen(err, lastErr))
 		}
 	}
 	addrNotNoted = ""
@@ -73,6 +77,17 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 		addrNotNoted = err.Error()
 	}
 	return ln, serving, nil
+}
+
+// howToListen is what to do after HOPS couldn't listen, for errs. HOPS's port is a setting inside HOPS, which can't open, so for a
+// port that another program has it is that program's that is changed (DEPLOY.md › HOPS won't start).
+func howToListen(errs ...error) string {
+	for _, err := range errs {
+		if api.ListenProblem(0, err) == api.ListenProblem(0, syscall.EADDRINUSE) { // it knows Windows's own number for it too
+			return "Stop the other program, or give that program another port. Then start HOPS."
+		}
+	}
+	return "Put that right, " + plainerr.ThenStartAgain + "."
 }
 
 // addrNotNoted is why this start couldn't note the address HOPS answers on (openListener), or "".

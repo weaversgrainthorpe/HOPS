@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -49,7 +50,8 @@ func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, res
 	}
 	st, err := startIn(ctx, cfg.DataDir, version.String(), hopstime.NowMillis(), fetchOutsidePicture)
 	if err != nil {
-		unsafe := databaseNotOpened(cfg.DataDir, err)
+		restored.log()
+		unsafe := restored.onPage(databaseNotOpened(cfg.DataDir, err))
 		slog.Error("refusing to start", "component", "database", "error", unsafe.Msg, "technical", err)
 		if len(unsafe.Steps) > 1 {
 			// With a damaged database nobody can sign in on the page, so the log is where the admin reads the steps: as they are
@@ -60,7 +62,8 @@ func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, res
 		return nil, out, restored, false
 	}
 	if st.Unsafe != nil {
-		slog.Error("refusing to start", "component", "upgrade", "error", st.Unsafe.Msg)
+		restored.log()
+		slog.Error("refusing to start", "component", "upgrade", "error", restored.onPage(st.Unsafe).Msg)
 		if st.Store != nil {
 			_ = st.Store.Close() // HOPS stops here: nothing to keep open
 		}
@@ -82,11 +85,12 @@ const (
 // slowStepAhead names the start-up step ahead that can take noticeable time, "" when none (a normal start never
 // shows the "HOPS is updating" page): a restore staged on Settings › Backups (an older backup is converted first,
 // and fetches its pictures from other addresses), data in an older form (converted, with the same fetches), or
-// data a different release last ran (its safety backup first; Task 199). Read only, changing nothing: data it
+// data a different release last ran (its safety backup first; Task 199). A restore an earlier start undid, whose file
+// couldn't be set aside, isn't one that waits (restoreswap.StateUndone). Read only, changing nothing: data it
 // can't read is "" (the start then refuses at once, on the "can't start safely" page).
 func slowStepAhead(ctx context.Context, dir, running string) string {
 	live := store.LiveDBPath(dir)
-	if exists(restoreswap.PendingRestorePath(live)) {
+	if exists(restoreswap.PendingRestorePath(live)) && !restoreswap.JournalSays(live, restoreswap.StateUndone) {
 		return stepRestore
 	}
 	if !exists(live) {
@@ -186,11 +190,11 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
 		st.Outcome.SlowSavingFolder = filepath.Dir(path)
 	}
-	if st.Outcome.Failed && form != store.FormNew {
-		// The upgrade of older data was rejected, so the data is still in its older form, with no settings this HOPS
-		// can start on: the start ends here, on the page, in the upgrade's own words (review R26-1: never "HOPS couldn't
-		// read its settings", which is what opening them would say). Data in this HOPS's form starts, and the page the
-		// router serves says why its dashboards aren't shown (api SetUpgradeOutcome).
+	if st.Outcome.Failed {
+		// The start ends here, on the page, in the refusal's own words. Older data is still in its older form, with no
+		// settings this HOPS can start on (review R26-1: never "HOPS couldn't read its settings", which is what opening
+		// them would say). Data in this HOPS's form was refused as a newer HOPS's, or as its safety backup couldn't be
+		// made: the page says HOPS didn't change it, so nothing that writes in it may start (Task 9.18).
 		st.Unsafe = refusedStart(dir, path, st.Outcome)
 	}
 	return st, nil
@@ -235,7 +239,8 @@ func upgradeReason(running string) string {
 	return backupname.UpgradeReason(running)
 }
 
-// byHand is how the "can't start" pages say to do something by hand, on each system.
+// byHand is how the "can't start" pages say to do something by hand, on each system. stop has how to start HOPS again too: what to
+// do in between is said after it, and often ends with that.
 type byHand struct {
 	stop, restart string
 	terminal      string // where a line is typed
@@ -265,15 +270,16 @@ func howByHand(goos string) byHand {
 	case "windows":
 		const window = `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes)`
 		return byHand{
-			stop:     "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName + ")",
+			stop: "Stop HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Stop-Service " + serviceName +
+				"; to start that service after that, type Start-Service " + serviceName + ")",
 			restart:  "Restart HOPS the way you installed it (for the Windows service HOPS server: " + window + ", and type Restart-Service " + serviceName + ")",
 			terminal: window, thenStop: " (Stop-Service " + serviceName + ")", thenStart: " (Start-Service " + serviceName + ")",
 		}
 	}
 	return byHand{
-		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)",
+		stop:     "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops)",
 		restart:  "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)",
-		terminal: "open a terminal (on Windows: PowerShell)",
+		terminal: "open a terminal",
 	}
 }
 
@@ -282,27 +288,28 @@ var (
 	restartHOPS = howByHand(runtime.GOOS).restart
 )
 
-// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
+var startsThisHOPS = regexp.MustCompile(`; to start that service after that, type [^;)]+`)
+
+// stopForANewerHOPS is b's stop without the line that starts the service again, as that service is this older HOPS.
+func stopForANewerHOPS(b byHand) string { return startsThisHOPS.ReplaceAllString(b.stop, "") }
+
+// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path), out's Failure: what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
 // on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
 // database, the steps are those to put a backup back by hand, as when that database can't be opened (databaseNotOpened).
 func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
-	why, todo := out.Plain, ""
 	f := out.Failure
-	if f != nil {
-		why, todo = f.What, f.ToDo
-	}
 	step := "1. " + restartHOPS + "."
 	switch {
-	case f != nil && f.Kind == store.UpgradeFailNewer:
+	case f.Kind == store.UpgradeFailNewer:
 		// Never "replace" data a newer HOPS wrote (review 2, N7).
-		step = "1. " + stopHOPS + ", then start the newer HOPS that last used this data folder (" + dir +
+		step = "1. " + stopForANewerHOPS(howByHand(runtime.GOOS)) + ", then start the newer HOPS that last used this data folder (" + dir +
 			") again. Nothing in it was changed."
-	case todo != "":
-		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(todo, ".") + "."
+	case f.ToDo != "":
+		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(f.ToDo, ".") + "."
 	}
 	steps := []string{step}
-	if todo == store.DamagedToDoThisHOPS {
+	if f.ToDo == store.DamagedToDoThisHOPS {
 		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
 		steps = settingsUnreadableAtStart(dir, program).Steps
 	}
@@ -311,7 +318,7 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 	}
 	return &safemode.UnsafeStartError{
 		Msg:   out.Plain, // its technical words are logged by failedOutcome
-		Lead:  "HOPS can't start: " + strings.TrimSuffix(why, ".") + ".",
+		Lead:  "HOPS can't start: " + strings.TrimSuffix(f.What, ".") + ".",
 		Files: []string{path},
 		Steps: steps,
 	}

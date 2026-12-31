@@ -40,7 +40,7 @@ type Definition struct {
 	// "bytes", "log_level", "enum", "cidr_list", "bool", "host" (a server
 	// name or address, may be empty), "pem" (pasted certificates, may be empty),
 	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty), "host_list" (host
-	// names, kept one row each: Other names for HOPS).
+	// names, kept one row each: Other names for HOPS), "time_zone" (a zone's name, such as Europe/London; may be empty).
 	Type string
 
 	// Default is the value HOPS uses while the admin hasn't saved one.
@@ -54,7 +54,7 @@ type Definition struct {
 	// Description is shown in the admin UI next to the setting.
 	Description string
 
-	// Min / Max bound integer settings inclusively. Zero means "unbounded".
+	// Min / Max bound a number setting inclusively: every one has both.
 	Min int
 	Max int
 
@@ -136,7 +136,6 @@ const (
 	KeyDisplayDateStyle             = "display.date_style"
 	KeyTimeZone                     = "time.zone"
 	KeyBackupCount                  = "backup.count"
-	KeySyslogEnabled                = "syslog.enabled"
 	KeySyslogServer                 = "syslog.server"
 	KeySyslogPort                   = "syslog.port"
 	KeySyslogProtocol               = "syslog.protocol"
@@ -394,13 +393,6 @@ var Definitions = []Definition{
 	// to the server typed here (internal/syslogsend). Every change applies at
 	// once (main subscribes to each key).
 	{
-		Key: KeySyslogEnabled, Type: "bool", Default: "false",
-		Description: "On: HOPS also sends each log line to your own syslog server (Server, below), as well as keeping it in " +
-			"Settings › Logs. Off: HOPS sends its log nowhere. HOPS hides the passwords and keys it recognises " +
-			"before it sends a line, but one in an unusual place can slip through. Settings › Logs shows whether sending works. " +
-			"Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone.",
-	},
-	{
 		Key: KeySyslogServer, Type: "host", Default: "",
 		Description: "Your syslog server's name or address, e.g. 192.168.1.5 or syslog.example.lan (OPNsense or pfSense: the " +
 			"firewall's own address). HOPS sends only to this server.",
@@ -416,8 +408,9 @@ var Definitions = []Definition{
 		Enum: []string{"udp", "tcp", "tls"},
 		Description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost " +
 			"and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up " +
-			"to 1,000 lines until it can; a line sent just as the server stops can still be lost. TLS: TCP, encrypted, and HOPS " +
-			"checks the server's certificate.",
+			"to 1,000 lines until it can. When the server's computer is switched off or loses its network, HOPS can take many " +
+			"minutes to notice, and the lines it sends until then may be lost. TLS: TCP, encrypted, and HOPS checks the server's " +
+			"certificate. Whichever you choose, each line is also in HOPS's own log, whose newest lines are on Settings › Logs.",
 	},
 	{
 		Key: KeySyslogMinLevel, Type: "enum", Default: "info",
@@ -452,7 +445,7 @@ func validate(def Definition, value string) error {
 	switch def.Type {
 	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
 		v, err := strconv.Atoi(value)
-		if err != nil || v < def.Min || (def.Max != 0 && v > def.Max) {
+		if err != nil || v < def.Min || v > def.Max {
 			return errors.New(rangeText(def))
 		}
 	case "bool":
@@ -553,9 +546,6 @@ func rangeText(def Definition) string {
 	num := counted.Text
 	if def.Key == KeyServerPort || def.Key == KeySyslogPort {
 		num = strconv.Itoa
-	}
-	if hi == 0 {
-		return fmt.Sprintf("Use a whole number%s of at least %s%s.", unit, num(lo), off)
 	}
 	return fmt.Sprintf("Use a whole number%s from %s to %s%s.", unit, num(lo), num(hi), off)
 }

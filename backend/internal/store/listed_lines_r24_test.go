@@ -101,6 +101,30 @@ func TestAConvertedRestoreStoppedDuringItsSwapIsLoggedOnce(t *testing.T) {
 	wantRestoreToldOnce(t, f, records())
 }
 
+// (c) A start that stops while it tidies up after the swap (the journal says "applied"; the replaced files, or only the
+// journal, still there): the next start has no news of the restore, but still logs its lines and the missing picture
+// once, and leaves no mark that would date a later restore's report wrongly (R20-3).
+func TestAConvertedRestoreStoppedWhileTidyingUpIsLoggedOnce(t *testing.T) {
+	for _, step := range []string{"mark-applied", "cleanup"} {
+		t.Run(step, func(t *testing.T) {
+			records := logRecords(t)
+			f := stageConvertedWithMissing(t)
+			ctx := context.Background()
+			restoreswap.SetRestoreCrashAfter(func(s string) bool { return s == step })
+			t.Cleanup(func() { restoreswap.SetRestoreCrashAfter(nil) })
+			if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err == nil || applied.Applied() {
+				t.Fatalf("the start didn't stop: %+v", applied)
+			}
+			restoreswap.SetRestoreCrashAfter(nil)
+			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+			if err != nil || applied.Outcome != restoreswap.OutcomeNone {
+				t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+			}
+			wantRestoreToldOnce(t, f, records())
+		})
+	}
+}
+
 // A backup in this HOPS's form, not converted, that holds its own upgrade list (made after an upgrade to this
 // release): restoring it logs none of that list, which tells of an upgrade long done, not of this restore.
 func TestARestoreOfABackupWithItsOwnUpgradeListLogsNoneOfIt(t *testing.T) {

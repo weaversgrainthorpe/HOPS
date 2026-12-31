@@ -16,7 +16,7 @@ func noteTile(id, size string, x, y, w, h int) Obj {
 	return n
 }
 
-var noteVerifiers = map[string]func(Obj) error{"save": VerifyDashboard, "import": VerifyDashboard}
+var noteVerifiers = map[string]func(Obj) error{"VerifyIDs": verifyOne}
 
 func TestVerify_WideNoteAccepted(t *testing.T) {
 	for name, verify := range noteVerifiers {

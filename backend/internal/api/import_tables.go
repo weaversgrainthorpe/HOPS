@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,7 +49,7 @@ func importKindOf(format string, data []byte) string {
 			Format        string `json:"format"`
 			SchemaVersion int    `json:"schemaVersion"`
 		}
-		if json.Unmarshal(data, &head) == nil {
+		if json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &head) == nil { // a byte order mark: as the converters read it
 			switch {
 			case head.Format == store.ExportFormat:
 				return "hops-own"

@@ -300,13 +300,6 @@ func TestSyslogIsOnExactlyWhenAServerIsSet(t *testing.T) {
 	if readAll(t, db).SyslogOn() {
 		t.Error("the server is cleared but syslog is On")
 	}
-	err := SetSetting(bg, db, settings.KeySyslogEnabled, "true")
-	if err == nil {
-		t.Fatal("syslog.enabled was stored")
-	}
-	if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "server") {
-		t.Errorf("syslog's switch: %q (refused %v), want words pointing at the server", plain, refused)
-	}
 }
 
 func TestAStoredValueHOPSCanNotUseIsSaid(t *testing.T) {
@@ -561,7 +554,7 @@ func testCerts(t *testing.T, n int) []string {
 
 func TestATypedReadOfAKeyWithNoColumnIsLoud(t *testing.T) {
 	s := readAll(t, created(t))
-	for _, key := range []string{"no.such.setting", settings.KeyProxyTrustedCIDRs, settings.KeySyslogEnabled} {
+	for _, key := range []string{"no.such.setting", settings.KeyProxyTrustedCIDRs} {
 		for name, read := range map[string]func(){
 			"Int":  func() { s.Int(key) },
 			"Bool": func() { s.Bool(key) },

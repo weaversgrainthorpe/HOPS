@@ -107,6 +107,29 @@ func TestFindDataSystemdUnit(t *testing.T) {
 	}
 }
 
+// The HOPS helper isn't HOPS (A17-8): running, or as a service, it is no place to look for the data, and with nothing else
+// there the search says that no HOPS is running.
+func TestFindDataLeavesOutTheHelper(t *testing.T) {
+	proc, units := t.TempDir(), t.TempDir()
+	fakeProc(t, proc, "812", []string{"/usr/local/bin/hops-helper", "run"}, "/")
+	if err := os.WriteFile(filepath.Join(units, "hops-helper.service"), []byte("[Service]\nExecStart=/usr/local/bin/hops-helper run\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const macHelper = "/Library/Application Support/HOPS helper/hops-helper"
+	for on, s := range map[string]Search{
+		"Linux": {ProcDir: proc, UnitDirs: []string{units}},
+		"a Mac": {PS: func() ([]byte, error) { return []byte("  812 " + macHelper + " run\n"), nil },
+			Process: func(int) (MacProcess, bool) {
+				return MacProcess{Exe: macHelper, Argv: []string{macHelper, "run"}, Dir: "/"}, true
+			}},
+	} {
+		looked := strings.Join(s.DataFolders().Looked, "\n")
+		if !strings.Contains(looked, "no other HOPS is running") || strings.Contains(looked, "data") || strings.Contains(looked, "process 812") {
+			t.Errorf("%s: %s", on, looked)
+		}
+	}
+}
+
 func contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {

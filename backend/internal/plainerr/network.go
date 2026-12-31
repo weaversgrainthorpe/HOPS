@@ -2,6 +2,7 @@ package plainerr
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 )
 
@@ -31,13 +32,26 @@ func ConnReset(err error) bool {
 	return errors.Is(err, syscall.ECONNRESET) || windowsErrno(err, wsaConnReset, wsaConnAborted)
 }
 
-// HostUnreachable: no way to that computer. Windows giving up on it counts: that comes before HOPS's own wait only when
-// the wait is long (a status check may wait 120 seconds), so "no answer within 120 seconds" would be untrue.
+// HostUnreachable: no way to that computer; a Mac says "host is down" of one that is switched off. Windows giving up on
+// it counts: that comes before HOPS's own wait only when the wait is long (a status check may wait 120 seconds), so "no
+// answer within 120 seconds" would be untrue.
 func HostUnreachable(err error) bool {
-	return errors.Is(err, syscall.EHOSTUNREACH) || windowsErrno(err, wsaHostUnreach, wsaConnTimeout)
+	return errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.EHOSTDOWN) || windowsErrno(err, wsaHostUnreach, wsaConnTimeout)
 }
 
 // NetUnreachable: no way to that network.
 func NetUnreachable(err error) bool {
 	return errors.Is(err, syscall.ENETUNREACH) || windowsErrno(err, wsaNetUnreach)
+}
+
+// UDPRefused is err as a refusal, if it says that nothing listens where an earlier UDP line went; else nil. Windows says
+// "connection reset" of that, which UDP, having no connection, never means any other way.
+func UDPRefused(err error) error {
+	switch {
+	case ConnRefused(err):
+		return err
+	case ConnReset(err):
+		return fmt.Errorf("%w (%v)", syscall.ECONNREFUSED, err)
+	}
+	return nil
 }

@@ -21,7 +21,7 @@ import (
 // Why a file isn't one HOPS can import (Task 144): three different things, never one "unknown
 // format". The message is plain words, for the Import dialog.
 
-// FormatProblem is what DetectFormat found wrong with a file it couldn't place.
+// FormatProblem is what ImportFile.Format, or a file's converter, found wrong with a file HOPS can't import.
 type FormatProblem int
 
 const (
@@ -35,7 +35,7 @@ const (
 	ProblemEmpty
 )
 
-// FormatError is DetectFormat's error for a file it couldn't place: Problem says which kind, and
+// FormatError is the error for such a file: Problem says which kind, and
 // Error is the plain reason.
 type FormatError struct {
 	Problem FormatProblem
@@ -52,7 +52,11 @@ var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 // formatProblem works out why data isn't a file HOPS knows.
 func formatProblem(data []byte) *FormatError {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if bytes.HasPrefix(data, []byte("\xff\xfe")) || bytes.HasPrefix(data, []byte("\xfe\xff")) {
+		// Only the YAML reader takes UTF-16, so nothing below can say what a JSON file in it holds (A16-2).
+		return &FormatError{ProblemUnreadable, "this file is saved as UTF-16, as Windows PowerShell saves one, and HOPS can't read it like that. " +
+			"Open it in Notepad, click File › Save as, set Encoding to UTF-8, click Save, then import the file again."}
+	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	var first, last string
 	for _, l := range lines {
@@ -108,6 +112,9 @@ func formatProblem(data []byte) *FormatError {
 		if len(keys) > 1 && len(keys) <= noteListMax {
 			has = strings.Join(keys[:len(keys)-1], ", ") + " and " + keys[len(keys)-1]
 		}
+		if isCompose(x["services"]) {
+			has = "Docker containers" // never "services", which Homer's file has too
+		}
 		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file has %s instead.",
 			lookedFor, has)}
 	case []any:
@@ -148,7 +155,7 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 		return err
 	}
 	n, cerr := strconv.Atoi(m[1])
-	lines := strings.Split(strings.ReplaceAll(string(bytes.TrimPrefix(f.data, []byte("\xef\xbb\xbf"))), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(string(f.data), "\r\n", "\n"), "\n")
 	if cerr != nil || n < 1 || n > len(lines) {
 		return err
 	}
@@ -157,8 +164,11 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 		kind = "a value"
 	}
 	want := "a single value"
-	if strings.Contains(te.Errors[0], " into []") {
+	switch e := te.Errors[0]; {
+	case strings.Contains(e, " into []"):
 		want = "a list"
+	case strings.Contains(e, " into converters.") || strings.Contains(e, " into struct"):
+		want = "a group of settings"
 	}
 	more := ""
 	if len(te.Errors) > 1 {
@@ -167,20 +177,20 @@ func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
 	slog.Info("import: a value of the wrong kind", "component", "import", "app", app, "error", err.Error())
 	return &FormatError{ProblemUnreadable, fmt.Sprintf("HOPS couldn't read this %s file: line %d (`%s`) has %s where %s goes%s. "+
 		"Change that in %s to %s%s, then import it again.", app, n, snippet(lines[n-1]), kind, want, more, file, want,
-		wrongKindExample(lines[n-1], want == "a list"))}
+		wrongKindExample(lines[n-1], want))}
 }
 
 var yamlKeyLine = regexp.MustCompile(`^\s*(?:-\s+)?([A-Za-z0-9_.-]+):\s*(.*?)\s*(?:#.*)?$`)
 
 // wrongKindExample is how the line would read with the right kind of value, for the refusal: " (for example
-// `tags: [media]`)", or "" when the line isn't a plain "key: value" (Task 5.A6).
-func wrongKindExample(line string, list bool) string {
+// `tags: [media]`)", or "" when the line isn't a plain "key: value" (Task 5.A6) or a group of settings goes there.
+func wrongKindExample(line, want string) string {
 	m := yamlKeyLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
-	if m == nil || m[2] == "" {
+	if m == nil || m[2] == "" || want == "a group of settings" {
 		return ""
 	}
 	key, v := m[1], m[2]
-	if list {
+	if want == "a list" {
 		v = "[" + v + "]"
 	} else if inner, ok := strings.CutPrefix(v, "["); ok {
 		first, _, _ := strings.Cut(strings.TrimSuffix(inner, "]"), ",")
@@ -242,12 +252,11 @@ func exportVersionProblem(data []byte) string {
 		"again from the HOPS it came from, then import the new file."
 }
 
-// damagedJSONProblem names a file that starts like JSON (after any byte order mark and white space) but does not
+// damagedJSONProblem names a file that starts like JSON (after any white space) but does not
 // parse, in plain words; where it goes wrong, in the parser's own words, is for the log only (review 3.6c list r6,
 // R6-6). "" for any other file.
 func damagedJSONProblem(data []byte) string {
-	body := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	body = bytes.TrimLeft(body, " \t\r\n")
+	body := bytes.TrimLeft(data, " \t\r\n")
 	if len(body) == 0 || (body[0] != '{' && body[0] != '[') {
 		return ""
 	}

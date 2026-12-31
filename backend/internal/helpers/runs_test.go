@@ -357,7 +357,8 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	gen1 := g.reg.Hello(g.id, 1)
 	kept := g.start(t, g.tile("kept"))
 	lost := g.start(t, g.tile("lost"))
-	g.runs.Hello(g.id, nil, gen1) // same link: neither judged
+	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "half way")}) // it did run
+	g.runs.Hello(g.id, nil, gen1)                                // same link: neither judged
 	if v := g.runs.Visible("home", Caller{}); v[0].State != StateRunning || v[1].State != StateRunning {
 		t.Fatalf("judged on its own link: %+v", v)
 	}
@@ -377,13 +378,46 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	if l.State != StatusLost || l.End == nil || l.End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
 		t.Errorf("lost %+v", l)
 	}
-	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+	if got := lines(replay(t, g, lost, 0)); got != "out:half way|end:lost" {
 		t.Errorf("lost replay %s", got)
 	}
 	// Its late output is dropped.
-	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "late")})
-	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+	g.runs.Accept(g.id, []ReportEvent{out(lost, 2, "late")})
+	if got := lines(replay(t, g, lost, 0)); got != "out:half way|end:lost" {
 		t.Errorf("late output kept: %s", got)
+	}
+}
+
+// On a Mac a script ends with its helper only when the helper stops it itself: one killed outright leaves its script
+// running (nothing there ends it, as systemd and Windows do), and HOPS can't tell which it was (A21-07b).
+func TestRunsHelloAfterAMacsHelperRestartedSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.comps.set(Computer{ID: g.id, Name: "imac", OS: "darwin"})
+	g.reg.Hello(g.id, 1)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "half way")})
+	g.conn = g.reg.Connect(g.id)
+	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
+	v := g.runs.Visible("home", Caller{})[0]
+	want := "The helper on \"imac\" restarted during this run, so HOPS can't tell whether the script finished. " +
+		"It may still be running: look on that computer."
+	if v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", v.State, v.End, StatusNoAnswer, want)
+	}
+}
+
+// A run nothing ever came back from may never have started: the link was dropping as HOPS sent it, and the helper that
+// comes back, with no restart, knows nothing of it. HOPS says it can't tell, never that the helper restarted or that the
+// run ended early (A19-1).
+func TestRunsHelloWithoutARunThatSentNothingSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.reg.Hello(g.id, 1)
+	g.start(t, g.tile("t1")) // queued on the dying link
+	g.conn = g.reg.Connect(g.id)
+	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
+	v := g.runs.Visible("home", Caller{})[0]
+	if want := "\"pgdev\" sent nothing back during this run, so HOPS can't tell whether the script started. Look on that computer."; v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", v.State, v.End, StatusNoAnswer, want)
 	}
 }
 
@@ -438,24 +472,37 @@ func TestRunsStopWithNoWordSaysItCantTell(t *testing.T) {
 	}
 }
 
-func TestRunsHelperGoneEndsOffline(t *testing.T) {
+// A computer off the network for OfflineGrace: its script probably runs on (the helper stops none when its link goes), so
+// the run ends with HOPS saying it can't tell, never as one that ended early (A19-2).
+func TestRunsHelperGoneSaysItCantTell(t *testing.T) {
 	g := newRig(t)
 	g.reg.OfflineGrace = 10 * time.Millisecond
 	id := g.start(t, g.tile("t1"))
 	g.reg.Disconnect(g.conn)
 	deadline := time.Now().Add(5 * time.Second)
-	for g.runs.Visible("home", Caller{})[0].State != StatusOffline {
+	for g.runs.Visible("home", Caller{})[0].State == StateRunning {
 		if time.Now().After(deadline) {
-			t.Fatal("never offline")
+			t.Fatal("never ended")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := lines(replay(t, g, id, 0)); got != "end:offline" {
+	if got := lines(replay(t, g, id, 0)); got != "end:no-answer" {
 		t.Errorf("replay %s", got)
 	}
 	ri := g.runs.Visible("home", Caller{})[0]
-	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran; its end wasn't seen.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
-		t.Errorf("offline reason %+v, want %q", ri.End, want)
+	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran, so HOPS can't tell whether the script finished. Look on that computer.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
+		t.Errorf("reason %+v, want %q", ri.End, want)
+	}
+}
+
+// The same when the computer is removed from HOPS during the run: nothing stopped its script.
+func TestRunsHelperRemovedSaysItCantTell(t *testing.T) {
+	g := newRig(t)
+	g.start(t, g.tile("t1"))
+	g.runs.HelperRemoved(g.id)
+	ri := g.runs.Visible("home", Caller{})[0]
+	if want := "\"pgdev\" was removed from HOPS during this run, so HOPS can't tell whether the script finished. Look on that computer."; ri.State != StatusNoAnswer || ri.End == nil || ri.End.Reason != want {
+		t.Errorf("state %q, end %+v; want %s, %q", ri.State, ri.End, StatusNoAnswer, want)
 	}
 }
 

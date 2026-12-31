@@ -19,8 +19,8 @@ import (
 // first, in one transaction; then the copy is read again from the row; then the subscribers of each
 // setting whose value in effect changed are told, so a background job sees a change without a restart.
 //
-// It is the settings.Reader the rest of HOPS reads through. A key with no column (a list, syslog's
-// old On/Off, or no such setting) read with Text, Int or Bool is a fault in HOPS's code and panics;
+// It is the settings.Reader the rest of HOPS reads through. A key with no column (a list, or
+// no such setting) read with Text, Int or Bool is a fault in HOPS's code and panics;
 // api.TestEverySettingReadHasAColumn calls every key HOPS's code reads.
 type LiveSettings struct {
 	db *sql.DB

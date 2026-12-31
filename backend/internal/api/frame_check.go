@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/status"
 )
 
 // POST /api/frame-check {url} → status.FrameVerdict: the tile dialog asks,
@@ -52,8 +50,7 @@ func (r *Router) handleFrameCheck(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "HOPS is already checking several addresses. Try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
-	writeJSON(w, scanner.CheckFrame(req.Context(), strings.TrimSpace(body.URL), hopsOrigin(req, r.isSecureRequest(req))).
-		Then(status.FrameNoOriginInDialog))
+	writeJSON(w, scanner.CheckFrame(req.Context(), strings.TrimSpace(body.URL), hopsOrigin(req, r.isSecureRequest(req))))
 }
 
 // hopsOrigin is the address the admin's browser uses for HOPS

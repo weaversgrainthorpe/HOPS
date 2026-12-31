@@ -71,7 +71,7 @@ func homerFile(t *testing.T, data []byte) appFile {
 	m := plainYAML(t, data)
 	var f appFile
 	open := func(target string) string {
-		if target == "_self" {
+		if target == "" || target == "_self" { // none is the same tab, as in Homer (A16-4)
 			return "sametab"
 		}
 		return "newtab"

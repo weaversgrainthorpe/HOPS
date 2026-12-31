@@ -17,7 +17,6 @@ const (
 	SentOnUnreachable                        // no way to its address from HOPS's computer
 	SentOnNameNotFound                       // there is no such name
 	SentOnNameNotLookedUp                    // its name couldn't be asked for (the name server didn't answer, say)
-	SentOnReadFailed                         // the connection broke partway through the page
 	SentOnPlainHTTP                          // it answers http://, and the site sends visitors to https://
 	SentOnNotSecure                          // it answers, but no secure connection could be set up
 )
@@ -52,8 +51,6 @@ func SentOnWords(to string, cause SentOnCause, waited string) string {
 		which, next = "has a name that couldn't be found", SentOnAddressNext
 	case SentOnNameNotLookedUp:
 		which, next = "has a name that couldn't be looked up", LookupNext
-	case SentOnReadFailed:
-		which = "started to send the page, then the connection broke"
 	case SentOnPlainHTTP:
 		which, next = "answers, but not over https", SentOnAddressNext
 	case SentOnNotSecure:

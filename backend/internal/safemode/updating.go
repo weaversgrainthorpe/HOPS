@@ -266,6 +266,11 @@ func share(real net.Listener) *sharedListener {
 		defer close(s.ended)
 		for {
 			c, err := real.Accept()
+			if ne, ok := err.(net.Error); ok && ne.Temporary() { // too many open files, say: wait and go on, as Go's own server does
+				slog.Warn("couldn't take a connection; trying again in 1 second", "component", "safemode", "error", err)
+				time.Sleep(time.Second)
+				continue
+			}
 			if err != nil {
 				s.err = err
 				return

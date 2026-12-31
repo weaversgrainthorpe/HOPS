@@ -32,9 +32,9 @@ func TestRunFinishedFailed(t *testing.T) {
 	r := New(testCap)
 
 	a, dir := script(t, "ok", "#!/bin/sh\necho hello\necho oops >&2\nprintf 'crlf\\r\\n'\nprintf 'no newline'\n")
-	id, existing, err := r.Start("d/1", a, dir, 0)
-	if err != nil || existing {
-		t.Fatalf("Start: %v existing=%v", err, existing)
+	id, err := r.Start(a, dir, 0)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
 	}
 	ev := collect(t, r, id, 10*time.Second)
 	end := endOf(t, ev)
@@ -54,7 +54,7 @@ func TestRunFinishedFailed(t *testing.T) {
 	}
 
 	b, dir2 := script(t, "bad", "#!/bin/sh\nexit 3\n")
-	id, _, err = r.Start("d/2", b, dir2, 0)
+	id, err = r.Start(b, dir2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestShWithoutExecBit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "plain.sh"), []byte("echo via sh\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", actions.Action{Name: "plain", File: "plain.sh"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "plain", File: "plain.sh"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,11 +88,27 @@ func trimmedKB(t *testing.T, note Event) int {
 	if note.Kind != "out" || !strings.HasPrefix(note.Line, "… earlier output trimmed (") || !strings.HasSuffix(note.Line, " KB)") {
 		t.Fatalf("first replay event = %+v, want the trimmed note", note)
 	}
-	kb, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"))
+	kb, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"), ",", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return kb
+}
+
+// The size is written as HOPS writes it in its own copy of the line
+// (backend/internal/helpers TrimNote): one run can show both.
+func TestTrimNoteHasThousandsCommas(t *testing.T) {
+	for dropped, want := range map[int64]string{
+		1:                  "… earlier output trimmed (1 KB)",
+		999 << 10:          "… earlier output trimmed (999 KB)",
+		1000 << 10:         "… earlier output trimmed (1,000 KB)",
+		12345 << 10:        "… earlier output trimmed (12,345 KB)",
+		1234567<<10 - 1023: "… earlier output trimmed (1,234,567 KB)",
+	} {
+		if got := trimNote(dropped); got != want {
+			t.Errorf("%d bytes: %q, want %q", dropped, got, want)
+		}
+	}
 }
 
 func TestOutputCapAndLongLines(t *testing.T) {
@@ -106,7 +122,7 @@ line=$(head -c 1023 /dev/zero | tr '\0' 'y')
 while [ $i -lt 5120 ]; do echo "$line"; i=$((i+1)); done
 `
 	a, dir := script(t, "loud", body)
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +194,7 @@ func TestOutputCapManyShortLines(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := New(testCap)
 			a, dir := script(t, "short", "#!/bin/sh\n"+c.cmd+"\n")
-			id, _, err := r.Start("d/1", a, dir, 0)
+			id, err := r.Start(a, dir, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -224,7 +240,7 @@ func TestExecutableShUsesShebang(t *testing.T) {
 	}
 	r := New(testCap)
 	a, dir := script(t, "bashy", "#!/bin/bash\nif [[ -n \"$BASH_VERSION\" ]]; then echo bash; fi\n")
-	id, _, _ := r.Start("d/1", a, dir, 0)
+	id, _ := r.Start(a, dir, 0)
 	ev := collect(t, r, id, 10*time.Second)
 	if end := endOf(t, ev); end.Status != "finished" {
 		t.Errorf("end = %+v", end)
@@ -286,7 +302,7 @@ while :; do sleep 1; done
 	if err := os.WriteFile(filepath.Join(dir, "stubborn.sh"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", actions.Action{Name: "stubborn", File: "stubborn.sh"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "stubborn", File: "stubborn.sh"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +362,7 @@ while :; do sleep 1; done
 func TestPoliteStopIsQuick(t *testing.T) {
 	r := New(testCap)
 	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,6 +378,57 @@ func TestPoliteStopIsQuick(t *testing.T) {
 	}
 }
 
+// A script that starts a program and leaves it running: the program stays,
+// but what it prints isn't read any more, which can stop it, so the run says
+// so. One whose output goes elsewhere needs no word.
+func TestProgramLeftRunningIsSaid(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "start-server", "#!/bin/sh\nsleep 30 &\necho $!\n")
+	id, err := r.Start(a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 10*time.Second)
+	want := "The script left a program running. What that program prints isn't read any more, which can stop it. In the script, send what it prints elsewhere (for example: <program> > /dev/null 2>&1 &)."
+	if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != want {
+		t.Errorf("end %+v, want finished with reason %q", end, want)
+	}
+	pid, _ := strconv.Atoi(strings.Join(lines(ev, "out"), ""))
+	if pid <= 0 || !alive(pid) {
+		t.Errorf("the program (pid %d) was stopped", pid)
+	} else {
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+
+	b, dir2 := script(t, "start-quietly", "#!/bin/sh\nsleep 30 > /dev/null 2>&1 &\necho $!\n")
+	id, err = r.Start(b, dir2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev = collect(t, r, id, 10*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || end.Reason != "" {
+		t.Errorf("output elsewhere: end %+v, want finished and no reason", end)
+	}
+	if pid, _ := strconv.Atoi(strings.Join(lines(ev, "out"), "")); pid > 0 {
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// Each kind of script gets an example that works in it (R21-5): in a .bat a
+// quoted path after "start" is a window's title unless "" stands before it,
+// and "start /b" isn't PowerShell.
+func TestLeftProgramExamplesFitTheScript(t *testing.T) {
+	for file, want := range map[string]string{
+		"serve.bat": `(for example: start "" /b <program> > nul 2>&1).`,
+		"serve.cmd": `(for example: start "" /b <program> > nul 2>&1).`,
+		"serve.PS1": `(for example: Start-Process <program>).`,
+	} {
+		if got := leftProgramWords("windows", file); !strings.HasSuffix(got, want) {
+			t.Errorf("%s: %q, want it to end %q", file, got, want)
+		}
+	}
+}
+
 // StopAll (the helper quitting on macOS) stops every running script, a
 // stubborn one too, and names them; an ended run isn't counted.
 func TestStopAllStopsEveryRun(t *testing.T) {
@@ -369,16 +436,16 @@ func TestStopAllStopsEveryRun(t *testing.T) {
 	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
 	b, dir2 := script(t, "stubborn", "#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 1; done\n")
 	c, dir3 := script(t, "quick", "#!/bin/sh\nexit 0\n")
-	idC, _, err := r.Start("d/3", c, dir3, 0)
+	idC, err := r.Start(c, dir3, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	endOf(t, collect(t, r, idC, 5*time.Second))
-	idA, _, err := r.Start("d/1", a, dir, 0)
+	idA, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	idB, _, err := r.Start("d/2", b, dir2, 0)
+	idB, err := r.Start(b, dir2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +468,7 @@ func TestTimedOut(t *testing.T) {
 	r := New(testCap)
 	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
 	t0 := time.Now()
-	id, _, err := r.Start("d/1", a, dir, time.Second)
+	id, err := r.Start(a, dir, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,9 +490,9 @@ func TestCouldNotStart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "plain"), []byte("echo hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	id, existing, err := r.Start("d/1", actions.Action{Name: "plain", File: "plain"}, dir, 0)
-	if err != nil || existing {
-		t.Fatalf("Start: %v %v", err, existing)
+	id, err := r.Start(actions.Action{Name: "plain", File: "plain"}, dir, 0)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
 	}
 	end := endOf(t, collect(t, r, id, 5*time.Second))
 	if end.Status != "could-not-start" {
@@ -437,11 +504,6 @@ func TestCouldNotStart(t *testing.T) {
 	if end.ExitCode != nil {
 		t.Errorf("exitCode = %d", *end.ExitCode)
 	}
-	// It is not active: the tile can try again at once.
-	id2, existing, _ := r.Start("d/1", actions.Action{Name: "plain", File: "plain"}, dir, 0)
-	if existing || id2 == id {
-		t.Error("an ended could-not-start run blocked a new run")
-	}
 }
 
 func TestMissingAction(t *testing.T) {
@@ -450,7 +512,7 @@ func TestMissingAction(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, a.File)); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +525,7 @@ func TestMissingAction(t *testing.T) {
 	}
 
 	// No file at all (the name matched nothing in the listing).
-	id, _, err = r.Start("d/2", actions.Action{Name: "nothing"}, dir, 0)
+	id, err = r.Start(actions.Action{Name: "nothing"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +534,7 @@ func TestMissingAction(t *testing.T) {
 	}
 
 	// The whole folder gone is also missing-action.
-	id, _, err = r.Start("d/3", a, filepath.Join(dir, "no-such-folder"), 0)
+	id, err = r.Start(a, filepath.Join(dir, "no-such-folder"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,72 +546,9 @@ func TestMissingAction(t *testing.T) {
 func TestStartRejectsBadInput(t *testing.T) {
 	r := New(testCap)
 	dir := t.TempDir()
-	if _, _, err := r.Start("", actions.Action{Name: "x", File: "x.sh"}, dir, 0); err == nil {
-		t.Error("empty tileKey: no error")
-	}
-	if _, _, err := r.Start("d/1", actions.Action{Name: "x", File: "../x.sh"}, dir, 0); err == nil {
+	if _, err := r.Start(actions.Action{Name: "x", File: "../x.sh"}, dir, 0); err == nil {
 		t.Error("path in file: no error")
 	}
-}
-
-func TestOneActiveRunPerTileKey(t *testing.T) {
-	r := New(testCap)
-	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
-
-	var wg sync.WaitGroup
-	ids := make([]string, 10)
-	existing := make([]bool, 10)
-	for i := range ids {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			id, ex, err := r.Start("d/1", a, dir, 0)
-			if err != nil {
-				t.Error(err)
-			}
-			ids[i], existing[i] = id, ex
-		}(i)
-	}
-	wg.Wait()
-	fresh := 0
-	for i := range ids {
-		if ids[i] != ids[0] {
-			t.Errorf("run %d got id %s, want %s", i, ids[i], ids[0])
-		}
-		if !existing[i] {
-			fresh++
-		}
-	}
-	if fresh != 1 {
-		t.Errorf("%d calls started a new run, want 1", fresh)
-	}
-	active := 0
-	for _, ri := range r.Runs() {
-		if ri.TileKey == "d/1" && ri.State == "running" {
-			active++
-		}
-	}
-	if active != 1 {
-		t.Errorf("%d active runs for the tile, want 1", active)
-	}
-
-	// Another tile runs separately.
-	other, ex, _ := r.Start("d/2", a, dir, 0)
-	if ex || other == ids[0] {
-		t.Error("a different tileKey reused the run")
-	}
-
-	// Once the run ends, the tile starts a new one.
-	r.Stop(ids[0])
-	collect(t, r, ids[0], 5*time.Second)
-	again, ex, _ := r.Start("d/1", a, dir, 0)
-	if ex || again == ids[0] {
-		t.Error("an ended run was returned as existing")
-	}
-	r.Stop(again)
-	r.Stop(other)
-	collect(t, r, again, 5*time.Second)
-	collect(t, r, other, 5*time.Second)
 }
 
 func TestEndedRunsKept10Min(t *testing.T) {
@@ -560,7 +559,7 @@ func TestEndedRunsKept10Min(t *testing.T) {
 	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
 
 	a, dir := script(t, "quick", "#!/bin/sh\necho done\n")
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +578,7 @@ func TestEndedRunsKept10Min(t *testing.T) {
 	if ri == nil {
 		t.Fatal("ended run not listed")
 	}
-	if ri.State != "finished" || ri.Action != "quick" || ri.TileKey != "d/1" || !ri.StartedAt.Equal(now) {
+	if ri.State != "finished" || ri.Action != "quick" || !ri.StartedAt.Equal(now) {
 		t.Errorf("run info = %+v", ri)
 	}
 
@@ -602,7 +601,7 @@ func TestEndedRunsKept10Min(t *testing.T) {
 func TestSlowSubscriberIsCutNotBlocking(t *testing.T) {
 	r := New(testCap)
 	a, dir := script(t, "loud", "#!/bin/sh\ni=0\nwhile [ $i -lt 5000 ]; do echo line$i; i=$((i+1)); done\n")
-	id, _, _ := r.Start("d/1", a, dir, 0)
+	id, _ := r.Start(a, dir, 0)
 	_, live, cancel, _ := r.Subscribe(id)
 	defer cancel()
 	// Never read live; the run must still finish promptly.
@@ -643,7 +642,7 @@ func TestStopFailureIsReported(t *testing.T) {
 		logMu.Unlock()
 	}
 	a, dir := script(t, "stuck", "#!/bin/sh\nsleep 30\n")
-	id, _, _ := r.Start("d/1", a, dir, 0)
+	id, _ := r.Start(a, dir, 0)
 	r.mu.Lock()
 	pgid := r.runs[id].tree.pgid
 	r.mu.Unlock()
@@ -679,20 +678,6 @@ func TestStopFailureIsReported(t *testing.T) {
 	}
 }
 
-func TestStartNeedsAFullFolderPath(t *testing.T) {
-	r := New(testCap)
-	for _, folder := range []string{"", "relative/dir"} {
-		id, _, err := r.Start("d/"+folder, actions.Action{Name: "x", File: "x.sh"}, folder, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		end := endOf(t, collect(t, r, id, 5*time.Second))
-		if end.Status != "could-not-start" || end.Reason == "" {
-			t.Errorf("folder %q: end = %+v", folder, end)
-		}
-	}
-}
-
 func TestStopWhileStarting(t *testing.T) {
 	// A stop asked for before the process exists is applied once it does:
 	// the run ends stopped, and quickly, not after the script's 30 s.
@@ -704,7 +689,7 @@ func TestStopWhileStarting(t *testing.T) {
 	}
 	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
 	start := time.Now()
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,7 +705,7 @@ func TestStopWhileStarting(t *testing.T) {
 func TestCancelSubscription(t *testing.T) {
 	r := New(testCap)
 	a, dir := script(t, "slow", "#!/bin/sh\necho a\nsleep 30\n")
-	id, _, _ := r.Start("d/1", a, dir, 0)
+	id, _ := r.Start(a, dir, 0)
 	_, live, cancel, ok := r.Subscribe(id)
 	if !ok {
 		t.Fatal("subscribe failed")
@@ -744,7 +729,7 @@ func TestCancelSubscription(t *testing.T) {
 func TestMissingFolderIsNamed(t *testing.T) {
 	r := New(testCap)
 	gone := filepath.Join(t.TempDir(), "HOPS actions")
-	id, _, err := r.Start("d/1", actions.Action{Name: "backup"}, gone, 0)
+	id, err := r.Start(actions.Action{Name: "backup"}, gone, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -769,7 +754,7 @@ func TestUnreadableFolderIsNotMissingAction(t *testing.T) {
 	r := New(testCap)
 	var logs []string
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	id, _, err := r.Start("d/1", actions.Action{Name: "backup"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "backup"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -796,7 +781,7 @@ func TestUnreadableScriptSaysWhatToDo(t *testing.T) {
 	r := New(testCap)
 	var logs []string
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	id, _, err := r.Start("d/1", actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -818,7 +803,7 @@ func TestScriptThatCantStartSaysWhatToDo(t *testing.T) {
 	var logs []string
 	r.LogPath = "/var/lib/hops-helper/helper.log"
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -829,6 +814,89 @@ func TestScriptThatCantStartSaysWhatToDo(t *testing.T) {
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "no such file or directory") || !strings.Contains(logs[0], "backup") {
 		t.Errorf("log = %q, want one line with the script and the OS error", logs)
+	}
+}
+
+// An executable script with no #! line: the system won't start it, but a shell
+// does, by running it with sh, so it works by hand. The helper runs a .sh the
+// same way; for any other name it says what to add.
+func TestExecutableScriptWithNoFirstLine(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "restart", "echo restarted\n")
+	id, err := r.Start(a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 5*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || strings.Join(lines(ev, "out"), "|") != "restarted" {
+		t.Errorf("restart.sh: end %+v, printed %q", end, lines(ev, "out"))
+	}
+
+	// A Mac's .command too.
+	mac := New(testCap)
+	mac.goos = "darwin"
+	if err := os.WriteFile(filepath.Join(dir, "tidy.command"), []byte("echo tidied\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, err = mac.Start(actions.Action{Name: "tidy", File: "tidy.command"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev = collect(t, mac, id, 5*time.Second)
+	if end := endOf(t, ev); end.Status != StatusFinished || strings.Join(lines(ev, "out"), "|") != "tidied" {
+		t.Errorf("tidy.command: end %+v, printed %q", end, lines(ev, "out"))
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "restart-plex"), []byte("echo restarted\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	id, err = r.Start(actions.Action{Name: "restart-plex", File: "restart-plex"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The HOPS helper couldn't start restart-plex: that computer can't tell which program runs it. If it is a script, its first line must say which program runs it (#!/bin/sh for a shell script). If it is a program, use the one made for that computer."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("restart-plex: end %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "exec format error") {
+		t.Errorf("log = %q, want one line with the OS error", logs)
+	}
+
+	// The file's ending says it is Python: a shell's first line would be wrong (R21-4).
+	if err := os.WriteFile(filepath.Join(dir, "report.py"), []byte("print('hello')\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, err = r.Start(actions.Action{Name: "report", File: "report.py"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = "The HOPS helper couldn't start report.py: that computer can't tell which program runs it. Add #!/usr/bin/env python3 as its first line, then run it again."
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("report.py: end %+v, want reason %q", end, want)
+	}
+}
+
+// Windows PowerShell and Windows' own tools print in the console's old
+// character set (here 850: 9c is £, f8 is °), which isn't UTF-8: HOPS gets
+// the letters, never "\uFFFD". A line that is UTF-8 is left alone.
+func TestConsoleCharacterSetIsRead(t *testing.T) {
+	r := New(testCap)
+	r.consoleText = func(s string) (string, error) {
+		return strings.NewReplacer("\x9c", "£", "\xf8", "°").Replace(s), nil
+	}
+	a, dir := script(t, "cost", "#!/bin/sh\nprintf 'Cost \\2345, 21\\370C\\r\\n'\nprintf '\\2345\\n' >&2\necho 'Cost £5, 21°C'\nprintf 'no end \\2345'\n")
+	id, err := r.Start(a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 5*time.Second)
+	if got := strings.Join(lines(ev, "out"), "|"); got != "Cost £5, 21°C|Cost £5, 21°C|no end £5" {
+		t.Errorf("out = %q", got)
+	}
+	if got := strings.Join(lines(ev, "err"), "|"); got != "£5" {
+		t.Errorf("err = %q", got)
 	}
 }
 
@@ -843,7 +911,7 @@ func TestMissingShellSaysWhatToDo(t *testing.T) {
 	r := New(testCap)
 	var logs []string
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	id, _, err := r.Start("d/1", actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
+	id, err := r.Start(actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -857,140 +925,28 @@ func TestMissingShellSaysWhatToDo(t *testing.T) {
 	}
 }
 
-// anyProcs answers for any pid, as a live script.
-type anyProcs struct{ fakeProcs }
-
-func (anyProcs) Proc(pid int) (ProcInfo, bool, error) {
-	return ProcInfo{Pid: pid, Pgid: pid, Sid: 1, UID: 502, Start: t100}, true, nil
-}
-func (anyProcs) Boot() (ProcTime, error) { return boot0, nil }
-
-// exitedProcs answers as the kernel does for a script that has already
-// exited but isn't reaped: its entry, without a session.
-type exitedProcs struct{ anyProcs }
-
-func (exitedProcs) Proc(pid int) (ProcInfo, bool, error) {
-	return ProcInfo{Pid: pid, Pgid: pid, Sid: -1, UID: 502, Start: t100}, true, nil
-}
-
-// R2: the record takes the session from the helper itself and the start
-// and user from the kernel's entry, so a script that has already exited
-// (no session of its own any more) is recorded, and runs as usual.
-func TestExitedScriptIsRecordedAndFinishes(t *testing.T) {
-	l := ledgerWith(t)
-	r := New(testCap)
-	r.UseLedger(l, &exitedProcs{})
-	a, dir := script(t, "quick", "#!/bin/sh\nexit 0\n")
-	for i := 0; i < 50; i++ {
-		id, _, err := r.Start(fmt.Sprintf("d/%d", i), a, dir, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusFinished {
-			t.Fatalf("run %d ended %+v", i, end)
-		}
-	}
-	b, dir2 := script(t, "slow", "#!/bin/sh\nsleep 30\n")
-	id, _, err := r.Start("d/slow", b, dir2, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if recs := l.Records(); len(recs) != 1 || recs[0].Sid != 400 || recs[0].UID != 502 || recs[0].LeaderStart != t100 {
-		t.Errorf("record %+v", recs)
-	}
-	r.Stop(id)
-	endOf(t, collect(t, r, id, 5*time.Second))
-	if len(l.Records()) != 0 {
-		t.Errorf("records left %+v", l.Records())
-	}
-}
-
-// With a ledger (macOS), a run is recorded while it runs and its record is
-// dropped when it ends.
-func TestRunIsRecordedWhileItRuns(t *testing.T) {
-	l := ledgerWith(t)
-	r := New(testCap)
-	r.UseLedger(l, &anyProcs{})
-	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
-	id, _, err := r.Start("d/1", a, dir, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recs := l.Records()
-	if len(recs) != 1 || recs[0].RunID != id || recs[0].Action != "sleeper" || recs[0].Pgid <= 1 || recs[0].Boot != boot0 {
-		t.Fatalf("records %+v", recs)
-	}
-	r.Stop(id)
-	endOf(t, collect(t, r, id, 5*time.Second))
-	if len(l.Records()) != 0 {
-		t.Errorf("record kept after the end: %+v", l.Records())
-	}
-}
-
-// A run that can't be recorded never runs on unprotected: it is stopped at
-// once and ends could-not-start, saying why.
-func TestUnrecordedRunIsStopped(t *testing.T) {
-	l := ledgerWith(t)
-	old := writeLedger
-	writeLedger = func(string, []byte) error { return errors.New("disk full") }
-	defer func() { writeLedger = old }()
-	r := New(testCap)
-	var logs []string
-	r.LogPath = "/var/lib/hops-helper/helper.log"
-	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	r.UseLedger(l, &anyProcs{})
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	body := fmt.Sprintf("#!/bin/sh\necho $$ > %q\nsleep 30\n", pidFile)
-	os.WriteFile(filepath.Join(dir, "s.sh"), []byte(body), 0o755)
-	t0 := time.Now()
-	id, _, err := r.Start("d/1", actions.Action{Name: "s", File: "s.sh"}, dir, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	end := endOf(t, collect(t, r, id, 10*time.Second))
-	want := "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says why."
-	if end.Status != StatusCouldNotStart || end.Reason != want {
-		t.Errorf("end %+v, want reason %q", end, want)
-	}
-	if len(logs) != 1 || !strings.Contains(logs[0], "disk full") {
-		t.Errorf("log = %q, want one line with the OS error", logs)
-	}
-	if time.Since(t0) > 8*time.Second {
-		t.Errorf("took %s", time.Since(t0))
-	}
-	b, _ := os.ReadFile(pidFile)
-	if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 0 && alive(pid) {
-		t.Errorf("the unrecorded script %d still runs", pid)
-	}
-}
-
 func TestStartRefusedAtMaxRunning(t *testing.T) {
 	r := New(testCap)
 	r.MaxRunning = 2
 	a1, d1 := script(t, "s1", "#!/bin/sh\nsleep 30\n")
 	a2, d2 := script(t, "s2", "#!/bin/sh\nsleep 30\n")
 	a3, d3 := script(t, "s3", "#!/bin/sh\necho hi\n")
-	id1, _, err := r.Start("d/1", a1, d1, 0)
+	id1, err := r.Start(a1, d1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.Start("d/2", a2, d2, 0); err != nil {
+	if _, err := r.Start(a2, d2, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { r.StopAll(time.Second) })
-	if _, _, err := r.Start("d/3", a3, d3, 0); !errors.Is(err, ErrTooManyRuns) {
+	if _, err := r.Start(a3, d3, 0); !errors.Is(err, ErrTooManyRuns) {
 		t.Fatalf("third Start err = %v, want ErrTooManyRuns", err)
-	}
-	// A tile that already has a run isn't a new run.
-	if id, existing, err := r.Start("d/1", a1, d1, 0); err != nil || !existing || id != id1 {
-		t.Errorf("same tile: %q %v %v", id, existing, err)
 	}
 	if err := r.Stop(id1); err != nil {
 		t.Fatal(err)
 	}
 	collect(t, r, id1, 10*time.Second)
-	id3, _, err := r.Start("d/3", a3, d3, 0)
+	id3, err := r.Start(a3, d3, 0)
 	if err != nil {
 		t.Fatalf("after one ended: %v", err)
 	}
@@ -1004,7 +960,7 @@ func TestLaunchRechecksTrust(t *testing.T) {
 	if err := os.Chmod(p, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1018,7 +974,7 @@ func TestLaunchRechecksTrust(t *testing.T) {
 	if err := os.Chmod(dir2, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	id, _, _ = r.Start("d/2", a2, dir2, 0)
+	id, _ = r.Start(a2, dir2, 0)
 	end = endOf(t, collect(t, r, id, 10*time.Second))
 	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "Other users can change the HOPS actions folder "+dir2) {
 		t.Errorf("folder end = %+v", end)
@@ -1065,7 +1021,7 @@ func TestEveryEndsReasonIsPlainWords(t *testing.T) {
 	// Ended from outside (a signal).
 	r := newRunner()
 	a, dir := script(t, "killed", "#!/bin/sh\nkill -KILL $$\n")
-	id, _, err := r.Start("d/1", a, dir, 0)
+	id, err := r.Start(a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1078,39 +1034,12 @@ func TestEveryEndsReasonIsPlainWords(t *testing.T) {
 	}
 
 	// No script of that name: the words HOPS's page has for it (runs.ts, missing-action).
-	id, _, err = r.Start("d/2", actions.Action{Name: "backup"}, dir, 0)
+	id, err = r.Start(actions.Action{Name: "backup"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `This computer's HOPS actions folder has no script called "backup".`
+	want = `That computer's HOPS actions folder has no script called "backup".`
 	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusMissingAction || end.Reason != want {
 		t.Errorf("missing: end %+v, want reason %q", end, want)
-	}
-
-	// The record of the run can't be taken out of the ledger (macOS), after a
-	// finish and after a stop that left something: whole sentences.
-	r = newRunner()
-	r.UseLedger(ledgerWith(t), &anyProcs{})
-	b, dir := script(t, "waits", "#!/bin/sh\nread x < \"$0.go\"\n")
-	fifo := filepath.Join(dir, "waits.sh.go")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	id, _, err = r.Start("d/3", b, dir, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := writeLedger
-	writeLedger = func(string, []byte) error { return errors.New("disk full") }
-	defer func() { writeLedger = old }()
-	if err := os.WriteFile(fifo, []byte("go\n"), 0); err != nil {
-		t.Fatal(err)
-	}
-	want = "The HOPS helper couldn't clear its own note of this run. There's nothing to do: it checks the note again the next time it starts; " + says + "why."
-	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusFinished || end.Reason != want {
-		t.Errorf("ledger: end %+v, want reason %q", end, want)
-	}
-	if !logged("disk full") {
-		t.Errorf("the disk's error isn't in the log: %q", logs)
 	}
 }

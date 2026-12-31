@@ -178,8 +178,9 @@ func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 	return w
 }
 
-// journalLeftNotice: the journal a restore's apply writes couldn't be removed at start, and is still there (worked
-// out each time: once the retry before the next restore removes it, the notice goes; review S17 c).
+// journalLeftNotice: the journal a restore's apply writes, or a file it is kept for, couldn't be removed at start, and
+// the journal is still there (worked out each time: once the retry before the next restore removes it, the notice goes;
+// review S17 c).
 func (r *Router) journalLeftNotice() (notice, bool) {
 	if r.upgrade.RestoreJournalLeft == "" {
 		return notice{}, false
@@ -188,8 +189,9 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 		return notice{}, false
 	}
 	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
-		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
-			"again before the next restore and at each start. " + plainerr.LogsHaveReason + "."}, true
+		Text: "HOPS couldn't finish tidying up after the last restore. HOPS works as usual and nothing is lost, but a new " +
+			"restore may be refused until it can. HOPS tries again each time it starts: " + restartHow + ". If this is still " +
+			"here after that, " + plainerr.LogsHaveReason + "."}, true
 }
 
 // slowSavingNotice: at this start SQLite wouldn't take its fast way of saving (WAL) in the data folder, which happens

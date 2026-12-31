@@ -21,6 +21,15 @@ func TestStripURLSecrets(t *testing.T) {
 		{"https://example.com/#access_token=tok&state=1", "https://example.com/#state=1", true},
 		{"https://example.com/app#/page?token=tok", "https://example.com/app#/page", true},
 		{"https://example.com/logo.png?token=tok", "https://example.com/logo.png", true},
+		// A17-2: an address without "http://", as a tile's may be, loses its login too.
+		{"//admin:hunter2SECRET@nas.example.com/a@b", "//nas.example.com/a@b", true},
+		{"my.admin:hunter2SECRET@nas.example.com:8443/files?x=1", "nas.example.com:8443/files?x=1", true},
+		{" my.admin:p@ssSECRET@nas.example.com", " nas.example.com", true},
+		{"my.admin:hunter2SECRET@nas.example.com/go/https://other.example.com", "nas.example.com/go/https://other.example.com", true},
+		{"//nas.example.com:8443/a:b@c", "//nas.example.com:8443/a:b@c", false},
+		{"admin@nas.example.com:22", "admin@nas.example.com:22", false},
+		{"/users/a:b@c", "/users/a:b@c", false},
+		{"Mailto:my.name:x@example.com", "Mailto:my.name:x@example.com", false},
 		// Nothing secret: returned exactly as written.
 		{"ssh://admin@192.0.2.9", "ssh://admin@192.0.2.9", false},
 		{"https://example.com/a?keyboard=1&monkey=2&page=3#section", "https://example.com/a?keyboard=1&monkey=2&page=3#section", false},
@@ -28,6 +37,14 @@ func TestStripURLSecrets(t *testing.T) {
 		{"https://plex.example.com/web?X-Plex-Token=SECRET&page=1", "https://plex.example.com/web?page=1", true},
 		{"https://example.com/a?api_token=1&auth_token=2&private_token=3&apitoken=4&passwd=5&jwt=6&access_key=7&credential=8&refresh_token=9&license_key=10&accessKey=11&view=list", "https://example.com/a?view=list", true},
 		{"mailto:someone@example.com?subject=Hi", "mailto:someone@example.com?subject=Hi", false},
+		// So have a phone and a chat address: the name before the @ is who is called.
+		{"sip:bob@example.com", "sip:bob@example.com", false},
+		{"SIPS:bob@example.com", "SIPS:bob@example.com", false},
+		{"sip:bob@example.com:5060", "sip:bob@example.com:5060", false},
+		// Unless a password stands there with it (R19-2).
+		{"sip:bob:hunter2SECRET@example.com", "sip:example.com", true},
+		{"SIPS:bob:hunter2SECRET@example.com:5061", "SIPS:example.com:5061", true},
+		{"xmpp:me@chat.example.com", "xmpp:me@chat.example.com", false},
 		{"https://example.com/p%20q?x=%2F", "https://example.com/p%20q?x=%2F", false},
 		{"", "", false},
 		{"/icons/a.png", "/icons/a.png", false},

@@ -1,24 +1,21 @@
 package install
 
 // The Windows parts that are plain values, with no build tag so they are
-// unit-tested on Linux: cleaning the install folder, and the command that
-// removes the installed copy after it exits (an uninstall run by the
-// installed copy itself).
+// unit-tested on Linux: cleaning the install folder, and setting the
+// installed copy aside when it uninstalls itself.
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf16"
 )
 
 // cleanInstallFolder removes the helper's stray temp copies
-// (.hops-helper-*.new, from an install that was stopped mid-copy) from the
-// Windows install folder, then the folder if that leaves it empty. Anything
-// else is the person's: it is kept, and the error names it.
+// (removeTempCopies) from the Windows install folder, then the folder if that
+// leaves it empty. Anything else is the person's: it is kept, and the error
+// names it.
 func cleanInstallFolder(dir string) error {
 	removeTempCopies(dir)
 	entries, err := os.ReadDir(dir)
@@ -31,19 +28,58 @@ func cleanInstallFolder(dir string) error {
 	if len(entries) == 0 {
 		return os.Remove(dir)
 	}
+	return othersLeft(dir, entries, "")
+}
+
+// othersLeft names what is in dir besides the file at except; nil if nothing.
+func othersLeft(dir string, entries []os.DirEntry, except string) error {
 	var left []string
 	for _, e := range entries {
-		left = append(left, filepath.Join(dir, e.Name()))
+		if p := filepath.Join(dir, e.Name()); p != except {
+			left = append(left, p)
+		}
+	}
+	if len(left) == 0 {
+		return nil
 	}
 	return fmt.Errorf("these are left, for you to delete: %s", strings.Join(left, ", "))
 }
 
-// removeTempCopies removes .hops-helper-*.new files from dir.
+// removeTempCopies removes from dir .hops-helper-*.new (an install stopped
+// mid-copy) and .hops-helper-*.old (an uninstall this computer hasn't
+// restarted since).
 func removeTempCopies(dir string) {
-	matches, _ := filepath.Glob(filepath.Join(dir, ".hops-helper-*.new"))
-	for _, m := range matches {
-		os.Remove(m)
+	for _, kind := range []string{"new", "old"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, ".hops-helper-*."+kind))
+		for _, m := range matches {
+			os.Remove(m)
+		}
 	}
+}
+
+// removeAtRestart has Windows delete the program at binary, which is running
+// (so it can't be deleted now), and its folder, when this computer next
+// restarts. The program is renamed first: one installed again before that
+// restart is then not the one deleted, and keeps the folder, which Windows
+// deletes only when it is empty. The person's own files in it are named, as
+// cleanInstallFolder does. goes: the program is Windows' to delete then,
+// whatever else err says.
+func removeAtRestart(binary string, atRestart func(string) error) (goes bool, err error) {
+	dir := filepath.Dir(binary)
+	removeTempCopies(dir)
+	aside := filepath.Join(dir, fmt.Sprintf(".hops-helper-%d.old", os.Getpid()))
+	if err := os.Rename(binary, aside); err != nil {
+		return false, fmt.Errorf("removing %s: %w", binary, err)
+	}
+	if err := errors.Join(atRestart(aside), atRestart(dir)); err != nil {
+		return false, fmt.Errorf("having Windows delete its program at the next restart: %w; this is left, for you to delete once this computer has restarted: %s", err, dir)
+	}
+	if entries, err := os.ReadDir(dir); err != nil {
+		return true, fmt.Errorf("removing %s: %w", dir, err)
+	} else if err := othersLeft(dir, entries, aside); err != nil {
+		return true, fmt.Errorf("removing %s: %w", dir, err)
+	}
+	return true, nil
 }
 
 // windowsDir is the folder of a Windows path.
@@ -56,70 +92,6 @@ func windowsDir(p string) string {
 
 // psQuote is a PowerShell single-quoted literal.
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-
-// LeftoverText starts the message shown when the installed copy couldn't
-// be fully removed; every path left follows, one per line.
-const LeftoverText = "The HOPS helper couldn't remove all of its files. Please delete these yourself:"
-
-// removeLaterArgs are PowerShell's arguments to wait for process pid (the
-// installed copy, uninstalling itself) to exit, then delete it, its stray
-// temp copies and its folder, retrying for 30 s (an antivirus scan or the
-// search indexer may hold the file for a moment). Then it shows finalMsg,
-// or, if anything is left, LeftoverText with every path left (and
-// finalMsg too when that reports earlier failures): it never says
-// "uninstalled" while files remain. The folder is removed without
-// -Recurse, so a file of the person's is named, never deleted.
-//
-// The message is a WScript.Shell pop-up; where COM is blocked (PowerShell
-// Constrained Language Mode on a managed PC) it is written to a text file
-// in %TEMP% and opened in Notepad instead, so it is never lost.
-//
-// The script goes base64 UTF-16 in -EncodedCommand, so no quoting of the
-// command line can go wrong.
-func removeLaterArgs(pid int, target, finalMsg string) []string {
-	dir := windowsDir(target)
-	extra := ""
-	if strings.HasPrefix(finalMsg, UninstallFailedText) {
-		extra = finalMsg
-	}
-	script := fmt.Sprintf(`Wait-Process -Id %d -ErrorAction SilentlyContinue
-$t = %s; $d = %s; $done = $false
-for ($i = 0; $i -lt 60; $i++) {
-  try {
-    if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force -ErrorAction Stop }
-    Get-ChildItem -LiteralPath $d -Filter '.hops-helper-*.new' -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Force -ErrorAction Stop }
-    $done = $true; break
-  } catch { Start-Sleep -Milliseconds 500 }
-}
-if ($done) {
-  $msg = %s; $icon = 64
-} else {
-  $left = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-  if ($left.Count -eq 0) { $left = @($d) }
-  $msg = %s + "`+"`n"+`" + ($left -join "`+"`n"+`")
-  $extra = %s
-  if ($extra) { $msg += "`+"`n`n"+`" + $extra }
-  $icon = 48
-}
-$msg = $msg -replace "`+"`r?`n"+`", "`+"`r`n"+`"
-try {
-  $sh = New-Object -ComObject WScript.Shell
-  [void]$sh.Popup($msg, 0, 'HOPS helper', $icon + 4096)
-} catch {
-  $f = Join-Path $env:TEMP 'HOPS helper uninstall.txt'
-  Set-Content -LiteralPath $f -Value $msg
-  Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $f + '"')
-}
-`, pid, psQuote(target), psQuote(dir), psQuote(finalMsg), psQuote(LeftoverText), psQuote(extra))
-	u := utf16.Encode([]rune(script))
-	b := make([]byte, 2*len(u))
-	for i, c := range u {
-		b[2*i], b[2*i+1] = byte(c), byte(c>>8)
-	}
-	return []string{"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-		"-EncodedCommand", base64.StdEncoding.EncodeToString(b)}
-}
 
 // powershellPath is Windows PowerShell under the System folder, never
 // found through PATH.

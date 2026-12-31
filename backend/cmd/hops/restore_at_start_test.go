@@ -28,8 +28,11 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 		t.Fatal(err)
 	}
 	failed := &restoreswap.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")}}
-	unsaved, _ := reportRestore(db, restoreAtStart{Err: failed,
-		Applied: &store.RestoreApplied{RestoreResult: restoreswap.RestoreResult{Outcome: restoreswap.OutcomeRecoveredApplied}}})
+	unsaved, journalLeft := reportRestore(db, restoreAtStart{Err: failed,
+		Applied: &store.RestoreApplied{RestoreResult: restoreswap.RestoreResult{Outcome: restoreswap.OutcomeRecoveredApplied, JournalLeft: "held open"}}})
+	if journalLeft != "held open" { // a restore that failed says it too (A20-2)
+		t.Errorf("why the restore couldn't be tidied up after: %q", journalLeft)
+	}
 	kinds := map[string]store.ShownNotice{}
 	for _, n := range unsaved {
 		kinds[n.Kind] = store.Shown(n)

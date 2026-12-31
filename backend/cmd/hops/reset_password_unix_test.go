@@ -226,6 +226,28 @@ func TestResetPasswordRootRefusesSwappedFile(t *testing.T) {
 	}
 }
 
+// Task 9.18 (A18-6): hops.db, or its folder, gone or closed just as it is checked: said as the others, with what to do.
+func TestResetPasswordCouldntCheckSaysWhatToDo(t *testing.T) {
+	dir := dataFolder(t, t.TempDir())
+	for _, gone := range []string{filepath.Join(dir, "hops.db"), dir} {
+		var calls [][2]int
+		acct := asRoot(t, &calls)
+		acct.stat = func(p string, follow bool) (fileInfo, error) {
+			if p == gone {
+				return fileInfo{}, &fs.PathError{Op: "lstat", Path: p, Err: fs.ErrPermission}
+			}
+			fi, err := statFile(p, follow)
+			fi.uid = 0
+			return fi, err
+		}
+		var out, errb bytes.Buffer
+		code := resetPassword("", []string{"--data", dir}, &out, &errb, hopsfind.Search{}, acct)
+		if want := "Couldn't check " + gone + " (permission denied), so nothing was changed. Type the same line again.\n"; code != 1 || errb.String() != want {
+			t.Errorf("exit %d\n got %s\nwant %s", code, errb.String(), want)
+		}
+	}
+}
+
 func TestResetPasswordNotWritableNamesOwner(t *testing.T) {
 	exe := fakeProgram(t)
 	dir := dataFolder(t, t.TempDir())
@@ -291,7 +313,7 @@ func TestFindDataPermissionDeniedIsNotAMiss(t *testing.T) {
 	if code := resetPassword("", []string{"--data", blocked}, &out, &errb, hopsfind.Search{}, notRoot); code != 1 {
 		t.Fatalf("explicit: exit %d, want 1", code)
 	}
-	if !strings.Contains(errb.String(), "cannot look inside "+blocked+" (permission denied)") || strings.Contains(errb.String(), "no HOPS database") {
+	if !strings.HasPrefix(errb.String(), "Couldn't look inside "+blocked+" (permission denied), so nothing was changed.\nRun it with sudo:\n") || strings.Contains(errb.String(), "no HOPS database") {
 		t.Errorf("explicit message: %s", errb.String())
 	}
 }
@@ -556,7 +578,7 @@ func TestResetPassword_InstalledOnWindows(t *testing.T) {
 
 		var o, e bytes.Buffer
 		code = resetPassword("", []string{"--data", l.Data()}, &o, &e, s, windowsAccount(false))
-		want = "cannot look inside " + l.Data() + " (" + syscall.ELOOP.Error() + "), so nothing was changed.\n" + open + again(l) + " --data " + l.Data() + "\n"
+		want = "Couldn't look inside " + l.Data() + " (" + syscall.ELOOP.Error() + "), so nothing was changed.\n" + open + again(l) + " --data " + l.Data() + "\n"
 		if code != 1 || e.String() != want {
 			t.Errorf("--data: exit %d\n%s\nwant:\n%s", code, e.String(), want)
 		}

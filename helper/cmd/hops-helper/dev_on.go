@@ -42,13 +42,13 @@ func (d *devOptions) check() error {
 	if d.hops == "" && (d.code != "" || d.folder != "") {
 		return errors.New("--test-code and --test-folder are only for test sessions: use them with --test-hops")
 	}
-	if d.hops != "" && d.code == "" {
-		return errors.New("--test-hops needs --test-code (a pairing code from that HOPS)")
+	if d.hops != "" && (d.code == "" || d.folder == "") {
+		return errors.New("--test-hops needs --test-code (a pairing code from that HOPS) and --test-folder")
 	}
 	if d.scale <= 0 {
 		return errors.New("--test-time-scale must be more than 0")
 	}
-	if d.folder != "" {
+	if d.hops != "" {
 		abs, err := filepath.Abs(d.folder)
 		if err != nil {
 			return err
@@ -75,19 +75,10 @@ func (d *devOptions) link(ctx context.Context, st *settings.Store, hello link.He
 	if d.hops == "" {
 		return nil
 	}
-	if d.folder != "" {
-		if err := st.SetFolder(d.folder); err != nil {
-			return err
-		}
+	if err := st.SetFolder(d.folder); err != nil {
+		return err
 	}
-	hello.Folder = st.Folder()
-	if hello.Folder == "" {
-		def, err := settings.DefaultFolder()
-		if err != nil {
-			return err
-		}
-		hello.Folder = def
-	}
+	hello.Folder = d.folder
 	id, secret, err := link.Pair(ctx, d.hops, d.code, hello)
 	if err != nil {
 		return fmt.Errorf("pairing with %s: %w", d.hops, err)

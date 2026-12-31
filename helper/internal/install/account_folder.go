@@ -17,10 +17,8 @@ import (
 // running it may do anyway.
 const AccountFolderCommand = "account-folder"
 
-// accountFolderArgs: retry names the example files to write in a folder
-// that is already there (file names never hold a comma).
-func accountFolderArgs(folder string, retry []string) []string {
-	return []string{AccountFolderCommand, "--folder", folder, "--retry=" + strings.Join(retry, ",")}
+func accountFolderArgs(folder string) []string {
+	return []string{AccountFolderCommand, "--folder", folder}
 }
 
 // RunAccountFolder is that command: it makes the folder (see
@@ -29,16 +27,11 @@ func RunAccountFolder(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hops-helper "+AccountFolderCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	folder := fs.String("folder", "", "")
-	retryList := fs.String("retry", "", "")
 	if err := fs.Parse(args); err != nil || *folder == "" || fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "hops-helper account-folder: needs --folder")
 		return 2
 	}
-	var retry []string
-	if *retryList != "" {
-		retry = strings.Split(*retryList, ",")
-	}
-	fr, err := prepareFolder(runtime.GOOS, func(p string) string { return p }, *folder, retry, nil)
+	fr, err := prepareFolder(runtime.GOOS, func(p string) string { return p }, *folder, nil)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

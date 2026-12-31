@@ -281,10 +281,28 @@ func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
 	g.putTiles(scriptTile("t1", f.id))
 	id, _ := runIDOf(t, g.startRun(false, "t1"))
 	f.next()
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "x"})
 	f.link(1) // the helper restarted: its hello lists no runs
 	l := g.list(false)
 	if len(l) != 1 || l[0].RunID != id || l[0].State != "lost" || l[0].End == nil ||
 		l[0].End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
+		t.Errorf("list %+v", l)
+	}
+}
+
+// The same on a Mac, where the script may run on: HOPS knows the system from the helper's hello (A21-07b).
+func TestRunsHelloWithoutRunOnAMacSaysItCantTell(t *testing.T) {
+	g, f := linked(t)
+	f.os = "darwin"
+	f.link(1)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "x"})
+	f.link(1)
+	l := g.list(false)
+	if len(l) != 1 || l[0].State != "no-answer" || l[0].End == nil ||
+		l[0].End.Reason != "The helper on \"pgdev\" restarted during this run, so HOPS can't tell whether the script finished. It may still be running: look on that computer." {
 		t.Errorf("list %+v", l)
 	}
 }
@@ -510,8 +528,8 @@ func TestRunsEventStreamsPerClient(t *testing.T) {
 }
 
 // I2: a re-pair kicks the old link; if the helper never links again its
-// run ends offline after the countdown and the tile is free again.
-func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
+// run ends (HOPS can't tell how) after the countdown and the tile is free again.
+func TestRunsRepairWithoutReconnectEndsTheRun(t *testing.T) {
 	g, f := linked(t)
 	g.rt.helperReg.OfflineGrace = 20 * time.Millisecond
 	g.putTiles(scriptTile("t1", f.id))
@@ -524,11 +542,11 @@ func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		l := g.list(false)
-		if len(l) == 1 && l[0].RunID == id && l[0].State == helpers.StatusOffline {
+		if len(l) == 1 && l[0].RunID == id && l[0].State == helpers.StatusNoAnswer {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("run never ended offline: %+v", l)
+			t.Fatalf("run never ended: %+v", l)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

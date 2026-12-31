@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
@@ -113,6 +114,7 @@ func (g *helperRig) pair(code string, extra map[string]string) *httptest.Respons
 
 // fakeHelper is a paired helper speaking the wire protocol.
 type fakeHelper struct {
+	os         string // what its hello says; "" is linux
 	g          *helperRig
 	id, secret string
 	cmds       chan helpers.Command
@@ -172,7 +174,7 @@ func (f *fakeHelper) link(link int, runs ...string) *http.Response {
 	if runs == nil {
 		runs = []string{}
 	}
-	if w := f.report(map[string]any{"hello": map[string]any{"version": "3.2.0", "os": "linux", "arch": "amd64",
+	if w := f.report(map[string]any{"hello": map[string]any{"version": "3.2.0", "os": cmp.Or(f.os, "linux"), "arch": "amd64",
 		"account": "jo", "folder": "/home/jo/HOPS actions", "link": link, "runs": runs}}); w.Code != http.StatusNoContent {
 		f.g.t.Fatalf("hello: %d %s", w.Code, w.Body)
 	}

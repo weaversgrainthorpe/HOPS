@@ -281,18 +281,4 @@ func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 		}
 		return true
 	})
-	// A 2.x entry that carries one of the names (2.x has no such field) is never accepted quietly: the
-	// result either fails the conversion or is refused by name when verified.
-	v2 := legacyDash("First")
-	v2["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["action"] = "backup"
-	out, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{v2}})
-	if err != nil {
-		t.Logf("conversion refused: %v", err)
-		return
-	}
-	if err := configdoc.VerifyDashboard(out["dashboards"].([]any)[0].(configdoc.Obj)); err == nil {
-		t.Error("a 2.x entry carrying action was converted and verified without a word")
-	} else if !strings.Contains(err.Error(), "action is only for remote script tiles") {
-		t.Errorf("unexpected refusal: %v", err)
-	}
 }

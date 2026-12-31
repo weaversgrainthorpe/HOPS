@@ -6,8 +6,8 @@ import (
 )
 
 // FolderGrowth records one tab-level folder whose stored open box was below
-// its minimum (FolderMinCellsOf) and was enlarged on import. Never silent:
-// the import result lists every one.
+// its minimum (FolderMinCellsOf) and was enlarged, by the upgrade at start or an import. Never silent:
+// the upgrade's list and the import result name every one.
 type FolderGrowth struct {
 	FolderID   string
 	OldW, OldH int
@@ -46,8 +46,8 @@ func ItemKindOf(n Obj) string {
 // every nested folder's contents size), pushing the neighbours it now overlaps
 // down by the editor's push rule (pushAside, ruling K: directly below the
 // grown folder, what is below pushed down after it). It returns each folder it grew. Placements that are not whole
-// numbers, or a minimum wider than the tab, are left as they are for the
-// verifier to refuse with the reason.
+// numbers are left as they are for the verifier to refuse with the reason. A minimum is never wider than the tab: a folder
+// nested deeper than MaxNestingDepth is refused first (BoundCrossed).
 func GrowFolderMinimums(d Obj) []FolderGrowth {
 	var out []FolderGrowth
 	tabs, _ := d["tabs"].([]any)
@@ -65,7 +65,7 @@ func GrowFolderMinimums(d Obj) []FolderGrowth {
 				continue
 			}
 			mw, mh := FolderMinCellsOf(f)
-			if (w >= mw && h >= mh) || mw > RootColumns {
+			if w >= mw && h >= mh {
 				continue
 			}
 			nw, nh := max(w, mw), max(h, mh)

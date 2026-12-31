@@ -115,8 +115,7 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 
 	list := getSettings(t, router, sessionToken, csrfToken)
 
-	// Every definition but syslog's old On/Off, which has no row (syslog is On when a server is saved).
-	if got, want := len(list), len(settings.Definitions)-1; got != want {
+	if got, want := len(list), len(settings.Definitions); got != want {
 		t.Errorf("expected %d settings in response, got %d", want, got)
 	}
 

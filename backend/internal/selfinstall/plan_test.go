@@ -294,6 +294,8 @@ func decisions() []decision {
 			says: []string{"1. HOPS 3.1.0 in /home/sam/HOPS/backend", "2. HOPS in /srv/hops", "last changed on 27 December 2026 at 14:05",
 				"Type its number, or q to stop."}},
 		{name: "choose-no-such-number", facts: facts(sams(), second()), o: Options{Pick: 5}, want: Choose, asks: true, says: []string{"no number 5"}},
+		{name: "choose-not-a-number", facts: facts(sams(), second()), o: Options{Pick: -1}, want: Choose, asks: true,
+			says: []string{"That isn't a number in the list. Type a number from 1 to 2, or q to stop."}, saysNo: []string{"-1"}},
 		{name: "in-the-way-service", facts: facts(sams(), second()), o: Options{Pick: 2}, want: Refuse, says: []string{
 			"Another HOPS is in the way: HOPS 3.1.0 in /home/sam/HOPS/backend", "the service name hops", "Nothing was changed", sams2,
 			"sudo systemctl disable --now hops.service", "sudo mv -i /etc/systemd/system/hops.service /etc/systemd/system/hops.service.old",
@@ -427,6 +429,7 @@ func decisions() []decision {
 			"If it lists nothing", "more than 1", "sudo systemctl disable --now dashboards.service"}},
 		{name: "link-out", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &LinkOut{"/home/sam/HOPS/data/my icons", "/mnt/pictures", "/home/sam/HOPS/data"})), want: Refuse,
 			says: []string{`"/home/sam/HOPS/data/my icons"`, "'/home/sam/HOPS/data/my icons'", "sudo cp -a /mnt/pictures ", "Nothing was changed",
+				"If it says that there is already something there, that is a copy that wasn't finished. This deletes it, and then you type the line above again: sudo rm -r '/home/sam/HOPS/data/my icons.copy' 3. ",
 				"you do the same again. If you don't need what the link points to any more, delete the link instead. This deletes only the link, not what it points to. " +
 					"Then type the command again: sudo rm '/home/sam/HOPS/data/my icons' " + theLine}, saysNo: []string{"<", "dmesg"}},
 		{name: "data-with-a-pipe", facts: change(facts(sams()), unfit("/home/sam/HOPS/data", &NotAFile{"/home/sam/HOPS/data/feed"})), want: Refuse,
@@ -477,7 +480,8 @@ func decisions() []decision {
 		{name: "from-a-folder-disk-away", facts: change(facts(diskAway, onlyFolder("/srv/x")), empty("/mnt/disk/hops")), o: from("/srv/x"),
 			want: Move, asks: true, says: []string{"the service hops, which is off", "/mnt/disk/hops", "file and the changes made to it are kept in /opt/hops/previous"}, saysNo: []string{"left alone"}},
 		{name: "from-the-kept-copy", facts: facts(onlyFolder("/var/lib/hops.previous")), o: from("/var/lib/hops.previous"), want: Refuse,
-			says: []string{"sudo cp -a /var/lib/hops.previous /var/lib/hops-old-data", theLine + " -s -- --from /var/lib/hops-old-data", "Nothing was changed"}},
+			says: []string{"If it says that the folder is there already, that one is from before: use another name in place of /var/lib/hops-old-data, each time, here and in step 2: " +
+				"sudo mkdir -m 700 /var/lib/hops-old-data && sudo cp -a /var/lib/hops.previous/. /var/lib/hops-old-data/ 2. ", theLine + " -s -- --from /var/lib/hops-old-data", "Nothing was changed"}},
 		{name: "from-and-another-turned-off", facts: facts(with(unknownFolder, func(in *hopsfind.Install) { in.PID, in.Enabled = 0, false }), onlyFolder("/srv/hops/data")),
 			o: from("/srv/hops/data"), want: Move, asks: true, says: []string{"left alone: HOPS in /srv/hops"}},
 		{name: "from-and-a-container", facts: facts(onlyFolder("/srv/old/data"), container()), o: from("/srv/old/data"), want: Move, asks: true,
@@ -792,6 +796,44 @@ func TestDecide_StandardPlace(t *testing.T) {
 	}
 }
 
+// The service on Linux can't see into anybody's home folder (ProtectHome), so data that is there is moved out of it. A Mac and
+// Windows have no such rule.
+func TestDecide_DataInAHome(t *testing.T) {
+	inLondon(t)
+	for _, c := range []struct {
+		data, real string
+		want       Action
+	}{
+		{"/home/sam/hops-data", "", Move},
+		{"/root/hops-data", "", Move},
+		{"/srv/data", "/home/sam/hops-data", Move}, // a link into one
+		{"/home/sam/hops-data", "/mnt/disk", Move}, // and one out of one
+		{"/srv/data", "", UpgradeInPlace},
+		{"/srv/home/data", "", UpgradeInPlace},
+		{"/homes/data", "", UpgradeInPlace},
+	} {
+		in := with(installed(), func(in *hopsfind.Install) { in.DataDir = c.data })
+		f := facts(in)
+		if c.real != "" {
+			f.Real[c.data] = c.real
+		}
+		p := Decide(f, Options{})
+		if p.Action != c.want {
+			t.Errorf("%s, really %q: %q, want %q\n%s", c.data, c.real, p.Action, c.want, shown(p))
+		}
+		if text := strings.Join(strings.Fields(p.Screen), " "); c.want == Move && !strings.Contains(text, "Copy your data to /var/lib/hops (24 MB)") {
+			t.Errorf("%s: it isn't moved to the standard folder:\n%s", c.data, p.Screen)
+		}
+		for _, other := range []System{Mac, Windows} {
+			f.Layout.On = other
+			f.Found.Installs = []hopsfind.Install{with(in, func(in *hopsfind.Install) { in.Program, in.Service = f.Layout.Program(), f.Layout.Service() })}
+			if p := Decide(f, Options{}); p.Action != UpgradeInPlace {
+				t.Errorf("%s, system %v: %q\n%s", c.data, other, p.Action, shown(p))
+			}
+		}
+	}
+}
+
 // Whatever another HOPS uses of what this install writes over, it is never called left alone.
 func TestDecide_InTheWay(t *testing.T) {
 	inLondon(t)
@@ -1043,6 +1085,7 @@ func TestDecide_Needs(t *testing.T) {
 		{"upgrade", facts(installed()), 2*24*mb + base, "/var/lib"},
 		{"move to a disk of its own", change(facts(sams()), fixed("/var/lib/hops", "/")), 2*24*mb + base, "/var/lib/hops"},
 		{"the same, other data there", change(facts(sams()), fixed("/var/lib/hops", "/"), other), 2*24*mb + base, "/var/lib/hops"},
+		{"a link to the same disk", change(facts(sams()), fixed("/", "/")), 3*24*mb + base, "/var/lib/hops"},
 		{"a link to the same disk, other data there", change(facts(sams()), fixed("/", "/"), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"which disk isn't known", change(facts(sams()), fixed("", ""), other), (3*24+9)*mb + base, "/var/lib/hops"},
 		{"upgrade on a disk of its own", change(facts(installed()), fixed("/var/lib/hops", "/")), 2*24*mb + base, "/var/lib/hops"},
@@ -1070,10 +1113,23 @@ func TestDecide_Needs(t *testing.T) {
 	if p := Decide(change(facts(sams()), free("/opt/hops", mb)), Options{}); strings.Contains(p.Refusal, "copy of your data") || !strings.Contains(p.Refusal, "/opt/hops") {
 		t.Errorf("%s", shown(p))
 	}
-	// The folder beside such a disk needs room of its own.
-	f := change(facts(installed()), fixed("/var/lib/hops", "/"), free("/var/lib", 48*mb-1))
-	if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(p.Refusal, "48 MB") {
-		t.Errorf("%s", shown(p))
+	// The folder beside such a disk needs room of its own, as every copy is made there first.
+	for _, c := range []struct {
+		what string
+		f    Facts
+		need int64
+	}{
+		{"upgrade", facts(installed()), 48},
+		{"move", facts(sams()), 24},
+		{"move, other data there", change(facts(sams()), other), 24 + 9},
+	} {
+		f := change(c.f, fixed("/var/lib/hops", "/"), free("/var/lib", c.need*mb-1))
+		if p := Decide(f, Options{}); p.Action != Refuse || !strings.Contains(strings.Join(strings.Fields(p.Refusal), " "), "holds /var/lib. This needs "+strconv.FormatInt(c.need, 10)+" MB there") {
+			t.Errorf("%s: %s", c.what, shown(p))
+		}
+		if p := Decide(change(f, free("/var/lib", c.need*mb)), Options{}); p.Action == Refuse {
+			t.Errorf("%s, with just enough: %s", c.what, shown(p))
+		}
 	}
 }
 

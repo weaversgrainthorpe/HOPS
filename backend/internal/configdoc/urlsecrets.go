@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 )
@@ -108,18 +109,28 @@ func StripURLSecretsNamed(raw string) (string, []string) {
 		query, queryDropped = stripSecretParams(query)
 	}
 
-	// The user and password: in the authority after "scheme://", before the first "/", "?" or "#".
-	if i := strings.Index(pre, "://"); i >= 0 {
-		rest := pre[i+3:]
-		end := len(rest)
-		if j := strings.IndexAny(rest, "/\\"); j >= 0 {
-			end = j
-		}
-		authority := rest[:end]
-		if at := strings.LastIndex(authority, "@"); at >= 0 && strings.Contains(authority[:at], ":") {
-			pre = pre[:i+3] + authority[at+1:] + rest[end:]
-			add(LoginPart)
-		}
+	// The user and password: before the first "/" of the host, which starts the address when it has no "scheme://", as a
+	// tile's may not (after "//", or with nothing before it: ValidTileURL). In an e-mail, phone or chat address (mailto:, sip:,
+	// sips:, xmpp:) the name before the @ is who it reaches; it is taken out only with a password (sip:name:password@host).
+	// An e-mail address never has one.
+	start := len(pre) - len(strings.TrimLeftFunc(pre, unicode.IsSpace))
+	if strings.HasPrefix(pre[start:], "//") {
+		start += 2
+	}
+	clean, had := pre, false
+	scheme, _, _ := strings.Cut(strings.ToLower(pre[start:]), ":")
+	if slices.Contains([]string{"sip", "sips", "xmpp"}, scheme) {
+		start += len(scheme) + 1
+	}
+	if scheme != "mailto" {
+		clean, had = withoutLogin(pre, start)
+	}
+	if i := strings.Index(pre, "://"); i >= 0 && !had {
+		clean, had = withoutLogin(pre, i+3)
+	}
+	if had {
+		pre = clean
+		add(LoginPart)
 	}
 	add(queryDropped...)
 	add(fragDropped...) // in the order they appear in the address
@@ -135,6 +146,19 @@ func StripURLSecretsNamed(raw string) (string, []string) {
 		out += "#" + frag
 	}
 	return out, removed
+}
+
+// withoutLogin is address without the `user:password@` of the host that begins at start, and whether it had one.
+func withoutLogin(address string, start int) (string, bool) {
+	host := address[start:]
+	if end := strings.IndexAny(host, "/\\"); end >= 0 {
+		host = host[:end]
+	}
+	at := strings.LastIndex(host, "@")
+	if at < 0 || !strings.Contains(host[:at], ":") {
+		return address, false
+	}
+	return address[:start] + address[start+at+1:], true
 }
 
 // MaskURLSecrets is an address safe to quote in a message: StripURLSecrets' result.

@@ -196,7 +196,7 @@ func run() bool {
 	// reason is the signed-in admin's alone).
 	settingsSvc, unreadable := openSettingsAtStart(cfg.DataDir, storeDB)
 	if unreadable != nil {
-		runSafeMode(cfg, unreadable)
+		runSafeMode(cfg, restored.onPage(unreadable))
 		return false
 	}
 	for _, v := range settingsSvc.Snapshot().Unusable() {
@@ -264,8 +264,8 @@ func run() bool {
 
 	// Initialize API router
 	startTime := time.Now()
-	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
-	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
+	// hops.db is the router's one database. A start whose upgrade failed or was refused ended in startData, so the
+	// router is given no migration of its own.
 	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch)
 
 	// Start session cleanup routine (every hour). The returned `wait`
@@ -304,6 +304,21 @@ func run() bool {
 	apiRouter.SetVersionCheckClient(updatecheck.DefaultClient())
 	defer apiRouter.Stop()
 
+	// Configure HTTP server. Port, Listen on and the timeouts come from
+	// settings — changing them in the GUI applies after a restart (the
+	// server has already bound by the time a setting change would arrive).
+	// --host, when given, overrides Listen on. If the saved address can't be
+	// used, HOPS goes back to the last one that worked and says so.
+	// The pages shown before HOPS serves itself read the same settings, the same way (startListenAddr).
+	port, listen := store.ListenOf(settingsSvc.Snapshot())
+	ln, err := openServing(apiRouter, cfg.DataDir, cfg.BindHost, port, listen)
+	if err != nil {
+		slog.Error("server failed to start", "error", err)
+		fmt.Fprintln(os.Stderr, "HOPS couldn't start: "+err.Error()) // for whoever starts HOPS in a window
+		os.Exit(1)
+	}
+	serviceListens()
+
 	// A restart from Settings › Global settings › Restart HOPS changes no data: no start-up backup,
 	// so clicking it never pushes older automatic backups out by rotation.
 	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
@@ -315,26 +330,15 @@ func run() bool {
 			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
 		}
 	}
-	// The start-up backup (chooseStartBackup), made in the background and shown on Settings › Backups if it fails.
+	// The start-up backup (chooseStartBackup), made in the background and shown on Settings › Backups if it fails. Only now
+	// that HOPS listens: a service whose HOPS can't is started again and again, and each start would add a copy of the same
+	// data and clean an older backup away.
 	backups := store.SharedBackups(storeDB, cfg.DataDir)
 	if chooseStartBackup(fromSettings, backups) == startBackupMake {
 		backups.MarkStartupPending()
 		go makeStartBackup(backups)
 	}
 
-	// Configure HTTP server. Port, Listen on and the timeouts come from
-	// settings — changing them in the GUI applies after a restart (the
-	// server has already bound by the time a setting change would arrive).
-	// --host, when given, overrides Listen on. If the saved address can't be
-	// used, HOPS goes back to the last one that worked and says so.
-	// The pages shown before HOPS serves itself read the same settings, the same way (startListenAddr).
-	port, listen := store.ListenOf(settingsSvc.Snapshot())
-	ln, err := openServing(apiRouter, cfg.DataDir, cfg.BindHost, port, listen)
-	if err != nil {
-		slog.Error("server failed to start", "error", err)
-		os.Exit(1)
-	}
-	serviceListens()
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
@@ -393,9 +397,9 @@ func run() bool {
 	return restartRequested
 }
 
-// runSafeMode serves the "HOPS can't start safely" page on the last port
-// HOPS used until SIGINT/SIGTERM. The database is never opened. If the port
-// can't be bound, it logs that and still waits (no restart loop).
+// runSafeMode serves the "HOPS can't start safely" page until SIGINT/SIGTERM, on the port saved in the data, or the last one
+// HOPS used when the data can't be read (startListenAddr). HOPS's own database is never opened for it, only a private copy. If
+// the port can't be bound, it logs that and still waits (no restart loop).
 func runSafeMode(cfg *config.Config, unsafe *safemode.UnsafeStartError) {
 	ctx, cancel := stopContext()
 	defer cancel()
@@ -585,7 +589,7 @@ func dockerSteps() []string {
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
-	inQuotes, refused := "", ""
+	refused := ""
 	installed := func(on selfinstall.System) bool {
 		l := selfinstall.Layout{On: on}
 		return program == l.Program() && dataDir == l.Data()
@@ -597,18 +601,19 @@ func settingsSteps(goos, dataDir, program string) []string {
 		if installed(selfinstall.Linux) {
 			return installedLinuxSteps()
 		}
+		program = hopsfind.ShellQuote(program)
 		refused = " If a line is refused for lack of rights, type sudo and a space before it." // it depends on whose folder it is
 	case "darwin":
 		if installed(selfinstall.Mac) {
 			return installedMacSteps(how)
 		}
-		program, inQuotes = hopsfind.ShellQuote(program), ", in quotes"
+		program = hopsfind.ShellQuote(program)
 	}
 	db, backups := filepath.Join(dataDir, "hops.db"), filepath.Join(dataDir, "backups")
 	return []string{
 		"1. " + how.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
-		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name" + inQuotes + ". It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
+		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name, in quotes. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
 		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
 		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",
@@ -625,7 +630,8 @@ func installedMacSteps(how byHand) []string {
 		stop:    "in the same Terminal, type " + macStopLine + ". Then go to HOPS's folder: type cd \"/Library/Application Support/HOPS\"",
 		list:    "sudo ls -ltr data/backups",
 		unpack:  "sudo ./hops " + unpackBackupCommand + " data/backups/<backup_name>.db.gz",
-		keep:    "sudo mkdir -m 700 data.before, then sudo sh -c 'mv data/hops.db* data.before/'",
+		keep:    "sudo mkdir -m 700 data.before && sudo sh -c 'mv data/hops.db* data.before/'",
+		before:  "data.before",
 		put:     "sudo mv data/backups/unpacked-<backup_name>.db data/hops.db, then sudo chown _hops:_hops data/hops.db",
 		reset:   "sudo ./hops " + resetPasswordCommand + " --data \"/Library/Application Support/HOPS/data\"",
 		start:   macStartLine,
@@ -644,15 +650,17 @@ func installedLinuxSteps() []string {
 		stop:   "in the same terminal, type " + stop,
 		list:   "ls -ltr /var/lib/hops/backups",
 		unpack: "runuser -u hops -- /opt/hops/hops " + unpackBackupCommand + " /var/lib/hops/backups/<backup_name>.db.gz",
-		keep:   "mkdir /var/lib/hops-before, then mv /var/lib/hops/hops.db* /var/lib/hops-before/",
+		keep:   "mkdir -m 700 /var/lib/hops-before && mv /var/lib/hops/hops.db* /var/lib/hops-before/",
+		before: "hops-before",
 		put:    "mv /var/lib/hops/backups/unpacked-<backup_name>.db /var/lib/hops/hops.db",
 		reset:  "/opt/hops/hops " + resetPasswordCommand + " --data /var/lib/hops",
 		start:  start,
 	})
 }
 
-// installedLines are the lines to type in installedSteps. restart is a whole sentence, and stop says where to type too.
-type installedLines struct{ restart, stop, list, unpack, keep, put, reset, start string }
+// installedLines are the lines to type in installedSteps. restart is a whole sentence, and stop says where to type too. before is
+// the name of the folder that keep makes; keep is 1 line that moves nothing when that folder is there already.
+type installedLines struct{ restart, stop, list, unpack, keep, before, put, reset, start string }
 
 // installedSteps are the steps of settingsSteps for a HOPS in the standard places, where each has a line to type.
 func installedSteps(l installedLines) []string {
@@ -660,7 +668,7 @@ func installedSteps(l installedLines) []string {
 		"1. " + l.restart + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. First stop HOPS: " + l.stop + ".",
 		"3. Type " + l.list + " to see your backups, the newest at the bottom. Unpack the newest one that ends in .db.gz: type " + l.unpack + ", with its name, without .db.gz, in place of <backup_name>. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
-		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup: type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
+		"4. Keep the data HOPS can't read, as it may still hold what you changed since the backup. If the next line says that the folder is there already, you have done this before, and it moved nothing: type it again with another name in place of " + l.before + ", each time. Type " + l.keep + ". Then put the unpacked backup in its place, with the same name in place of <backup_name>: type " + l.put + ".",
 		"5. A backup holds no admin password. Type " + l.reset + " and note the temporary password it prints.",
 		"6. Start HOPS: type " + l.start + ". Then open HOPS and sign in with the temporary password. HOPS asks you to choose a new password.",
 	}

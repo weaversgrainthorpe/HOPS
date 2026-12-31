@@ -54,10 +54,7 @@ func TestListRefusesWorldWritableFolder(t *testing.T) {
 	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	l, err := List(dir, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := List(dir, "linux")
 	want := "Other users can change the HOPS actions folder " + dir + ", so the helper won't run anything from it. Make it yours alone (for example: chmod go-w " + dir + "). Then run the script, open the tile's Edit… again, or reload Settings › HOPS helpers: HOPS looks at the folder again each time."
 	if l.FolderError != want {
 		t.Errorf("FolderError = %q, want %q", l.FolderError, want)
@@ -70,7 +67,7 @@ func TestListRefusesWorldWritableFolder(t *testing.T) {
 func TestListRefusesGroupWritableScript(t *testing.T) {
 	setOwner(t, sharedGroupOwner())
 	dir, file := trustScript(t, 0o775)
-	l, _ := List(dir, "linux")
+	l := List(dir, "linux")
 	if l.FolderError != "" {
 		t.Skip("an ancestor of the temp folder is group-writable here; fileTrusted is covered directly")
 	}
@@ -101,7 +98,7 @@ func TestFileTrustGroupRules(t *testing.T) {
 func TestListAllowsUserPrivateGroupWrite(t *testing.T) {
 	setOwner(t, privateGroupOwner())
 	dir, file := trustScript(t, 0o775)
-	l, _ := List(dir, "linux")
+	l := List(dir, "linux")
 	if l.FolderError != "" || len(l.Actions) != 1 || l.Actions[0].File != file {
 		t.Errorf("listing = %+v", l)
 	}
@@ -112,7 +109,7 @@ func TestListRefusesScriptOwnedByOther(t *testing.T) {
 	o := privateGroupOwner()
 	o.uid++
 	setOwner(t, o)
-	l, _ := List(dir, "linux")
+	l := List(dir, "linux")
 	if got := ignoredReason(l, file); got != ReasonOthersCanChange {
 		t.Errorf("reason = %q, listing %+v", got, l)
 	}
@@ -131,7 +128,7 @@ func TestListChecksLinkTarget(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(dir, "link.sh")); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := List(dir, "linux")
+	l := List(dir, "linux")
 	if got := ignoredReason(l, "link.sh"); got != ReasonOthersCanChange {
 		t.Errorf("reason = %q, listing %+v", got, l)
 	}

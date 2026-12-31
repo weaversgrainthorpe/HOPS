@@ -9,22 +9,15 @@ import (
 // "background" is absent (inherit), or an object that is either a picture
 // ({type: image|slideshow|color, …}) or the inherit form ({inherit: true,
 // …stored picture fields}), which keeps a switched-off picture so it is never
-// lost. v2 stored instead a dashboard "perTabBackgrounds" switch (and some
-// builds a tab "backgroundEnabled" mirror); the v2→v3 converter retires both
-// into this form (convert.go).
-const (
-	legacyPerTabKey  = "perTabBackgrounds"
-	legacyEnabledKey = "backgroundEnabled"
-	// MaxBackgroundImages bounds a background's slideshow list.
-	MaxBackgroundImages = 200
-)
+// lost. v2 stored instead a dashboard "perTabBackgrounds" switch; the v2→v3
+// converter retires it into this form (convert.go).
+const legacyPerTabKey = "perTabBackgrounds"
 
 // backgroundTypes are the picture kinds a background may carry.
 var backgroundTypes = map[string]bool{"image": true, "slideshow": true, "color": true}
 
 // tabBackgroundsActive reports whether the legacy dashboard d showed its tabs'
-// own backgrounds. The earlier renderer read only the dashboard switch, so that
-// is what decides — a stale tab mirror never does (nothing changes visually).
+// own backgrounds: its switch decides, as in the earlier renderer (nothing changes visually).
 func tabBackgroundsActive(d Obj) bool {
 	on, _ := d[legacyPerTabKey].(bool)
 	return on
@@ -85,7 +78,8 @@ func (v *verifier) checkBackgroundKept(what string, before, after Obj, inactive 
 // (dashboard, tab or folder): absent, or an object whose type is image,
 // slideshow or color — or which is the inherit form (inherit: true, type then
 // optional but valid if present); opacity a finite number in 0..1; images an
-// array of at most MaxBackgroundImages strings.
+// array of strings. How many a slideshow may have is the store's to hold: no released HOPS 2 had a limit, so
+// the store's converter keeps the first MaxSlides and lists the rest.
 //
 // A slideshow's interval and transitionDuration are deliberately NOT checked
 // : the renderer and the picker clamp them where they are used, and
@@ -126,8 +120,6 @@ func (v *verifier) checkBackground(where string, o Obj) {
 		switch {
 		case !ok:
 			v.add("%s: background.images is %s, want an array of strings", where, trunc(show(iv)))
-		case len(imgs) > MaxBackgroundImages:
-			v.add("%s: background has %d images (the limit is %d)", where, len(imgs), MaxBackgroundImages)
 		default:
 			for i, im := range imgs {
 				if _, ok := im.(string); !ok {

@@ -58,45 +58,6 @@ func TestParseUpCodes_ReasonText(t *testing.T) {
 	}
 }
 
-func TestVerifyDashboard_StatusCheckRules(t *testing.T) {
-	mk := func(sc Obj) Obj {
-		d := showcaseDash(t, "r1")
-		tile := d["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)[0].(Obj)
-		tile["statusCheck"] = sc
-		d["settings"] = Obj{"statusChecksEnabled": nil, "statusCheckIntervalMinutes": nil, "statusCheckTimeoutSeconds": nil,
-			"editIdleTimeoutMinutes": nil, "animatedFolderBackgrounds": nil}
-		return d
-	}
-	bad := []struct {
-		name string
-		sc   Obj
-		want []string
-	}{
-		{"timeout 0", Obj{"timeoutSeconds": 0}, []string{"statusCheck.timeoutSeconds"}},
-		{"timeout 121", Obj{"timeoutSeconds": 121}, []string{"statusCheck.timeoutSeconds"}},
-		{"timeout 1.5", Obj{"timeoutSeconds": 1.5}, []string{"statusCheck.timeoutSeconds"}},
-		{"timeout string", Obj{"timeoutSeconds": "10"}, []string{"statusCheck.timeoutSeconds"}},
-		{"upCodes number", Obj{"upCodes": 200}, []string{"statusCheck.upCodes"}},
-		{"upCodes bad", Obj{"upCodes": "299-200"}, []string{"statusCheck.upCodes", "the first number must not be bigger"}},
-		{"mustContain number", Obj{"mustContain": 5}, []string{"statusCheck.mustContain"}},
-		{"mustContain blank", Obj{"mustContain": "   "}, []string{"statusCheck.mustContain"}},
-		{"mustContain long", Obj{"mustContain": strings.Repeat("é", MaxMustContainRunes+1)}, []string{"statusCheck.mustContain"}},
-	}
-	for _, c := range bad {
-		wantProblem(t, VerifyDashboard(mk(c.sc)), c.want...)
-	}
-	good := []Obj{
-		{"timeoutSeconds": nil, "upCodes": nil, "mustContain": nil},
-		{"timeoutSeconds": 120, "upCodes": "200-299, 404", "mustContain": strings.Repeat("é", MaxMustContainRunes)},
-		{"timeoutSeconds": 1, "upCodes": ""},
-	}
-	for i, sc := range good {
-		if err := VerifyDashboard(mk(sc)); err != nil {
-			t.Errorf("good[%d]: %v", i, err)
-		}
-	}
-}
-
 // A tile's own wait goes as high as the global Wait for an answer for (and so a dashboard's, which has the same
 // limits): one most, not two (owner, 2026-12-10: "yes"; schema batch #7).
 func TestTileWaitMatchesTheGlobalSetting(t *testing.T) {

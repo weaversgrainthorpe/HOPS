@@ -7,9 +7,8 @@ import (
 
 // HOPS 2 kept four app-wide settings at the top of its document that HOPS 3
 // has no use for: theme.mode, theme.customCss, settings.searchHotkey and
-// settings.defaultView. They stay in the stored document (and the archived v2
-// row), but nothing reads them, so a value other than the 2.x default is
-// reported to the user as not carried over.
+// settings.defaultView. The conversion leaves them out, and a value other than
+// the 2.x default is reported to the user as not carried over.
 
 // Which HOPS 2 setting a V2Global is.
 const (

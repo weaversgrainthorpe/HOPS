@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -277,5 +278,26 @@ func TestPackedStatAndServeDontCopyWholeFiles(t *testing.T) {
 	w := get(t, f, "icons/big.svg", map[string]string{"Accept-Encoding": "gzip"})
 	if n != len(stored) || w.Body.Len() != len(stored) {
 		t.Fatalf("second serve read %d bytes and sent %d, want %d each", n, w.Body.Len(), len(stored))
+	}
+}
+
+// Windows' own list of file types (the registry, which any program can change) never decides what HOPS's pages are sent
+// as (A20-8): a wrong .css there left them with no styling, as browsers refuse a style sheet sent as another type.
+func TestTheComputersFileTypesNeverChangeHOPSsOwn(t *testing.T) {
+	for ext, want := range builtinTypes {
+		was := mime.TypeByExtension(ext)
+		if err := mime.AddExtensionType(ext, "application/x-something-else"); err != nil { // as a registry entry does
+			t.Fatal(err)
+		}
+		got := contentType("app" + ext)
+		if was == "" {
+			was = want
+		}
+		if err := mime.AddExtensionType(ext, was); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s is sent as %q, want %q", ext, got, want)
+		}
 	}
 }

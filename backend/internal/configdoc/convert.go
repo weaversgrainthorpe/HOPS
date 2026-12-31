@@ -122,8 +122,6 @@ func convertDashboard(d Obj, path string) (Obj, []SizeChange, error) {
 		settings[k] = nil
 	}
 	d["settings"] = settings
-	// Every tab is a grid tab: no dashboard default layout.
-	delete(d, "defaultLayout")
 	trimTileURLs(d)
 	return d, sizes, nil
 }
@@ -165,7 +163,6 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 	delete(t, "groups")
 	children := make([]any, 0, len(groups))
 	sizes := make([][2]int, len(groups))
-	medium := legacySpans["medium"]
 	for i, g := range groups {
 		gm, ok := g.(Obj)
 		if !ok {
@@ -180,9 +177,9 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		// Medium tiles wide, so groups that sat side by side in v2 still do,
 		// and tall enough that every entry shows on page 1 at every grid width
 		// (the padding takes a column, so a full v2 row wraps to a second
-		// one). Never below the open-folder minimum (legacyFolderBoxFor).
-		w, h := legacyFolderBoxFor(Obj{"contentSize": "medium"}, n, perRow*medium)
-		sizes[i] = [2]int{w, h}
+		// one). Never below the open-folder minimum (legacyFolderHeight).
+		w := perRow * legacyMediumSpan
+		sizes[i] = [2]int{w, legacyFolderHeight(n, w)}
 	}
 	placed := packRowMajor(sizes, legacyColumns)
 	var changed []SizeChange
@@ -194,10 +191,6 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		children = append(children, f)
 		changed = append(changed, sc...)
 	}
-	// Every tab is a grid tab: no per-tab layout or design width.
-	delete(t, "layout")
-	delete(t, "designWidth")
-	delete(t, legacyEnabledKey)
 	if bg, has := t["background"]; has && !perTab {
 		f, err := inheritForm(bg)
 		if err != nil {
@@ -252,14 +245,13 @@ func convertGroup(g Obj, p [4]int, path string) (Obj, []SizeChange, error) {
 		}
 		pinStatusCheck(em)
 		// The 2.x editor's drag tag, saved by accident: nothing reads it.
-		delete(em, "_sourceGroupId")
+		delete(em, dragTagKey)
 		tiles = append(tiles, em)
 	}
 	g["kind"] = "folder"
 	// A group's text colour is kept, also with no colour of its own (which
 	// HOPS 2 never showed): the closing layout upgrade names each such folder
 	// for the report (textColorNowShown).
-	delete(g, "layout")
 	g["size"] = "medium"
 	g["contentSize"] = "medium"
 	if c, _ := g["collapsed"].(bool); c {

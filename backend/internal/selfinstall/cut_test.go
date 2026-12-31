@@ -108,7 +108,11 @@ func (c *computer) nowRunning() {
 		}
 		put(c.t, dir, "cmdline", strings.Join(append([]string{p.Program}, p.Args...), "\x00")+"\x00", 0o600, longAgo)
 		put(c.t, dir, "cgroup", "0::"+group+"\n", 0o600, longAgo)
-		put(c.t, dir, "status", "PPid:\t1\nUid:\t54321\t54321\t54321\t54321\nNSsid:\t"+strconv.Itoa(p.PID)+"\n", 0o600, longAgo)
+		uid := "\t54321" // which has no name here
+		if p.User == "root" {
+			uid = "\t0"
+		}
+		put(c.t, dir, "status", "PPid:\t1\nUid:"+strings.Repeat(uid, 4)+"\nNSsid:\t"+strconv.Itoa(p.PID)+"\n", 0o600, longAgo)
 		must(c.t, os.MkdirAll(filepath.Join(dir, "ns"), 0o750))
 		for name, to := range map[string]string{"exe": p.Program, "cwd": cmp.Or(p.Dir, "/"), "ns/pid": "pid:[1]"} {
 			link(c.t, to, filepath.Join(dir, name))

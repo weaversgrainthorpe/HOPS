@@ -26,10 +26,14 @@ const (
 
 // UDPQuiet is how long a UDP server must go without refusing before sending
 // counts as working again. A connected UDP socket reports a refusal (the
-// server's computer answered "nothing on that port") on the write AFTER the
-// datagram it refused, so to a down server every other write seems to work;
+// server's computer answered "nothing on that port") only after the datagram
+// it refused, so to a down server every other line seems to go;
 // one success alone proves nothing.
 const UDPQuiet = 10 * time.Second
+
+// UDPRenew is how old a UDP socket gets before HOPS makes a new one, and so looks the server's name up again. A server that got
+// another address leaves no trace in UDP: every line to the old one would seem to go.
+const UDPRenew = 10 * time.Minute
 
 // DrainTimeout is how long Stop keeps sending what is queued before HOPS
 // stops; what is still queued then is logged on this computer as not sent.
@@ -103,6 +107,7 @@ type Sender struct {
 	backoffMin, backoffMax time.Duration
 	udpQuiet               time.Duration
 	now                    func() time.Time
+	dial                   func(Config, context.Context) (net.Conn, error) // Config.dial; tests stand in for a socket that stops working
 }
 
 // New returns a sender that is off until Apply turns it on. hostname is this
@@ -123,6 +128,7 @@ func New(hostname string) *Sender {
 		backoffMax: BackoffMax,
 		udpQuiet:   UDPQuiet,
 		now:        time.Now,
+		dial:       Config.dial,
 	}
 }
 
@@ -376,10 +382,19 @@ func alive(conn net.Conn) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
+// refusal is the server's refusal of an earlier line that waits in a UDP socket, or comes within wait; else nil.
+func refusal(conn net.Conn, wait time.Duration) error {
+	_ = conn.SetReadDeadline(time.Now().Add(wait))
+	var b [1]byte
+	_, err := conn.Read(b[:])
+	return plainerr.UDPRefused(err)
+}
+
 func (s *Sender) run() {
 	defer close(s.done)
 	var conn net.Conn
 	var connGen uint64
+	var connMade time.Time
 	closeConn := func() {
 		if conn != nil {
 			_ = conn.Close()
@@ -388,6 +403,9 @@ func (s *Sender) run() {
 	}
 	defer closeConn()
 	backoff := s.backoffMin
+	// refusedMax is the longest wait after a UDP refusal. The line that goes out after it proves nothing yet, so it must go well
+	// within the quiet time: after a longer wait it would itself count as "none refused for that long".
+	refusedMax := s.udpQuiet / 2
 	// wait sleeps for the backoff; a settings change ends it early, Stop
 	// ends the loop (there is no time to retry while stopping).
 	wait := func() bool {
@@ -434,8 +452,23 @@ func (s *Sender) run() {
 			// The server closed the connection: connect again, keep the line.
 			closeConn()
 		}
+		if conn != nil && cfg.Protocol == ProtoUDP {
+			// The refusal of the last line may wait in the socket. Windows says it to a read only: every write there works.
+			err := refusal(conn, probeWait)
+			if s.now().Sub(connMade) >= UDPRenew {
+				closeConn()
+			}
+			if err != nil {
+				s.fail(gen, cfg, &writeError{err: err})
+				backoff = min(backoff, refusedMax)
+				if !wait() {
+					return
+				}
+				continue
+			}
+		}
 		if conn == nil {
-			c, err := cfg.dial(s.ctx)
+			c, err := s.dial(cfg, s.ctx)
 			if err != nil {
 				s.fail(gen, cfg, err)
 				if !wait() {
@@ -443,7 +476,7 @@ func (s *Sender) run() {
 				}
 				continue
 			}
-			conn, connGen = c, gen
+			conn, connGen, connMade = c, gen, s.now()
 		}
 		payload := it.line
 		if cfg.Protocol == ProtoUDP {
@@ -461,11 +494,16 @@ func (s *Sender) run() {
 		s.mu.Unlock()
 		_ = conn.SetWriteDeadline(deadline)
 		if _, err := conn.Write(payload); err != nil {
-			if cfg.Protocol != ProtoUDP {
+			if refused := plainerr.UDPRefused(err); cfg.Protocol == ProtoUDP && refused != nil {
+				err = refused
+				backoff = min(backoff, refusedMax)
+			} else {
+				// UDP too: a socket whose own address has gone (this computer
+				// got another one) never sends again.
 				closeConn()
 			}
-			// UDP keeps its socket: a refusal is about an earlier datagram,
-			// and redialling would make the next write look like success.
+			// UDP keeps its socket after a refusal: that is about an earlier
+			// datagram, and redialling would make the next write look like success.
 			// The line stays queued and is tried again after the backoff.
 			s.fail(gen, cfg, &writeError{err: err})
 			if !wait() {
@@ -525,9 +563,7 @@ func SendTest(ctx context.Context, cfg Config, hostname string) TestResult {
 	if cfg.Protocol == ProtoUDP {
 		// A computer with nothing on that port usually answers "refused" at
 		// once; wait a moment for that, since UDP has no other answer.
-		_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		var b [1]byte
-		if _, err := conn.Read(b[:]); plainerr.ConnRefused(err) {
+		if err := refusal(conn, 500*time.Millisecond); err != nil {
 			return TestResult{Text: Describe(cfg, err)}
 		}
 		return TestResult{OK: true, Text: "Sent a test line to " + target + " (UDP). UDP can't tell whether it arrived: look for \"HOPS test line\" on your syslog server."}

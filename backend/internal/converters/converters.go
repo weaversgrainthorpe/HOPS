@@ -3,6 +3,7 @@ package converters
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -323,6 +324,13 @@ const textColourWords = "HOPS picks each tile's text colour itself, so it reads 
 // opensAdvice ends the note of tiles that opened another way in the old dashboard.
 const opensAdvice = "To change how one opens: " + tilePencil + "."
 
+// openingAdvice and backgroundAdvice end the note that lists Dashy's own settings for how tiles open and for the page's
+// background: HOPS has both, so each says where to set it (R16-2).
+const (
+	openingAdvice    = "Tiles that followed Dashy's setting for how they open now open in a new tab. To change one: " + tilePencil + ", and use When clicked, open."
+	backgroundAdvice = "To give the dashboard a background: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, then Background, and choose a background."
+)
+
 // addTileAdvice ends a note of links left out: the HOPS-file import's words (shared.go; review 3.6c list r14, R14-1).
 const addTileAdvice = "To add one, make a tile in edit mode and give it an address HOPS can open."
 
@@ -462,7 +470,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 		{key: "stylesheet", label: "theme and colours"},
 		{key: "footer", label: "footer"},
 		{key: "logo", label: logoLabel(homer.Logo)},
-		{key: "icon", label: logoLabel(homer.Logo)},
+		{key: "icon", label: "page icon (a HOPS dashboard has no icon; a tab, folder or tile can have one)"},
 		{key: "columns", label: "number of columns"},
 	})
 	var pageAdvice []string
@@ -571,13 +579,13 @@ func noneOpenable(what, noun string, u *unopenable) error {
 	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s To import it, change those addresses in the file, then import it again.", what, noun, u.listed(noun))}
 }
 
-// homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
-// others is given) and opens in a new tab.
+// homerOpenMode is how a tile opens, from a Homer target (none is the same tab, as in Homer); another kind of target is
+// listed (when others is given) and opens in a new tab.
 func homerOpenMode(name, target string, others *[]string) string {
 	switch target {
-	case "", "_blank":
+	case "_blank":
 		return "newtab"
-	case "_self":
+	case "", "_self":
 		return "sametab"
 	}
 	if others != nil { // _parent, _top, a named window
@@ -665,9 +673,45 @@ func subtitleFolder(subtitle string) *models.Group {
 // it is in the file.
 var dashyAppSettings = map[string]string{
 	"theme": "theme", "layout": "layout", "iconSize": "icon size",
-	"language": "language", "auth": "sign-in", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
+	"language": "language", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
 	"cssThemes": "extra themes", "colorPalette": "colours", "defaultOpeningMethod": "how tiles open",
 	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background",
+	"auth": "sign-in",
+}
+
+// dashyHides: a section's displayData setting that hid it from some people (hideForGuests, showForUsers, …).
+func dashyHides(key string) bool {
+	return strings.HasPrefix(key, "hideFor") || strings.HasPrefix(key, "showFor")
+}
+
+// dashySignIn is whether Dashy's auth (appConfig's) had a sign-in: somebody in its users (the older form is the list of them), or
+// another way of signing in switched on (enableKeycloak, …); and whether guests saw the dashboard without it.
+func dashySignIn(auth any) (has, guests bool) {
+	settings := asMap(auth)
+	has = truthy(asList(auth)) || truthy(settings["users"])
+	for k, v := range settings {
+		has = has || strings.HasPrefix(k, "enable") && k != "enableGuestAccess" && truthy(v)
+	}
+	return has, truthy(settings["enableGuestAccess"])
+}
+
+// dashyAccessNote is the note of a Dashy dashboard people had to sign in to see (auth, appConfig's), or with folders
+// hidden from some of them: HOPS shows it to anyone, so it says how to keep it to yourself (A16-1; R17). None for
+// neither.
+func dashyAccessNote(auth any, hidden []string) []Note {
+	var had []string
+	if has, guests := dashySignIn(auth); has && !guests {
+		had = append(had, "asked for a sign-in before it showed this dashboard")
+	}
+	if len(hidden) > 0 {
+		had = append(had, "hid "+countNoun(len(hidden), "folder")+" from some people: "+noteList(hidden))
+	}
+	if len(had) == 0 {
+		return nil
+	}
+	return []Note{checkNote("Dashy " + strings.Join(had, ", and ") + ". HOPS shows this dashboard to anyone who can open HOPS. " +
+		"To keep it to yourself: on Settings › Dashboards, click the pencil on its row, then Settings in the Edit dashboard " +
+		"dialog, tick Admin only, and click Save.")}
 }
 
 // dashyAppNames is Dashy's app settings, in plain words where known.
@@ -742,12 +786,13 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}, advice: "HOPS has no keyboard shortcut for a tile.", nothing: true},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "widgets", "icon", "id"},
-		// displayData.collapsed is brought in (the folder starts closed); the rest isn't.
+		// displayData.collapsed is brought in (the folder starts closed) and who it was hidden from has a note of its
+		// own (dashyAccessNote); the rest isn't.
 		leftKind{label: "display settings", keys: []string{"displayData"},
 			advice: "The folder takes HOPS's own look. To change it: open the dashboard, click the pencil in the top bar, then the folder's pencil.",
 			present: func(v any) bool {
 				for _, k := range keysOf(v) {
-					if k != "collapsed" {
+					if k != "collapsed" && !dashyHides(k) {
 						return true
 					}
 				}
@@ -762,7 +807,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	dashboard := models.Dashboard{ID: "home", Name: name, Path: configdoc.AddressFromName(name), Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
-	var otherTargets, widgetSections, nestedSubs []string
+	var otherTargets, widgetSections, nestedSubs, hiddenSections []string
 	icons := &iconTally{}
 	unusable := &unopenable{}
 	// appConfig's statusCheck turns every tile's check on unless the tile says otherwise (b14: brought in).
@@ -803,8 +848,12 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 			rs := asMap(rawSections[i])
 			folders.check(rs, section.Name)
 			rawItems = asList(rs["items"])
-			if c, _ := asMap(rs["displayData"])["collapsed"].(bool); c {
+			display := asMap(rs["displayData"])
+			if c, _ := display["collapsed"].(bool); c {
 				group.Collapsed = true
+			}
+			if slices.ContainsFunc(sortedKeys(display), func(k string) bool { return dashyHides(k) && truthy(display[k]) }) {
+				hiddenSections = append(hiddenSections, section.Name)
 			}
 		}
 		group.Icon, group.IconURL = icons.folder(section.Name, section.Icon)
@@ -887,7 +936,9 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := append(fields.notes(), icons.notes()...)
+	app := asMap(raw["appConfig"])
+	notes := append(dashyAccessNote(app["auth"], hiddenSections), fields.notes()...)
+	notes = append(notes, icons.notes()...)
 	if len(widgetSections) > 0 {
 		notes = append(notes, nothingNote(fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections))))
 	}
@@ -922,11 +973,13 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 			page[k] = v
 		}
 	}
-	// appConfig's statusCheck is brought in (each tile's check): only the rest of appConfig is listed.
-	if appRest := asMap(raw["appConfig"]); appRest != nil {
+	// appConfig's statusCheck is brought in (each tile's check) and its auth has a note of its own (dashyAccessNote): only
+	// the rest of appConfig is listed, with a sign-in that guests didn't need.
+	if app != nil {
+		has, guests := dashySignIn(app["auth"])
 		rest := map[string]any{}
-		for k, v := range appRest {
-			if k != "statusCheck" {
+		for k, v := range app {
+			if k != "statusCheck" && (k != "auth" || has && guests) {
 				rest[k] = v
 			}
 		}
@@ -943,13 +996,18 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 		{key: "pageInfo.footerText", label: "footer"},
 		{key: "pageInfo.logo", label: logoLabel(dashy.PageInfo.Logo)},
 	})
-	app := asMap(raw["appConfig"])
 	var pageAdvice []string
 	if app["statusCheckInterval"] != nil {
 		pageAdvice = append(pageAdvice, statusAdvice)
 	}
 	if app["theme"] != nil || app["cssThemes"] != nil || app["colorPalette"] != nil {
 		pageAdvice = append(pageAdvice, themeAdvice)
+	}
+	if m := asString(app["defaultOpeningMethod"]); m != "" && m != "newtab" { // HOPS opens a tile in a new tab too
+		pageAdvice = append(pageAdvice, openingAdvice)
+	}
+	if app["backgroundImg"] != nil {
+		pageAdvice = append(pageAdvice, backgroundAdvice)
 	}
 	notes = append(notes, pageNote(pageLine, pageAdvice...)...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
@@ -1003,7 +1061,7 @@ func (f *ImportFile) Format() (string, error) {
 			return "hops-v3", nil
 		}
 		// Check for Homer-specific fields
-		if _, hasServices := yamlMap["services"]; hasServices {
+		if services, hasServices := yamlMap["services"]; hasServices && !isCompose(services) {
 			return "homer", nil
 		}
 
@@ -1028,6 +1086,16 @@ func (f *ImportFile) Format() (string, error) {
 	}
 
 	return "", formatProblem(data)
+}
+
+// isCompose reports whether a file's services are Docker Compose's (each its image or build), not Homer's list (A16-5).
+func isCompose(services any) bool {
+	for _, s := range asMap(services) {
+		if m := asMap(s); m["image"] != nil || m["build"] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonMarked is true when its key is in the JSON object, whatever its value (which is never copied).

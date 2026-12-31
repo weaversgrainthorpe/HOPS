@@ -28,7 +28,7 @@ func TestTooBigSaysWhichLimit(t *testing.T) {
 		{"JSON nested too deep", CheckImportLimits([]byte(deepJSON)), TooBigDepth},
 		{"YAML nested too deep", CheckImportLimits([]byte(deepYAML)), TooBigDepth},
 		{"too many values", CheckImportLimits([]byte(manyJSON)), TooBigSize},
-		{"a Heimdall app in too many tags", appErr, TooBigAppTags},
+		{"a Heimdall app in too many tags", appErr, TooBigHeimdall},
 	} {
 		if !errors.Is(c.err, ErrImportTooLarge) {
 			t.Fatalf("%s: want refused, got %v", c.name, c.err)

@@ -30,7 +30,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes, KeyDiscoveryDomain,
 		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyTimeZone, KeyBackupCount,
-		KeySyslogEnabled, KeySyslogServer, KeySyslogPort, KeySyslogProtocol, KeySyslogMinLevel, KeySyslogCertificate,
+		KeySyslogServer, KeySyslogPort, KeySyslogProtocol, KeySyslogMinLevel, KeySyslogCertificate,
 	}
 	for _, k := range keys {
 		if _, ok := defByKey[k]; !ok {
@@ -455,7 +455,7 @@ func TestSyslogSettings(t *testing.T) {
 	if d := defByKey[KeySyslogProtocol]; strings.Join(d.Enum, ",") != strings.Join([]string{syslogsend.ProtoUDP, syslogsend.ProtoTCP, syslogsend.ProtoTLS}, ",") {
 		t.Fatalf("protocol choices %v differ from the sender's", d.Enum)
 	}
-	for key, want := range map[string]string{KeySyslogEnabled: "false", KeySyslogServer: "", KeySyslogPort: "514",
+	for key, want := range map[string]string{KeySyslogServer: "", KeySyslogPort: "514",
 		KeySyslogProtocol: "udp", KeySyslogMinLevel: "info", KeySyslogCertificate: ""} {
 		if got := defByKey[key].Default; got != want {
 			t.Errorf("%s: default %q, want %q", key, got, want)

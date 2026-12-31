@@ -57,9 +57,16 @@ func TestLoadAbsent(t *testing.T) {
 			t.Errorf("%s: state %v problem %q, want Absent with the no-bundle message", name, b.State, b.Problem)
 		}
 	}
+	if want := "This HOPS was built without the HOPS helper downloads. To get them, install a released HOPS, or build HOPS with its " +
+		"scripts/build.sh."; helperbundle.NoBundleMessage != want {
+		t.Errorf("the no-bundle message says %q, want %q", helperbundle.NoBundleMessage, want)
+	}
 }
 
 func TestLoadBroken(t *testing.T) {
+	const broken = "The HOPS helper downloads in this HOPS are damaged or incomplete. Reinstall HOPS the way you installed it; if that " +
+		"doesn't fix it, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has " +
+		"the technical reason, until HOPS next restarts."
 	cases := map[string]struct {
 		fsys fstest.MapFS
 		want string
@@ -83,8 +90,9 @@ func TestLoadBroken(t *testing.T) {
 	}
 	for name, c := range cases {
 		b := helperbundle.Load(c.fsys, "9.8.7")
-		if b.State != helperbundle.Broken || !strings.Contains(b.Problem, c.want) {
-			t.Errorf("%s: state %v problem %q, want Broken containing %q", name, b.State, b.Problem, c.want)
+		// The reader is told 1 thing, whatever is wrong (A16-12: never "manifest" or a raw error); which it was is for the log.
+		if b.State != helperbundle.Broken || b.Problem != broken || !strings.Contains(b.Detail, c.want) {
+			t.Errorf("%s: state %v problem %q detail %q, want Broken, %q and a detail containing %q", name, b.State, b.Problem, b.Detail, broken, c.want)
 		}
 	}
 }

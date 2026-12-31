@@ -51,3 +51,8 @@ func findTile(doc Obj, id string) (dash Obj, tile Obj, ok bool) {
 // Verify proves v3 is a faithful conversion of v2 with no ids renamed: VerifyMigrationFull with an
 // empty rename list, so a v3 document that kept a duplicate id still fails.
 func Verify(v2, v3 Obj) error { return VerifyMigrationFull(v2, v3, nil, nil) }
+
+// verifyOne is VerifyIDs of a document that holds d alone.
+func verifyOne(d Obj) error {
+	return VerifyIDs(Obj{"schemaVersion": SchemaVersion, "dashboards": []any{d}})
+}

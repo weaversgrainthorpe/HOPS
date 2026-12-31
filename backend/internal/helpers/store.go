@@ -45,6 +45,7 @@ var ErrNotFound = errors.New("no such helper")
 type Computer struct {
 	ID          string
 	Name        string
+	OS          string // as its helper says it (Go's name: linux, windows, darwin)
 	Protocol    int
 	Uninstalled bool
 }

@@ -29,11 +29,11 @@ func TestImportTablesTooBigEndsByWhichLimit(t *testing.T) {
 		{"YAML nested too deep", []byte("a: " + strings.Repeat("[", 65) + strings.Repeat("]", 65) + "\n"),
 			"Not imported: the file is more than HOPS can import: it is nested more than 64 levels deep, or one of its repeated parts (YAML aliases) refers to itself. Nothing was imported. " + r18DepthNext},
 		{"Heimdall, an app in too many tags", heimdall,
-			`Not imported: the file is more than HOPS can import: the app "Plex" is in 101 tags (HOPS takes at most 100 tags for one app). Nothing was imported. ` + r18AppTagsNext},
+			`Not imported: the file is more than HOPS can import: the app "Plex" is in 101 tags (HOPS takes at most 100 tags for one app). Nothing was imported. ` + r18HeimdallNext},
 		{"Heimdall's database, too many apps and tags", heimdallAppSQLite(t, 20001, 0),
-			"Not imported: the file is more than HOPS can import: it has more than 20,000 apps and tags. Nothing was imported. " + r18HeimdallRowsNext},
+			"Not imported: the file is more than HOPS can import: it has more than 20,000 apps and tags. Nothing was imported. " + r18HeimdallNext},
 		{"Heimdall's database, apps in tags too many times", heimdallAppSQLite(t, 2, 80001),
-			"Not imported: the file is more than HOPS can import: its apps are in tags more than 80,000 times. Nothing was imported. " + r18HeimdallTagLinksNext},
+			"Not imported: the file is more than HOPS can import: its apps are in tags more than 80,000 times. Nothing was imported. " + r18HeimdallNext},
 	} {
 		code, res := c.importFile(tc.file)
 		if code != 400 || res["error"] != tc.want {

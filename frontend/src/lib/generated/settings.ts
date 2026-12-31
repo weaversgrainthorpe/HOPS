@@ -291,13 +291,6 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     description: "The time zone HOPS shows every date and time in, for everyone. Choose yours under this row: click it on the map, or choose it in the drop-down where the window is too narrow for the map; then click Save.",
   },
   {
-    key: "syslog.enabled",
-    type: "bool",
-    default: "false",
-    restartRequired: false,
-    description: "On: HOPS also sends each log line to your own syslog server (Server, below), as well as keeping it in Settings › Logs. Off: HOPS sends its log nowhere. HOPS hides the passwords and keys it recognises before it sends a line, but one in an unusual place can slip through. Settings › Logs shows whether sending works. Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone.",
-  },
-  {
     key: "syslog.server",
     type: "host",
     default: "",
@@ -318,7 +311,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "enum",
     default: "udp",
     restartRequired: false,
-    description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up to 1,000 lines until it can; a line sent just as the server stops can still be lost. TLS: TCP, encrypted, and HOPS checks the server's certificate.",
+    description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up to 1,000 lines until it can. When the server's computer is switched off or loses its network, HOPS can take many minutes to notice, and the lines it sends until then may be lost. TLS: TCP, encrypted, and HOPS checks the server's certificate. Whichever you choose, each line is also in HOPS's own log, whose newest lines are on Settings › Logs.",
     enum: ["udp","tcp","tls"],
   },
   {

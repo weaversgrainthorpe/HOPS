@@ -7,11 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 
@@ -93,46 +90,15 @@ func (osSys) LookupAccount(name string) (Account, error) {
 	if a.Home == "" {
 		a.Home = home
 	}
-	docs, err := documentsOf(sid, a.Home)
+	// Its Documents, followed if moved to OneDrive or another drive. They are
+	// those of the account running this: the install refuses any other
+	// (sameAccount).
+	docs, err := windows.KnownFolderPath(windows.FOLDERID_Documents, windows.KF_FLAG_DEFAULT)
 	if err != nil {
-		return Account{}, err
+		docs = joinPath("windows", a.Home, "Documents")
 	}
 	a.Folder = joinPath("windows", docs, "HOPS actions")
 	return a, nil
-}
-
-// documentsOf is the account's real Documents folder (followed if moved to
-// OneDrive or another drive): this process's own when it is that account,
-// else the one recorded in the account's loaded registry (it is signed in:
-// it started the install), else Documents in its profile.
-func documentsOf(sid *windows.SID, home string) (string, error) {
-	if tu, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && windows.EqualSid(tu.User.Sid, sid) {
-		if d, err := windows.KnownFolderPath(windows.FOLDERID_Documents, windows.KF_FLAG_DEFAULT); err == nil {
-			return d, nil
-		}
-	}
-	if k, err := registry.OpenKey(registry.USERS,
-		sid.String()+`\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders`, registry.QUERY_VALUE); err == nil {
-		v, _, verr := k.GetStringValue("Personal")
-		k.Close()
-		if verr == nil && v != "" {
-			return expandProfile(v, home), nil
-		}
-	}
-	return joinPath("windows", home, "Documents"), nil
-}
-
-// expandProfile expands %USERPROFILE% (as the account's, not this
-// process's) and then other variables.
-func expandProfile(v, home string) string {
-	const up = "%USERPROFILE%"
-	if i := strings.Index(strings.ToUpper(v), up); i >= 0 {
-		v = v[:i] + home + v[i+len(up):]
-	}
-	if e, err := registry.ExpandString(v); err == nil {
-		return e
-	}
-	return v
 }
 
 func (osSys) Self() (string, error) {
@@ -299,7 +265,7 @@ func (osSys) PrepareState(dir string, a Account) (bool, error) {
 // folder and every missing parent are made one by one, each with its own
 // ACL in the same call and checked by a no-follow handle before the next
 // (walkCreate); a folder already there is left as the person made it.
-func (osSys) AccountFolder(_ string, a Account, folder string, retry []string, protect bool) (FolderResult, error) {
+func (osSys) AccountFolder(_ string, a Account, folder string, protect bool) (FolderResult, error) {
 	var makePath func(string) error
 	if protect {
 		ops := walkOps{
@@ -313,7 +279,7 @@ func (osSys) AccountFolder(_ string, a Account, folder string, retry []string, p
 		}
 		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder("windows", func(p string) string { return p }, folder, retry, makePath)
+	return prepareFolder("windows", func(p string) string { return p }, folder, makePath)
 }
 
 // realDir: whether p exists, looked at by a handle that follows no
@@ -419,27 +385,14 @@ func (osSys) Unpair(hops, helperID, secret string) error {
 
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
 
-// createNoWindow keeps the hidden PowerShell from opening a console.
-const createNoWindow = 0x08000000
-
-// RemoveLater: a running program can't delete itself on Windows, so a
-// hidden Windows PowerShell (from System32, never from PATH) waits for this
-// one to exit, deletes it and its folder, and then shows finalMsg, or names
-// what it couldn't remove.
-// StopLeftRuns: nothing; the job ends a helper's scripts with it.
-func (osSys) StopLeftRuns(string) (string, error) { return "", nil }
-
-func (osSys) RemoveLater(binary, finalMsg string) error {
-	sys, err := systemDir()
+// RemoveAtRestart marks p for Windows to delete when it next starts
+// (administrators only; a folder goes only if it is empty then).
+func (osSys) RemoveAtRestart(p string) error {
+	u, err := windows.UTF16PtrFromString(p)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(powershellPath(sys), removeLaterArgs(os.Getpid(), binary, finalMsg)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("starting PowerShell to delete the program after this ends: %w", err)
-	}
-	return cmd.Process.Release()
+	return windows.MoveFileEx(u, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
 }
 
 // MakeRootDir: macOS only.

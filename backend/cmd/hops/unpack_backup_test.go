@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -56,8 +57,8 @@ func TestUnpackBackupCommand(t *testing.T) {
 	if code := runUnpackBackup([]string{p}, &out, &errOut); code == 0 {
 		t.Fatal("it unpacked over the file already there")
 	}
-	if !strings.Contains(errOut.String(), "is already there, so nothing was changed") {
-		t.Errorf("the refusal: %s", errOut.String())
+	if want := "Couldn't unpack " + p + ": " + plain + " is already there, so nothing was changed. Use that file as it is, or delete it and type the same line again.\n"; errOut.String() != want {
+		t.Errorf("the refusal:\n got %s\nwant %s", errOut.String(), want)
 	}
 	if after, _ := os.ReadFile(plain); string(after) != string(before) {
 		t.Fatal("the file already there was changed")
@@ -78,6 +79,33 @@ func TestUnpackBackupCommand(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "hops-backup-2026-01-01*"))
 	if len(left) != 1 {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+// Task 9.18 (A18-6): what couldn't be unpacked is said in plain words, with what to do.
+func TestUnpackBackup_SaysWhatToDoWhenItCouldnt(t *testing.T) {
+	dir := t.TempDir()
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	zw.Write([]byte("no database at all"))
+	zw.Close()
+	other := filepath.Join(dir, "hops-backup-of-something-else.db.gz")
+	if err := os.WriteFile(other, packed.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing, notPacked := filepath.Join(dir, "mistyped.db.gz"), filepath.Join(dir, "hops.db")
+	_, gone := os.Stat(missing)
+	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 1000 }}
+	for file, want := range map[string]string{
+		other: ": this file is not a HOPS backup, or it is damaged. Nothing was changed; try another backup.\n",
+		missing: ": " + hopsfind.ErrReason(gone) + ". Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, " +
+			"and keep the quotes (its name ends in .db.gz):\n  /srv/hops unpack-backup '<backup_file>'\n",
+		notPacked: ": this isn't a compressed backup (its name doesn't end in .db.gz); a .db backup can be copied as it is. Nothing was changed.\n",
+	} {
+		var out, errOut bytes.Buffer
+		if code := unpackBackup([]string{file}, &out, &errOut, "/srv/hops", acct); code != 1 || out.Len() != 0 || errOut.String() != "Couldn't unpack "+file+want {
+			t.Errorf("exit %d\n got %s\nwant Couldn't unpack %s%s", code, errOut.String(), file, want)
+		}
 	}
 }
 
@@ -130,7 +158,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 }
 
 // With no file, or a name with a space that wasn't in quotes, it gives the line that works as typed. For an installed HOPS that
-// is the line with the whole path of the program; the file it makes there has to belong to the account HOPS runs as.
+// is the line with the whole path of the program; run as root, the command itself gives the file it makes to HOPS's account.
 func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 	yes, no := func() bool { return true }, func() bool { return false }
 	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
@@ -139,8 +167,8 @@ func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 		acct          accountOps
 		program, line string // program "" is the installed one
 	}{
-		"Linux":                           {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "", "sudo runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
-		"a container without sudo":        {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "", "runuser -u hops -- /opt/hops/hops unpack-backup '<backup_file>'"},
+		"Linux":                           {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "", "sudo /opt/hops/hops unpack-backup '<backup_file>'"},
+		"a container without sudo":        {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "", "/opt/hops/hops unpack-backup '<backup_file>'"},
 		"Linux, somebody's own HOPS":      {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, own, own + " unpack-backup '<backup_file>'"},
 		"Linux, a program with sudo":      {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, own, "sudo " + own + " unpack-backup '<backup_file>'"},
 		"Windows":                         {accountOps{on: selfinstall.Windows, euid: none}, "", `& 'C:\Program Files\HOPS\hops.exe' unpack-backup '<backup_file>'`},

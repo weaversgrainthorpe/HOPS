@@ -15,6 +15,7 @@ PS1, SH = "packaging/install.ps1", "packaging/install.sh"
 FILES = {
     name: (ROOT / name).read_bytes().decode("latin-1" if name == PS1 else "utf-8")
     for name in (PS1, SH, "backend/internal/api/helper_windows_common.ps1", "helper/internal/install/install.go",
+                 "backend/cmd/hops/install.go",
                  ".github/workflows/release.yml", "scripts/build-rc.sh", "scripts/serve-rc.sh")
 }
 LONGEST_LINE = 135
@@ -266,6 +267,8 @@ ONLY_HERE = (
     "computer's security software may have removed it.",
     "The HOPS that was downloaded, $file, can't be started on this computer. Nothing was changed.",
     "HOPS was stopped before it had finished, and not by you or by HOPS itself.",
+    "$needs, and this window has no drive ${drive}: for \"$(Get-Shown $value)\". Check the letter of the drive. PowerShell opened as "
+    "administrator doesn't see the network drives that you connected yourself.",
 )
 
 
@@ -332,6 +335,34 @@ def same_options(ps1, files):
             yield f"it doesn't read -{name.capitalize()}"
 
 
+def yes_only_when_typed(ps1, _):
+    """-Yes with anything after it, no included, is refused, as hops install does"""
+    # What is done with a word, in the order of the script, up to where the option --yes is given to hops install.
+    m = re.search(r"\$option, \$value = \$word -split '\[:=\]', 2\n(.*?)\$typed \+= '--yes'\n", ps1, re.S)
+    if not m or ps1.count("'--yes'") != 1:
+        yield "it isn't found where --yes is given to hops install, 1 time"
+        return
+    if 'if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }' not in m[1]:
+        yield "it never refuses what is typed after it"
+    if "continue" in m[1]:
+        yield "it goes on with some values after it, without refusing them"
+
+
+def a_script_of_your_own(ps1, files):
+    """its help says that a script of your own needs -Yes, in the words of hops install"""
+    here = " ".join(next((t for t in said_by(ps1) if t.startswith("Usage")), "").split())
+    there = re.search(r"\nFrom (Task Scheduler, or [^,]*), add --yes \(with install\.ps1: -Yes\):\n(otherwise [^`]*)`",
+                      files["backend/cmd/hops/install.go"])
+    if not there:
+        yield "hops install's own help doesn't say it any more"
+        return
+    words = f"In a script of your own, {there[1]}, add -Yes: {there[2]}"
+    if words not in here:
+        yield f"it doesn't say: {words}"
+    if "can't ask, as in a script of your own" in here:
+        yield "it says that it goes ahead in a script of your own, where it waits for an answer"
+
+
 def same_program(ps1, files):
     """it knows a HOPS that installs itself by the same line as install.sh"""
     line = re.search(r'^INSTALLS_ITSELF="(.*)"$', files[SH], re.M)[1]
@@ -351,7 +382,8 @@ def in_the_release(_, files):
 
 
 CHECKS = (plain_text, all_or_nothing, nothing_hidden, for_5_1, the_window_stays, straight_in_the_window, in_order,
-          private_folder, same_versions, the_words, an_older_windows, same_options, same_program, in_the_release)
+          private_folder, same_versions, the_words, an_older_windows, same_options, yes_only_when_typed,
+          a_script_of_your_own, same_program, in_the_release)
 
 # A mistake for each check: what is replaced in install.ps1 (or in the file that is named), and by what.
 MISTAKES = (
@@ -375,6 +407,9 @@ MISTAKES = (
     (an_older_windows, "if ($windows -and $windows.Major", "if ($windows.Major"),
     (an_older_windows, "type winver", "type ver"),
     (same_options, "port = 'a number'", "ports = 'a number'"),
+    (yes_only_when_typed, '$again += " $option"', "if ($value -eq 'no') { continue }"),
+    (yes_only_when_typed, "if ($word -ne $option) { Stop", "if ($false) { Stop"),
+    (a_script_of_your_own, "otherwise it waits", "otherwise it stops"),
     (same_program, "'hops install [options]'", "'hops install'"),
     (in_the_release, ".github/workflows/release.yml", "install.sh install.ps1 >", "install.sh >"),
 )

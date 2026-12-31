@@ -34,8 +34,10 @@ Usage, in PowerShell opened as administrator:
   & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) [options]
 
 This installs HOPS on this computer, or upgrades the HOPS that is here. It downloads HOPS and checks the download. HOPS
-then shows what it found and what it will do, and asks you. Where it can't ask, as in a script of your own, it goes ahead
-with an install or an upgrade, but moves a HOPS to another place only with -Yes.
+then shows what it found and what it will do, and asks you. In a script of your own, Task Scheduler, or another program
+that starts it without a window you can see, add -Yes: otherwise it waits for an answer that nobody can give. Where there
+is no window at all to ask in, it goes ahead with an install or an upgrade, but moves a HOPS to another place only with
+-Yes.
 
 Options (with 2 dashes, such as --yes, they are the same):
   -Yes                don't ask, go ahead. What HOPS isn't sure about is still not done
@@ -250,6 +252,7 @@ after -Version.
             }
             $again += " $option"
             if ($name -eq 'yes') {
+                if ($word -ne $option) { Stop-Mistyped "`"$option`" is typed by itself, without anything after it." }
                 $typed += '--yes'
                 continue
             }
@@ -277,7 +280,14 @@ after -Version.
                 $version = $value -creplace '^v', ''
             }
             if ($name -eq 'from') { # its whole path: a PowerShell that is opened as administrator starts in another folder
-                $value = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($value)
+                try {
+                    $value = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($value)
+                } catch {
+                    $drive = Get-Shown (($value -split ':')[0])
+                    Stop-Mistyped ("$needs, and this window has no drive ${drive}: for `"$(Get-Shown $value)`". Check the " +
+                        'letter of the drive. PowerShell opened as administrator doesn''t see the network drives that you ' +
+                        'connected yourself.')
+                }
                 # Windows PowerShell gives a program "C:\my data\" with its last quote as part of the name.
                 $value = $value -replace '(?<=[^:\\])\\+$', ''
             }

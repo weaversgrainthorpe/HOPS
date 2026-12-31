@@ -75,9 +75,11 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 		out.Carry = res
 		return nil
 	}
+	// An earlier start put the restore in place and stopped while it tidied up, before it logged anything.
+	tidying := restoreswap.JournalSays(live, restoreswap.StateApplied)
 	r, err := restoreswap.RecoverAndApplyRestoreWith(live, prepare)
 	out.RestoreResult = r
-	if err == nil && out.Applied() {
+	if err == nil && (out.Applied() || tidying) {
 		logRestored(ctx, live, release)
 	}
 	if err != nil {
@@ -92,12 +94,14 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 
 // logRestored writes the lines of an applied restore's lists to HOPS's log, once, now that the restored data is in
 // place: its conversion's list, the pictures it found missing, and what its carry couldn't read, each with its
-// technical side (the screen shows the
-// reader's sentence alone; fix round 22). What is still to be logged is read from the restored data itself (the marks
-// the carry wrote in its own transaction; review r23, R23-1), so it holds whichever start finishes the restore: one
-// that stopped before the swap or during it logged nothing, and a restore that failed or rolled back has no marks in
-// place. The marks are removed after the lines are logged; a stop between the two, or a removal that fails, only
-// leaves the marks in the data, where nothing reads them again until another restore's carry, which writes its own.
+// technical side (the screen shows the reader's sentence alone; fix round 22). What is still to be logged is read from
+// the restored data itself (the marks the carry wrote in its own transaction; review r23, R23-1), so it holds for the
+// start that finishes the restore and for one that only tidies up after it (its journal still there, saying
+// "applied"): a start that stopped before the swap, during it or while tidying up logged nothing, and a restore that
+// failed or rolled back has no marks in place. Only a stop after the journal's removal and before these lines leaves
+// them unlogged. The marks are removed after the lines are logged; a stop between the two, or a removal that fails,
+// only leaves the marks in the data, where nothing reads them again until a backup that holds them is restored (its
+// carry keeps a mark already there: markNotYetLogged).
 // A read or a removal that fails is a warning naming what wasn't logged, or what was left (never silent).
 func logRestored(ctx context.Context, live, release string) {
 	const what = "the restore's list of changes and its missing pictures"

@@ -83,9 +83,7 @@ describe('global settings grouping table', () => {
 	// Task 140: the one exception, by name. It is a real registry key, not in the table, and says where it is set.
 	it('leaves out only Your domain, which is set on Settings › Discovery › New scan', () => {
 		expect(SET_ELSEWHERE).toEqual({
-			'discovery.domain': 'Settings › Discovery › New scan',
-			// No switch of its own: syslog is On exactly while a server is saved.
-			'syslog.enabled': 'Settings › Global settings › Send logs to a syslog server › Server'
+			'discovery.domain': 'Settings › Discovery › New scan'
 		});
 		const inTable = new Set(GLOBAL_SETTING_GROUPS.flatMap((g) => g.keys));
 		for (const k of Object.keys(SET_ELSEWHERE)) {

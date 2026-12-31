@@ -219,6 +219,13 @@ func TestTheJournalLeftNoticeGoesWithTheFile(t *testing.T) {
 	if !has() {
 		t.Fatal("the journal is there: no notice")
 	}
+	// Its words are true whichever file is stuck (R20-5): only a start tries again in every case, so they say to restart.
+	n, _ := r.journalLeftNotice()
+	if want := "HOPS couldn't finish tidying up after the last restore. HOPS works as usual and nothing is lost, but a new " +
+		"restore may be refused until it can. HOPS tries again each time it starts: restart HOPS (Settings › Global settings › " +
+		"Restart HOPS). If this is still here after that, Settings › Logs has the technical reason, until HOPS next restarts."; n.Text != want {
+		t.Errorf("the notice says %q, want %q", n.Text, want)
+	}
 	if err := os.Remove(journal); err != nil {
 		t.Fatal(err)
 	}

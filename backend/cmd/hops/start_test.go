@@ -331,6 +331,73 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 	}
 }
 
+// Task 9.18 (A18-1): a start on data in this HOPS's form that HOPS refuses ends there, on the "can't start" page, as for
+// older data: what it says about the data ("didn't change it") stays true, as nothing after it runs (no start-up backup
+// with its clean-up, no status checks that write their results).
+func TestARefusedStartOnNewFormDataEndsOnThePage(t *testing.T) {
+	stopped := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops)"
+	for name, c := range map[string]struct {
+		lastRun string
+		blocked bool // something that isn't a folder is where the backups go
+		lead    string
+		step    func(dir string) string
+	}{
+		"last used by a newer HOPS": {"3.2.1", false,
+			"HOPS can't start: This data was last used by a newer HOPS (3.2.1), so this HOPS (3.2.0) didn't change it.",
+			func(dir string) string {
+				return strings.Replace(stopped, "; to start that service after that, type sudo systemctl start hops", "", 1) + ", then start the newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
+			}},
+		"the safety backup before the upgrade couldn't be made": {"3.1.9", true,
+			"HOPS can't start: This HOPS (3.2.0) is newer than the HOPS that last used this data (3.1.9), so it makes a safety " +
+				"backup before using it, and that backup couldn't be made: ",
+			func(string) string {
+				return stopped + ". Check that HOPS is allowed to use its data folder and that the disk it is on is working, then start HOPS again."
+			}},
+		"nor when HOPS can't tell which HOPS last used it": {"nonsense", true,
+			"HOPS can't start: HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using it, " +
+				"and that backup couldn't be made: ",
+			func(string) string {
+				return stopped + ". Check that HOPS is allowed to use its data folder and that the disk it is on is working, then start HOPS again."
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			first := runStart(t, dir, "3.2.0")
+			if _, err := first.Store.Exec(`UPDATE data_facts SET last_run_version = ?`, c.lastRun); err != nil {
+				t.Fatal(err)
+			}
+			if err := first.Store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if c.blocked {
+				if err := os.WriteFile(filepath.Join(dir, "backups"), []byte("not a folder"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := folderBytes(t, dir)
+			sw := runStart(t, dir, "3.2.0")
+			if sw.Unsafe == nil {
+				t.Fatalf("not refused: the start goes on to use the data: %+v", sw.Outcome)
+			}
+			if !strings.HasPrefix(sw.Unsafe.Lead, c.lead) {
+				t.Errorf("lead:\n got %q\nwant %q", sw.Unsafe.Lead, c.lead)
+			}
+			if c.blocked && !strings.HasSuffix(sw.Unsafe.Lead, " HOPS didn't change your data.") {
+				t.Errorf("the lead doesn't say what happened to the data: %q", sw.Unsafe.Lead)
+			}
+			if want := c.step(dir); len(sw.Unsafe.Steps) != 1 || sw.Unsafe.Steps[0] != want {
+				t.Errorf("steps:\n got %q\nwant %q", sw.Unsafe.Steps, want)
+			}
+			if err := sw.Store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if after := folderBytes(t, dir); after != before {
+				t.Errorf("the data folder changed:\nbefore %s\nafter  %s", before, after)
+			}
+		})
+	}
+}
+
 // Data HOPS doesn't know: refused, nothing touched, and HOPS serves only the page that says why. A copy from an
 // earlier start is never used in its place (R3; review 1, finding 5): it is removed, with its SQLite files.
 func TestStartRefusesUnknownData(t *testing.T) {

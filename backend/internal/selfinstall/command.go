@@ -345,9 +345,9 @@ func (c *Command) work(p Plan, facts Facts) (out Outcome, stopped bool) {
 					c.print(c.worksAlready())
 					stopped = true
 				default:
+					stop() // before the words, as HOPS may answer while they are written
 					c.print("\nStopping. Everything is put back first, and pressing Ctrl+C again doesn't cut that short.\n")
 					stopped = true
-					stop()
 				}
 			}
 		}

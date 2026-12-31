@@ -27,11 +27,11 @@ type Fact struct {
 }
 
 // sentToCause: a cause a redirect's target can have, so the words name where the tile's address sends visitors
-// (store's tile_status rule: sent_to only on these outcomes).
+// (store's tile_status rule: sent_to only on these outcomes, and on a page that broke off, which never has one).
 func sentToCause(c failCause) bool {
 	switch c {
 	case causeTimeout, causeRefused, causeReset, causeHostUnreachable, causeNetUnreachable, causeNameNotFound,
-		causeNameLookup, causeReadFailed, causeUnknown:
+		causeNameLookup, causeUnknown:
 		return true
 	}
 	return false
@@ -173,7 +173,7 @@ func (f Fact) adminNext(tile store.CheckedTile) string {
 
 // AdminWords is the badge's words for a signed-in admin, after the badge's own word ("Offline: <words>"), or a
 // "Not checked: …" sentence of its own; "" when it is up with nothing to say. tile is the tile as it is now: its
-// wait in effect gives "no answer in N s", its own up codes change what an answer's code means, and a password or key
+// wait in effect gives "no answer within N seconds", its own up codes change what an answer's code means, and a password or key
 // in its address, which the check left out, is said last when the site answered and the answer isn't up (secretLeftOut).
 func (f Fact) AdminWords(tile store.CheckedTile) string {
 	w := f.adminCauseWords(tile)
@@ -231,8 +231,6 @@ func (f Fact) sentOnCause() plainerr.SentOnCause {
 		return plainerr.SentOnNameNotFound
 	case store.OutcomeNameLookup:
 		return plainerr.SentOnNameNotLookedUp
-	case store.OutcomeReadFailed:
-		return plainerr.SentOnReadFailed
 	}
 	return plainerr.SentOnUnknown
 }
@@ -254,11 +252,7 @@ func (f Fact) causeWords(tile store.CheckedTile) string {
 	case store.OutcomeCode:
 		return codeWords(f.HTTPCode, custom)
 	case store.OutcomeTimeout:
-		wait := time.Duration(tile.TimeoutSeconds) * time.Second
-		if wait <= 0 {
-			wait = 10 * time.Second // the checker's own wait when none is in effect
-		}
-		return shownTimedOut(wait)
+		return shownTimedOut(time.Duration(tile.TimeoutSeconds) * time.Second)
 	case store.OutcomeRefused:
 		return shownRefused
 	case store.OutcomeReset:

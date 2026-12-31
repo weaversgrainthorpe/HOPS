@@ -236,7 +236,7 @@ test.describe('dead-link report', () => {
       notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
       failed: [
         row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
-        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)', kind: 'timeout' }),
+        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer within 10 seconds; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)', kind: 'timeout' }),
         row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", kind: 'connect' })
       ]
     };

@@ -105,8 +105,9 @@ type CheckResult struct {
 	// DataChecked: HOPS's own data was checked (it isn't before the data
 	// checker is installed, e.g. the backup taken before a start-up conversion).
 	DataChecked bool `json:"dataChecked"`
-	// Parts is what was checked, part by part, in the order they run: always
-	// all four (file, tables, links, data), each with its own state (Task 178).
+	// Parts is what was checked, part by part, in the order they run: file,
+	// tables, links and data, each with its own state (Task 178), then for Check
+	// database the backups (PartBackups).
 	Parts []CheckPart `json:"parts"`
 }
 
@@ -250,7 +251,7 @@ type CheckStatus struct {
 	RunningTrigger string `json:"runningTrigger,omitempty"`
 	RunningFull    bool   `json:"runningFull,omitempty"`
 	// RunningPart is the part the running check is on (1-based) of
-	// RunningParts (4, or 3 without the data part), named RunningPartName.
+	// RunningParts, named RunningPartName.
 	RunningPart     int          `json:"runningPart,omitempty"`
 	RunningParts    int          `json:"runningParts,omitempty"`
 	RunningPartName string       `json:"runningPartName,omitempty"`

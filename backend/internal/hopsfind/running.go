@@ -178,7 +178,7 @@ func (f *finder) isHOPSRunning(p Proc) bool {
 	switch {
 	case err != nil:
 		f.block("%s (process %d): cannot look inside (%s)", p.Exe, p.PID, ErrReason(err))
-	case !hops && isHOPSProgram(p.Exe) && !isHelper(p.Exe) && !isThere(p.Exe): // deleted or moved while it runs: its name is all there is to ask by
+	case !hops && isHOPSProgram(p.Exe) && !isThere(p.Exe): // deleted or moved while it runs: its name is all there is to ask by
 		f.block("%s (process %d): its program file isn't there any more, so it can't be told whether it is HOPS", p.Exe, p.PID)
 	}
 	return hops

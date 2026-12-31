@@ -134,8 +134,7 @@ type SettingSaved struct {
 }
 
 // Rows is the settings as the Settings page lists them, in the definitions' order: every setting
-// with a column and the three lists. (Syslog's old On/Off has no row: it is On exactly when a server
-// is saved.) The restart and time zone facts are the running server's to add.
+// with a column and the three lists. The restart and time zone facts are the running server's to add.
 func (f FreshSettings) Rows() []SettingRow {
 	out := make([]SettingRow, 0, len(settings.Definitions))
 	for _, d := range settings.Definitions {
@@ -158,10 +157,7 @@ func (f FreshSettings) Rows() []SettingRow {
 			}
 			row.Chosen = len(row.List) > 0
 		default:
-			v, ok := f.Settings.Get(d.Key)
-			if !ok {
-				continue // no column and not a list: syslog's old On/Off
-			}
+			v, _ := f.Settings.Get(d.Key) // it has a column: the schema's tests check that each setting has one or is a list
 			row.Value, row.Default, row.Chosen, row.Unusable = v.Value, v.Default, v.Chosen, v.Unusable
 		}
 		out = append(out, row)

@@ -144,12 +144,12 @@ func TestNotRoot_EachSystem(t *testing.T) {
 	}
 }
 
-// Every line that a Mac or a Windows computer gives to type, whole.
+// Every line that a Mac or a Windows computer gives to type, whole, and those of Linux that copy a folder.
 func TestLinesToType(t *testing.T) {
 	hops := aService{name: "lan.hops.server", file: "/Library/LaunchDaemons/lan.hops.server.plist"}
 	old := &hopsfind.Install{Program: `C:\hops\hops-windows-amd64.exe`, Args: []string{"--data", `.\data`}, Kind: hopsfind.ByHand, PID: 4242}
 	saved := &Owners{Saved: "O:BAG:SYD:PAI(A;OICI;FA;;;SY)"}
-	mac, win := Mac.words(), Windows.words()
+	linux, mac, win := Linux.words(), Mac.words(), Windows.words()
 	macs, windows := Layout{On: Mac}, Layout{On: Windows}
 	line := func(l typed, _ prose) typed { return l }
 	see := func(_ prose, l typed) typed { return l }
@@ -157,6 +157,16 @@ func TestLinesToType(t *testing.T) {
 		got  typed
 		want string
 	}{
+		// A copy is never put inside a folder that is there already: a second one would be the older data, or a half of a copy.
+		{linux.copyOf("/var/lib/hops.previous", "/var/lib/hops-old-data"), "sudo mkdir -m 700 /var/lib/hops-old-data && sudo cp -a /var/lib/hops.previous/. /var/lib/hops-old-data/"},
+		{linux.inPlaceOf("/srv/data/icons", "/mnt/my icons"), "if sudo test -e /srv/data/icons.copy; then echo 'Not copied: there is already something at /srv/data/icons.copy'; " +
+			"else sudo cp -a '/mnt/my icons' /srv/data/icons.copy && sudo rm /srv/data/icons && sudo mv /srv/data/icons.copy /srv/data/icons; fi"},
+		{linux.removeCopy("/srv/data/my icons"), "sudo rm -r '/srv/data/my icons.copy'"},
+		{mac.copyOf(Previous(macs.Data()), macs.OldData()), "sudo mkdir -m 700 '/Library/Application Support/HOPS-old-data' && " +
+			"sudo cp -a '/Library/Application Support/HOPS/data.previous/.' '/Library/Application Support/HOPS-old-data/'"},
+		{mac.inPlaceOf("/Users/sam/data/icons", "/Volumes/it's/icons"), "if sudo test -e /Users/sam/data/icons.copy; then echo 'Not copied: there is already something at /Users/sam/data/icons.copy'; " +
+			`else sudo cp -a '/Volumes/it'\''s/icons' /Users/sam/data/icons.copy && sudo rm /Users/sam/data/icons && sudo mv /Users/sam/data/icons.copy /Users/sam/data/icons; fi`},
+
 		{mac.service(startNow, hops), "{ sudo launchctl print system/lan.hops.server >/dev/null 2>&1 || sudo launchctl bootstrap system /Library/LaunchDaemons/lan.hops.server.plist; } && sudo launchctl kickstart system/lan.hops.server"},
 		{mac.service(startNow, aService{name: "com.example.hops"}), "sudo launchctl kickstart system/com.example.hops"},
 		{mac.service(startNow, aService{name: "com.example.hops", file: "/Library/LaunchDaemons/com.example.hops.plist", off: true}), "sudo launchctl enable system/com.example.hops && " +
@@ -202,8 +212,10 @@ func TestLinesToType(t *testing.T) {
 		{win.copyOf(`C:\ProgramData\HOPS.previous`, `C:\ProgramData\HOPS-old-data`), `if (New-Item -ItemType Directory -Path 'C:\ProgramData\HOPS-old-data') { ` +
 			`icacls 'C:\ProgramData\HOPS-old-data' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; robocopy 'C:\ProgramData\HOPS.previous' 'C:\ProgramData\HOPS-old-data' /E /R:2 /W:2 }`},
 		{win.remove(`C:\ProgramData\HOPS\icons`), `(Get-Item -LiteralPath 'C:\ProgramData\HOPS\icons' -Force).Delete()`},
-		{win.inPlaceOf(`C:\hops\data\icons`, `D:\icons`), `Copy-Item -LiteralPath 'D:\icons' -Destination 'C:\hops\data\icons.copy' -Recurse -Force -ErrorAction Stop; ` +
-			`(Get-Item -LiteralPath 'C:\hops\data\icons' -Force).Delete(); Rename-Item -LiteralPath 'C:\hops\data\icons.copy' -NewName 'icons'`},
+		{win.inPlaceOf(`C:\hops\data\icons`, `D:\icons`), `if (Test-Path -LiteralPath 'C:\hops\data\icons.copy') { 'Not copied: there is already something at C:\hops\data\icons.copy' } ` +
+			`else { Copy-Item -LiteralPath 'D:\icons' -Destination 'C:\hops\data\icons.copy' -Recurse -Force -ErrorAction Stop; ` +
+			`(Get-Item -LiteralPath 'C:\hops\data\icons' -Force).Delete(); Rename-Item -LiteralPath 'C:\hops\data\icons.copy' -NewName 'icons' }`},
+		{win.removeCopy(`C:\hops\data\icons`), `Remove-Item -LiteralPath 'C:\hops\data\icons.copy' -Recurse -Force`},
 		{win.intoNew(`C:\new`, []string{`C:\a\hops.db`, `C:\a\icons`}), `if (New-Item -ItemType Directory -Path 'C:\new') { icacls 'C:\new' /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /grant '*S-1-5-18:(OI)(CI)F'; ` +
 			`Move-Item -LiteralPath 'C:\a\hops.db','C:\a\icons' -Destination 'C:\new' }`},
 		{win.swap(`C:\d`, `C:\d.away`, `C:\d.previous`), `New-Item -ItemType Directory -Path 'C:\d.away' -ErrorAction Stop; ` +
@@ -266,12 +278,13 @@ func TestStillRunning_EachSystem(t *testing.T) {
 
 // A HOPS that is started by hand again can find its port still taken for a while, but only on a Mac.
 func TestToStart_EachSystem(t *testing.T) {
-	const again = " and type this. If it says that the port or the address is already in use, wait a minute and type it again:"
-	for on, want := range map[System][2]string{
-		Linux: {"To start it, type:", "To start it, sign in as sam and type:"},
-		Mac:   {"To start it, type this. If it says that the port or the address is already in use, wait a minute and type it again:", "To start it, sign in as sam" + again},
+	const again = "type this. If it says that the port or the address is already in use, wait a minute and type it again:"
+	for on, want := range map[System][3]string{
+		Linux: {"To start it, type:", "To start it, sign in as sam and type:", "To start it, type sudo -i and press Enter, then type:"},
+		Mac:   {"To start it, " + again, "To start it, sign in as sam and " + again, "To start it, type sudo -i and press Enter, then " + again},
 	} {
-		if got := [2]string{plainText(on.words().toStart("")), plainText(on.words().toStart("sam"))}; got != want {
+		w := on.words()
+		if got := [3]string{plainText(w.toStart("")), plainText(w.toStart("sam")), plainText(w.toStart("root"))}; got != want {
 			t.Errorf("system %d: %q", on, got)
 		}
 	}

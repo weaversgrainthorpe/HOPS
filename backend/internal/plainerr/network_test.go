@@ -26,6 +26,7 @@ func TestWhyAConnectionFailedIsToldOnEveryComputer(t *testing.T) {
 	}{
 		{"refused", syscall.ECONNREFUSED, 10061}, {"reset", syscall.ECONNRESET, 10054}, {"reset", syscall.ECONNRESET, 10053},
 		{"host", syscall.EHOSTUNREACH, 10065}, {"host", syscall.EHOSTUNREACH, 10060}, {"net", syscall.ENETUNREACH, 10051},
+		{"host", syscall.EHOSTDOWN, 10065}, // a Mac says "host is down" of a computer that is switched off (A20-9)
 	} {
 		for name, ask := range asks {
 			want := name == c.name
@@ -43,6 +44,30 @@ func TestWhyAConnectionFailedIsToldOnEveryComputer(t *testing.T) {
 			if ask(nil) {
 				t.Errorf("no error counted as %s", name)
 			}
+		}
+	}
+}
+
+// A refused UDP line comes back as "connection reset" on Windows (WSAECONNRESET, 10054): it is told as refused there too
+// (R21-6). Anything else isn't a refusal.
+func TestAUDPRefusalIsToldOnEveryComputer(t *testing.T) {
+	was := onWindows
+	t.Cleanup(func() { onWindows = was })
+	read := func(n syscall.Errno) error {
+		return &net.OpError{Op: "read", Net: "udp", Err: os.NewSyscallError("wsarecv", n)}
+	}
+	for _, c := range []struct {
+		windows bool
+		err     error
+		want    bool
+	}{
+		{false, read(syscall.ECONNREFUSED), true}, {true, read(10054), true}, {true, read(10061), true},
+		{false, read(10054), false}, {true, read(10065), false}, {false, os.ErrDeadlineExceeded, false}, {true, nil, false},
+	} {
+		onWindows = c.windows
+		got := UDPRefused(c.err)
+		if (got != nil) != c.want || c.want && (!ConnRefused(got) || ConnReset(got)) {
+			t.Errorf("windows %v, %v: %v", c.windows, c.err, got)
 		}
 	}
 }

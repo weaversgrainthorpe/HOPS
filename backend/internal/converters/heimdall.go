@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,9 +25,9 @@ import (
 //   - apps with no tag that aren't pinned are a "Not pinned in Heimdall" folder, last;
 //   - tiles in Heimdall's one global order.
 //
-// An app's enhanced settings (its "description" field: JSON that can hold an API key) are never
+// An app's enhanced settings (its "description" field when it is JSON, which can hold an API key) are never
 // read into HOPS: the export's is dropped unread when it starts with "{", and the database's is never
-// selected. The human description is "appdescription".
+// selected then. The human description is "appdescription", else a "description" in plain words.
 //
 // Icons: the export has none, so each app's icon is found from its app id in Heimdall's public app
 // list (heimdall_apps.tsv: id, name, icon file); the database names the icon file itself. Either is
@@ -122,7 +123,7 @@ func dashboardIconFor(name string) string {
 // heimdallApp is one app, from the export or the database, as the import uses it.
 type heimdallApp struct {
 	title, colour, url, appID, appDescription string
-	// plainDescription is the export's description when it isn't enhanced settings (an old export).
+	// plainDescription is the description field when it isn't enhanced settings (an old Heimdall).
 	plainDescription string
 	enhanced         bool // it has enhanced settings (never read)
 	pinned           bool
@@ -189,7 +190,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	placements, distinctTags := 0, map[string]bool{}
 	for i, a := range apps {
 		if len(a.tags) > MaxImportTagsPerApp*4 {
-			return nil, nil, tooBig(TooBigAppTags, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(a.tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigHeimdall, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(a.tags), MaxImportTagsPerApp)
 		}
 		var tags []string
 		seen := map[string]bool{}
@@ -200,7 +201,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 			}
 		}
 		if len(tags) > MaxImportTagsPerApp {
-			return nil, nil, tooBig(TooBigAppTags, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigHeimdall, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(tags), MaxImportTagsPerApp)
 		}
 		placements += max(len(tags), 1)
 		if len(tags) > 0 && a.pinned && a.onHome {
@@ -489,5 +490,11 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []Note, error) {
 		}
 		apps = append(apps, a)
 	}
-	return buildHeimdall(apps, heimdallSource{export: true, notes: fields.notes()})
+	notes := fields.notes()
+	if !slices.ContainsFunc(raw, func(app map[string]any) bool { _, has := app["tags"]; return has }) {
+		notes = append(notes, checkNote("This Heimdall export doesn't say which tags its apps are in or which are pinned, so there are no folders for them. "+
+			"To bring those in, import Heimdall's database, app.sqlite, instead: stop Heimdall and copy the file from its www folder "+
+			"(/config/www/app.sqlite in its Docker image)."))
+	}
+	return buildHeimdall(apps, heimdallSource{export: true, notes: notes})
 }

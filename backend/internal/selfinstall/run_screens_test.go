@@ -13,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // screen is a way that a run ends. do gets a computer on which kind was planned, and runs it.
@@ -36,6 +39,19 @@ func works(r *trial) { r.run(false) }
 func dies(r *trial) {
 	r.bad["3.2.0"] = "dies"
 	r.run(false)
+}
+
+// listens notes the choice of Listen on in the data, as HOPS does whenever it starts.
+func (r *trial) listens(on string) {
+	must(r.t, os.WriteFile(filepath.Join(r.layout.Data(), safemode.LastListenFile), []byte(on+"\n"), 0o600))
+	r.owned(filepath.Join(r.layout.Data(), safemode.LastListenFile), hopsID)
+}
+
+// asRoot has the HOPS that was started by hand run as root, as "sudo ./hops" does.
+func (r *trial) asRoot() {
+	r.p.Old.User = "root"
+	delete(r.runs, "903")
+	r.begin("903", *r.p.Old)
 }
 
 func screens() []screen {
@@ -82,10 +98,12 @@ func screens() []screen {
 		{"upgrade-container", "upgrade", func(r *trial) { r.here.Container = "lxc"; r.run(false) }},
 		{"data-in-place", "data", works},
 		{"repair", "repair", works},
+		{"repair-listen-on-this-computer-only", "repair", func(r *trial) { r.listens(settings.ListenLocal); r.run(false) }},
 
 		{"failed-new-install", "fresh", dies},
 		{"failed-move", "move", dies},
 		{"failed-by-hand", "by hand", dies},
+		{"failed-by-hand-as-root", "by hand", func(r *trial) { r.asRoot(); dies(r) }},
 		{"failed-upgrade", "upgrade", func(r *trial) { r.bad["3.2.0"] = "unsafe"; r.run(false) }},
 		{"failed-data-in-place", "data", dies},
 		{"failed-repair-was-not-running", "repair", dies},
@@ -158,6 +176,34 @@ func (r *trial) doingWithSync(f func(ctx context.Context) Outcome) {
 		do.SyncDir = sync
 		return f(ctx)
 	})
+}
+
+// The address that the last lines give answers: not on the network when Listen on is "This computer only", and the firewall has no part
+// in it then. A --host decides alone, as it does for HOPS.
+func TestRun_ListenOn(t *testing.T) {
+	const network, here = "http://192.0.2.10:8080", "http://127.0.0.1:8080"
+	for _, c := range []struct {
+		kind, listen, host string
+		at, not            string
+	}{
+		{"data", settings.ListenLocal, "", here, network},
+		{"data", settings.ListenAll, "", network, here},
+		{"data", "", "", network, here},
+		{"data", settings.ListenLocal, "192.0.2.10", network, "Listen on"},
+		{"data", settings.ListenAll, "127.0.0.1", here, "Listen on"},
+		{"repair", settings.ListenLocal, "", here, network},
+	} {
+		seams(t)
+		r := newTrial(t, kindOf(t, c.kind))
+		r.p.Host = c.host
+		if c.listen != "" {
+			r.listens(c.listen)
+		}
+		r.run(false)
+		if text := flat(r.out.Text); !r.out.OK || !strings.Contains(text, c.at) || strings.Contains(text, c.not) || strings.Contains(text, "firewall") != (c.at == network && c.kind == "data") {
+			t.Errorf("%+v:\n%s", c, r.out.Text)
+		}
+	}
 }
 
 // Copying says how much, as the plan did, and from 250 MB on that it takes a while.

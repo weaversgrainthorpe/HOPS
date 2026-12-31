@@ -71,9 +71,7 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 export const SET_ELSEWHERE: Readonly<Record<string, string>> = {
 	// Task 140 (owner ruling): Your domain is typed for each scan on the New scan page. The key only
 	// remembers the domain the last network scan used, so the next form starts filled with it.
-	'discovery.domain': 'Settings › Discovery › New scan',
-	// Syslog has no switch of its own: it is On exactly while a server is saved, so Server is where it is set.
-	'syslog.enabled': 'Settings › Global settings › Send logs to a syslog server › Server'
+	'discovery.domain': 'Settings › Discovery › New scan'
 };
 
 /** The groups other pages link to, by id (one place for their ids and labels). */

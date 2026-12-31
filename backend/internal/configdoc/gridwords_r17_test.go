@@ -41,13 +41,13 @@ func TestLayoutProblemsSayNoGridUnits(t *testing.T) {
 	// A placement that isn't a whole number.
 	tl := currentTile("t1", "medium", 0, 0)
 	tl["placement"].(Obj)["x"] = 1.5
-	hasProblem(t, problemsOf(t, VerifyDashboard(currentDash(tl))), `tab[0] "t" child[0] "t1": placement.x is 1.5, want a whole number`)
+	hasProblem(t, problemsOf(t, verifyOne(currentDash(tl))), `tab[0] "t" child[0] "t1": placement.x is 1.5, want a whole number`)
 
 	// A tab whose grid isn't HOPS's.
 	d := currentDash(currentTile("t1", "medium", 0, 0))
 	d["tabs"].([]any)[0].(Obj)["root"].(Obj)["columns"] = 12
-	hasProblem(t, problemsOf(t, VerifyDashboard(d)), `tab[0] "t": root columns is 12, want 48`)
-	if strings.Contains(strings.Join(problemsOf(t, VerifyDashboard(d)), " "), "grid") {
+	hasProblem(t, problemsOf(t, verifyOne(d)), `tab[0] "t": root columns is 12, want 48`)
+	if strings.Contains(strings.Join(problemsOf(t, verifyOne(d)), " "), "grid") {
 		t.Errorf("the tab's problem still names the grid")
 	}
 }

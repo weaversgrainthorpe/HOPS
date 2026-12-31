@@ -1,6 +1,7 @@
-// Package instance keeps the HOPS helper to one copy per user account, with a
-// lock file in the helper's config folder. The OS drops the lock when the
-// process ends, however it ends, so a crash never leaves a stale lock.
+// Package instance keeps the HOPS helper to one copy per state folder (an
+// installed one has a single state folder), with a lock file there. The
+// OS drops the lock when the process ends, however it ends, so a crash never
+// leaves a stale lock.
 package instance
 
 import (

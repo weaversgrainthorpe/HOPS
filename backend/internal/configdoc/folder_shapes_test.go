@@ -68,7 +68,7 @@ func shapedDash(shape, tabPos any, nested bool) Obj {
 }
 
 func TestVerify_FolderShapeAndTabPosition(t *testing.T) {
-	verifiers := map[string]func(Obj) error{"save": VerifyDashboard, "import": VerifyDashboard}
+	verifiers := map[string]func(Obj) error{"VerifyIDs": verifyOne}
 	for _, nested := range []bool{false, true} {
 		for name, verify := range verifiers {
 			// Absent values and every listed value are accepted.
@@ -203,7 +203,7 @@ func describeMinimisedIcon(v any) string {
 func TestFolderMinimisedIcon_AcceptsKnownAndAbsent(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		for _, v := range []any{nil, "contents", "own"} {
-			if err := VerifyDashboard(minimisedIconDash(v, nested)); err != nil {
+			if err := verifyOne(minimisedIconDash(v, nested)); err != nil {
 				t.Errorf("nested=%v minimisedIcon %s refused: %v", nested, describeMinimisedIcon(v), err)
 			}
 		}
@@ -213,7 +213,7 @@ func TestFolderMinimisedIcon_AcceptsKnownAndAbsent(t *testing.T) {
 func TestFolderMinimisedIcon_RefusesUnknown(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		for _, bad := range []any{"big", 7.0, "<b>"} {
-			err := VerifyDashboard(minimisedIconDash(bad, nested))
+			err := verifyOne(minimisedIconDash(bad, nested))
 			if err == nil {
 				t.Errorf("nested=%v minimisedIcon %v accepted", nested, bad)
 				continue

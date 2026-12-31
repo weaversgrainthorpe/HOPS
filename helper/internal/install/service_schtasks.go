@@ -198,6 +198,14 @@ func (s *schtasks) Stop() error {
 	return s.cmd("/End", "/TN", taskName)
 }
 
+func (s *schtasks) Start() error {
+	st, err := s.state()
+	if err != nil || st == "Running" {
+		return err
+	}
+	return s.cmd("/Run", "/TN", taskName)
+}
+
 func (s *schtasks) Remove() error {
 	st, err := s.state()
 	if err != nil || st == "Missing" {

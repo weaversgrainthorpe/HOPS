@@ -2,7 +2,7 @@
 // These are the official brand colors from https://simpleicons.org/
 
 export const ICON_COLORS: Record<string, string> = {
-  // Media & Streaming
+  // Media & streaming
   'simple-icons:spotify': '#1DB954',
   'simple-icons:plex': '#E5A00D',
   'simple-icons:jellyfin': '#00A4DC',
@@ -97,7 +97,7 @@ export const ICON_COLORS: Record<string, string> = {
   'simple-icons:element': '#0DBD8B',
   'simple-icons:matrix': '#000000',
 
-  // Operating Systems
+  // Operating systems
   'simple-icons:ubuntu': '#E95420',
   'simple-icons:debian': '#A81D33',
   'simple-icons:fedora': '#51A2DA',
@@ -137,7 +137,7 @@ export const ICON_COLORS: Record<string, string> = {
   'simple-icons:lenovo': '#E2231A',
   'simple-icons:asus': '#000000',
 
-  // Virtualization
+  // Virtualisation
   'simple-icons:proxmox': '#E57000',
   'simple-icons:vmware': '#607078',
   'simple-icons:virtualbox': '#183A61'

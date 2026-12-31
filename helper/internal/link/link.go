@@ -52,7 +52,7 @@ var (
 	// ErrRemoved: HOPS no longer knows this helper (it was removed there,
 	// or this HOPS never paired it). The helper stops trying.
 	ErrRemoved = errors.New("HOPS no longer knows this helper: it was removed in Settings › HOPS helpers. " +
-		"Run the install command from HOPS again (Settings › HOPS helpers › Add a computer) to link it.")
+		"To link it again, get a new command in HOPS (Settings › HOPS helpers › Add a computer) and run it on this computer.")
 	// ErrCodeInvalid: the pairing code is unknown, used or expired.
 	ErrCodeInvalid = errors.New("This command has been used or is over an hour old. " +
 		"Get a new one in HOPS: Settings › HOPS helpers › Add a computer.")
@@ -69,7 +69,7 @@ var (
 	// pairing (helper-removed). Not the ErrRemoved wording: after a failed
 	// first install the helper was just paired, so this is a refusal to
 	// tell; at uninstall it means HOPS no longer takes that pairing.
-	ErrNotKnown = errors.New("HOPS didn't accept this computer's pairing (helper-removed)")
+	ErrNotKnown = errors.New("HOPS didn't accept this computer's pairing")
 )
 
 // untrustedError carries the certificate error under the spec wording.
@@ -175,7 +175,8 @@ func statusErr(resp *http.Response) error {
 	return err
 }
 
-// refusal reads HOPS's error code ("" if none) and words the refusal.
+// refusal reads HOPS's error code ("" if none) and words the refusal: HOPS's
+// own message when it sent one, else the web status and any code.
 func refusal(resp *http.Response) (code string, err error) {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	var e struct {
@@ -186,11 +187,11 @@ func refusal(resp *http.Response) (code string, err error) {
 	if resp.StatusCode == http.StatusUnauthorized && e.Error == "helper-removed" {
 		return e.Error, ErrRemoved
 	}
-	msg := fmt.Sprintf("HOPS answered %s", resp.Status)
-	if e.Error != "" {
-		msg += ": " + e.Error
-		if e.Message != "" {
-			msg += " (" + e.Message + ")"
+	msg := e.Message
+	if msg == "" {
+		msg = "HOPS answered " + resp.Status
+		if e.Error != "" {
+			msg += ": " + e.Error
 		}
 	}
 	return e.Error, errors.New(msg)
@@ -644,10 +645,7 @@ func (c *Client) handle(ctx context.Context, line []byte) {
 
 // list reports the actions folder's listing.
 func (c *Client) list(ctx context.Context, id string) {
-	l, err := actions.List(c.folder(), c.goos)
-	if err != nil && l.FolderError == "" {
-		l.FolderError = "The HOPS helper couldn't list the folder: " + err.Error()
-	}
+	l := actions.List(c.folder(), c.goos)
 	if l.Detail != "" {
 		c.Logf("Couldn't list the HOPS actions folder %s: %s", l.Folder, l.Detail)
 	}
@@ -656,7 +654,7 @@ func (c *Client) list(ctx context.Context, id string) {
 			c.Logf("Couldn't read %s in the HOPS actions folder %s: %s", ig.File, l.Folder, ig.Detail)
 		}
 	}
-	err = c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
+	err := c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
 	switch {
 	case errors.Is(err, ErrRemoved):
 		c.markRemoved()
@@ -686,39 +684,38 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 
 	folder := c.folder()
 	a := actions.Action{Name: cmd.Action} // no File: it ends missing-action
-	if l, err := actions.List(folder, c.goos); err == nil {
-		same := func(name string) bool {
-			return name == cmd.Action || (c.goos != "linux" && strings.EqualFold(name, cmd.Action))
+	l := actions.List(folder, c.goos)
+	same := func(name string) bool {
+		return name == cmd.Action || (c.goos != "linux" && strings.EqualFold(name, cmd.Action))
+	}
+	found := false
+	for _, x := range l.Actions {
+		if same(x.Name) {
+			a, found = x, true
+			break
 		}
-		found := false
-		for _, x := range l.Actions {
-			if same(x.Name) {
-				a, found = x, true
-				break
-			}
+	}
+	// A script other users can change is listed as ignored, not as an
+	// action. It still exists, so name its file: the runner's trust
+	// check then ends the run could-not-start with the sentence that
+	// says why and how to fix it, not "has no script called".
+	for _, ig := range l.Ignored {
+		if found {
+			break
 		}
-		// A script other users can change is listed as ignored, not as an
-		// action. It still exists, so name its file: the runner's trust
-		// check then ends the run could-not-start with the sentence that
-		// says why and how to fix it, not "has no script called".
-		for _, ig := range l.Ignored {
-			if found {
-				break
-			}
-			if ig.Reason == actions.ReasonOthersCanChange && same(actions.NameOf(ig.File)) {
-				a, found = actions.Action{Name: actions.NameOf(ig.File), File: ig.File}, true
-			}
+		if ig.Reason == actions.ReasonOthersCanChange && same(actions.NameOf(ig.File)) {
+			a, found = actions.Action{Name: actions.NameOf(ig.File), File: ig.File}, true
 		}
 	}
 	var stopAfter time.Duration
 	if s := cmd.StopAfterSeconds; s != nil && *s > 0 {
 		stopAfter = time.Duration(float64(*s) * float64(time.Second) / c.TimeScale)
 	}
-	id, _, err := c.Runner.Start(cmd.RunID, a, folder, stopAfter)
+	id, err := c.Runner.Start(a, folder, stopAfter)
 	if err != nil {
 		why := "The HOPS helper couldn't start the script. Try again; if it keeps happening, " + c.Runner.LogWords() + " says why."
 		if errors.Is(err, runner.ErrTooManyRuns) {
-			why = fmt.Sprintf("This computer is already running %d scripts for HOPS, so this one didn't start. Wait for one to finish, then try again.", runner.DefaultMaxRunning)
+			why = fmt.Sprintf("That computer is already running %d scripts for HOPS, so this one didn't start. Wait for one to finish, then try again.", runner.DefaultMaxRunning)
 		}
 		rs.failed = &runner.EndInfo{Status: runner.StatusCouldNotStart, Reason: why}
 		c.Logf("HOPS asked to run %q (run %s); it couldn't start: %v", cmd.Action, cmd.RunID, err)

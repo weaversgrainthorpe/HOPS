@@ -137,7 +137,8 @@ func (t *procTree) stop(grace time.Duration) error {
 // (closing it would end those apps) and the failure is returned.
 //
 // If the helper itself quits or crashes mid-run, Windows closes the job and
-// ends the script, unlike Unix. Task 2's quit path warns when a run is active.
+// ends the script, as systemd does on Linux (on macOS the helper stops its
+// scripts itself as it quits: see kill_unix.go).
 func (t *procTree) close(endedByItself bool) error {
 	if endedByItself {
 		if err := setKillOnClose(t.job, false); err != nil {

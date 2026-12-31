@@ -37,11 +37,11 @@ type fakeSys struct {
 	unpairErr          error
 	progressAtUnpair   []string // progressLog's last line at each Unpair
 
-	version    string   // what the installed program says it is
-	versionRan []string // each program Version ran
-	rootDirs   []string // folders MakeRootDir made
-	removeLate []string
-	selfIsBin  bool
+	version      string   // what the installed program says it is
+	rootDirs     []string // folders MakeRootDir made
+	atRestart    []string // what Windows is to delete at the next restart
+	atRestartErr error
+	selfIsBin    bool
 
 	// What was done as the administrator, and as the account.
 	untrusted    map[string]bool   // folders that exist but aren't the administrator's
@@ -60,9 +60,6 @@ type fakeSys struct {
 	state        map[string]string // state folder -> account
 	protected    map[string]string // actions folder -> account (Windows)
 	asAccount    []string          // "account:folder" for each AccountFolder
-	swept        []string          // StopLeftRuns, for each state folder
-	leftText     string
-	leftErr      error
 }
 
 type pairCall struct {
@@ -79,6 +76,8 @@ type fakeService struct {
 	installErr error
 	stopErr    error
 	removeErr  error
+	starts     int
+	startErr   error
 	neverRuns  bool
 	onInstall  func()
 }
@@ -100,6 +99,14 @@ func (f *fakeService) Stop() error {
 	}
 	f.stops++
 	f.running = false
+	return nil
+}
+func (f *fakeService) Start() error {
+	if f.startErr != nil {
+		return f.startErr
+	}
+	f.starts++
+	f.running = !f.neverRuns
 	return nil
 }
 func (f *fakeService) Remove() error {
@@ -301,7 +308,7 @@ func (f *fakeSys) PrepareState(dir string, a Account) (bool, error) {
 // make or write anything that isn't, once links are followed, in the
 // account's home (root may write anywhere). A protected folder made now is
 // recorded as made with its own ACL.
-func (f *fakeSys) AccountFolder(binary string, a Account, folder string, retry []string, protect bool) (FolderResult, error) {
+func (f *fakeSys) AccountFolder(binary string, a Account, folder string, protect bool) (FolderResult, error) {
 	f.asAccount = append(f.asAccount, a.Name+":"+folder)
 	if binary != f.binary() {
 		f.t.Errorf("account step run with %s", binary)
@@ -342,7 +349,7 @@ func (f *fakeSys) AccountFolder(binary string, a Account, folder string, retry [
 		}
 		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder(f.goos, f.Local, folder, retry, makePath)
+	return prepareFolder(f.goos, f.Local, folder, makePath)
 }
 
 func (f *fakeSys) LooseWhy(p string, self bool, _ string) (string, error) {
@@ -383,7 +390,6 @@ func (f *fakeSys) Unpair(hops, id, secret string) error {
 	return f.unpairErr
 }
 func (f *fakeSys) Version(binary string) (string, error) {
-	f.versionRan = append(f.versionRan, binary)
 	return f.version, nil
 }
 
@@ -395,18 +401,13 @@ func (f *fakeSys) MakeRootDir(dir string) error {
 	f.rootDirs = append(f.rootDirs, dir)
 	return nil
 }
-func (f *fakeSys) RemoveLater(binary, msg string) error {
-	f.removeLate = append(f.removeLate, binary, msg)
+func (f *fakeSys) RemoveAtRestart(p string) error {
+	if f.atRestartErr != nil {
+		return f.atRestartErr
+	}
+	f.atRestart = append(f.atRestart, p)
 	return nil
 }
-func (f *fakeSys) StopLeftRuns(dir string) (string, error) {
-	if !f.exists(dir) {
-		dir += " (gone)"
-	}
-	f.swept = append(f.swept, dir)
-	return f.leftText, f.leftErr
-}
-
 func (f *fakeSys) Sleep(time.Duration) {}
 
 func (f *fakeSys) binary() string {

@@ -27,7 +27,7 @@ func TestShownFail_PlainCauses(t *testing.T) {
 	}{
 		{fmt.Errorf(`Head "http://192.0.2.5:8080": dial tcp 192.0.2.5:8080: %w`, syscall.ECONNREFUSED), "the site didn't answer, as nothing is listening at that address", true},
 		{&net.DNSError{Err: "no such host", Name: "nas.example.lan", IsNotFound: true}, "the name couldn't be found", true},
-		{context.DeadlineExceeded, "no answer in 10 s", true},
+		{context.DeadlineExceeded, "no answer within 10 seconds", true},
 		{errors.New("tls: something odd"), "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", false},
 	} {
 		got, known := shownFail(tc.err, 10*time.Second)

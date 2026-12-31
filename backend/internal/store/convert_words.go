@@ -40,7 +40,8 @@ const (
 	ChangeHidden = "hidden-value"
 	// ChangeLeftovers: HOPS 2's leftovers removed (a count only: no detail is useful there).
 	ChangeLeftovers = "leftovers"
-	// ChangeClamped: a number outside what HOPS allows, brought inside it.
+	// ChangeClamped: a number outside what HOPS allows, brought inside it; with Field "images", how many backgrounds a
+	// slideshow has (Old) and how many it kept (New, MaxSlides).
 	ChangeClamped = "clamped"
 	// ChangeRounded: a number that must be whole, rounded.
 	ChangeRounded = "rounded"

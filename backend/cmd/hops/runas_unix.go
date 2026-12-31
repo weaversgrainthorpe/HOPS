@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -23,6 +24,8 @@ func defaultAccountOps() accountOps {
 		lookupUser: lookupUser,
 		switchTo:   switchUser,
 		writable:   func(path string) bool { return syscall.Access(path, 2) == nil }, // 2 = W_OK
+		owner:      ownerIn,
+		give:       (*os.File).Chown,
 		sudo: func() bool {
 			_, err := exec.LookPath("sudo")
 			return err == nil
@@ -39,12 +42,17 @@ func statFile(path string, follow bool) (fileInfo, error) {
 	if err != nil {
 		return fileInfo{}, err
 	}
+	return ownerIn(st), nil
+}
+
+// ownerIn is the owner and identity in what the system said of a file.
+func ownerIn(st fs.FileInfo) fileInfo {
 	fi := fileInfo{symlink: st.Mode()&os.ModeSymlink != 0, regular: st.Mode().IsRegular()}
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
 		fi.uid, fi.gid = int(sys.Uid), int(sys.Gid)
 		fi.dev, fi.ino = uint64(sys.Dev), uint64(sys.Ino) // #nosec G115 -- device numbers are not negative
 	}
-	return fi, nil
+	return fi
 }
 
 // lookupUser is the account's name and primary group.

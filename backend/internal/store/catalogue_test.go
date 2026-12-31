@@ -63,7 +63,7 @@ func TestBuiltInCategoriesFromTheBinary(t *testing.T) {
 	for _, c := range []struct{ list, key, name string }{
 		{IconCategories, "uploads", "Uploads"},
 		{IconCategories, "other-apps", "Other apps"},
-		{IconCategories, "media", "Media & Streaming"},
+		{IconCategories, "media", "Media & streaming"},
 		{BackgroundCategories, "network", "Network"},
 		{BackgroundCategories, "uploaded", "Uploads"},
 		{DiscoveryCategories, discovery.CategoryMedia, "Media"},

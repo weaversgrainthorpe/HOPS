@@ -22,8 +22,10 @@
 // hex 0xa9fea9fe, a bare 32-bit integer 2852039166, short forms like 10.1)
 // are parsed to the address they really mean.
 //
-// DNS rebinding. Dialer resolves the host itself, refuses the connection if
-// ANY resolved address is blocked, and dials the vetted IP literal — so the
+// DNS rebinding. Dialer resolves the host itself, leaves out every resolved
+// address that is blocked (a home computer's name can answer with its IPv6
+// link-local address beside its others; owner, 2026-12-30), refuses the
+// connection when none is left, and dials the vetted IP literals — so the
 // address that is checked is the address that is connected to (the Control
 // hook re-checks the literal at socket level as a second line). There is no
 // separate "validate the URL, then let the client resolve it again" step to
@@ -36,6 +38,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -191,8 +194,17 @@ type Dialer struct {
 	Lookup LookupFunc
 }
 
-// DialContext resolves address's host once, refuses it if any resolved
-// address is blocked, and connects to a vetted IP literal.
+// nextAddressAfter is how long an address of a name is waited for while the name has another to try: one that never
+// answers (an old IPv6 address, say) must not use the whole wait. A set time, not a share of the wait: net/http doesn't
+// tell the dial how long its request may take. It is the least Go's own dialer gives an address while others wait, so a slow
+// one that works, or one lost packet, is waited for. The last address has all the time left.
+const nextAddressAfter = 2 * time.Second
+
+// dialLiteral connects to one checked address; tests stand in for an address that never answers.
+var dialLiteral = (*net.Dialer).DialContext
+
+// DialContext resolves address's host once, leaves out its blocked addresses, refuses it when no other is left, and
+// connects to a vetted IP literal, trying the name's addresses in turn (nextAddressAfter).
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -216,19 +228,23 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 			return nil, fmt.Errorf("no addresses for %s", host)
 		}
 	}
-	for _, a := range addrs {
-		if Blocked(a) {
-			return nil, fmt.Errorf("%w: %s resolves to %s", ErrBlocked, host, Normalize(a))
-		}
+	first := addrs[0]
+	if addrs = slices.DeleteFunc(slices.Clone(addrs), Blocked); len(addrs) == 0 {
+		return nil, fmt.Errorf("%w: %s resolves to %s", ErrBlocked, host, Normalize(first))
 	}
 	nd := &net.Dialer{Timeout: d.Timeout, Control: Control}
 	var lastErr error
-	for _, a := range addrs {
+	for i, a := range addrs {
 		a = Normalize(a)
 		if (strings.HasSuffix(network, "4") && !a.Is4()) || (strings.HasSuffix(network, "6") && !a.Is6()) {
 			continue
 		}
-		conn, err := nd.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
+		dctx, cancel := ctx, context.CancelFunc(func() {})
+		if i < len(addrs)-1 {
+			dctx, cancel = context.WithTimeout(ctx, nextAddressAfter)
+		}
+		conn, err := dialLiteral(nd, dctx, network, net.JoinHostPort(a.String(), port))
+		cancel()
 		if err == nil {
 			return conn, nil
 		}

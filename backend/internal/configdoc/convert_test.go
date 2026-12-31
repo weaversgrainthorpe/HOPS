@@ -278,11 +278,8 @@ func TestMigrateV2_MessyInput(t *testing.T) {
 		t.Fatalf("dashboards = %d", len(dashes))
 	}
 	d := dashes[0]
-	// Pre-existing v3 keys are overwritten; a v2 defaultLayout is dropped.
+	// Pre-existing v3 keys are overwritten.
 	eq(t, d["revision"], 1, "revision")
-	if _, has := d["defaultLayout"]; has {
-		t.Error("defaultLayout kept")
-	}
 	if len(d["settings"].(Obj)) != len(settingsKeys) {
 		t.Errorf("settings not replaced: %v", d["settings"])
 	}

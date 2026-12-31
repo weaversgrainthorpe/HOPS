@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -20,7 +21,8 @@ import (
 // status checker's own guarded probe, checkEntryCtx, with one GET whose body
 // is never read) and reads those two headers of the final answer, the way a
 // browser does (the HTML standard's X-Frame-Options check; CSP 3's
-// frame-ancestors). Three answers, never collapsed: it opens (as far as HOPS
+// frame-ancestors). And no browser shows an http site inside an https page,
+// whatever its headers say (httpInHTTPS). Three answers, never collapsed: it opens (as far as HOPS
 // can tell), it refuses, or HOPS couldn't check (and why).
 
 // The three answers (FrameVerdict.State).
@@ -34,7 +36,8 @@ const (
 type FrameVerdict struct {
 	State string `json:"state"`
 	// Reason: for FrameUnknown, why HOPS couldn't tell, as a lower-case
-	// clause in plain words ("HOPS couldn't reach it: no answer in 10 s").
+	// clause in plain words ("HOPS couldn't reach it: no answer within 10 seconds"); for
+	// FrameRefuses, why when it isn't the site's own refusal (frameHTTPInHTTPS).
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -49,25 +52,14 @@ const (
 	frameRedirBlock  = shownRedirectBlock
 	frameTooMany     = plainerr.SentOnTooOften
 	frameRedirNotWeb = plainerr.SentOnNotWeb
-	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
 	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )
 
+// frameHTTPInHTTPS is why an http site won't open when HOPS is open over https: a clause the page joins with "because",
+// as the reasons above.
+const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, which browsers don't show inside an https:// page"
+
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
-
-// The next step after "HOPS couldn't tell its own address", by where the answer is shown (Then).
-const (
-	FrameNoOriginInDialog = "Reload the page and choose Inside HOPS again"
-	FrameNoOriginInScan   = "Reload the page and click Check again" // the results stay after a reload, so the button reads Check again (review R26-11)
-)
-
-// Then is v with next, the step that fits where v is shown, added when HOPS couldn't tell its own address.
-func (v FrameVerdict) Then(next string) FrameVerdict {
-	if v.State == FrameUnknown && v.Reason == frameNoOrigin {
-		v.Reason += ". " + next
-	}
-	return v
-}
 
 // CheckFrame asks the site at rawURL whether it lets the page at hopsOrigin
 // ("http://192.168.1.5:8080", the address the admin's browser uses for HOPS)
@@ -77,12 +69,7 @@ func (c *Checker) CheckFrame(ctx context.Context, rawURL, hopsOrigin string) Fra
 	if !webAddress(rawURL) {
 		return frameUnknown(frameNotWeb)
 	}
-	timeout := 10
-	if c.settings != nil {
-		if n := c.settings.Int(settings.KeyStatusCheckTimeoutSeconds); n > 0 {
-			timeout = n
-		}
-	}
+	timeout := c.settings.Int(settings.KeyStatusCheckTimeoutSeconds)
 	res := c.checkEntryCtx(ctx, Entry{URL: rawURL, TimeoutSeconds: timeout, FrameOrigin: hopsOrigin})
 	if raw := res.rawLog; raw != "" || (res.frame.State == FrameUnknown && res.status == "down" && res.detail != "") {
 		// Its technical cause, once: for no plain cause the reason points to Settings › Logs, and the line is there (as
@@ -171,22 +158,36 @@ func defaultPort(scheme string) string {
 // window? An enforced Content-Security-Policy with frame-ancestors wins over
 // X-Frame-Options, as in a browser.
 func judgeFrame(h http.Header, site *url.URL, hops string) FrameVerdict {
-	hu, err := url.Parse(hops)
-	if err != nil {
-		return frameUnknown(frameNoOrigin)
-	}
+	hu, _ := url.Parse(hops) // nil after an error, which originOf refuses
 	ho, ok := originOf(hu)
-	if !ok {
-		return frameUnknown(frameNoOrigin)
-	}
-	so, ok := originOf(site)
-	if !ok {
+	so, sok := originOf(site)
+	if !ok || !sok { // never so from a browser's page: api.hopsOrigin always has an address, and the site answered at its own
 		return frameUnknown(frameUnreadable)
 	}
 	if v, found := judgeFrameAncestors(h.Values("Content-Security-Policy"), ho, so); found {
 		return v
 	}
 	return judgeXFO(h.Values("X-Frame-Options"), ho, so)
+}
+
+// httpInHTTPS: the page at hops was opened over https, and one of the addresses the window would load (the tile's own,
+// and the one a redirect ended at) is http: the browser blocks it as mixed content and the window stays blank. Not for the
+// browser's own computer (localhost, 127.x, ::1), which browsers allow.
+func httpInHTTPS(hops string, sites ...*url.URL) bool {
+	if hu, err := url.Parse(hops); err != nil || !strings.EqualFold(hu.Scheme, "https") {
+		return false
+	}
+	for _, u := range sites {
+		if u.Scheme != "http" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if a, ok := netguard.ParseIP(host); (ok && a.IsLoopback()) || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // judgeXFO is the HTML standard's X-Frame-Options check for a page whose only

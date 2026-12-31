@@ -392,8 +392,9 @@ const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
 
 // What a restore still has to write to HOPS's log once it is in place (review r23, R23-1): the carry writes them in
 // its own transaction, so they land with the restored data or not at all, and ApplyRestore reads them from the live
-// file after the swap (whichever start finishes it), logs, and removes them. onceRestoreNotYetLogged: the missing
-// pictures; onceRestoreNotYetLoggedConverted (at: the conversion's time): the conversion's list too.
+// file after the swap (the start that finishes it, or one that tidies up after it while its journal is still there),
+// logs, and removes them. onceRestoreNotYetLogged: the missing pictures; onceRestoreNotYetLoggedConverted (at: the
+// conversion's time): the conversion's list too.
 const (
 	onceRestoreNotYetLogged          = "restore-not-yet-logged"
 	onceRestoreNotYetLoggedConverted = "restore-not-yet-logged-converted"

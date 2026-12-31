@@ -15,7 +15,9 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -55,7 +57,9 @@ type accountOps struct {
 	lookupUser func(uid int) (name string, gid int, err error)
 	switchTo   func(uid, gid int) error
 	writable   func(path string) bool
-	sudo       func() bool // whether this computer has sudo; nil is no
+	sudo       func() bool                          // whether this computer has sudo; nil is no
+	owner      func(fi fs.FileInfo) fileInfo        // the owner and identity in what the system said of a file
+	give       func(f *os.File, uid, gid int) error // gives the open file f to an account
 }
 
 // fileInfo is a file's owner and identity.
@@ -84,6 +88,11 @@ func resetSearch(s hopsfind.Search, l selfinstall.Layout) hopsfind.Search {
 	return s
 }
 
+// notRoot is whether more rights could help: this wasn't started as root, or as an administrator on Windows.
+func (a accountOps) notRoot() bool {
+	return a.euid != nil && a.euid() > 0 || a.limited != nil && a.limited()
+}
+
 // again is the line that runs reset-password with the rights this was run with. Root's has sudo where there is one, as this
 // was most likely typed with it; on a Mac it always has, as only an administrator can look inside an installed HOPS's data.
 func (a accountOps) again(program string) string {
@@ -101,11 +110,16 @@ const inPlace = "in place of <folder>, and keep the quotes"
 
 // asAdministrator says how to run it again with an administrator's rights: what to do, and the line to type.
 func (a accountOps) asAdministrator(program string, args ...string) string {
+	return a.withRights(a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...))
+}
+
+// withRights says how to type line, which has an administrator's rights.
+func (a accountOps) withRights(line string) string {
 	how := "Run it with sudo:"
 	if a.on == selfinstall.Windows {
 		how = a.on.OpenWindow() + " and type:"
 	}
-	return how + "\n  " + a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...) + "\n"
+	return how + "\n  " + line + "\n"
 }
 
 // administrator is the same in 2 words, for a line about one of several places.
@@ -163,8 +177,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		res := search.DataFolders()
 		// Not allowed to look where the data is: say only that, and the
 		// exact command to run instead.
-		notRoot := acct.euid != nil && acct.euid() > 0 || acct.limited != nil && acct.limited()
-		if res.Blocked > 0 && len(res.Found) <= 1 && notRoot {
+		if res.Blocked > 0 && len(res.Found) <= 1 && acct.notRoot() {
 			hopsfind.Say(stderr, "This user isn't allowed to look inside the folder HOPS keeps its data in:\n")
 			for _, d := range res.BlockedDirs {
 				hopsfind.Say(stderr, "  %s\n", d)
@@ -225,10 +238,10 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// The database that holds the admin's sign-in: hops.db's admin row.
 	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
-		hopsfind.Say(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", dataDir, acct.againWith(program))
+		hopsfind.Say(stderr, "Found no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", dataDir, acct.againWith(program))
 		return 1
 	} else if err != nil {
-		hopsfind.Say(stderr, "cannot look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))
+		hopsfind.Say(stderr, "Couldn't look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))
 		fmt.Fprint(stderr, acct.asAdministrator(program, "--data", dataDir))
 		return 1
 	}
@@ -260,19 +273,19 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// it early and open a different, new file).
 	dsn, err := sqlitefile.URI(dbPath, "mode=rw&_txlock=immediate")
 	if err != nil {
-		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
+		sayCouldnt(stderr, "open", dbPath, err)
 		return 1
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
+		sayCouldnt(stderr, "open", dbPath, err)
 		return 1
 	}
 	defer db.Close()
 	// Same wait-for-lock setting and single connection as the app.
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		hopsfind.Say(stderr, "cannot open %s: %v\n", dbPath, err)
+		sayCouldnt(stderr, "open", dbPath, err)
 		return 1
 	}
 	if !same() {
@@ -285,7 +298,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		case errors.Is(err, auth.ErrNoUser):
 			fmt.Fprint(stderr, noAdminWords(dataDir))
 		default:
-			hopsfind.Say(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
+			sayCouldnt(stderr, "reset the password in", dbPath, err)
 		}
 		return 1
 	}
@@ -307,6 +320,34 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 			reset.Username, reset.Temp, older, older)
 	}
 	return 0
+}
+
+// couldntCheck: a file or folder that was there a moment ago can't be looked at.
+const couldntCheck = "Couldn't check %s (%s), so nothing was changed. Type the same line again.\n"
+
+// sayCouldnt says that the command couldn't do what ("open", say) with the database at path, for err, and what to do about it.
+// The store's own advice for a failed read or write is never shown, as it is Settings, which is closed to whoever types this. A cause
+// that HOPS has no plain words for is said as it came: this command has no log to look in.
+func sayCouldnt(w io.Writer, what, path string, err error) {
+	var refused *store.UpgradeFailure // data that HOPS doesn't know, or that is damaged: what and what to do are said there
+	if errors.As(err, &refused) {
+		hopsfind.Say(w, "Couldn't "+what+" %s. Nothing was changed.\n%s.\n", path, refused.Plain())
+		return
+	}
+	var f *store.Failure
+	if errors.As(err, &f) && f.Err != nil {
+		err = f.Err
+	}
+	why, todo := plainerr.Cause(err), startCheck(err)+", then type the same line again"
+	switch {
+	case dbcheck.MeansDamage(err):
+		why, todo = "HOPS's database is damaged", store.DamagedToDoThisHOPS
+	case why == plainerr.Cause(errors.New("database is locked")): // busy
+		todo = "Type the same line again. If it says that again, r" + strings.TrimPrefix(restartHOPS, "R") + ", then type the line once more"
+	case why == "":
+		why = err.Error()
+	}
+	hopsfind.Say(w, "Couldn't "+what+" %s: %s. Nothing was changed.\n%s.\n", path, why, todo)
 }
 
 // sayBlocked lists the places that couldn't be looked inside, if any.
@@ -366,15 +407,10 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	}
 	fi, err := acct.stat(dbPath, euid != 0)
 	if err != nil {
-		hopsfind.Say(stderr, "cannot check %s (%v), so nothing was changed.\n", dbPath, err)
+		hopsfind.Say(stderr, couldntCheck, dbPath, hopsfind.ErrReason(err))
 		return fileInfo{}, false, false
 	}
-	name, gid, lookupErr := "", 0, error(nil)
-	if acct.lookupUser != nil {
-		name, gid, lookupErr = acct.lookupUser(fi.uid)
-	} else {
-		lookupErr = errors.New("no user lookup")
-	}
+	name, gid, lookupErr := acct.lookupUser(fi.uid)
 	sudoUser := name
 	if lookupErr != nil || name == "" {
 		name = textf("user id %d", fi.uid)
@@ -401,15 +437,13 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	if fi.uid == 0 {
 		di, err := acct.stat(dataDir, true)
 		if err != nil {
-			hopsfind.Say(stderr, "cannot check %s (%v), so nothing was changed.\n", dataDir, err)
+			hopsfind.Say(stderr, couldntCheck, dataDir, hopsfind.ErrReason(err))
 			return fileInfo{}, false, false
 		}
 		if di.uid != 0 {
 			owner, chownTo := textf("user id %d", di.uid), strconv.Itoa(di.uid) // chown takes the bare number
-			if acct.lookupUser != nil {
-				if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
-					owner, chownTo = n, n
-				}
+			if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
+				owner, chownTo = n, n
 			}
 			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, hopsfind.ShellQuote(chownTo), hopsfind.ShellQuote(dbPath))
 			return fileInfo{}, false, false

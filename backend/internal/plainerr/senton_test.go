@@ -7,19 +7,18 @@ import "testing"
 func TestSentOnWords(t *testing.T) {
 	const at = "sends visitors to http://nas.example.lan (port 80), which "
 	for cause, want := range map[SentOnCause]string{
-		SentOnTimeout:         at + "didn't answer (no answer in 3 seconds); check that the service at that address is running",
+		SentOnTimeout:         at + "didn't answer (no answer within 3 seconds); check that the service at that address is running",
 		SentOnRefused:         at + "didn't answer (nothing is listening at that address); check that the service at that address is running",
 		SentOnCutOff:          at + "cut the connection off before it answered; check that the service at that address is running",
 		SentOnClosedNoAnswer:  at + "closed the connection without an answer; check that the service at that address is running",
 		SentOnUnreachable:     at + "didn't answer (HOPS can't reach that address from the computer it runs on); check that the computer at that address is switched on and connected",
 		SentOnNameNotFound:    at + "has a name that couldn't be found; check the address the site sends visitors to, in the site's own settings",
 		SentOnNameNotLookedUp: at + "has a name that couldn't be looked up; check that the computer HOPS runs on can look up names",
-		SentOnReadFailed:      at + "started to send the page, then the connection broke; check that the service at that address is running",
 		SentOnPlainHTTP:       at + "answers, but not over https; check the address the site sends visitors to, in the site's own settings",
 		SentOnNotSecure:       at + "answers, but HOPS couldn't set up a secure (https) connection to it; check the address the site sends visitors to, in the site's own settings",
 		SentOnUnknown:         at + "HOPS couldn't connect to. Settings › Logs has the technical reason, until HOPS next restarts",
 	} {
-		if got := SentOnWords("http://nas.example.lan", cause, "no answer in 3 seconds"); got != want {
+		if got := SentOnWords("http://nas.example.lan", cause, "no answer within 3 seconds"); got != want {
 			t.Errorf("cause %d:\n got %q\nwant %q", cause, got, want)
 		}
 	}
