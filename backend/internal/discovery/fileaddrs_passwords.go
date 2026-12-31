@@ -14,8 +14,11 @@ import (
 )
 
 var (
-	// fileSecretNameRe: the end of a setting's name for a password or key, with the ":" or "=" after it.
-	fileSecretNameRe = regexp.MustCompile(`(?i)(?:password|passwort|passwd|passphrase|pwd|pass|secret|token|api[ _-]?key)(?:\\?["'])?[ \t]*[:=][ \t]*`)
+	// fileSecretNameRe: the end of a setting's name for a password or key, in one of its forms ("passwords", "SECRET_KEY",
+	// "DB_PASSWORD_1"), with what stands before its value: ":", "=", "," or ">" ("<password>"), or after the longer words a
+	// space (".netrc"). "pass" counts only where no letter stands straight before it: "Compass" and "Bypass" are no passwords.
+	fileSecretNameRe = regexp.MustCompile(`(?i)(?:(?:password|passwort|passwd|passphrase|pwd|(?:^|\P{L})pass|secret|token|api[ _-]?key)` +
+		`(?:s|[ _-]?key|[ _-]?\d{1,3})?(?:\\?["'])?[ \t]*[:=,>][ \t]*|(?:password|passwort|passwd|passphrase|pwd)[ \t]+)`)
 	// passwordColumnRe: a column's heading in a password list ("login_password", "Password (old)").
 	passwordColumnRe = regexp.MustCompile(`(?i)^[^:={/.]{0,12}(?:password|passwort|passwd|pwd)[^:={/.]{0,12}$`)
 )
