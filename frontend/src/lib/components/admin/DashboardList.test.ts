@@ -111,7 +111,7 @@ describe('DashboardList create (POST /api/dashboards)', () => {
   });
 
   it('a refused create keeps the form open (nothing looks saved)', async () => {
-    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/home is already the address of "Home"; choose another.'));
+    vi.mocked(api.createDashboard).mockRejectedValue(api.withHttpStatus(new Error('/home is already the address of "Home"; choose another.'), 409));
     render(DashboardList);
     await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
     await tick();
@@ -140,18 +140,20 @@ describe('DashboardList create, until HOPS answers', () => {
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: NAME })).toBeDisabled(); // it would empty the form
-    refuse(new Error('The disk is full.'));
+    refuse(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)));
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
     expect(screen.getByRole('button', { name: NAME })).toBeEnabled();
     expect(screen.getByLabelText('Name')).toHaveValue('Media');
   });
 
   it.each([
-    ["HOPS can't be reached", () => new HopsUnreachableError(), "Not created: HOPS couldn't be reached. Check that it's running and your network is up, then try again."],
+    // HOPS may have made it: never "not created", or creating it again makes a second one.
+    ['no answer came', () => new HopsUnreachableError(), 'No clear answer came back from HOPS. HOPS couldn\'t tell whether "Media" was created, so the dashboards are being reloaded to show what is there now.'],
     ['signed out meanwhile', () => api.withHttpStatus(new Error(SIGNED_OUT_TEXT), 401), 'Not created: You were signed out.'],
-    ['HOPS refuses', () => new Error('/home is already the address of "Home"; choose another.'), 'Not created: /home is already the address of "Home"; choose another.']
+    ['HOPS refuses', () => api.withHttpStatus(new Error('/home is already the address of "Home"; choose another.'), 409), 'Not created: /home is already the address of "Home"; choose another.']
   ])('%s: said, and the form stays with what was typed', async (_what, why, words) => {
     vi.mocked(api.createDashboard).mockRejectedValue(why());
+    vi.mocked(api.getConfig).mockResolvedValue(cfg());
     toast.clear();
     render(DashboardList);
     await fireEvent.click(screen.getByRole('button', { name: NAME }));
@@ -705,7 +707,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     const refused = 'Couldn\'t duplicate the dashboard "Fancy", nothing was changed: it has more than 200 tabs, the most one ' +
       'dashboard can have. To fix it: open "Fancy", click the pencil in the top bar, make that change and click Save; then ' +
       'duplicate it again.';
-    dup().mockRejectedValue(new Error(refused));
+    dup().mockRejectedValue(api.withHttpStatus(new Error(refused), 409));
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
@@ -714,12 +716,17 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     expect(rows()).toEqual(['d1', 'v3d']);
   });
 
-  it('any other failure leads with the same words, then why', async () => {
-    dup().mockRejectedValue(new Error("HOPS couldn't be reached."));
+  it.each([
+    ['refused for another reason: the same first words, then why', () => api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)), "Couldn't duplicate the dashboard: The disk is full."],
+    ['no answer came: the copy may be there, so the list is read again', () => new HopsUnreachableError(),
+      "No clear answer came back from HOPS. HOPS couldn't tell whether the copy was made, so the dashboards are being reloaded to show what is there now."]
+  ])('%s', async (_what, why, words) => {
+    vi.mocked(api.getConfig).mockResolvedValue(cfg());
+    dup().mockRejectedValue(why());
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
-    await vi.waitFor(() => expect(lastToast()?.message).toBe("Couldn't duplicate the dashboard: HOPS couldn't be reached."));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe(words));
     expect(lastToast()?.type).toBe('error');
     expect(rows()).toEqual(['d1', 'v3d']);
   });

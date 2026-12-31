@@ -1008,7 +1008,7 @@ export async function createDashboard(name: string, path: string): Promise<strin
     } catch (error) {
       logError('Dashboard create', error);
       noteSaveFailure(error);
-      toastWriteFailure('Not created', error);
+      if (!saidOutcomeUnknown(error, `"${name}" was created`)) toastWriteFailure('Not created', error);
       throw error;
     }
   });
@@ -1071,9 +1071,9 @@ export async function deleteDashboard(id: string): Promise<void> {
 }
 
 /**
- * A delete or a factory reset that failed with an UNKNOWN outcome (no answer from HOPS, or an error from a
- * proxy between the browser and HOPS: outcomeUnknown): HOPS may have done it all the same. Says so (never
- * "not deleted" or "nothing was changed") and reads the dashboards again so the page shows what is really
+ * A create, a duplicate, a delete or a factory reset that failed with an UNKNOWN outcome (no answer from HOPS, or an
+ * error from a proxy between the browser and HOPS: outcomeUnknown): HOPS may have done it all the same. Says so (never
+ * "not created", "not deleted" or "nothing was changed") and reads the dashboards again so the page shows what is really
  * there. False for a clear refusal (the caller says it). `whatWasDone` is what may have been done: '"Home" was deleted'.
  * `howToTell`: its own sentence on how to find out, for a page that shows no dashboards (Factory reset).
  */
@@ -1133,7 +1133,7 @@ export async function duplicateDashboard(id: string): Promise<{ id: string; name
       // The server's own refusals already say "Couldn't duplicate …" with what to do; any other failure says the same
       // first words (R7: one pattern for every refused Duplicate, b4w B4).
       if (error instanceof Error && /^Couldn't duplicate/.test(error.message)) toast.error(error.message, 0);
-      else toastWriteFailure("Couldn't duplicate the dashboard", error);
+      else if (!saidOutcomeUnknown(error, 'the copy was made')) toastWriteFailure("Couldn't duplicate the dashboard", error);
       throw error;
     }
   });

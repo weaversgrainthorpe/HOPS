@@ -9,6 +9,9 @@ vi.mock('#lib/utils/api.ts', async () => {
   return {
     ConflictError: actual.ConflictError,
     EditLeaseError: actual.EditLeaseError,
+    withHttpStatus: actual.withHttpStatus,
+    outcomeUnknown: actual.outcomeUnknown,
+    noClearAnswer: actual.noClearAnswer,
     getConfig: vi.fn(),
     saveDashboard: vi.fn(),
     deleteDashboard: vi.fn(),
@@ -301,7 +304,7 @@ describe('createDashboard (POST /api/dashboards)', () => {
 
   it('a 409 path_taken is shown and the store is untouched', async () => {
     const err = vi.spyOn(toast, 'error');
-    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/a is already the address of "a"; choose another.'));
+    vi.mocked(api.createDashboard).mockRejectedValue(api.withHttpStatus(new Error('/a is already the address of "a"; choose another.'), 409));
     const before = get(config);
     await expect(createDashboard('A', '/a')).rejects.toThrow();
     expect(err).toHaveBeenCalledWith('Not created: /a is already the address of "a"; choose another.');
