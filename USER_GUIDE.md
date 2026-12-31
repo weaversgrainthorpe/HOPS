@@ -1368,10 +1368,10 @@ How a run ends, as the run window's bar says it:
 |---------|---------|
 | **Finished** *in 5 seconds. It worked.* | The script ended with exit code 0. A run shorter than a second says *in under a second*. |
 | **Failed** *after 5 seconds: the script ended with error code 3.* | The script ended with an exit code other than 0 (here 3). If it wrote errors, the bar adds *Its error messages are marked in red below.* |
-| **Stopped** *by you after 5 seconds.* | Someone clicked **Stop**. |
+| **Stopped** *after 5 seconds.* | Someone clicked **Stop**. |
 | **Stopped** *after its time limit (10 minutes).* | **Stop it if it's still running after** ended it. |
 | **Couldn't start.** *…* | The helper couldn't start it, with the reason. |
-| **Couldn't start.** *This computer's HOPS actions folder has no script called "…".* | The file was renamed or deleted. |
+| **Couldn't start.** *That computer's HOPS actions folder has no script called "…".* | The file was renamed or deleted. |
 | **Ended early.** *The helper on "…" restarted, which stops a running script.* | The helper restarted during the run (an update, a reboot, a crash). |
 | **Ended early.** *"…" stopped answering while "…" ran; its end wasn't seen.* | The computer went offline during the run. |
 | **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |

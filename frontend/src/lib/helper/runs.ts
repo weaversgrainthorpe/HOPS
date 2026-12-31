@@ -201,7 +201,7 @@ export function endText(status: OtherEnd, end: EndInfo, ctx: { action: string; s
 			return `Couldn't start: ${end.reason?.trim() || 'no reason was given'}`;
 		case 'missing-action':
 			// The helper says which it was: no such script, or the folder itself is gone.
-			return end.reason?.trim() || `This computer's HOPS actions folder has no script called "${ctx.action}"`;
+			return end.reason?.trim() || `That computer's HOPS actions folder has no script called "${ctx.action}"`;
 		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
 		case 'lost':
 			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
@@ -246,7 +246,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 			return { tone: 'bad', word: 'Failed', rest: `${after}${e.exitCode === undefined ? '' : `: the script ended with error code ${e.exitCode}`}.${red}${whyAfter(e)}` };
 		}
 		case 'stopped':
-			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.${whyAfter(e)}` };
+			return { tone: 'warn', word: 'Stopped', rest: `${after}.${whyAfter(e)}` };
 		case 'timed-out':
 			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${formatMinutes(run.stopAfterMinutes)})` : ''}.${whyAfter(e)}` };
 		case 'could-not-start':
@@ -276,7 +276,7 @@ function sentence(s: string, script = ''): string {
 /**
  * How a tile's run looks once it is no longer running (the tile's end flourish and the words its
  * label gains): finished; failed (it failed, timed out, was lost, couldn't start, or this page lost
- * it); quiet (stopped by you, still running somewhere this page can't follow, or no run at all).
+ * it); quiet (stopped before it finished, still running somewhere this page can't follow, or no run at all).
  */
 export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | undefined): 'finished' | 'failed' | 'quiet' {
 	if (!run) return 'quiet';

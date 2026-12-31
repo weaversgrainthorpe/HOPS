@@ -41,7 +41,7 @@
   const outputUnknown = $derived(!!run && (run.phase === 'lost' || !!run.outputMissed || ['offline', 'lost', 'no-answer'].includes(run.end?.status ?? '')));
   /**
    * The script never started, or was stopped before it printed anything: there is no output to speak of, and the bar
-   * says why. (The helper stops a script it can't keep a record of, which may have printed a line by then: that stays.)
+   * says why.
    */
   const noOutput = $derived(run?.phase === 'failed-to-start' || (['could-not-start', 'missing-action'].includes(run?.end?.status ?? '') && run?.lines.length === 0));
   /** Run again: once the run is over (not while this page lost touch with one that may still be going). */

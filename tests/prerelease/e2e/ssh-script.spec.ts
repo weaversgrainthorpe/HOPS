@@ -229,7 +229,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		const dlg = popup(page, 'Fail');
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed (after \d+:\d\d|within a second): the script ended with error code 3\. Its error messages are marked in red below\.$/);
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed (after (\d+ seconds?|\d+ minutes?( \d+ seconds?)?)|within a second): the script ended with error code 3\. Its error messages are marked in red below\.$/);
 		const err = dlg.locator('.line.err');
 		await expect(err).toContainText('about to fail');
 		// Marked in the theme's error-text colour (a light red on the dark theme, readable there), redder than
@@ -262,7 +262,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 		await expect(ring(page, 't-fail')).toHaveCount(0);
 	});
 
-	test('Stop: "Stopped by you after m:ss"; a 1-minute limit (time-scaled): "Stopped after its time limit (1 minute)."', async () => {
+	test('Stop: "Stopped after …"; a 1-minute limit (time-scaled): "Stopped after its time limit (1 minute)."', async () => {
 		await page.goto(dash.path);
 		await tileButton(page, 't-slow').click();
 		const dlg = popup(page, 'Slow');
@@ -280,7 +280,7 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 		expect(await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' &&
 			((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest?.('[data-node-id="t-slow"] [data-testid="script-ring"]')))).toBe(true);
 		await dlg.getByRole('button', { name: 'Stop' }).click();
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Stopped by you (after \d+:\d\d|within a second)\.$/, { timeout: 10_000 });
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Stopped (after (\d+ seconds?|\d+ minutes?( \d+ seconds?)?)|within a second)\.$/, { timeout: 10_000 });
 		// Stopped by you: the ring just goes, with no failure look.
 		await expect(ring(page, 't-slow')).toHaveCount(0);
 		await closePopup(page, 'Slow');

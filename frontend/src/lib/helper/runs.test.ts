@@ -87,7 +87,7 @@ describe('endText: each end but finished and failed has its own words', () => {
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped before it finished'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
-		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called \"restart-plex\""],
+		[{ status: 'missing-action', durationMs: 0 }, "That computer's HOPS actions folder has no script called \"restart-plex\""],
 		[
 			{ status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." },
 			"The helper on \"pgdev\" restarted, which stops a running script, so this run ended early."
@@ -107,7 +107,7 @@ describe('endText: each end but finished and failed has its own words', () => {
 		expect(words(stopped)).toBe(`Stopped before it finished. ${left}`);
 		expect(words(timedOut)).toBe(`Stopped after its time limit (5 minutes). ${left}`);
 		const bar = (end: EndInfo) => runStatus({ phase: 'ended', lines: [], ...ctx, end });
-		expect(bar(stopped)).toEqual({ tone: 'warn', word: 'Stopped', rest: `by you after 1 minute 5 seconds. ${left}` });
+		expect(bar(stopped)).toEqual({ tone: 'warn', word: 'Stopped', rest: `after 1 minute 5 seconds. ${left}` });
 		expect(bar(timedOut)).toEqual({ tone: 'warn', word: 'Stopped', rest: `after its time limit (5 minutes). ${left}` });
 	});
 
@@ -272,7 +272,7 @@ describe('running a tile', () => {
 			[{ status: 'finished', exitCode: 0 }, { kind: 'success', text: "\"Restart Plex\" finished" }],
 			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "\"Restart Plex\" failed (the script ended with error code 3)" }],
 			[{ status: 'timed-out' }, { kind: 'error', text: "\"Restart Plex\": Stopped after its time limit" }],
-			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": This computer's HOPS actions folder has no script called \"restart-plex\"" }],
+			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": That computer's HOPS actions folder has no script called \"restart-plex\"" }],
 			// Task 7.25: the reason sent with an end is in its toast too; a stop that left something running is a warning.
 			[{ status: 'stopped' }, { kind: 'info', text: '"Restart Plex": Stopped before it finished' }],
 			[{ status: 'stopped', reason: 'Some of it may still be running.' }, { kind: 'warning', text: '"Restart Plex": Stopped before it finished. Some of it may still be running.' }],
@@ -1270,7 +1270,7 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 	it('under a second reads as such, never 0:00; reasons read as sentences; "ended early" is said once', () => {
 		expect(bar({ end: { status: 'finished', exitCode: 0, durationMs: 400 } })).toEqual({ tone: 'ok', word: 'Finished', rest: 'in under a second. It worked.' });
 		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('within a second: the script ended with error code 3.');
-		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1 minute 5 seconds.');
+		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('after 1 minute 5 seconds.');
 		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
 		// A reason that begins with a file's name or a path keeps its own first letter (Task 8.35).
 		for (const [reason, rest] of [
