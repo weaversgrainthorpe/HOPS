@@ -411,9 +411,11 @@ type addrSet struct {
 	cutHosts map[string][]string
 	cutSeen  map[string]bool
 	cutN     int
-	// passwords: the file is a password list saved as CSV (passwordListRe): a name or address written with no http://
-	// may be a user name or a password, so it is listed as "an address", never read.
+	// passwords: the file is a password list (passwordListRe, passwordHeading): a name or address written with no
+	// http:// may be a user name or a password, so it is listed as "an address", never read.
 	passwords bool
+	// after: where in the piece being read a name stands after an address on its line (afterAddresses).
+	after [][2]int
 }
 
 func (s *addrSet) add(a FileAddress) {
@@ -600,13 +602,17 @@ func hideSignIns(chunk string, validJSON, later bool, set *addrSet) string {
 // scanText is the generic text scan; doc is the text decoded as JSON when
 // it is a JSON file a proxy reader needs (readJSONDoc), else nil; validJSON: it
 // is valid JSON of any kind. Nothing that may be part of a user name or
-// password reaches a reader of addresses or paths (hideSignIns).
+// password reaches a reader of addresses or paths (hideSignIns, and
+// fileaddrs_passwords.go).
 func scanText(text string, doc any, validJSON bool) Extracted {
-	set := addrSet{passwords: passwordListRe.MatchString(text)}
+	set := addrSet{passwords: passwordListRe.MatchString(text) || !validJSON && passwordHeading(text)}
+	var carry lineCarry
 	var skip listSkip
 	paths := pathCollector{seen: map[string]bool{}}
 	fileChunks(text, validJSON, func(chunk string, later bool) {
+		set.after = afterAddresses(chunk, validJSON, &carry)
 		chunk = hideSignIns(chunk, validJSON, later, &set)
+		chunk = hideSecretValues(chunk, validJSON, &carry, &set)
 		scanChunk(chunk, &set, &skip)
 		for _, m := range fileNamedPathsRe.FindAllStringSubmatch(fileWholeAddressRe.ReplaceAllString(chunk, " "), -1) {
 			paths.collect(m[1])
@@ -792,6 +798,8 @@ func scanChunk(text string, set *addrSet, skip *listSkip) {
 		a, ok := hostToken(rest, loc[0], loc[1])
 		if r := rangeEnding(rest, loc[1], a); ok && r != "" && !set.passwords {
 			set.couldntRead(a.Host + r)
+		} else if ok && set.maybeSecret(loc[0], a.Host) {
+			set.couldntRead(unnamedAddress)
 		} else if ok {
 			set.addText(a)
 		}
