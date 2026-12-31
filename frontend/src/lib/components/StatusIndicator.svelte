@@ -97,7 +97,7 @@
     class="status-indicator offline"
     role="img"
     aria-label={NO_ANSWER_DOT[$noAnswer].label}
-    title={`${NO_ANSWER_DOT[$noAnswer].lead} — last known status unchanged.`}
+    title={`${NO_ANSWER_DOT[$noAnswer].lead}, so this tile's status isn't known.`}
   >
     <Icon icon="mdi:cloud-off-outline" width="75%" />
   </div>

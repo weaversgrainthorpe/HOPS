@@ -57,7 +57,7 @@ const scriptDot = async () => {
   return container;
 };
 const DOTS = [
-  ['a link tile', linkDot, 'last known status unchanged.', ' — '],
+  ['a link tile', linkDot, "so this tile's status isn't known.", ', '],
   ['a remote script tile', scriptDot, "so whether this tile's computer is connected isn't known.", ', ']
 ] as const;
 
