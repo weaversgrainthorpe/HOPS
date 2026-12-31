@@ -229,6 +229,11 @@ const (
 	installFailedText   = "The HOPS helper couldn't be installed: "
 )
 
+// leftText: a failed first install couldn't take everything back out.
+// Under it, each step that failed, with the line that removes what it left.
+const leftText = " Some of what this install put on this computer couldn't be removed again, so it may still be here. " +
+	"To remove it, type the line under each step that failed, in this window:"
+
 // unpairedText: a failed first install has taken its computer back out
 // of HOPS.
 const unpairedText = " HOPS had added this computer; it has been removed from HOPS again."
@@ -734,9 +739,13 @@ func install(o Options, sys Sys) (Result, error) {
 		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
+		left := ""
 		if in.fresh {
-			in.undo(svc)
-			msg += " Nothing was installed."
+			if uerr := in.undo(svc); uerr != nil {
+				left = leftText + "\n" + uerr.Error()
+			} else {
+				msg += " Nothing was installed."
+			}
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
 				if len(in.exampleErrs) > 0 {
@@ -767,7 +776,7 @@ func install(o Options, sys Sys) (Result, error) {
 				msg += unpairedText
 			}
 		}
-		return res, errors.New(msg + next)
+		return res, errors.New(msg + next + left)
 	}
 	running, rerr := waitRunning(svc, sys)
 	if rerr != nil || !running {
@@ -975,11 +984,12 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 			}
 			gid = g
 		} else {
+			in.madeGroup = true // also when it fails: it may be made but not found
 			g, err := in.sys.CreateServiceGroup()
 			if err != nil {
 				return fmt.Errorf("making the %s group: %w", ServiceGroupName, err)
 			}
-			gid, in.madeGroup = g, true
+			gid = g
 		}
 	}
 	created, err := in.sys.SecureSettings(in.lay.SettingsDir, in.acct, gid)
@@ -1189,7 +1199,7 @@ func (in *installer) copyBinary(self string) error {
 func untrustedNow(goos, dir string) error {
 	how := "in File Explorer (it asks for administrator permission: click Continue)"
 	if goos != "windows" {
-		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
+		how = "(" + removeLine(goos, dir) + ")"
 	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
 		"nothing was written into it. Delete it %s", dir, how)
@@ -1200,15 +1210,22 @@ func untrustedNow(goos, dir string) error {
 // folder, its log folder, the group); a settings folder that was there
 // before gets its old settings and record back, so no new secret is left.
 // The HOPS actions folder is the account's and is left (the message says
-// so).
-func (in *installer) undo(svc Service) {
-	svc.Remove()
+// so). Every step is tried; the error names each one that failed, as
+// Uninstall does, with the line that removes what it left under it.
+func (in *installer) undo(svc Service) error {
+	var errs []error
+	step := func(what string, err error, line string) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w\n  %s", what, err, line))
+		}
+	}
+	step("removing the service", svc.Remove(), removeServiceLine(in.goos))
 	if !in.madeSettingsDir {
 		restore := func(file string, raw []byte) {
 			if raw == nil {
-				os.Remove(in.local(file))
+				step("removing "+file, os.RemoveAll(in.local(file)), removeLine(in.goos, file)) // nil if it isn't there
 			} else {
-				writeFileAtomic(in.local(file), raw, 0o600)
+				step("putting the old "+file+" back", writeFileAtomic(in.local(file), raw, 0o600), removeLine(in.goos, file))
 			}
 		}
 		if in.wroteSettings {
@@ -1218,30 +1235,74 @@ func (in *installer) undo(svc Service) {
 			restore(joinPath(in.goos, in.lay.SettingsDir, installRecordFile), in.recRaw)
 		}
 		if in.madeState && in.goos == "windows" {
-			os.RemoveAll(in.local(in.lay.StateDir))
+			step("removing the log folder "+in.lay.StateDir, removeFolder(in.goos, in.sys, in.lay.StateDir), removeLine(in.goos, in.lay.StateDir))
 		}
 	}
-	if in.goos != "windows" && !in.hadState {
-		os.RemoveAll(in.local(in.lay.logRoot())) // systemd may have made it
+	if in.goos != "windows" && !in.hadState { // systemd may have made it
+		dir := in.lay.logRoot()
+		step("removing the log folder "+dir, removeFolder(in.goos, in.sys, dir), removeLine(in.goos, dir))
 	}
 	if in.madeGroup {
-		in.sys.RemoveServiceGroup()
+		step("removing the "+ServiceGroupName+" group", in.sys.RemoveServiceGroup(), removeGroupLine(in.goos))
 	}
+	binDir := dirPath(in.goos, in.lay.Binary)
 	if in.madeBinary {
-		os.Remove(in.local(in.lay.Binary))
-		if in.goos == "windows" {
-			cleanInstallFolder(in.local(dirPath(in.goos, in.lay.Binary)))
-		} else {
-			removeTempCopies(in.local(dirPath(in.goos, in.lay.Binary)))
-		}
+		step("removing "+in.lay.Binary, removeProgram(in.goos, in.sys, in.lay.Binary), removeLine(in.goos, in.lay.Binary))
+		step("removing unused copies of the program from "+binDir, removeTempCopies(in.local(binDir)),
+			removeLine(in.goos, joinPath(in.goos, binDir, ".hops-helper-*")))
 	}
-	if in.madeBinDir {
-		os.Remove(in.local(dirPath(in.goos, in.lay.Binary))) // only if empty
+	if in.madeBinDir || (in.madeBinary && in.goos == "windows") {
+		step("removing the folder "+binDir, removeIfEmpty(in.local(binDir)), removeEmptyLine(in.goos, binDir))
 	}
 	if in.madeSettingsDir {
-		os.RemoveAll(in.local(in.lay.SettingsDir))
+		dir := in.lay.SettingsDir
+		step("removing the settings folder "+dir, removeFolder(in.goos, in.sys, dir), removeLine(in.goos, dir))
 	}
+	return errors.Join(errs...)
 }
+
+// The lines a person types (Linux, macOS: with sudo; Windows: in PowerShell
+// as administrator) to remove what a step couldn't.
+
+func removeServiceLine(goos string) string {
+	switch goos {
+	case "windows":
+		return `schtasks /End /TN "` + taskName + `"; schtasks /Delete /TN "` + taskName + `" /F`
+	case "darwin":
+		return "sudo launchctl bootout " + launchdTarget + "; sudo rm -f " + launchdPlistPath
+	}
+	return "sudo systemctl disable --now " + unitName + "; sudo rm -f " + systemdUnitPath + "; sudo systemctl daemon-reload"
+}
+
+func removeGroupLine(goos string) string {
+	if goos == "darwin" {
+		return "sudo dseditgroup -o delete " + ServiceGroupName
+	}
+	return "sudo groupdel " + ServiceGroupName
+}
+
+// removeLine removes the file or folder p. A * at its end stands for the
+// rest of a name, so it is outside a shell's quotes.
+func removeLine(goos, p string) string {
+	if goos == "windows" {
+		return "Remove-Item -Recurse -Force " + psQuote(p)
+	}
+	if dir, name := path.Split(p); strings.HasSuffix(name, "*") {
+		return "sudo rm -r " + shQuote(path.Clean(dir)) + "/" + name
+	}
+	return "sudo rm -r " + shQuote(p)
+}
+
+// removeEmptyLine removes the folder p, never with something in it unasked.
+func removeEmptyLine(goos, p string) string {
+	if goos == "windows" {
+		return "Remove-Item " + psQuote(p)
+	}
+	return "sudo rmdir " + shQuote(p)
+}
+
+// shQuote is a shell's single-quoted word.
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // samePath reports whether a (this program) is the installed program b.
 func samePath(goos, a, b string) bool {
@@ -1327,16 +1388,7 @@ func Uninstall(sys Sys) (Result, error) {
 			notAsked = "it had no link to HOPS in its settings"
 		}
 		rec, _ = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
-		// On Windows the stopped helper may hold its log for a moment.
-		var rerr error
-		for i := 0; ; i++ {
-			rerr = os.RemoveAll(sys.Local(lay.SettingsDir))
-			if rerr == nil || goos != "windows" || i == 20 {
-				break
-			}
-			sys.Sleep(500 * time.Millisecond)
-		}
-		if rerr != nil {
+		if rerr := removeFolder(goos, sys, lay.SettingsDir); rerr != nil {
 			errs = append(errs, fmt.Errorf("removing the settings folder %s: %w", lay.SettingsDir, rerr))
 		}
 	}
@@ -1404,6 +1456,18 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	res.Text += later + "\n\n" + listed
 	return res, nil
+}
+
+// removeFolder deletes the folder dir and what is in it. On Windows the
+// stopped helper may hold its log for a moment.
+func removeFolder(goos string, sys Sys, dir string) error {
+	for i := 0; ; i++ {
+		err := os.RemoveAll(sys.Local(dir))
+		if err == nil || goos != "windows" || i == 20 {
+			return err
+		}
+		sys.Sleep(500 * time.Millisecond)
+	}
 }
 
 // removeProgram deletes the installed program. On Windows a program that was
