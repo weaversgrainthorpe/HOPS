@@ -5,7 +5,7 @@
   import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonInline, mayBeDone, MAYBE_ADDED, isSignedOut } from '#lib/utils/errors.ts';
+  import { endSentence, errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED, isSignedOut } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -280,7 +280,9 @@
   let waitingForLookup = $state(false);
   /** The page was left (the browser's Back, a link in the top bar). */
   let gone = false;
-  const LEFT_FIRST = 'The tile was not added: you left the Add to HOPS page first.';
+  const LEFT_FIRST = 'The tile was not added: you left the Add to HOPS page first. To add it, open Add to HOPS again.';
+  /** Why it failed, then what to do: `here`, or once the page was left (its buttons are gone) a step that is there anywhere. */
+  const thenDo = (why: string, here: string, left = 'To add it, open Add to HOPS again.') => `${endSentence(why)} ${gone ? left : here}`.trimEnd();
   async function add(e?: Event, recheck = false) {
     e?.preventDefault();
     if (busy || waitingForLookup) return;
@@ -358,7 +360,8 @@
         await tick();
       } catch (err) {
         // Signed out: the form comes back with these words once signed in again.
-        error = `The tile was not added: ${isSignedOut(err) ? `${errorReason(err)} Click Add again.` : foundIconFailed(err, 'click Add again')}`;
+        const why = isSignedOut(err) ? `${errorReason(err)} Click Add again.` : foundIconFailed(err, 'click Add again');
+        error = `The tile was not added: ${gone ? thenDo(errorReasonShort(err), '') : why}`;
         return;
       } finally {
         waitingForLookup = false;
@@ -415,18 +418,19 @@
       addId = '';
       added = { href: dashboardHref(target.path), dashboardName: target.name, how: notify ? 'saved-notified' : 'saved' };
     } catch (err) {
+      const look = (again: string) => `Open "${named(target.name)}" and look before you ${again}.`;
       if (err instanceof ConflictError) {
-        error = 'That dashboard was changed somewhere else, so the tile was not added. It has been reloaded: click Add again.';
+        error = thenDo('That dashboard was changed somewhere else, so the tile was not added.', 'It has been reloaded: click Add again.');
         void loadConfig({ background: true });
       } else if (isSignedOut(err)) {
-        error = 'You were signed out, so the tile was not added. Sign in and click Add again.';
+        error = thenDo('You were signed out, so the tile was not added.', 'Sign in and click Add again.');
       } else if (mayBeDone(err)) {
-        error = `${MAYBE_ADDED} Open "${target.name}" and look before you click Add again.`;
+        error = thenDo(MAYBE_ADDED, look('click Add again'), look('add it again'));
       } else if (outcomeUnknown(err)) {
-        error = `${noClearAnswer(err)} HOPS couldn't tell whether the tile was added. Open "${named(target.name)}" and look before you click Add again.`;
+        error = thenDo(`${noClearAnswer(err)} HOPS couldn't tell whether the tile was added.`, look('click Add again'), look('add it again'));
         void loadConfig({ background: true });
       } else {
-        error = `The tile was not added: ${errorReason(err)}`;
+        error = thenDo(`The tile was not added: ${errorReason(err)}`, '');
       }
     } finally {
       busy = false;
@@ -439,12 +443,13 @@
     if (r === 'timeout') {
       handoffFailed = true;
       error = `Your other tab editing "${named(target.name)}" didn't confirm it took the tile (no answer within 3 seconds; it may have been closed), so it may not have been added. Nothing was saved from here.`;
+      error = thenDo(error, '', `Look at "${named(target.name)}" in that tab before you add it again.`);
       return;
     }
     if (!r.ok) {
       addId = ''; // refused: nothing was added, so a retry is a new attempt
       handoffFailed = true;
-      error = `Your other tab editing "${named(target.name)}" couldn't take the tile: ${errorReasonInline(r.reason)}. Nothing was added.`;
+      error = thenDo(`Your other tab editing "${named(target.name)}" couldn't take the tile: ${errorReasonInline(r.reason)}. Nothing was added.`, '');
       return;
     }
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });

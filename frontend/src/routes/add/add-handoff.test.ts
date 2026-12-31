@@ -148,4 +148,11 @@ describe('Add to HOPS, left while the tile goes to the tab editing the dashboard
   it('taken: added to its unsaved changes, to be saved there', async () => {
     expect(await left({ ok: true })).toBe('success:Added "Example" to your unsaved changes on "Home" in your other tab. Save there to keep it.');
   });
+
+  it.each([
+    ['refused', { ok: false, reason: 'That tab no longer exists.' }, `error:Your other tab editing "Home" couldn't take the tile: That tab no longer exists. Nothing was added. To add it, open Add to HOPS again.`],
+    ['no answer', 'timeout', `error:Your other tab editing "Home" didn't confirm it took the tile (no answer within 3 seconds; it may have been closed), so it may not have been added. Nothing was saved from here. Look at "Home" in that tab before you add it again.`]
+  ])('%s: what to do next, with no button that is no longer there', async (_what, answer, words) => {
+    expect(await left(answer)).toBe(words);
+  });
 });

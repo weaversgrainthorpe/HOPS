@@ -148,12 +148,17 @@ describe('Add to HOPS while the tile is being added', () => {
 
   it.each([
     ['added', (a: { ok: (r: unknown) => void }) => a.ok(done), 'success:Added "Example" to "Home".'],
-    ['no answer came', (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), `error:No clear answer came back from HOPS. ${UNSURE}`]
+    ['no answer came', (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), `error:No clear answer came back from HOPS. ${UNSURE.replace('click Add again', 'add it again')}`],
+    ['HOPS may have added it', (a: { fail: (e: unknown) => void }) => a.fail(new Error("HOPS may have saved your changes, but this page couldn't read its answer, so it can't tell. Reload the page to check.")),
+      `error:HOPS may have added the tile, but this page couldn't read its answer, so it can't tell. Open "Home" and look before you add it again.`],
+    ['refused', (a: { fail: (e: unknown) => void }) => a.fail(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500))), 'error:The tile was not added: The disk is full. To add it, open Add to HOPS again.'],
+    ['signed out', (a: { fail: (e: unknown) => void }) => a.fail(new Error(SIGNED_OUT_TEXT)), 'error:You were signed out, so the tile was not added. To add it, open Add to HOPS again.'],
+    ['the dashboard was changed', (a: { fail: (e: unknown) => void }) => a.fail(new api.ConflictError('a', 5)), 'error:That dashboard was changed somewhere else, so the tile was not added. To add it, open Add to HOPS again.']
   ])('the page was left meanwhile (the browser\'s Back): how it ended is still said: %s', async (_what, end, words) => {
     const { page, answer } = await adding();
     page.unmount();
     end(answer as never);
-    await waitFor(() => expect(get(toast).map((t) => `${t.type}:${t.message}`).filter((t) => /Example|not added|was added/.test(t))).toEqual([words]), { timeout: 1500 });
+    await waitFor(() => expect(get(toast).map((t) => `${t.type}:${t.message}`).filter((t) => /Example|not added|was added|have added/.test(t))).toEqual([words]), { timeout: 1500 });
     toast.clear();
   });
 
@@ -184,7 +189,7 @@ describe('Add to HOPS while the tile is being added', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled());
     page.unmount();
     for (const answer of found) answer({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
-    await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual(['The tile was not added: you left the Add to HOPS page first.']));
+    await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual(['The tile was not added: you left the Add to HOPS page first. To add it, open Add to HOPS again.']));
     expect(api.saveDashboard).not.toHaveBeenCalled();
     toast.clear();
   });
@@ -379,6 +384,27 @@ describe("Add to HOPS and the page's own icon", () => {
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("The tile was not added: HOPS couldn't be reached. Click Add again once HOPS answers."));
     expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['refused', new Error("The picture can't be used: it can't be decoded as an image"), "The picture can't be used: it can't be decoded as an image"],
+    ["HOPS can't be reached", new HopsUnreachableError(), "HOPS couldn't be reached"],
+    ['signed out', new Error(SIGNED_OUT_TEXT), 'You were signed out']
+  ])('left while the icon is saved (%s): why, and a next step that is there wherever you are', async (_what, why, said) => {
+    let fail!: (e: unknown) => void;
+    vi.mocked(api.addFoundIcon).mockImplementation(() => new Promise((_ok, no) => { fail = no; }) as never);
+    toast.clear();
+    config.set(whole());
+    const page = render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.addFoundIcon).toHaveBeenCalled());
+    page.unmount();
+    fail(why);
+    await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual([`The tile was not added: ${said}. To add it, open Add to HOPS again.`]));
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    toast.clear();
   });
 
   it('signed out meanwhile: only that, with nothing about the icon, which was never the trouble', async () => {
