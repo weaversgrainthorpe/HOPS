@@ -917,8 +917,14 @@ func unreadAddress(raw string) string {
 		return unnamedAddress // a password with one of those signs in it may come first: nothing of it is shown
 	}
 	as = strings.TrimRight(as[strings.LastIndexByte(as, '@')+1:], ".,;:!?*")
-	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*%=") {
+	if strings.Trim(as, ".:-_") == "" || strings.ContainsAny(as, "$*=") {
 		return ""
+	}
+	if strings.Contains(as, "%") {
+		if _, err := url.PathUnescape(as); err != nil {
+			return "" // a setting's own sign ("https://%{HTTP_HOST}", "http://%s")
+		}
+		return unnamedAddress // a sign written as its code: the "@" after a user name and password, maybe ("%40")
 	}
 	if k := strings.LastIndexByte(as, ':'); k > strings.LastIndexByte(as, ']') && strings.Trim(as[k+1:], "0123456789") != "" {
 		return unnamedAddress // what stands where the port goes is no number: the start of a password, maybe
