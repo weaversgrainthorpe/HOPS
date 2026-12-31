@@ -328,14 +328,15 @@ test.describe('one-row tab bar', () => {
           ringWidth: parseFloat(r.outlineWidth),
           ringColor: r.outlineColor,
           sameBox: JSON.stringify(inset(r)) === JSON.stringify(inset(box)),
-          accent: (() => {
+          under: r.boxShadow,
+          tones: ['--ring-over', '--ring-under'].map((v) => {
             const probe = document.createElement('i');
-            probe.style.color = 'var(--accent-solid)';
+            probe.style.color = `var(${v})`;
             document.body.append(probe);
             const c = getComputedStyle(probe).color;
             probe.remove();
             return c;
-          })()
+          })
         };
       });
     const byKeyboard = async (arrow: ReturnType<Page['getByRole']>) => {
@@ -356,7 +357,9 @@ test.describe('one-row tab bar', () => {
       expect(r.sameBox).toBe(true);
       expect(r.reach).toBeLessThanOrEqual(3);
       expect(r.ringWidth).toBe(2);
-      expect(r.ringColor).toBe(r.accent);
+      // The two tones of a tab's ring: the accent alone was lost on the dark tab bar in light themes (R10).
+      expect(r.ringColor).toBe(r.tones[0]);
+      expect(r.under).toContain(r.tones[1]);
       expect(r.buttonOpacity).toBe('1'); // nothing dims the ring, even on an arrow at its end
     }
 
