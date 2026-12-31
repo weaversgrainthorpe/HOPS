@@ -110,10 +110,12 @@
     line-height: 1;
     box-sizing: border-box;
   }
-  /* The current page: bold and boxed in the theme's accent. */
+  /* The current page: bold and boxed in the theme's accent, with the text colour on the accent round it: in an outlined
+     (see-through) folder the dashboard's layer, dark in light themes too, is right behind it. */
   .page-nav button.current {
     font-weight: 700;
     border-color: var(--accent-solid);
+    box-shadow: 0 0 0 1px var(--on-accent);
     opacity: 1;
   }
   .nav-gap {
@@ -154,6 +156,7 @@
     opacity: 1;
     outline: 2px solid var(--accent-solid);
     outline-offset: 1px;
+    box-shadow: 0 0 0 1px var(--on-accent);
   }
 
   /* In a folder open in place's title bar: each part is a 24 px wide box drawn no taller than the bar
@@ -195,10 +198,14 @@
   .inplace-pages button:hover,
   .inplace-pages button:focus-visible,
   .inplace-pages button.holding {
-    box-shadow: inset 0 0 0 1px var(--accent-solid);
+    box-shadow: inset 0 0 0 1px var(--accent-solid), 0 0 0 1px var(--on-accent);
   }
   .inplace-pages button.current {
-    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    box-shadow: inset 0 0 0 2px var(--accent-solid), 0 0 0 1px var(--on-accent);
+  }
+  .page-nav button:focus-visible {
+    outline: 2px solid var(--ring-over);
+    box-shadow: 0 0 0 5px var(--ring-under);
   }
   /* A page bar too narrow for its 28 px buttons (PAGE_BAR_COMPACT): 24 px buttons, touching (each its own
      24 x 24 target), the … one 12 px slot. */

@@ -184,7 +184,7 @@ function block(path: string, selector: string): string {
 const root = Object.fromEntries([...read('app.css').matchAll(/^\s*(--ring-[a-z]+):\s*(#[0-9a-f]{6});/gm)].map((m) => [m[1], m[2]]));
 /** The colours a rule draws with: its fill, borders, outlines and shadows. */
 const tones = (rule: string, t: Record<string, string>) =>
-  [...rule.matchAll(/(?:^|[\s;])(?:background|border|outline|box-shadow):[^;]*/g)]
+  [...rule.matchAll(/(?:^|[\s;])(?:background|border(?:-color)?|outline|box-shadow):[^;]*/g)]
     .flatMap(([d]) => [...d.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => t[m[1]]))
     .filter((c) => /^#[0-9a-f]{6}$/i.test(c ?? ''));
 
@@ -212,7 +212,15 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ['a new copy', 'app.css', '[data-copy-hit]'],
     ["the canvas's own focus ring", 'lib/components/Dashboard.svelte', '.canvas-panel.editing:focus-visible'],
     ["the focus ring of the tab bar's arrows", 'lib/components/tabbar/TabRail.svelte', '.rail-arrow:focus-visible::after'],
-    ['a cut item', 'app.css', '[data-cut]']
+    ['a cut item', 'app.css', '[data-cut]'],
+    ["the focus ring of an open folder's name", 'lib/components/layout/Folder.svelte', '.title-close:focus-visible'],
+    ["the focus ring of an open folder's buttons", 'lib/components/layout/Folder.svelte', '.folder-controls button:focus-visible'],
+    ["the focus ring of a folder's page buttons", 'lib/components/layout/PageNav.svelte', '.page-nav button:focus-visible'],
+    ["a folder's page shown", 'lib/components/layout/PageNav.svelte', '.page-nav button.current'],
+    ["a folder's page shown, in its name bar", 'lib/components/layout/PageNav.svelte', '.inplace-pages button.current'],
+    ["a folder's page a drag holds", 'lib/components/layout/PageNav.svelte', '.page-bar button.holding'],
+    ["a folder's page a drag holds, in its name bar", 'lib/components/layout/PageNav.svelte', '.inplace-pages button.holding'],
+    ['the folder or tile a drag is over', 'lib/editor/drag/DragLayer.svelte', '.cue']
   ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
     const rule = block(path, selector);
     for (const { name, t, canvas, bar } of themes)

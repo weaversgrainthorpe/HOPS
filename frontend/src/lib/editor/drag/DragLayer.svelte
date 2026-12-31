@@ -282,6 +282,7 @@
   }
   .cue {
     border: 3px solid var(--accent-solid);
+    box-shadow: 0 0 0 2px var(--on-accent);
     border-radius: 0.75rem;
     background: color-mix(in srgb, var(--accent-solid) 25%, transparent);
     display: flex;

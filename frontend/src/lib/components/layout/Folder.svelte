@@ -1574,9 +1574,12 @@
     min-width: 0;
     cursor: pointer;
   }
+  /* The rings here and on the bar's buttons are in the two tones of a tile's: an outlined folder is see-through, and the
+     dashboard's layer behind it is dark in light themes too. */
   .title-close:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--ring-under);
     border-radius: 2px;
   }
   .title-space {
@@ -2394,6 +2397,11 @@
   .restore-btn:focus-visible {
     opacity: 1;
     background: rgba(128, 128, 128, 0.25);
+  }
+  .folder-controls button:focus-visible,
+  .restore-btn:focus-visible {
+    outline: 2px solid var(--ring-over);
+    box-shadow: 0 0 0 5px var(--ring-under);
   }
 
   .tile-face {
