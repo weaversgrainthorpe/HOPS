@@ -7,9 +7,7 @@ set -euo pipefail
 REPO_DIR="$(git rev-parse --show-toplevel)"
 cd "$REPO_DIR"
 
-# Every guard again, on the tip being pushed: a commit made with --no-verify (or with hooks off) is
-# caught here, not only in CI at release.
-refs=$(cat)                                      # git's ref lines, read before anything else can take stdin
+refs=$(cat)                                      # what git says it will push, read before anything else can take stdin
 zero=0000000000000000000000000000000000000000
 
 # The guards judge the working tree, so the tree must BE the commit being pushed: a clean checkout at it.
@@ -27,15 +25,17 @@ while read -r _lref lsha rref rsha; do
     fi
 done <<< "$refs"
 
-# Every guard again, on the tip being pushed: a commit made with --no-verify (or with hooks off) is
-# caught here, not only in CI at release.
+# Every guard again, on the tip being pushed: what a commit made with --no-verify (or with hooks off) left in the
+# files is caught here, not only in CI at release. A test it weakened is not: no-weakened-tests reads a change that
+# isn't committed yet, and there is none in a clean tree.
 echo "[pre-push] every guard..."
 scripts/run-guards.sh </dev/null
 
-# The commits being pushed: private names, attribution lines, a binary file outside the picture folders or a
+# The commits being pushed: private names (in a file's name and a tag's message too), attribution lines, the files that
+# never go to GitHub (even in a commit that a later one puts right), a binary file outside the picture folders or a
 # built program anywhere (even one deleted again later in the range), and a waiver added or widened without the
-# owner's approval trailer; then every approval in them, shown to the owner to confirm; then, to main or a
-# tag (a release), no waiver may still be open in that commit (RULES-FOR-AGENTS §4).
+# owner's approval trailer.
+ranges=()                                        # one --confirm-approvals for each branch or tag
 while read -r _lref lsha rref rsha; do
     [ -n "$lsha" ] || continue
     [ "$lsha" = "$zero" ] && continue            # deleting a branch pushes no commits
@@ -46,7 +46,19 @@ while read -r _lref lsha rref rsha; do
     fi
     echo "[pre-push] the commits in $range..."
     python3 scripts/lib/tenet_guards.py --history "$range"
-    python3 scripts/lib/tenet_guards.py --confirm-approvals "$range"
+    ranges+=(--confirm-approvals "$range")
+done <<< "$refs"
+
+# Every approval in them, shown to the owner to confirm: once for the whole push, as main and a tag sent together hold
+# the same commits.
+if [ ${#ranges[@]} -gt 0 ]; then
+    python3 scripts/lib/tenet_guards.py "${ranges[@]}"
+fi
+
+# To main or a tag (a release), no waiver may still be open in that commit (RULES-FOR-AGENTS §4).
+while read -r _lref lsha rref rsha; do
+    [ -n "$lsha" ] || continue
+    [ "$lsha" = "$zero" ] && continue
     case "$rref" in
         refs/heads/main|refs/tags/*)
             echo "[pre-push] release gate for $rref..."

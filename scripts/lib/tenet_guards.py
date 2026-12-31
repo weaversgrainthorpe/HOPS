@@ -25,8 +25,7 @@ THE CONTRACT (the family's GUARDS.md, G1-G7, applied to HOPS 2026-11-25, Task 0)
 
 Before this file, scripts/check-tenets.sh had 8 greps: 6 had proven gaps, none had canaries or
 printed coverage, one passed when there was no build, and one ("tenet 12 present") failed only
-when a file was deleted. The planted-breach results that shaped each guard below are in the Task 0
-report.
+when a file was deleted.
 """
 from __future__ import annotations
 
@@ -66,6 +65,9 @@ LOCAL_TEST_DATA = {
     "backend/internal/icodecode/testdata/fav": ("the real site icons", "*", 39),
 }
 
+# What never goes to GitHub, by its path: in no commit (scan_local_only), and in none being pushed (scan_history).
+LOCAL_ONLY = ("design", ".superpowers", *RULEBOOK, *LOCAL_TEST_DATA)
+
 TEXT_SKIP_DIRS = {"node_modules", ".git", ".svelte-kit", "build", "dist", "__pycache__", "test-results",
                   "census-out", "playwright-report", "design", ".superpowers", "local"}
 
@@ -98,7 +100,7 @@ class Guard:
     scans: str
     not_covered: str
     scan: Callable          # scan(root: Path, opts) -> Outcome
-    must_flag: list         # [(why, {relpath: content}, extra-opts dict or None)]
+    must_flag: list         # [(why, {relpath: content}, extra-opts dict or None)]; a "line" in it is the line to name
     must_not_flag: list
     remedy: str
     delegated: bool = False  # its canaries are run by the tool it calls (vitest, go test, family runner)
@@ -443,7 +445,7 @@ def build_is_stale(root: Path) -> str:
                 t = os.stat(os.path.join(dp, f)).st_mtime
                 if t > newest:
                     newest, which = t, os.path.join(dp, f)
-    for f in ["package.json", "package-lock.json", "svelte.config.js", "vite.config.ts"]:
+    for f in ["package.json", "package-lock.json", "vite.config.ts"]:
         p = fe / f
         if p.is_file() and p.stat().st_mtime > newest:
             newest, which = p.stat().st_mtime, str(p)
@@ -453,8 +455,9 @@ def build_is_stale(root: Path) -> str:
 
 
 def rebuild_frontend(root: Path) -> str:
-    """Build the UI as scripts/build.sh does, minus regenerating the committed icon bundle (that is
-    `npm run icons:check`'s business, and a hook must not rewrite tracked files)."""
+    """Build the UI as scripts/build.sh does, but for 2 of `npm run build`'s steps: the first, which makes the
+    committed icon bundle again (that is `npm run icons:check`'s business, and a hook must not rewrite tracked
+    files), and the last, scripts/check-old-browsers.mjs, which CI's own build runs."""
     r = subprocess.run(["bash", "-c", "source scripts/lib/node.sh && cd frontend && npx vite build && "
                                       "node scripts/pack-gzip.mjs build"],
                        cwd=root, capture_output=True, text=True, env=tool_env())
@@ -649,7 +652,7 @@ def scan_data_folder_files(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Guard: twins-generated (direction item 5c; design §4.8)
+# Guard: twins-generated (Ruling R28)
 # ---------------------------------------------------------------------------------------------
 
 def scan_twins_generated(root: Path, opts) -> Outcome:
@@ -676,7 +679,7 @@ def scan_twins_generated(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Guard: shared-rule-twins (decision 16, the named exception to direction item 5c)
+# Guard: shared-rule-twins (Ruling R28, its one exception)
 # ---------------------------------------------------------------------------------------------
 
 TWIN_OF = re.compile(r"\btwin of\b", re.I)
@@ -914,6 +917,17 @@ def private_patterns(opts) -> tuple[list, str]:
     return pats, ""
 
 
+IN_A_NAME = "in the file's own name (not shown: … stands for the private part)"
+
+
+def without_private(name: str, rules) -> str:
+    """A file's or tag's name fit to print: each private part of it is shown as …"""
+    for cat, pat in rules:
+        if cat != "attribution-line":
+            name = pat.sub("…", name)
+    return name.encode("utf-8", "replace").decode("utf-8")
+
+
 def scan_nothing_private(root: Path, opts) -> Outcome:
     files = [p for p in repo_files(root) if not p.startswith(("design/", ".superpowers/"))]
     if opts.public and not opts.canary:
@@ -928,25 +942,29 @@ def scan_nothing_private(root: Path, opts) -> Outcome:
     rules = [("home-network-address", HOME_NET)] + pats
     f = []
     for rel in files:
+        shown = without_private(rel, rules)
+        f += [Finding(shown, 0, cat, IN_A_NAME) for cat, pat in rules if pat.search(rel)][:1]
         try:
             raw = (root / rel).read_bytes()
         except OSError as ex:
-            return Outcome(couldnt=f"{rel} can't be read: {ex}")
+            return Outcome(couldnt=f"{shown} can't be read: {type(ex).__name__}")
         if b"\0" in raw[:8000]:
-            continue                     # binary (images, fonts)
+            continue                     # binary (images, fonts): only its name is read
         for n, line in enumerate(raw.decode("utf-8", errors="replace").split("\n"), 1):
             for cat, pat in rules:
                 if pat.search(line):
-                    f.append(Finding(rel, n, cat, "(not shown: it is private)"))
+                    f.append(Finding(shown, n, cat, "(not shown: it is private)"))
                     break
     return Outcome(f, cover(files, "every tracked file outside design/ and .superpowers/") +
                    f", {len(pats)} private-name patterns")
 
 
-def scan_history(rng: str, opts) -> Outcome:
+def scan_history(rng: str, opts, repo: Path = REPO) -> Outcome:
     """The commits about to be pushed: their messages and changes (merges included, against each
-    parent), for private names, the home-network range and attribution lines; and each commit that
-    adds or widens a waiver must carry the owner-approval trailer (I2/I3)."""
+    parent), for private names (in a file's name too), the home-network range and attribution lines; the
+    message of each tag pushed with them; the paths that never go to GitHub (LOCAL_ONLY), in every one of the
+    commits and not only the last; and each commit that adds or widens a waiver must carry the owner-approval
+    trailer (I2/I3)."""
     if opts.public:
         pats, err = [], ""
         print("    ! the private-name patterns are NOT RUN: --public. This is not a pass.")
@@ -954,8 +972,8 @@ def scan_history(rng: str, opts) -> Outcome:
         pats, err = private_patterns(opts)
     if err:
         return Outcome(couldnt=err)
-    r = subprocess.run(["git", "-C", str(REPO), "log", "-p", "-m", "--no-color", *rng.split()], capture_output=True,
-                       text=True, errors="replace")
+    r = subprocess.run(["git", "-C", str(repo), "-c", "core.quotePath=false", "log", "-p", "-m", "--no-color", *rng.split()],
+                       capture_output=True, text=True, errors="replace", env=git_env(repo))
     if r.returncode != 0:
         return Outcome(couldnt=f"git log {rng} failed: {r.stderr.strip()}")
     rules = [("home-network-address", HOME_NET)] + pats + ATTRIBUTION
@@ -966,6 +984,11 @@ def scan_history(rng: str, opts) -> Outcome:
     if {x.cat for x in got} != {"home-network-address", "attribution-line"} or \
             not any("README.md" in x.file for x in got):
         return Outcome(couldnt="GUARD BROKEN: the history scan missed a planted breach")
+    # Then the whole scan, over a throwaway repository with one of each breach that only a commit or a tag shows.
+    if not opts.canary:
+        why = history_canary()
+        if why:
+            return Outcome(couldnt=f"GUARD BROKEN: the history scan {why}")
     f = history_findings(r.stdout, rules)
     # Binary files in the pushed commits (owner, 2026-12-02): the same rule over planted entries first.
     planted = [("c" * 40, "backend/twinsgen", b"\x7fELF\x02\x01\x01\x00"),           # added, deleted later in the range
@@ -974,41 +997,146 @@ def scan_history(rng: str, opts) -> Outcome:
     got = history_binary_findings(planted)
     if [(x.file, x.cat) for x in got] != [("commit cccccccccc", "program-in-history"), ("commit dddddddddd", "program-in-history")]:
         return Outcome(couldnt="GUARD BROKEN: the history scan's binary check missed a planted breach or refused a picture")
-    try:
-        bins = history_binaries(rng)
-    except RuntimeError as ex:
-        return Outcome(couldnt=str(ex))
-    f += history_binary_findings(bins)
-    rv = subprocess.run(["git", "-C", str(REPO), "rev-list", *rng.split()], capture_output=True, text=True)
+    rv = subprocess.run(["git", "-C", str(repo), "rev-list", *rng.split()], capture_output=True, text=True, env=git_env(repo))
     if rv.returncode != 0:
         return Outcome(couldnt=f"git rev-list {rng} failed: {rv.stderr.strip()}")
     commits = [c for c in rv.stdout.split() if c]
+    try:
+        bins = history_binaries(rng, repo)
+        f += history_local_only(commits, repo)
+        tags = pushed_tags(rng, repo)
+    except RuntimeError as ex:
+        return Outcome(couldnt=without_private(str(ex), rules))
+    f += history_binary_findings([(c, without_private(p, rules), head) for c, p, head in bins])
+    for text in tags:
+        f += tag_findings(text, rules)
     for c in commits:
-        f += [Finding(f"commit {c[:10]}", 0, x.cat, x.text) for x in commit_waiver_findings(c)]
-    return Outcome(f, f"{len(commits)} commits in {rng} (messages and changes, merges included; {len(bins)} binary "
-                      f"files added or changed; canaries caught)")
+        f += [Finding(f"commit {c[:10]}", 0, x.cat, x.text) for x in commit_waiver_findings(c, repo=repo)]
+    return Outcome(f, f"{len(commits)} commits in {rng} (messages, changes and file names, merges included; {len(bins)} binary "
+                      f"files added or changed; {len(tags)} tag messages; canaries caught)")
 
 
 def history_findings(text: str, rules) -> list[Finding]:
-    f, commit, cur = [], "?", ""
+    f, commit, cur, named = [], "?", "", set()
     for line in text.split("\n"):
         if line.startswith("commit "):
             commit, cur = line.split()[1][:10], "(message)"
             continue
-        m = re.match(r"^\+\+\+ b/(.+)$", line) or re.match(r"^diff --git a/\S+ b/(.+)$", line)
+        m = re.match(r"^\+\+\+ b/(.+)$", line) or re.match(r"^diff --git .* \"?b/(.+?)\"?$", line)
         if m:
-            cur = m.group(1)
-            continue
+            cur = without_private(m.group(1).rstrip("\t"), rules)
         for cat, pat in rules:
             # An attribution line is a rule about commit MESSAGES; a change may quote one (this guard does).
             if cat == "attribution-line" and cur != "(message)":
                 continue
             if pat.search(line):
                 where = f"commit {commit} {cur or '(message)'}"
+                if m:                                  # the line that names the file: said once for each commit and file
+                    if (where, cat) not in named:
+                        named.add((where, cat))
+                        f.append(Finding(where, 0, cat, IN_A_NAME))
+                    break
                 f.append(Finding(where, 0, cat, "(not shown: it is private)" if cat != "attribution-line"
                                  else line.strip()[:100]))
                 break
     return f
+
+
+def history_local_only(commits: list[str], repo: Path) -> list[Finding]:
+    """Each LOCAL_ONLY path that any of the commits holds, whether or not that commit is the one that added it: a later
+    commit that takes it out doesn't take it out of what is pushed."""
+    ask = [f"{c}:{p}" for c in commits for p in LOCAL_ONLY]
+    r = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch-check=there"], input="".join(a + "\n" for a in ask),
+                       capture_output=True, text=True, env=git_env(repo))
+    answers = r.stdout.splitlines()
+    odd = [a for a, q in zip(answers, ask) if a not in ("there", f"{q} missing")]
+    if r.returncode != 0 or len(answers) != len(ask) or odd:
+        raise RuntimeError(f"whether the commits hold files that never go to GitHub couldn't be read: "
+                           f"{(r.stderr.strip() or ' '.join(odd[:1]) or 'git cat-file gave too few answers')}")
+    f = []
+    for i, p in enumerate(LOCAL_ONLY):
+        holds = [c for c, a in zip(commits, answers[i::len(LOCAL_ONLY)]) if a == "there"]
+        if holds:
+            which = f"commit {holds[0][:10]}" if len(holds) == 1 else f"the oldest {holds[-1][:10]}, the newest {holds[0][:10]}"
+            f.append(Finding(p, 0, "local-file-in-history",
+                             f"in {len(holds)} of the {len(commits)} commits being pushed ({which}): it never goes to "
+                             f"GitHub, so it must come out of every one of them, not only the last"))
+    return f
+
+
+def pushed_tags(rng: str, repo: Path) -> list[str]:
+    """The text of each tag that rng pushes and that has one (`git tag -a`): its name, who made it and its message. No
+    commit shows it. A tag of a tag gives both."""
+    out = []
+    for tok in rng.split():
+        if tok == "--not":
+            break
+        if tok.startswith(("-", "^")):
+            continue
+        at = tok.rsplit("..", 1)[-1] or "HEAD"
+        while True:
+            kind = subprocess.run(["git", "-C", str(repo), "cat-file", "-t", at], capture_output=True, text=True, env=git_env(repo))
+            if kind.returncode != 0:
+                raise RuntimeError(f"git cat-file -t {at} failed: {kind.stderr.strip()}")
+            if kind.stdout.strip() != "tag":
+                break
+            tag = subprocess.run(["git", "-C", str(repo), "cat-file", "-p", at], capture_output=True, text=True,
+                                 errors="replace", env=git_env(repo))
+            if tag.returncode != 0 or not tag.stdout.startswith("object "):
+                raise RuntimeError(f"the tag {at} couldn't be read: {tag.stderr.strip()}")
+            out.append(tag.stdout)
+            at = tag.stdout.split("\n", 1)[0].split()[1]
+    return out
+
+
+def tag_findings(text: str, rules) -> list[Finding]:
+    name = re.search(r"^tag (.*)$", text, re.M)
+    where = f"tag {without_private(name.group(1), rules) if name else '?'}"
+    f = []
+    for line in text.split("\n")[1:]:                 # not its first line, the hash of what it is on
+        for cat, pat in rules:
+            if pat.search(line):
+                f.append(Finding(where, 0, cat, line.strip()[:100] if cat == "attribution-line" else
+                                 "in the tag's name or message (not shown: it is private)"))
+                break
+    return f
+
+
+def history_canary() -> str:
+    """In a throwaway repository: a commit with each LOCAL_ONLY path, a harmless file whose name is private and a built
+    program whose name has an accent; a commit that takes them all out again; a tag whose message is private. The scan
+    must refuse each one, must not print the private name, and must pass the commit before them. "" when it does."""
+    private = "zz-private-canary-host"                # private_patterns' own canary pattern
+    with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
+        r = Path(td)
+        g = lambda *a: subprocess.run(["git", "-C", td, "-c", "user.email=c@example.invalid", "-c", "user.name=c",
+                                       "-c", "core.hooksPath=/dev/null", "-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false",
+                                       *a], capture_output=True, text=True, env=scratch_git_env())
+        g("init", "-q")
+        (r / "a.txt").write_text("a\n")
+        g("add", "-A"); g("commit", "-qm", "base")
+        base = g("rev-parse", "HEAD").stdout.strip()
+        plant(r, {p if p in RULEBOOK else f"{p}/x.md": "x\n" for p in LOCAL_ONLY})
+        plant(r, {f"docs/{private}-notes.md": "harmless\n", "docs/café": "\x7fELF\x02\x01\x01\x00"})
+        g("add", "-A", "-f"); g("commit", "-qm", "add them")
+        g("rm", "-rq", "docs", *LOCAL_ONLY); g("commit", "-qm", "take them out")
+        g("tag", "-a", "v0", "-m", f"tried on {private}")
+        if not base or g("rev-list", "--count", f"{base}..v0").stdout.strip() != "2" or g("ls-files").stdout != "a.txt\n":
+            return "couldn't be tried: the throwaway repository couldn't be made"
+        clean, bad = (scan_history(x, Opts(canary=True), repo=r) for x in (base, f"{base}..v0"))
+        if clean.couldnt or bad.couldnt:
+            return f"couldn't read its throwaway repository: {clean.couldnt or bad.couldnt}"
+        if clean.findings:
+            return f"refused a clean commit: {clean.findings[0].text}"
+        shown = [f"{x.file} [{x.cat}] {x.text}" for x in bad.findings]
+        want = {**{f"{p} in a commit that a later one put right": f"{p} [local-file-in-history]" for p in LOCAL_ONLY},
+                "a private name in a file's name": "docs/…-notes.md [private-name",
+                "a built program whose name has an accent": "[program-in-history] docs/café",
+                "a private name in a tag's message": "tag v0 [private-name"}
+        missed = [why for why, text in want.items() if not any(text in x for x in shown)]
+        if missed:
+            return f"missed a planted breach: {'; '.join(missed)}"
+        return "printed a private name" if any(private in x for x in shown) else ""
 
 
 SAMPLE = "backend/internal/sampleplace/sample.json"
@@ -1068,6 +1196,19 @@ GO_BUILD = re.compile(r"\bgo\s+build\b")
 TAGS = re.compile(r"-tags\b|GOFLAGS\s*[:=]")
 
 
+def join_continued(text: str) -> str:
+    """text with each command that goes on over several lines (a \\ at the line's end) on its first line, and as many empty
+    lines after it, so every line keeps its number."""
+    out, held, taken = [], "", 0
+    for line in text.split("\n"):
+        if line.endswith("\\"):
+            held, taken = held + line[:-1] + " ", taken + 1
+            continue
+        out += [held + line] + [""] * taken
+        held, taken = "", 0
+    return "\n".join(out + ([held] if taken else []))
+
+
 def scan_no_dev_code(root: Path, opts) -> Outcome:
     f, seen = [], 0
     for rel in repo_files(root):
@@ -1082,7 +1223,7 @@ def scan_no_dev_code(root: Path, opts) -> Outcome:
         if not GO_BUILD.search(text):
             continue
         # Join continued lines, drop comments.
-        joined = re.sub(r"\\\n", " ", text)
+        joined = join_continued(text)
         cmds = [(n, l) for n, l in enumerate(joined.split("\n"), 1)
                 if GO_BUILD.search(l) and not COMMENT_LINE.match(l)]
         if not cmds:
@@ -1271,13 +1412,13 @@ def scan_local_only(root: Path, opts) -> Outcome:
         return Outcome(couldnt="not a git checkout")
     tracked = []
     if is_git(root):
-        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers", *RULEBOOK, *LOCAL_TEST_DATA],
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "--", *LOCAL_ONLY],
                            capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git ls-files failed: {r.stderr.strip()}")
         tracked = [p for p in r.stdout.split("\n") if p]
         r = subprocess.run(["git", "-C", str(root), "diff", "--cached", "--name-only", "--diff-filter=d", "--",
-                            "design", ".superpowers", *RULEBOOK, *LOCAL_TEST_DATA], capture_output=True, text=True, env=git_env(root))
+                            *LOCAL_ONLY], capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git diff --cached failed: {r.stderr.strip()}")
         tracked += [p for p in r.stdout.split("\n") if p and p not in tracked]
@@ -1351,23 +1492,28 @@ def history_binary_findings(entries) -> list:
     return f
 
 
-def history_binaries(rng: str):
-    """(commit, path, first bytes) for each binary file a commit in rng adds or changes (git's numstat "-\t-")."""
-    r = subprocess.run(["git", "-C", str(REPO), "log", "--no-renames", "--numstat", "--format=commit %H", *rng.split()],
-                       capture_output=True, text=True, errors="replace")
+def history_binaries(rng: str, repo: Path = REPO):
+    """(commit, path, first bytes) for each binary file a commit in rng adds or changes (git's numstat "-\t-"). -z: a name
+    comes as it is; without it, git writes one with an accent as codes that name no file."""
+    r = subprocess.run(["git", "-C", str(repo), "log", "--no-renames", "--diff-filter=d", "--numstat", "-z",
+                        "--format=commit %H", *rng.split()],
+                       capture_output=True, text=True, errors="surrogateescape", env=git_env(repo))
     if r.returncode != 0:
         raise RuntimeError(f"git log --numstat {rng} failed: {r.stderr.strip()}")
     out, commit = [], ""
-    for line in r.stdout.split("\n"):
-        if line.startswith("commit "):
-            commit = line.split()[1]
+    for item in r.stdout.split("\0"):
+        item = item.lstrip("\n")
+        if item.startswith("commit "):
+            commit = item.split()[1]
             continue
-        parts = line.split("\t")
+        parts = item.split("\t", 2)
         if len(parts) != 3 or parts[0] != "-" or parts[1] != "-":
             continue
-        blob = subprocess.run(["git", "-C", str(REPO), "cat-file", "-p", f"{commit}:{parts[2]}"], capture_output=True)
-        if blob.returncode != 0:
-            continue  # the commit deletes it: nothing of it is in that commit
+        blob = subprocess.run(["git", "-C", str(repo), "cat-file", "-p", f"{commit}:{parts[2]}"], capture_output=True,
+                              env=git_env(repo))
+        if blob.returncode != 0:                      # never "it was deleted": --diff-filter=d leaves those out
+            raise RuntimeError(f"{parts[2]} in commit {commit[:10]} couldn't be read, so whether it is a built program "
+                               f"can't be told")
         out.append((commit, parts[2], blob.stdout[:8]))
     return out
 
@@ -1519,7 +1665,9 @@ def scan_commit_message(root: Path, opts) -> Outcome:
                    f"the commit message (attribution, the home network, {len(pats)} private-name patterns)")
 
 
-ENFORCED = re.compile(r"[Ee]nforced by:?\*{0,2}\s*(.+)")
+ENFORCED = re.compile(r"\b([Ee]nforced|[Gg]uarded) by\b")
+# Where the text that names the guards ends: an empty line, or the next point, heading, table row or rule.
+ENFORCED_END = re.compile(r"^\s*$|^\s*([-*+]|\d+\.)\s|^\s*(#|\||---)")
 TICKED = re.compile(r"`([^`]+)`")
 
 
@@ -1537,6 +1685,23 @@ def known_guard_names(root: Path) -> set[str]:
     return names
 
 
+def enforced_names(lines: list[str]) -> list[tuple[int, str]]:
+    """(line, name) for each name in backticks from an "Enforced by" or "Guarded by" to the end of its paragraph or point,
+    the lines it goes on over included. (A command's option, such as `--public`, is no guard's name.)"""
+    out, inside = [], False
+    for n, line in enumerate(lines, 1):
+        if ENFORCED_END.match(line):
+            inside = False
+        text = line
+        if not inside:
+            m = ENFORCED.search(line)
+            if not m:
+                continue
+            inside, text = True, line[m.end():]
+        out += [(n, tok) for tok in TICKED.findall(text) if not tok.startswith("-")]
+    return out
+
+
 def scan_rulebook_guards(root: Path, opts) -> Outcome:
     docs = [p for p in RULEBOOK if (root / p).is_file()]
     if not opts.canary and len(docs) < 2:
@@ -1547,27 +1712,23 @@ def scan_rulebook_guards(root: Path, opts) -> Outcome:
     go_tests = None
     f, named = [], 0
     for rel in docs:
-        for n, line in enumerate(read(root, rel), 1):
-            m = ENFORCED.search(line)
-            if not m:
-                continue
-            for tok in TICKED.findall(m.group(1)):
-                named += 1
-                if "/" in tok or tok.endswith((".sh", ".py", ".txt")):
-                    if not opts.canary and not (root / tok).exists():
-                        f.append(Finding(rel, n, "named-file-missing", tok))
-                elif tok.endswith(".spec.ts"):
-                    if not opts.canary and not list((root / "tests" / "prerelease").rglob(tok)):
-                        f.append(Finding(rel, n, "named-spec-missing", tok))
-                elif re.match(r"^Test[A-Z]\w+$", tok):
-                    if go_tests is None:
-                        go_tests = set()
-                        for p in pick(root, ["backend", "helper"], ("_test.go",)):
-                            go_tests |= set(re.findall(r"^func (Test\w+)\(", (root / p).read_text(), re.M))
-                    if tok not in go_tests:
-                        f.append(Finding(rel, n, "named-go-test-missing", tok))
-                elif tok not in names:
-                    f.append(Finding(rel, n, "named-guard-missing", tok))
+        for n, tok in enforced_names(read(root, rel)):
+            named += 1
+            if "/" in tok or tok.endswith((".sh", ".py", ".txt")):
+                if not opts.canary and not (root / tok).exists():
+                    f.append(Finding(rel, n, "named-file-missing", tok))
+            elif tok.endswith(".spec.ts"):
+                if not opts.canary and not list((root / "tests" / "prerelease").rglob(tok)):
+                    f.append(Finding(rel, n, "named-spec-missing", tok))
+            elif re.match(r"^Test[A-Z]\w+$", tok):
+                if go_tests is None:
+                    go_tests = set()
+                    for p in pick(root, ["backend", "helper"], ("_test.go",)):
+                        go_tests |= set(re.findall(r"^func (Test\w+)\(", (root / p).read_text(), re.M))
+                if tok not in go_tests:
+                    f.append(Finding(rel, n, "named-go-test-missing", tok))
+            elif tok not in names:
+                f.append(Finding(rel, n, "named-guard-missing", tok))
     return Outcome(f, f"{named} guards named in {len(docs)} rulebooks")
 
 
@@ -1579,7 +1740,8 @@ VITEST_GUARDS = ["buttonVocabulary", "clipboardGuard", "dateTimeGuard", "dialogC
                  "formControlConsistency", "gridUnitsGuard", "hoverPopupMarks", "iconVocabulary", "legacyRetired",
                  "linkGuard", "newTabGuard", "noUseGlobalButtonGuard", "oneCategoriesWay", "oneIconWay",
                  "picturesRightsWay", "plainWordsGuard", "roundedLook", "textLookGuard", "tickInsetTwin",
-                 "wordingThemeGuard", "settings/settingsPages"]
+                 "wordingThemeGuard", "settings/settingsPages", "components/shared/detailsLook",
+                 "components/shared/listConsistency"]
 Z = "src/lib/zzcanary/"
 # (guard, the test that must fail, how to plant the breach). A plant writes a new file, appends to
 # an existing one, or replaces text in one, inside a throwaway copy of frontend/src.
@@ -1622,6 +1784,9 @@ VITEST_CANARIES = [
     ("tickInsetTwin", "--tick-room is TICK_ROOM_PX", ("replace", "src/app.css", r"--tick-room:\s*\d+px;", "--tick-room: 999px;")),
     ("wordingThemeGuard", "never \"Disabled\"", ("append", "src/lib/components/admin/BlockedStatusChecks.svelte", "\n<p>These checks are Disabled</p>\n")),
     ("settings/settingsPages", "no page sets its own <title>", ("append", "src/routes/settings/global/+page.svelte", "\n<svelte:head><title>x</title></svelte:head>\n")),
+    ("components/shared/detailsLook", "keeps no copy of the look", ("write", Z + "C32.svelte", '<details class="list"><summary>x</summary></details>\n<style>\n  .list { font-size: 1rem; }\n</style>\n')),
+    ("components/shared/detailsLook", "no failure screen has a Details fold", ("write", Z + "C33.svelte", "<details><summary>Details</summary>x</details>\n")),
+    ("components/shared/listConsistency", "never a spinner block", ("write", Z + "C34.svelte", '<div class="loading-state">x</div>\n')),
     # Every test in a guard file must assert (guardCoverage registers expect.hasAssertions): a test
     # emptied of its checks fails instead of passing.
     ("newTabGuard", "zz asserts nothing", ("append", "src/lib/newTabGuard.test.ts", "\nit('zz asserts nothing', () => {});\n")),
@@ -2071,15 +2236,15 @@ GUARDS: list[Guard] = [
           ".restart-from-settings, and a restore's working files only while it waits. Find the code that made the file "
           "and stop it, or remove the file in the same step.",
           delegated=True),
-    Guard("twins-generated", "direction item 5c (design §4.8)",
+    Guard("twins-generated", "Ruling R28",
           "frontend/src/lib/generated and frontend/src/test/generated against what backend/cmd/twinsgen makes "
           "from the Go lists (Go's own test, with its canaries)",
-          "a list still typed out by hand somewhere else in the browser's code (reviews; the twin table of "
-          "rework phase 1.2); whether the Go list itself is right (its own tests)",
+          "a list still typed out by hand somewhere else in the browser's code (reviews); whether the Go list "
+          "itself is right (its own tests)",
           scan_twins_generated, [], [],
           "Change the Go list, then run `npm run twins` in frontend/ and commit the generated files with it.",
           delegated=True),
-    Guard("shared-rule-twins", "decision 16 (the named exception to direction item 5c)",
+    Guard("shared-rule-twins", "Ruling R28 (its one exception: a rule both sides must run)",
           "`Twin of` comments in Go (backend/, helper/) and the browser's code (frontend/src, .ts and .svelte), "
           "not tests",
           "a twin with no `Twin of` comment; a browser twin comment that doesn't name the server's side "
@@ -2113,7 +2278,7 @@ GUARDS: list[Guard] = [
              "frontend/src/lib/x.test.ts": "import c from '../../../backend/internal/x/testdata/c.json';\n"}, None),
            ("a browser twin of CSS", {"frontend/src/lib/y.ts": "/** Twin of app.css --tick-room. */\nexport const R = 8;\n"}, None)],
           "Give the rule one shared file of cases that both the Go and the browser's tests run, and name it in "
-          "each copy's `Twin of` comment as `shared cases: <path>.json` (decision 16). A list is never a twin: "
+          "each copy's `Twin of` comment as `shared cases: <path>.json` (Ruling R28). A list is never a twin: "
           "generate it (npm run twins)."),
     Guard("one-time-zone", "tenet 13", "SQL clock words in every Go file of backend/ and helper/ (the helpers and the tests "
           "included, the guard tests' canaries aside); Go's own time rules in Go in backend/ and helper/ (but the one helper, "
@@ -2174,11 +2339,14 @@ GUARDS: list[Guard] = [
            ("a moment's own Date", {DATE_MODULE: "export const d = (s: string) => new Date(s);\n"}, None)],
           "Store and send UTC marked with Z; show in the HOPS time zone (tenet 13). A moment in SQL is a number HOPS's "
           "clock gives (hopstime.NowMillis), passed as an argument: replace the SQL clock word with it."),
-    Guard("nothing-private", "Ruling W4 (RULES-FOR-AGENTS §8)", "every tracked file outside design/ and .superpowers/",
-          "a private value that matches no pattern (keep the local list current); binary files",
+    Guard("nothing-private", "Ruling W4 (RULES-FOR-AGENTS §8)", "every tracked file outside design/ and .superpowers/, and its name",
+          "a private value that matches no pattern (keep the local list current); what is inside a binary file; the name "
+          "of a branch, or of a tag that has no message (the pre-push hook reads a tag that has one)",
           scan_nothing_private,
           [("a home-network address", {"README.md": "Open http://10." + "10.4.4:8080\n"}, None),  # split: this file is tracked
-           ("a private name", {"docs/a.md": "on zz-private-canary-host\n"}, None)],
+           ("a private name", {"docs/a.md": "on zz-private-canary-host\n"}, None),
+           ("a private name in a file's name", {"docs/zz-private-canary-host-notes.md": "harmless\n"}, None),
+           ("a private name in a picture's name", {"docs/screenshots/zz-private-canary-host.png": "\x89PNG\r\n\x1a\n\x00\x00"}, None)],
           [("a documentation address", {"README.md": "Open http://192.168.1.10:8080\n"}, None)],
           "Use documentation values (192.168.1.x, .example.lan)."),
     Guard("sample-no-private", "Ruling W4", "the shipped Sample dashboard", "the Sample's text (its Go tests cover that)",
@@ -2196,7 +2364,9 @@ GUARDS: list[Guard] = [
           [("a shipped build with -tags dev", {"scripts/build.sh": "go build -tags dev ./cmd/hops\n"}, None),
            ("GOFLAGS in a shipped build", {"scripts/build-rc.sh": "GOFLAGS=-tags=dev go build ./cmd/hops\n"}, None),
            ("a new build script nobody listed", {"scripts/new-build.sh": "go build -o x ./cmd/hops\n"}, None),
-           ("a continued line", {"Dockerfile": "RUN go build \\\n  -tags partycycle ./cmd/hops\n"}, None),
+           ("a continued line", {"Dockerfile": "RUN go build \\\n  -tags partycycle ./cmd/hops\n"}, {"line": 1}),
+           ("the line it is on, below continued ones", {"Dockerfile": "RUN a \\\n  b \\\n  c\nRUN go build -tags dev ./cmd/hops\n"},
+            {"line": 4}),
            ("quoted tags in a variable", {"scripts/build.sh": 'TAGFLAG="-tags=dev"; go build $TAGFLAG ./cmd/hops\n'}, None),
            ("a variable spliced in", {"scripts/build-rc.sh": 'go build $EXTRA -o hops ./cmd/hops\n'}, None)],
           [("the dev script", {"scripts/dev.sh": "go build -tags dev -o hops ./cmd/hops\n"}, None),
@@ -2250,7 +2420,8 @@ GUARDS: list[Guard] = [
            ("its own width query", {"frontend/src/a.ts": "const q = window.matchMedia('(max-width: 719px)');\n"}, None)],
           [("the shared constant", {"frontend/src/a.ts": "const q = window.matchMedia(EDIT_QUERY);\n"}, None)],
           "Use EDIT_QUERY / PHONE_QUERY from lib/stores/phoneScreen.ts."),
-    Guard("local-only-dirs", "RULES-FOR-AGENTS §6, §8", "tracked and staged files; .gitignore", "copies under other names",
+    Guard("local-only-dirs", "RULES-FOR-AGENTS §6, §8", "tracked and staged files; .gitignore",
+          "copies under other names; earlier commits (the pre-push hook looks in every commit being pushed: --history)",
           scan_local_only,
           [("design/ not ignored", {".gitignore": "/.superpowers/\n/TENETS.md\n/RULES-FOR-AGENTS.md\n" + IGNORED_TEST_DATA}, None),
            ("the rulebook not ignored", {".gitignore": "/design/\n/.superpowers/\n" + IGNORED_TEST_DATA}, None),
@@ -2291,7 +2462,8 @@ GUARDS: list[Guard] = [
            ("a text file anywhere", {"backend/cmd/twinsgen/main.go": "package main\n"}, None)],
           "Add the file to .gitignore (a build output), or take it out: it doesn't belong in the repo."),
     Guard("no-weakened-tests", "RULES-FOR-AGENTS §5", "test lines added by the change (staged, or since the last commit)",
-          "a raised timeout; a weakened assertion", scan_weakened_tests,
+          "a raised timeout; a weakened assertion; a change already committed (with --no-verify, or with the hooks off): "
+          "the pre-push hook and CI read a clean tree, so they don't see it either", scan_weakened_tests,
           [("a focused test", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.only('x', () => {});\n"}, None),
            ("a forced click", {"canary.diff": "+++ b/tests/prerelease/e2e/a.spec.ts\n@@ -1,0 +2,1 @@\n+await b.click({ force: true });\n"}, None),
            ("a sleep", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\ttime.Sleep(2 * time.Second)\n"}, None),
@@ -2320,10 +2492,13 @@ GUARDS: list[Guard] = [
            ("documentation addresses", {"COMMIT_MSG": "fix: x\n\nTried on nas.example.lan (192.168.1.20).\n"}, None)],
           "The Co-Authored-By trailer only: no 🤖 or 'Generated with Claude Code' line; nothing private (RULES §8): "
           "use documentation values (192.168.1.x, .example.lan), and say 'the dev instance', not its name."),
-    Guard("rulebook-guards-exist", "RULES-FOR-AGENTS §9", "every `Enforced by:` in TENETS.md and RULES-FOR-AGENTS.md",
+    Guard("rulebook-guards-exist", "RULES-FOR-AGENTS §9", "every `Enforced by` and `Guarded by` in TENETS.md and RULES-FOR-AGENTS.md, to the end of its point",
           "names written without backticks", scan_rulebook_guards,
-          [("a guard that doesn't exist", {"TENETS.md": "- *Enforced by:* `no-such-guard` | review checklist\n"}, None)],
-          [("a real one", {"TENETS.md": "- *Enforced by:* `plainWordsGuard` | review checklist\n"}, None)],
+          [("a guard that doesn't exist", {"TENETS.md": "- *Enforced by:* `no-such-guard` | review checklist\n"}, None),
+           ("one named on the next line", {"TENETS.md": "- *Enforced by:* `plainWordsGuard`,\n  `no-such-guard` | review checklist\n"}, {"line": 2}),
+           ("one after \"Guarded by\"", {"TENETS.md": "text. Guarded by `plainWordsGuard` and\n`no-such-guard`.\n"}, {"line": 2})],
+          [("a real one", {"TENETS.md": "- *Enforced by:* `plainWordsGuard` | review checklist\n"}, None),
+           ("the next point's own names, and an option", {"TENETS.md": "- *Enforced by:* `plainWordsGuard` (not with\n  `--public`)\n- `x.y` is a name\n\n`z`\n"}, None)],
           "Name a guard that exists, or build it.", local_only=True),
     Guard("inline-waiver-reasons", "RULES-FOR-AGENTS §9 (waivers)", "every inline nsf/config-guard/weakened-test allow",
           "whether the reason is TRUE (review); new ones need the owner's approval trailer (commit-msg hook)",
@@ -2490,10 +2665,10 @@ def added_inline_waivers(diff: str) -> list[str]:
 # owner's, like a waiver (G3). Deleting waiver lines or lowering counts (what Tasks 170 and 171 do) needs
 # nothing.
 # (dashboardLook.test.ts is not a guard: see GUARD_TEST.)
-GUARD_FILES = re.compile(r"^(?!frontend/src/lib/editor/dashboardLook\.test\.ts$)(scripts/lib/tenet_guards\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
+GUARD_FILES = re.compile(r"^(?!frontend/src/lib/editor/dashboardLook\.test\.ts$)(scripts/lib/(tenet_guards|counts_in_digits)\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
                          r"scripts/check-versions\.sh|\.github/workflows/ci\.yml|backend/internal/sampleplace/sample_test\.go|"
                          r"scripts/install-hooks\.sh|scripts/hooks/[^/]+|family-guards\.toml|"
-                         r"backend/internal/api/csp_guard_test\.go|frontend/test-support/guardCoverage\.ts|"
+                         r"backend/(.*/)?\w*_guard_test\.go|frontend/test-support/guardCoverage\.ts|"
                          r"frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)\.test\.ts)$")
 
 
@@ -2657,6 +2832,10 @@ APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
      "g | a/b.go | c | 1 | Task 1 | 2026-11-25\ng | a/d.go | c | 1 | Task 1 | 2026-11-25\n", "", False),
     ("a guard file changed", "x", "", "", "+++ b/scripts/lib/tenet_guards.py\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
     ("a vitest guard changed", "x", "", "", "+++ b/frontend/src/lib/newTabGuard.test.ts\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("the digits guard changed", "x", "", "", "+++ b/scripts/lib/counts_in_digits.py\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("a Go guard test changed", "x", "", "", "+++ b/backend/internal/store/no_json_guard_test.go\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("a Go guard test of a command changed", "x", "", "", "+++ b/backend/cmd/twinsgen/twins_guard_test.go\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("an ordinary Go test changed", "x", "", "", "+++ b/backend/internal/store/save_test.go\n@@ -1,1 +1,1 @@\n-a\n+b\n", False),
     ("a waiver line deleted", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "",
      "+++ b/scripts/guard-waivers.txt\n@@ -1,1 +0,0 @@\n-g | a.go | b | 1 | Task 1 | 2026-11-25\n", False),
     ("a waiver count lowered", "x", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "g | a.go | b | 1 | Task 1 | 2026-11-25\n",
@@ -2725,10 +2904,11 @@ def scan_inline_reasons(root: Path, opts) -> Outcome:
 CONFIRM_FILE_REL = "hops-push-approvals"        # inside .git: never tracked, one push at a time
 
 
-def approved_commits(rng: str) -> list[tuple[str, str, list[str]]]:
-    """(hash, subject, trailer lines) for each commit in rng whose message carries a Waiver-Approved trailer."""
+def approved_commits(ranges: list[str]) -> list[tuple[str, str, list[str]]]:
+    """(hash, subject, trailer lines) for each commit in the ranges whose message carries a Waiver-Approved trailer: once
+    each, though main and a tag pushed together both hold it."""
     out = []
-    for c in git_text("rev-list", *rng.split()).split():
+    for c in dict.fromkeys(c for rng in ranges for c in git_text("rev-list", *rng.split()).split()):
         msg = git_text("log", "-1", "--format=%B", c)
         lines = [l for l in msg.splitlines() if APPROVAL.match(l)]
         if lines:
@@ -2799,7 +2979,65 @@ def take_confirm_file(p: Path) -> str | None:
     return text
 
 
-def confirm_approvals(rng: str) -> int:
+def ask_at_terminal(question: str) -> str | None:
+    """What the person at the terminal types after the question; None when there is no terminal. It is opened twice, to
+    write and to read: Python refuses to open a terminal once for both."""
+    try:
+        with open("/dev/tty", "w") as out, open("/dev/tty") as typed:
+            out.write(question)
+            out.flush()
+            return typed.readline().strip()
+    except OSError:
+        return None
+
+
+def answer_code(answer: str | None) -> int:
+    return {"yes": 11, "no": 12, None: 13}.get(answer, 14)
+
+
+def terminal_canary() -> str:
+    """At a terminal of its own the question must be asked and the answer read ("yes" and another word), and with no
+    terminal the answer must be None. "" when all 3 hold."""
+    import pty
+    import select
+    for typed in ("yes", "no"):
+        pid, fd = pty.fork()
+        if pid == 0:                                  # the child, at a terminal that this process holds the other end of
+            code = 15
+            try:
+                code = answer_code(ask_at_terminal("canary? "))
+            finally:
+                os._exit(code)
+        seen = b""
+        try:
+            while b"canary? " not in seen and select.select([fd], [], [], 10)[0]:
+                seen += os.read(fd, 1024)
+            if b"canary? " in seen:
+                os.write(fd, typed.encode() + b"\n")
+            else:
+                os.kill(pid, signal.SIGKILL)
+        except OSError as ex:                         # the child has ended, so its terminal is gone
+            seen += f" ({ex})".encode()
+        code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        os.close(fd)
+        if code != answer_code(typed):
+            return (f"the answer '{typed}' typed at a terminal isn't read" if b"canary? " in seen else
+                    "there is a terminal, but the question isn't asked at it")
+    pid = os.fork()
+    if pid == 0:
+        code = 15
+        try:
+            os.setsid()                               # a session of its own has no terminal
+            code = answer_code(ask_at_terminal("canary? "))
+        finally:
+            os._exit(code)
+    if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) != answer_code(None):
+        return "with no terminal, it doesn't say so"
+    return ""
+
+
+def confirm_approvals(ranges: list[str]) -> int:
+    """The approvals in everything this push sends, shown and confirmed once for the whole push."""
     t = "abcdef1234 0123456789abcdef\n"
     if not confirmed_by_text(t, ["abcdef1234ffff", "0123456789abcdef"]) or confirmed_by_text(t, ["fedcba9876"]):
         print("✗ GUARD BROKEN: the approval confirmation check missed its canary")
@@ -2812,6 +3050,10 @@ def confirm_approvals(rng: str) -> int:
         if take_confirm_file(p) != "abcdef1234\n" or p.exists() or take_confirm_file(p) is not None:
             print("✗ GUARD BROKEN: the confirmation file wasn't read and deleted as it must be")
             return 2
+    why = terminal_canary()
+    if why:
+        print(f"✗ GUARD BROKEN: asking at the terminal: {why}")
+        return 2
     gitdir = Path(git_text("rev-parse", "--absolute-git-dir").strip() or (REPO / ".git"))
     cfile = gitdir / CONFIRM_FILE_REL
     try:
@@ -2820,7 +3062,7 @@ def confirm_approvals(rng: str) -> int:
         print(f"✗ GUARD BROKEN: {cfile} couldn't be deleted, so it could be honoured twice: {ex}")
         return 2
     hashes = show_outside_hashes(gitdir)
-    found = approved_commits(rng)
+    found = approved_commits(ranges)
     if not found:
         print("[pre-push] no commit being pushed carries a waiver approval")
         record_outside_hashes(gitdir, hashes)
@@ -2833,17 +3075,16 @@ def confirm_approvals(rng: str) -> int:
         for x in approval_findings("", git_text("show", f"{c}^1:{WAIVERS_REL}"), git_text("show", f"{c}:{WAIVERS_REL}"),
                                    git_text("diff", "--no-color", "-U0", f"{c}^1", c), c[:10]):
             print(f"!!!       {x.text.split(' — ')[0]}")
-    try:
-        with open("/dev/tty", "r+") as tty:
-            tty.write("Type yes to push these approvals: ")
-            tty.flush()
-            ok = tty.readline().strip() == "yes"
-    except OSError:
-        ok = confirmed_text is not None and confirmed_by_text(confirmed_text, [c for c, _, _ in found])
-        if not ok:
-            print(f"✗ Not pushed: no terminal to ask on. To confirm these approvals for this one push, write their "
-                  f"hashes into {cfile} (it is deleted once used), then push again.")
+    typed = ask_at_terminal("Type yes to push these approvals: ")
+    if typed is None:
+        left = [c for c, _, _ in found if confirmed_text is None or not confirmed_by_text(confirmed_text, [c])]
+        if left:
+            print(f"✗ Not pushed: there is no terminal to ask on. To confirm these approvals for this one push, write the "
+                  f"hash of each one above into {cfile} (one push, however many branches and tags it sends, "
+                  f"uses the file once and deletes it), then push again."
+                  + (f" The file that was there didn't name {', '.join(c[:10] for c in left)}." if confirmed_text is not None else ""))
             return 1
+    ok = typed is None or typed == "yes"
     if not ok:
         print("✗ Not pushed: the approvals weren't confirmed.")
         return 1
@@ -2896,6 +3137,8 @@ def self_check(g: Guard) -> list[str]:
                     broken.append(f"{g.name}: couldn't run on its canary '{why}': {o.couldnt}")
                 elif expect == "flag" and not o.findings:
                     broken.append(f"{g.name}: MISSED a planted breach it must catch: {why}")
+                elif expect == "flag" and extra and "line" in extra and extra["line"] not in {f.line for f in o.findings}:
+                    broken.append(f"{g.name}: named line {o.findings[0].line}, not line {extra['line']}, for: {why}")
                 elif expect == "pass" and o.findings:
                     broken.append(f"{g.name}: FLAGGED a clean sample it must accept: {why}: {o.findings[0].text}")
     return broken
@@ -2913,8 +3156,9 @@ def main(argv=None) -> int:
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--history", default="", help="scan these commits (e.g. origin/main..HEAD) for private names")
     ap.add_argument("--commit-msg", default="", help="check a commit message file")
-    ap.add_argument("--confirm-approvals", default="", metavar="RANGE",
-                    help="pre-push: list each pushed commit's Waiver-Approved trailer and ask the owner to confirm")
+    ap.add_argument("--confirm-approvals", action="append", default=[], metavar="RANGE",
+                    help="pre-push, once for the whole push (give it again for each range it sends): list each pushed "
+                         "commit's Waiver-Approved trailer and ask the owner to confirm")
     a = ap.parse_args(argv)
     exit_on_signal()
 
@@ -3011,7 +3255,7 @@ def main(argv=None) -> int:
             print("✗ GUARD BROKEN: " + "; ".join(broken))
             return 2
         o = scan_history(a.history, opts)
-        print(f"▸ the commits being pushed (private names, attribution, unapproved waivers, binary files): {o.coverage or ''}")
+        print(f"▸ the commits being pushed (private names, attribution, files that never go to GitHub, unapproved waivers, binary files): {o.coverage or ''}")
         if o.couldnt:
             print(f"    ✗ COULDN'T CHECK: {o.couldnt}")
             return 2
@@ -3080,8 +3324,8 @@ def main(argv=None) -> int:
             summary.append((g.name, "PASS"))
         print(f"    not covered: {g.not_covered}")
 
-    # A waiver must match exactly: fewer means the breach shrank or moved (update or remove it); more
-    # can't happen (extras are findings).
+    # A waiver must match exactly: fewer means the breach shrank or moved (update or remove it); more means
+    # there is a new one like it (apply_waivers counts every match, so the extras show up here).
     judged = {n for n, st in summary if st in ("PASS", "FAIL")}
     stale = [w for w in waivers if w.guard in judged and w.matched != w.count]
     if stale:

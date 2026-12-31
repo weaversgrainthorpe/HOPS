@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
+import { guardCoverage } from '../../../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -32,6 +33,8 @@ function hits(re: RegExp): string[] {
 }
 
 describe('lists share one approach (Task 54)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('listConsistency', files.map((f) => f.path), 100));
+
   it('L1: the reports and the usage places use THE report row, with the one path line', () => {
     for (const p of [
       'lib/components/admin/DeadLinks.svelte',

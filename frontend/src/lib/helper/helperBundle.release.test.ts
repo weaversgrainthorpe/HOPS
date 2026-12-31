@@ -62,6 +62,16 @@ describe('helper downloads match the bundle every HOPS build embeds', () => {
 		expect(read('Dockerfile')).toContain('./scripts/build-helper-bundle.sh "$v"');
 	});
 
+	it("release.yml publishes nothing before the helper's tests have passed and every HOPS program is built", () => {
+		const jobs = releaseYml.slice(releaseYml.indexOf('\njobs:\n')).split(/\n(?= {2}[\w-]+:\n)/);
+		const needs = (job: string) => /^ {4}needs: \[(.*)\]$/m.exec(job)?.[1].split(', ') ?? [];
+		const publishing = jobs.filter((job) => /uses: (docker\/build-push-action|softprops\/action-gh-release)@/.test(job));
+		expect(publishing.map((job) => /^ {2}([\w-]+):$/m.exec(job)?.[1])).toEqual(['docker-publish', 'release']);
+		for (const job of publishing) expect(needs(job), job.split('\n')[1]).toEqual(expect.arrayContaining(['test', 'build']));
+		const build = jobs.find((job) => job.startsWith('  build:\n'));
+		expect(needs(build ?? '')).toEqual(expect.arrayContaining(['test', 'helper']));
+	});
+
 	it('release.yml embeds the bundle in every binary and attaches no helper to the release', () => {
 		expect(releaseYml).toContain('version=${tag#v}');
 		expect(releaseYml).toContain('scripts/build-helper-bundle.sh "${{ needs.meta.outputs.version }}"');

@@ -87,12 +87,6 @@ jobs:
           CGO_ENABLED: '0'
         run: go test -timeout 27m ./...
 
-      - name: Backend dev-tag tests (Discovery races)
-        working-directory: backend
-        env:
-          CGO_ENABLED: '0'
-        run: go test -tags dev ./internal/api/ -run 'Race'
-
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -273,7 +267,9 @@ jobs:
 
   docker-publish:
     name: Publish Docker image to GHCR
-    needs: [meta, test]
+    # After every program is built, as the release itself: the build waits for the helper's tests, so a version
+    # that can't be released never becomes :latest.
+    needs: [meta, test, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

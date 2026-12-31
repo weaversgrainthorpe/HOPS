@@ -40,8 +40,9 @@ COUNT_WORD = re.compile(
     r"(?<![\w.:$/\-])(?:(?:" + _TENS + r")(?:-(?:one|" + _UNITS + r"))?|" + _TEENS + "|" + _UNITS +
     r"|a hundred|a thousand)(?![\w\-])[ \t]+(?=[A-Za-z])", re.I)
 # A number of 1,000 or more without its comma. Not part of an address, a version, a time, a colour, a size
-# (1920×1080) or a name (v1234, x1000): nothing joined to it on either side but plain spaces and brackets.
-BIG_NUMBER = re.compile(r"(?<![\w.,:#/\-×$%@+=])(?<!\w\()([1-9]\d{3,})(?![\w.,:/\-×%@=]|\s*[×x]\s*\d)")
+# (1920×1080) or a name (v1234, x1000): nothing joined to it on either side but plain spaces, brackets and the full stop
+# or comma after it, when no letter or digit follows that ("up to 1825.", never "1825.5" or "1825.example.com").
+BIG_NUMBER = re.compile(r"(?<![\w.,:#/\-×$%@+=])(?<!\w\()([1-9]\d{3,})(?![\w:/\-×%@=]|[.,](?=\w)|\s*[×x]\s*\d)")
 # A string that is only a number is a value (a default, a key), not words.
 ONLY_NUMBER = re.compile(r"^\s*-?\d+\s*$")
 YEAR = re.compile(r"^(19|20)\d\d$")
@@ -121,8 +122,10 @@ def _strings(text: str, go: bool) -> list[tuple[int, str]]:
             out.append((start, "".join(buf)))
             i = j + 1
         elif go and c == "'":
-            j = text.find("'", i + 1)
-            i = n if j < 0 else j + 1
+            j = i + 1                       # a character: '\'' and '\\' hold one after a backslash
+            while j < n and text[j] not in "'\n":
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1 if j < n and text[j] == "'" else j
         else:
             i += 1
     return out
@@ -269,6 +272,11 @@ MUST_FLAG = [
     ("a count in words in page text", "frontend/src/lib/A.svelte", "<p>Folders inside folders, in seven looks</p>\n"),
     ("a count in words in a guide", "USER_GUIDE.md", "Turn them on for all three at once.\n"),
     ("a big number without its comma", "frontend/src/lib/b.ts", "export const m = 'Can be set from 3 to 1000 backups';\n"),
+    ("a big number at the end of a sentence", "frontend/src/lib/b.ts", "export const m = 'Can be set up to 1000.';\n"),
+    ("a big number at the end of a range", "frontend/src/lib/b.ts", "export const m = 'Each a number from 1 to 65000.';\n"),
+    ("a big number before a comma", "DEPLOY.md", "Up to 1825, the most there can be.\n"),
+    ("a count in words after a quote character in Go", "backend/internal/x/a.go",
+     "package x\n\nfunc f(r rune) string {\n\tif r == '\\'' {\n\t\treturn \"Keeps three backups.\"\n\t}\n\treturn \"\"\n}\n"),
     ("a big number in a guide", "DEPLOY.md", "Stay signed in for up to 1825 days.\n"),
     ("in the unreleased changelog entry", "CHANGELOG.md", "# Changelog\n\n## [3.2.0] - Unreleased\n\n- Keeps ten backups.\n"),
     ("a count in words on the site", "docs/index.html",
@@ -283,6 +291,11 @@ MUST_NOT_FLAG = [
      'package x\n\nconst m = "HOPS 3.2 has one setting, where 3.1 had 3. Yours is 1,825 days."\n'),
     ("a version, a port, a year, an address", "USER_GUIDE.md",
      "HOPS 3.2.0 listens on port 8080 (http://192.168.1.5:8080) since 2026.\n"),
+    ("a decimal, a list of digits, an address and a version", "USER_GUIDE.md",
+     "About 1825.5 of them, 1000.2.3, 1234.example.com and 4,1000,5.\n"),
+    ("the range of port numbers", "frontend/src/lib/a.ts", "export const m = 'Each port is a number from 1 to 65535, listed only once.';\n"),
+    ("the characters ' and \\ in Go", "backend/internal/x/a.go",
+     "package x\n\nvar a, b, c = '\\'', '\\\\', '\"' // three of them\nconst m = \"Keeps 3 backups.\"\n"),
     ("a code name and a comment", "frontend/src/lib/a.ts",
      "// two of these\nconst two = (a: number) => a; export const c = 'class:nine';\n"),
     ("a released changelog entry", "CHANGELOG.md",
