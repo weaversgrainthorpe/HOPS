@@ -25,7 +25,7 @@
   import { textColourOn, type TextColorMode } from '#lib/utils/colorContrast.ts';
   import { lookupAddress, addFoundIcon, checkFrame, type FrameVerdict } from '#lib/utils/api.ts';
   import { FRAME_CHECKING, frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, type FrameLine } from '#lib/utils/frameCheck.ts';
-  import { errorReasonShort } from '#lib/utils/errors.ts';
+  import { errorReasonShort, errorReason } from '#lib/utils/errors.ts';
   import { toast } from '#lib/stores/toast.ts';
   import { safeFrameUrl } from '#lib/utils/url.ts';
   import { addPictureEntry } from '#lib/stores/editSession.ts';
@@ -293,7 +293,7 @@
       rememberComputerNames(listed);
       computerList = { kind: 'listed', computers: listed };
     } catch (e) {
-      computerList = { kind: 'failed', why: e instanceof Error ? e.message : String(e) };
+      computerList = { kind: 'failed', why: errorReason(e) };
     }
   }
   const computers = $derived(computerList.kind === 'listed' ? computerList.computers : []);
@@ -338,7 +338,7 @@
         next = { kind: 'listed', at: v.at, listing: l };
       }
     } catch (e) {
-      next = { kind: 'none', why: `Couldn't get the scripts on "${name}": ${e instanceof Error ? e.message : String(e)}` };
+      next = { kind: 'none', why: `Couldn't get the scripts on "${name}": ${errorReason(e)}` };
     }
     if (actionsFor !== id) return; // a later choice of computer wins
     actionList = next;

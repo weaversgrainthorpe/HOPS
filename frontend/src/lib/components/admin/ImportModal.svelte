@@ -3,7 +3,7 @@
   import TickOnOff from '#lib/components/shared/TickOnOff.svelte';
   import UploadButton from '#lib/components/shared/UploadButton.svelte';
   import { countWords } from '#lib/utils/formatCount.ts';
-  import { errorReason } from '#lib/utils/errors.ts';
+  import { errorReason, isSignedOut } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import Button from '#lib/components/shared/Button.svelte';
@@ -85,7 +85,7 @@
       const status = httpStatusOf(err);
       const reason = err instanceof Error && err.message ? err.message : errorReason(err);
       // The sign-in ended before HOPS looked at the file: not the file's fault, and importing it wouldn't work either.
-      if (status === 401) error = reason;
+      if (isSignedOut(err)) error = reason;
       // HOPS answered and refused the file: it can't be imported. Anything else (no answer, or HOPS
       // failed) is a preview that couldn't be made, never "nothing to import".
       else if (status !== undefined && status >= 400 && status < 500) refused = reason;
@@ -147,7 +147,7 @@
     } catch (err) {
       error = err instanceof Error && err.message ? err.message : `Not imported: ${errorReason(err)}`;
       // Signed out, HOPS's sign-in page has just taken this dialog's place: the toast says why itself.
-      toast.error(httpStatusOf(err) === 401 ? `Not imported: ${errorReason(err)}` : 'Not imported — see the message in the Import dialog.');
+      toast.error(isSignedOut(err) ? `Not imported: ${errorReason(err)}` : 'Not imported — see the message in the Import dialog.');
     } finally {
       importing = false;
     }

@@ -7,7 +7,7 @@
 import type { FrameVerdict, LinkCheckInside } from './api';
 import { countWords, formatCount } from './formatCount';
 import { named } from './untitled';
-import { NO_REASON_SHORT, endSentence } from './errors';
+import { NO_REASON_SHORT, endSentence, isSignedOut } from './errors';
 
 /** What to do when a site won't open inside HOPS: the dialog's own choices. */
 const FIX = 'choose In a new tab or In this tab';
@@ -36,7 +36,7 @@ export function frameLine(v: FrameVerdict): FrameLine {
 const because = (v: FrameVerdict) => v.reason?.trim() || NO_REASON_SHORT;
 
 /** Why HOPS couldn't be asked, as its own sentence (HOPS's words; signed out said in words). */
-const askWhy = (why: string) => endSentence(why === 'SESSION_EXPIRED' ? 'You are signed out: sign in again to check it' : why.trim() || NO_REASON_SHORT);
+const askWhy = (why: string) => endSentence(isSignedOut(why) ? 'You are signed out: sign in again to check it' : why.trim() || NO_REASON_SHORT);
 
 /** The dialog's line when HOPS couldn't be asked at all (signed out, HOPS unreachable…): `why` is the plain reason. */
 export function frameAskFailed(why: string): FrameLine {

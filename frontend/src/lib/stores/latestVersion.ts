@@ -9,7 +9,7 @@
  */
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '#lib/utils/api.ts';
-import { NO_REASON } from '#lib/utils/errors.ts';
+import { NO_REASON, errorReason } from '#lib/utils/errors.ts';
 import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
 import { formatDate, formatTimeOrDateTime, type DateStyle, hopsNow } from '#lib/utils/dateTime.ts';
 
@@ -28,8 +28,6 @@ export const STILL_CHECKING = "HOPS is still waiting for GitHub's answer. Open A
 
 let generation = 0;
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 /** Ask the server; while it is checking GitHub, ask again until it has the answer. */
 export async function refreshLatestVersion(): Promise<void> {
 	const gen = ++generation;
@@ -38,7 +36,7 @@ export async function refreshLatestVersion(): Promise<void> {
 		try {
 			answer = await getLatestVersion();
 		} catch (e) {
-			if (gen === generation) latestVersion.set({ kind: 'unreachable', message: messageOf(e) });
+			if (gen === generation) latestVersion.set({ kind: 'unreachable', message: errorReason(e) });
 			return;
 		}
 		if (gen !== generation) return;
@@ -64,7 +62,7 @@ export async function checkLatestNow(): Promise<string | null> {
 		}
 		return null;
 	} catch (e) {
-		return messageOf(e);
+		return errorReason(e);
 	}
 }
 

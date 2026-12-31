@@ -3,7 +3,7 @@
   import { formatCount } from '#lib/utils/formatCount.ts';
   import BackLink from '#lib/components/shared/BackLink.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
-  import { errorReason, withLead } from '#lib/utils/errors.ts';
+  import { errorReason, withLead, isSignedOut } from '#lib/utils/errors.ts';
   import { onDestroy, onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { pageUnsaved } from '#lib/stores/editSession.ts';
@@ -100,8 +100,8 @@
       // Don't block the form if the suggest API errored — the user
       // can still type a CIDR — but surface a non-blocking toast
       // so they understand WHY the field isn't pre-populated.
-      // SESSION_EXPIRED is handled globally; skip the toast for it.
-      if (!seeded && !(e instanceof Error && e.message === 'SESSION_EXPIRED')) {
+      // Signed out is said globally; skip the toast for it.
+      if (!seeded && !isSignedOut(e)) {
         toast.warning(NO_GUESS);
         cidrProblem = NO_GUESS; // stays under the empty box after the toast fades (Task 161 fix round)
       }
@@ -122,7 +122,7 @@
       if (!domain) domain = d.value;
       seed.domain = d.value;
     } catch (e) {
-      if (e instanceof Error && e.message === 'SESSION_EXPIRED') return;
+      if (isSignedOut(e)) return;
       domainMemoryError = withLead("HOPS couldn't read the domain your last scan used", errorReason(e)) + ' Type it if you want one.';
     }
   }

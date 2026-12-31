@@ -20,7 +20,7 @@
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
   import { nothingMatches, clearLabel } from '#lib/utils/noMatch.ts';
   import LoadError from '#lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonShort, endSentence, NO_REASON } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonShort, endSentence } from '#lib/utils/errors.ts';
   import { warningsHeading } from '#lib/utils/scanWarnings.ts';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
@@ -700,7 +700,7 @@
       promoting = false;
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
-      toast.error(`Couldn't add the tiles: ${e instanceof Error && e.message ? e.message : NO_REASON}`);
+      toast.error(`Couldn't add the tiles: ${errorReason(e)}`);
     }
   }
 

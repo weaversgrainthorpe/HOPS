@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonInline, errorReasonShort, endSentence } from '#lib/utils/errors.ts';
+  import { errorReasonInline, errorReasonShort, endSentence, isSignedOut } from '#lib/utils/errors.ts';
   import { get } from 'svelte/store';
   import { toast } from '#lib/stores/toast.ts';
   import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
@@ -43,7 +43,7 @@
       const msg = errorReasonInline(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
-      if (e instanceof Error && e.message === 'SESSION_EXPIRED') {
+      if (isSignedOut(e)) {
         toast.error('You were signed out, so nothing was reset. Sign in, then click Factory reset again.', 0);
         return;
       }

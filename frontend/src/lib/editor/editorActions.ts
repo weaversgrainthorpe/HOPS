@@ -28,7 +28,7 @@ import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, l
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
 import { countedIds, theseItems } from './selection';
 import { transferNodes, ConflictError, EditLeaseError, noClearAnswer, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
-import { logError } from '#lib/utils/errors.ts';
+import { logError, errorReason } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { clearSelection, selectOnly, toggleNode } from '#lib/stores/nodeSelection.ts';
 import { folderNavFor, forgetFolderMemory, revealItemPage } from '#lib/stores/folderView.ts';
@@ -1117,7 +1117,7 @@ function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode
   } else if (outcomeUnknown(e)) {
     unknown(noClearAnswer(e));
   } else {
-    toast.error(e instanceof Error && e.message ? `${failure}: ${e.message}` : `${failure}.`);
+    toast.error(e instanceof Error && e.message ? `${failure}: ${errorReason(e)}` : `${failure}.`);
   }
   return false;
 }

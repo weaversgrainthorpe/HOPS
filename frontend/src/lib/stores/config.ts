@@ -27,7 +27,6 @@ import {
   outcomeUnknown,
   PAGE_OUT_OF_DATE,
 } from '#lib/utils/api.ts';
-import { SIGNED_OUT_TEXT } from '#lib/utils/answerText.ts';
 import { page } from '$app/state';
 import { toast } from './toast';
 import { dropStoredLeftovers } from './folderView';
@@ -317,15 +316,13 @@ function noteSaveFailure(error: unknown) {
 /** Toast a failed dashboard write: `what` is e.g. "Not saved" / "Not deleted". */
 function toastWriteFailure(what: string, error: unknown, note = '') {
   const tail = note ? ` ${note}` : '';
-  if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
-    toast.error(`${SIGNED_OUT_TEXT}${tail}`);
-  } else if (error instanceof ConflictError) {
+  if (error instanceof ConflictError) {
     toast.error(`${what} — changed somewhere else${tail ? `.${tail}` : ''}`);
   } else if (error instanceof EditLeaseError) {
     // Being edited in another browser: already said, in the server's words, with Take over editing
     // (editLease.ts, through api.ts), in a message that stays.
   } else {
-    const why = error instanceof Error ? error.message : '';
+    const why = errorReason(error, '');
     const msg = !why ? `${what}.` : what === 'Not saved' ? notSaved(why) : writeFailed(what, why);
     toast.error(tail ? `${msg.replace(/\.*$/, '')}.${tail}` : msg);
   }
@@ -1125,7 +1122,7 @@ export async function deleteDashboard(id: string): Promise<void> {
  */
 export function saidOutcomeUnknown(error: unknown, whatWasDone: string, howToTell = ''): boolean {
   if (error instanceof EditLeaseError || error instanceof ConflictError || error instanceof MigrationFailedError) return false;
-  if ((error instanceof Error && error.message === 'SESSION_EXPIRED') || !outcomeUnknown(error)) return false;
+  if (!outcomeUnknown(error)) return false;
   toast.error(`${noClearAnswer(error)} HOPS couldn't tell whether ${whatWasDone}${howToTell ? `. ${howToTell}` : ', so the dashboards are being reloaded to show what is there now.'}`, 0);
   void loadConfig({ background: true });
   return true;

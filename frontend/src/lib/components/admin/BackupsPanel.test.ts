@@ -54,6 +54,7 @@ import BackupsPanel from './BackupsPanel.svelte';
 import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
 import { confirm, confirmModalState } from '#lib/stores/confirmModal.ts';
 import { toast } from '#lib/stores/toast.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { anyBeingEditedRefusal } from '#lib/stores/editSession.ts';
 import { downloadDamagedCopy, withHttpStatus } from '#lib/utils/api.ts';
 import { downloadBlob } from '#lib/utils/download.ts';
@@ -96,6 +97,16 @@ describe('BackupsPanel', () => {
     await chooseRestore();
     const alert = await screen.findByText("Couldn't take a safety backup first, so nothing was restored: disk full", { selector: '.alert-error' });
     expect(alert.closest('[role="alert"]')).toBeTruthy();
+  });
+
+  // Task 9.45: this page has gone (Settings asks for the password), so the toast says what wasn't done.
+  it('signed out meanwhile: the toast says the restore was not done, not only that you were signed out', async () => {
+    const said = vi.spyOn(toast, 'error');
+    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error(SIGNED_OUT_TEXT));
+    render(BackupsPanel);
+    await chooseRestore();
+    await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith("Couldn't restore the backup: You were signed out."));
+    said.mockRestore();
   });
 
   it('a dashboard being edited (open edit session or parked draft): Restore is refused with the reason, nothing sent (audit #4)', async () => {

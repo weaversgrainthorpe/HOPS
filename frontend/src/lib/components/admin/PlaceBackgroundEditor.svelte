@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonShort } from '#lib/utils/errors.ts';
+  import { errorReasonShort, errorReasonInline } from '#lib/utils/errors.ts';
   // Edit… on a dashboard's, tab's or folder's row on Settings › Backgrounds: that place's background
   // picker (the dialog the tab and folder editors use, the same Background section as the dashboard's),
   // saved straight to its dashboard through the reports' revision-checked save
@@ -58,7 +58,7 @@
       await onchanged?.();
       return '';
     } catch (e) {
-      return `The list couldn't be brought up to date: ${e instanceof Error ? e.message : String(e)}. Reload the page (press F5) before trying again.`;
+      return `The list couldn't be brought up to date: ${errorReasonInline(e)}. Reload the page (press F5) before trying again.`;
     }
   }
 

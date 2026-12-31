@@ -6,7 +6,7 @@ import {
   type DetectorsReset, type DiscoveryCategoriesAnswer, type ScanAnswer, type ScanStartAnswer, type ScanCancelAnswer,
   type ScanCleared, type ResultAnswer, type Edits, type DiagnosticsAnswer, type FileCheckAnswer
 } from '#lib/generated/wire.ts';
-import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
+import { statusFallbackText, failedAnswerText, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '#lib/types/index.ts';
 import type { TreeConfig, TreeDashboard } from '#lib/types/layout.ts';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -20,7 +20,7 @@ import { isIconUse, ICON_UPLOAD_TYPES } from '#lib/icons/iconManage.ts';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '#lib/helper/computers.ts';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
-import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, MAYBE_CREATED, MAYBE_SAVED, noAnswer } from './errors';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HOPS_UNREACHABLE, HopsUnreachableError, isBackendDownStatus, MAYBE_CREATED, MAYBE_SAVED, noAnswer, SIGNED_OUT_TEXT } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAssets } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE, LOGS_HAVE_REASON } from './reportWhere';
@@ -59,11 +59,9 @@ export function withCSRFHeader(headers: Record<string, string>, method?: string)
   return headers;
 }
 
-// Session-expired callback. fetchAPI fires this BEFORE throwing
-// SESSION_EXPIRED so the app can react globally (clear auth state,
-// toast, redirect to login) without every per-page try/catch having
-// to remember to special-case the magic error string. Registered
-// once in the auth store at module load.
+// Session-expired callback. signedOut() fires this BEFORE its error is thrown, so the app can react globally (clear
+// auth state, toast, redirect to login) without every per-page try/catch having to say it. Registered once in the auth
+// store at module load.
 let sessionExpiredHandler: (() => void) | null = null;
 let sessionExpiredFiring = false; // re-entrancy guard
 
@@ -86,6 +84,12 @@ export function noteSessionExpired() {
       setTimeout(() => { sessionExpiredFiring = false; }, 1000);
     }
   }
+}
+
+/** What to throw for a 401: this browser's sign-in has ended (isSignedOut tells it apart). The page is told first. */
+function signedOut(): Error {
+  noteSessionExpired();
+  return withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
 }
 
 /** 409 from a revision-checked save: the dashboard changed elsewhere. */
@@ -349,10 +353,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     // caller can tell "the server refused" from "no answer" (a network failure throws without one).
     let hopsBody = false;
     try {
-      if (response.status === 401) {
-        noteSessionExpired();
-        throw new Error('SESSION_EXPIRED');
-      }
+      if (response.status === 401) throw signedOut();
       // Try to surface the server's own error message — HOPS handlers
       // write `{"error": "..."}` JSON on failure. Falls back to a
       // friendly status-class message so users never see raw HTTP
@@ -777,10 +778,7 @@ export async function dismissNotice(id: string): Promise<void> {
  */
 export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; name: string }> {
   const response = await askHops(`${API_BASE}/notices/${encodeURIComponent(id)}/report`, { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw await failedAnswer(response);
   const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '');
   return { blob: await readFile(response, 'report'), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
@@ -1274,10 +1272,7 @@ export async function exportConfig(
     credentials: 'same-origin',
   });
 
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) {
     // HOPS's own reason (its JSON `error`), never the bare HTTP status text. The caller leads
     // with "Couldn't export", unless the reason already does.
@@ -1339,10 +1334,7 @@ export async function importConfig(
  */
 async function askUpload(url: string, init: RequestInit): Promise<Response> {
   const response = await sendUpload(url, init);
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   return response;
 }
 
@@ -1575,10 +1567,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
   const headers = withCSRFHeader({ 'Content-Type': 'application/json' }, options.method);
   const response = await askHops(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'same-origin' });
   noteServerDateHeader(response.headers?.get?.('Date')); // HOPS's clock: "last seen" is worked out on it (tenet 13)
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw new Error('SESSION_EXPIRED');
-  }
+  if (response.status === 401) throw signedOut();
   let text = '';
   try {
     text = await response.text();
@@ -1712,10 +1701,7 @@ export async function startDatabaseCheck(): Promise<{ started: boolean; status: 
  */
 export async function downloadDamagedCopy(name: string, raw: boolean): Promise<Blob> {
   const response = await askHops(`${API_BASE}/backups/damaged-copy?name=${encodeURIComponent(name)}${raw ? '&raw=1' : ''}`, { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw await failedAnswer(response);
   return readFile(response, 'download');
 }
@@ -1776,10 +1762,7 @@ export async function discardPendingRestore(): Promise<void> {
 /** A backup file HOPS has no details of, as it is in the backups folder (to add it back with Add a backup from a file). */
 export async function downloadBackupLeftover(name: string): Promise<Blob> {
   const response = await askHops(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw await failedAnswer(response);
   return readFile(response, 'download');
 }
@@ -1790,10 +1773,7 @@ export async function downloadBackupLeftover(name: string): Promise<Blob> {
  */
 export async function downloadOldFile(file: OldFile): Promise<Blob> {
   const response = await askHops(`${API_BASE}/backups/leftover?kind=${LEFTOVER_KINDS.oldFile}&name=${encodeURIComponent(file.path)}`, { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw await failedAnswer(response);
   return readFile(response, 'download');
 }
@@ -2150,10 +2130,7 @@ const HELD_PAGE_ICON_KINDS: readonly string[] = [...ICON_UPLOAD_TYPES, 'image/x-
  */
 export async function getHeldPageIcon(id: number): Promise<string> {
   const response = await askHops(heldPageIconAddress(id), { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
-  }
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw await failedAnswer(response);
   const kind = (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
   const bytes = new Uint8Array(await readAnswer(() => response.arrayBuffer(), 'page icon'));
@@ -2193,7 +2170,7 @@ export async function uploadFileCheck(file: File | string): Promise<FileCheckAns
   } catch (e) {
     // HOPS reads the file inside this request (minutes for a big one on a small computer): with no answer, or a
     // proxy's page instead of HOPS's, the check may have started anyway (c2c).
-    if (e instanceof Error && e.message !== 'SESSION_EXPIRED' && outcomeUnknown(e)) throw new Error(FILE_CHECK_OUTCOME_UNKNOWN);
+    if (outcomeUnknown(e)) throw new Error(FILE_CHECK_OUTCOME_UNKNOWN);
     throw e;
   }
   if (!r?.upload || typeof r.upload.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Give it the file again.");

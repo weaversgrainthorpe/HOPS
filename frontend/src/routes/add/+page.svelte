@@ -5,7 +5,7 @@
   import DestinationTree, { type TreeRow } from '#lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '#lib/utils/tileUrl.ts';
   import CopyButton from '#lib/components/shared/CopyButton.svelte';
-  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED } from '#lib/utils/errors.ts';
+  import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, MAYBE_ADDED, isSignedOut } from '#lib/utils/errors.ts';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PanelClose from '#lib/components/shared/PanelClose.svelte';
   import LoadError from '#lib/components/shared/LoadError.svelte';
@@ -390,7 +390,7 @@
       if (err instanceof ConflictError) {
         error = 'That dashboard was changed somewhere else, so the tile was not added. It has been reloaded: click Add again.';
         void loadConfig({ background: true });
-      } else if (err instanceof Error && err.message === 'SESSION_EXPIRED') {
+      } else if (isSignedOut(err)) {
         error = 'You were signed out, so the tile was not added. Sign in and click Add again.';
       } else if (mayBeDone(err)) {
         error = `${MAYBE_ADDED} Open "${target.name}" and look before you click Add again.`;

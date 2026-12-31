@@ -19,6 +19,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { initNarrowScreenWatcher } from './narrowScreen';
 import { isAuthenticated, PHONE_SIGNED_OUT_TEXT } from './auth';
 import { editMode, enableEditMode } from './editMode';
@@ -164,7 +165,7 @@ describe('exactly one "signed out" message on a narrow screen', () => {
 	it('HOPS answers the logout with "session ended" (401): one message, the phone one', async () => {
 		logoutMock.mockImplementation(async () => {
 			api.noteSessionExpired();
-			throw new Error('SESSION_EXPIRED');
+			throw new Error(SIGNED_OUT_TEXT);
 		});
 		setScreen(true, true);
 		isAuthenticated.set(true);

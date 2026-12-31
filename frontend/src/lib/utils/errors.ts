@@ -73,8 +73,20 @@ export function noAnswer(e: unknown, where: string, signal?: AbortSignal | null,
   return say();
 }
 
+/** What a page says when a change finds this browser signed out, on its own: the message of the error api.ts throws. */
+export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
+/** The same as a reason after a page's own words: the session-ended message beside it (stores/auth.ts) says what to do. */
+const SIGNED_OUT_SHORT = 'You were signed out';
+
+/** Whether a failure (the error, or the reason kept from one) is this browser's sign-in having ended: the one check for it. */
+export function isSignedOut(e: unknown): boolean {
+  const words = e instanceof Error ? e.message : e;
+  return words === SIGNED_OUT_TEXT || words === SIGNED_OUT_SHORT || words === `${SIGNED_OUT_SHORT}.`;
+}
+
 /** Why something failed, from a caught error: its message, or NO_REASON (or `fallback`) when it has none. */
 export function errorReason(e: unknown, fallback = NO_REASON): string {
+  if (isSignedOut(e)) return `${SIGNED_OUT_SHORT}.`;
   return e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : fallback;
 }
 

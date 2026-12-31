@@ -21,6 +21,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { ConflictError, withHopsAnswer, withHttpStatus } from '#lib/utils/api.ts';
 import { config, layoutStale, layoutDoc, saveConflict } from './config';
 import { isAuthenticated, logout } from './auth';
@@ -749,7 +750,7 @@ describe('sign-out', () => {
 		const err = vi.spyOn(toast, 'error');
 		vi.mocked(api.saveDashboard).mockImplementation(async () => {
 			isAuthenticated.set(false); // what the session-expired handler does before the throw
-			throw new Error('SESSION_EXPIRED');
+			throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
 		});
 		expect(await save()).toBe('error');
 		expect(get(editMode)).toBe(false);

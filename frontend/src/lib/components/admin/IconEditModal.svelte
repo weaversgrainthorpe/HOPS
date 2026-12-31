@@ -146,7 +146,7 @@
       namesState = 'ok';
     },
     (err) => {
-      namesError = err instanceof Error ? err.message : String(err);
+      namesError = errorReason(err);
       namesState = 'failed';
       logWarn(`Icon suggestions: could not load the full icon names list: ${namesError}`);
     }

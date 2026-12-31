@@ -1,4 +1,4 @@
-import { errorReasonShort } from '#lib/utils/errors.ts';
+import { errorReasonShort, errorReason, isSignedOut } from '#lib/utils/errors.ts';
 import { DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
@@ -283,9 +283,8 @@ export function lookupMessage(
 
 /** The status line when HOPS itself could not do the lookup (the request failed). */
 export function lookupFailedMessage(host: string, err: unknown): string {
-  const why = err instanceof Error ? err.message : String(err);
-  if (why === 'SESSION_EXPIRED') return `Couldn't look up ${host}: you are signed out. Sign in again to look it up.`;
-  return `Couldn't look up ${host}: ${why}`;
+  if (isSignedOut(err)) return `Couldn't look up ${host}: you are signed out. Sign in again to look it up.`;
+  return `Couldn't look up ${host}: ${errorReason(err)}`;
 }
 
 /**
@@ -342,7 +341,6 @@ export function settleAddLookup(
 
 /** Add to HOPS: the line when HOPS itself could not do the lookup (the request failed). */
 export function addLookupFailedMessage(err: unknown): string {
-  const why = errorReasonShort(err);
-  if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.";
-  return `Couldn't look up this address: ${why}. Choose a name and icon yourself.`;
+  if (isSignedOut(err)) return "Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.";
+  return `Couldn't look up this address: ${errorReasonShort(err)}. Choose a name and icon yourself.`;
 }

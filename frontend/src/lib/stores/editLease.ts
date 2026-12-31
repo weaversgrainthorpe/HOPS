@@ -23,7 +23,7 @@ import { takeEditLease, releaseEditLease, EditLeaseError, httpStatusOf, setEditL
 import { toast } from './toast';
 import { confirm } from './confirmModal';
 import { takeOverQuestion } from '#lib/utils/editLeaseText.ts';
-import { errorReasonShort, logError } from '#lib/utils/errors.ts';
+import { errorReasonShort, logError, isSignedOut } from '#lib/utils/errors.ts';
 
 /** How often an open session renews its lease (the server lets one go after two minutes without). */
 export const LEASE_RENEW_MS = 60_000;
@@ -124,7 +124,7 @@ async function acquire(id: string, takeOver = false): Promise<EditLeaseRefusal |
 		return refused ? { message: refused.message, canTakeOver: !refused.takenOver, error: refused } : null;
 	} catch (e) {
 		logError('Take the edit lease', e);
-		if (e instanceof Error && e.message === 'SESSION_EXPIRED') return { message: 'You were signed out, so editing can\'t start. Sign in, then click the pencil in the top bar again.', canTakeOver: false };
+		if (isSignedOut(e)) return { message: 'You were signed out, so editing can\'t start. Sign in, then click the pencil in the top bar again.', canTakeOver: false };
 		return { message: `Editing can't start: HOPS couldn't note that this dashboard is being edited here (${reasonOf(e)}). Try again.`, canTakeOver: false };
 	}
 }
@@ -210,7 +210,7 @@ async function renew(): Promise<void> {
 	} catch (e) {
 		changedSince = changedSince || active;
 		// The dashboard is gone: the editor says so itself (sessionGone). Signed out: the draft is parked.
-		if (httpStatusOf(e) === 404 || (e instanceof Error && e.message === 'SESSION_EXPIRED')) return;
+		if (httpStatusOf(e) === 404 || isSignedOut(e)) return;
 		logError('Renew the edit lease', e);
 		if (!troubleSaid) {
 			troubleSaid = true;

@@ -1,7 +1,7 @@
 import { writable, derived, get } from 'svelte/store';
 import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHandler, LoginError } from '#lib/utils/api.ts';
 import { toast } from './toast';
-import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence } from '#lib/utils/errors.ts';
+import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence, isSignedOut } from '#lib/utils/errors.ts';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
 import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView, migrationFailure } from './config';
@@ -259,7 +259,7 @@ export async function signOutPhone(): Promise<void> {
     await apiLogout();
     toast.info(PHONE_SIGNED_OUT_TEXT, PHONE_SIGNED_OUT_MS);
   } catch (error) {
-    if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
+    if (isSignedOut(error)) {
       // HOPS says this session had already ended: signed out, as asked. The one message (the session-ended
       // handler said nothing meanwhile).
       toast.info(PHONE_SIGNED_OUT_TEXT, PHONE_SIGNED_OUT_MS);
@@ -290,9 +290,9 @@ export async function logout(): Promise<boolean> {
     await apiLogout();
     toast.info('Signed out');
   } catch (error) {
-    // SESSION_EXPIRED: HOPS says this sign-in had already ended, so it is signed out, as asked; the session-ended
+    // isSignedOut: HOPS says this sign-in had already ended, so it is signed out, as asked; the session-ended
     // handler has said so. Anything else is never a silent "logged out": the server may still hold the session.
-    if (!(error instanceof Error && error.message === 'SESSION_EXPIRED')) {
+    if (!isSignedOut(error)) {
       logError('Logout', error);
       const detail = error instanceof Error && error.message ? errorReasonShort(error) : UNREACHABLE_SHORT;
       toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);

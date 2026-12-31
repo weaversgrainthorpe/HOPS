@@ -22,7 +22,7 @@ import {
 import { confirm, confirmChoice, type ConfirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { forgetOpenInPlace } from './openInPlace';
-import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED } from '#lib/utils/errors.ts';
+import { logError, errorReason, errorReasonShort, notSaved, mayBeDone, MAYBE_SAVED, isSignedOut } from '#lib/utils/errors.ts';
 import { afterPageFault } from '#lib/utils/reportWhere.ts';
 import { NOT_EDITING } from '#lib/editor/editWords.ts';
 import { named } from '#lib/utils/untitled.ts';
@@ -919,7 +919,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     if (status! < 500) dropCrossMove(m);
     const msg = e instanceof Error && e.message ? e.message : '';
     toast.error(
-      msg === 'SESSION_EXPIRED'
+      isSignedOut(e)
         ? `Can't undo the move: you were signed out, so it was not undone. ${stillOn(m)}`
         : /^Can't undo the move/.test(msg)
           ? `${msg} ${stillOn(m)}`
@@ -1039,7 +1039,7 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
     if (error instanceof MigrationFailedError) {
       noteMigrationFailure(error);
     }
-    if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
+    if (isSignedOut(error)) {
       // Kept as a parked draft: its banner says so, beside the signed-out toast (one message each, not a
       // second toast saying the same: Task 74).
       if (!get(parkedState)) toast.error('You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.');

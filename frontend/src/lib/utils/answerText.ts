@@ -19,9 +19,6 @@ export function developerRefusalText(body: unknown, where = ''): string | null {
   return REFUSED_AS_INVALID;
 }
 
-/** What a page says when a change finds this browser signed out. */
-export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
-
 /**
  * An answer "too big" (413) with no words of HOPS's own. HOPS always says its own limit in words, so this one came from
  * something in between (nginx refuses anything over 1 MB unless told otherwise; Task 6.1, P-4). An answer that couldn't

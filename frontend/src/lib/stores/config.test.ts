@@ -22,6 +22,7 @@ vi.mock('#lib/utils/api.ts', async () => {
 });
 
 import * as api from '#lib/utils/api.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import {
   config,
   dashboards,
@@ -378,6 +379,15 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
     vi.mocked(api.saveDashboard).mockRejectedValue(new Error(why));
     await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toThrow();
     expect(err).toHaveBeenCalledExactlyOnceWith(why);
+    err.mockRestore();
+  });
+
+  // Task 9.45: the session-ended message says how to sign in again; this one says what wasn't saved, and why.
+  it('signed out meanwhile: what was not saved, never the session-ended message a second time', async () => {
+    const err = vi.spyOn(toast, 'error');
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error(SIGNED_OUT_TEXT));
+    await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toThrow();
+    expect(err).toHaveBeenCalledExactlyOnceWith('Not saved: You were signed out.');
     err.mockRestore();
   });
 

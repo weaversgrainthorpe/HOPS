@@ -43,6 +43,7 @@ import {
 } from './auth';
 import { toast } from './toast';
 import * as api from '#lib/utils/api.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 
 /** What auth.ts registered for a 401 (kept before any test clears the mock's calls). */
 const sessionExpired = vi.mocked(api.setSessionExpiredHandler).mock.calls[0][0] as () => void;
@@ -257,7 +258,7 @@ describe('auth store', () => {
 		it('a sign-in that had already run out is signed out: no alarm, no code, one message', async () => {
 			mockApi.logout.mockImplementation(async () => {
 				sessionExpired(); // what fetchAPI calls before it throws
-				throw new Error('SESSION_EXPIRED');
+				throw new Error(SIGNED_OUT_TEXT);
 			});
 
 			expect(await logout()).toBe(true);

@@ -11,7 +11,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import * as api from '#lib/utils/api.ts';
-import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HopsUnreachableError } from '#lib/utils/errors.ts';
+import { ANSWER_CUT_OFF, ANSWER_UNREADABLE, HopsUnreachableError, SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import Page from './+page.svelte';
@@ -123,8 +123,8 @@ describe('/settings/reset', () => {
 	});
 
 	// A33-9: the sign-in ended (the password was changed elsewhere): said in words, never as a code.
-	it('signed out since the page opened: says so and that nothing was reset, never "SESSION_EXPIRED"', async () => {
-		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(new Error('SESSION_EXPIRED'), 401));
+	it('signed out since the page opened: says so and that nothing was reset, once', async () => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(api.withHttpStatus(new Error(SIGNED_OUT_TEXT), 401));
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));

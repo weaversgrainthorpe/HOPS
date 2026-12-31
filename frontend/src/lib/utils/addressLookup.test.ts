@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SIGNED_OUT_TEXT } from './errors';
 import { FOUND_ICON_NOTE, ICON_NONE_USABLE, PAGE_ICON_NOT_FOR_ROW, applyLookup, foundIcon, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg', iconRef: 'app:pi-hole' };
@@ -338,7 +339,8 @@ describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
 
   it('the request failing is said too', () => {
     expect(addLookupFailedMessage(new Error('HTTP 502'))).toBe("Couldn't look up this address: HTTP 502. Choose a name and icon yourself.");
-    expect(addLookupFailedMessage(new Error('SESSION_EXPIRED'))).toContain('you are signed out');
+    expect(addLookupFailedMessage(new Error(SIGNED_OUT_TEXT))).toBe("Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.");
+    expect(lookupFailedMessage('nas', new Error(SIGNED_OUT_TEXT))).toBe("Couldn't look up nas: you are signed out. Sign in again to look it up.");
   });
 });
 

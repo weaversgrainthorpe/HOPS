@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { errorReasonShort, SIGNED_OUT_TEXT } from './errors';
 import {
   frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, insideRefusedRow, insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText
 } from './frameCheck';
@@ -25,7 +26,7 @@ describe('Inside HOPS check wording', () => {
     expect(frameAskFailed('HOPS is restarting: wait a moment, then try again.').text).toBe(
       "Couldn't check whether this site opens inside HOPS. HOPS is restarting: wait a moment, then try again. If its window stays blank, choose In a new tab or In this tab."
     );
-    expect(frameAskFailed('SESSION_EXPIRED').text).toBe(
+    expect(frameAskFailed(errorReasonShort(new Error(SIGNED_OUT_TEXT))).text).toBe(
       "Couldn't check whether this site opens inside HOPS. You are signed out: sign in again to check it. If its window stays blank, choose In a new tab or In this tab."
     );
     expect(frameAskFailedNotice('NAS', 'HOPS could not be reached')).toBe(

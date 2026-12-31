@@ -3,7 +3,7 @@
   import { sizeText } from '#lib/backgrounds/backgroundManage.ts';
   import { countWords, formatCount } from '#lib/utils/formatCount.ts';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
-  import { endSentence, errorReason } from '#lib/utils/errors.ts';
+  import { endSentence, errorReason, isSignedOut } from '#lib/utils/errors.ts';
   import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, sameSecondWords, alreadyHadWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '#lib/utils/backupRetention.ts';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '#lib/generated/lists.ts';
   import { globalSettingsPath } from '#lib/settings/globalGroups.ts';
@@ -268,7 +268,8 @@
       olderRestore = result.olderBackup === true;
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
-      actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
+      const failed = "Couldn't restore the backup";
+      actionError = isSignedOut(err) ? led(failed, err) : why(err, `${failed}, so nothing was restored.`);
       // Being edited in another browser: the toast with Take over editing already says it (editLease.ts).
       if (!(err instanceof EditLeaseError)) toast.error(actionError);
       actionInProgress = null;

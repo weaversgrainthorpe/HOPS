@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { errorReasonInline } from '#lib/utils/errors.ts';
   import type { TileItem } from '#lib/types/layout.ts';
   /** What a row action changed, so the report updates the row (or drops it) without being run again. */
   export type RowChange =
@@ -90,7 +91,7 @@
       await onchanged?.(c);
       return '';
     } catch (e) {
-      const msg = `The list couldn't be brought up to date: ${e instanceof Error ? e.message : String(e)}. Reload the page (press F5) before trying again.`;
+      const msg = `The list couldn't be brought up to date: ${errorReasonInline(e)}. Reload the page (press F5) before trying again.`;
       toast.error(msg);
       return msg;
     }

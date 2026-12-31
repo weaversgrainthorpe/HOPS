@@ -13,7 +13,7 @@ vi.mock('#lib/stores/toast.ts', () => ({
 import * as api from '#lib/utils/api.ts';
 import { toast } from '#lib/stores/toast.ts';
 import ImportModal from './ImportModal.svelte';
-import { SIGNED_OUT_TEXT } from '#lib/utils/answerText.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import { importFileDescription } from '#lib/utils/importResult.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -386,7 +386,7 @@ describe('ImportModal', () => {
     await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
-    expect(toast.error).toHaveBeenCalledWith(`Not imported: ${SIGNED_OUT_TEXT}`);
+    expect(toast.error).toHaveBeenCalledWith('Not imported: You were signed out.');
   });
 
   it('a refused file says why, Import is off and says why, and nothing is imported', async () => {
