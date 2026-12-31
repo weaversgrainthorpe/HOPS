@@ -215,7 +215,7 @@ func TestAScansTimesAreNoPassword(t *testing.T) {
 
 func TestEveryLineOfTheSecurityReviewOfAFile(t *testing.T) {
 	f := newLeakFinder(t)
-	for _, l := range attackLines {
+	for _, l := range slices.Concat(attackLines, moreAttackLines) {
 		if got := readsOf(t, l.text); got != l.reads {
 			t.Errorf("%s: reads %s; want %s", l.id, got, l.reads)
 		}
@@ -223,8 +223,8 @@ func TestEveryLineOfTheSecurityReviewOfAFile(t *testing.T) {
 			t.Errorf("%s: a user name or password gets to %q, want %q: %.900q", l.id, got, l.leaks, where)
 		}
 	}
-	if len(attackLines) < 294 || f.asked < 200 {
-		t.Errorf("%d lines, %d requests: the table or the stand-in is empty", len(attackLines), f.asked)
+	if len(attackLines) < 294 || len(moreAttackLines) < 50 || f.asked < 200 {
+		t.Errorf("%d and %d lines, %d requests: a table or the stand-in is empty", len(attackLines), len(moreAttackLines), f.asked)
 	}
 }
 
@@ -252,6 +252,8 @@ func TestPartOfASitesAddressIsNeverOpenedOnAnother(t *testing.T) {
 		`{"url":"http://a.lan/path/pwd4711","u2":"http://b.lan"}`, `{"url":"http://a.lan/x?url=/pwd4711","u2":"http://b.lan"}`,
 		"http://a.lan/x?next=http://a.lan/url/pwd4711\nhttp://b.lan\n", "http://b.lan path/pwd4711\n", "http://b.lan curl/pwd4711\n",
 		"http://a.lan/x?ids=1,2&url=/pwd4711\nhttp://b.lan\n", "http://a.lan/{id}/path/pwd4711?url=/pwd4711\nhttp://b.lan\n",
+		"location: http://a.lan/x?next='/pwd4711'\nhttp://b.lan\n", "tv.example.com {\n\treverse_proxy http://a.lan /pwd4711\n}\nhttp://b.lan\n",
+		"a.lan/x&url=/pwd4711\nhttp://b.lan\n", `{"url":"http://a.lan/x?q='b'&url=/pwd4711","u2":"http://b.lan"}`,
 		"a.lan/x?url=/pwd4711\nhttp://b.lan\n", "ftp://a.lan/x?path=/pwd4711\nhttp://b.lan\n", "a.lan/route/pwd4711\nhttp://b.lan\n",
 	} {
 		_, _, opened := f.s.checked(t, f.o, text, true, false)

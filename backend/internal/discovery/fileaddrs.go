@@ -205,14 +205,16 @@ var (
 	// The paths a setting names, after its word and a space, ":" or "=": nginx's
 	// location, Caddy's handle and the like, HAProxy's path_beg, Apache's
 	// ProxyPass and <Location>, and any setting whose name ends in path, uri or
-	// url. No other word that starts with "/" is one: it may be a password, and
-	// each path is tried on every site of the file.
-	fileNamedPathsRe = regexp.MustCompile(`(?im)(?:^|[^a-z0-9])(?:location(?:[ \t]+(?:=|~\*?|\^~))?|handle|handle_path|route|redir|rewrite|` +
-		`reverse_proxy|proxypass|path_beg|path_dir|[a-z_]*(?:path|uri|url))(?:["']?[ \t]*[:=][ \t]*|["']?[ \t]+)["'\[]*` +
+	// url, but for a name that is part of an address ("a.lan/x&url=/KEY"). No
+	// other word that starts with "/" is one: it may be a password, and each
+	// path is tried on every site of the file.
+	fileNamedPathsRe = regexp.MustCompile(`(?im)(?:^|[^a-z0-9_/&?%-])(?:location(?:[ \t]+(?:=|~\*?|\^~))?|handle|handle_path|route|redir|rewrite|` +
+		`reverse_proxy|proxypass|path_beg|path_dir|[a-z_-]*(?:path|uri|url))(?:["']?[ \t]*[:=][ \t]*|["']?[ \t]+)["'\[]*` +
 		`((?:/[a-z0-9._~*/-]+["', \t]*)+)`)
 	// An address with "://" or a "?" in it, to the next space or quote: nothing
 	// in it is a setting's path ("…/login?redirect_uri=/reset/KEY"), or part of
-	// one site's address would be opened on the others.
+	// one site's address would be opened on the others. An "x" is read in its
+	// place, so what follows it isn't its setting's path either.
 	fileWholeAddressRe = regexp.MustCompile(`[^\s"'<>]*(?:://|\?)[^\s"'<>]*`)
 	// A query's part in a path, "&name=" (parseFileURL).
 	queryInPathRe = regexp.MustCompile(`&[^/&=]+=`)
@@ -617,7 +619,7 @@ func scanText(text string, doc any, validJSON bool) Extracted {
 		chunk = hideSignIns(chunk, validJSON, later, &set)
 		chunk = hideSecretValues(chunk, validJSON, &carry, &set)
 		scanChunk(chunk, &set, &skip)
-		for _, m := range fileNamedPathsRe.FindAllStringSubmatch(fileWholeAddressRe.ReplaceAllString(chunk, " "), -1) {
+		for _, m := range fileNamedPathsRe.FindAllStringSubmatch(fileWholeAddressRe.ReplaceAllString(chunk, "x"), -1) {
 			paths.collect(m[1])
 		}
 	})
