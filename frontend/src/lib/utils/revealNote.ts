@@ -7,7 +7,7 @@
 // clips it; it appears and goes at once (no animation, whatever the Animations setting or reduced motion).
 // Its click, double-click and keys stop at the element, so a press never also selects the folder or opens
 // its dialog; its pointerdown is left alone, so a press on it still drags the folder.
-import { placeCard, visibleView } from './hoverCard';
+import { NOTE_OPEN_ATTR, hideHoverCard, placeCard, visibleView } from './hoverCard';
 
 export interface RevealNoteOptions {
   /** The full text shown. */
@@ -121,6 +121,8 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
 
   function open(fromKey = false) {
     if (pop || !current) return;
+    hideHoverCard(); // the same words shown for pointing or focus: one pop-up, never two
+    node.setAttribute(NOTE_OPEN_ATTR, '');
     pop = document.createElement('div');
     pop.id = id;
     pop.className = `reveal-note-pop${current.danger ? ' danger' : ''}`;
@@ -148,6 +150,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     pop.removeEventListener('focusout', onFocusOut);
     pop.remove();
     pop = null;
+    node.removeAttribute(NOTE_OPEN_ATTR);
     shown.delete(close);
     if (current) node.setAttribute('aria-expanded', 'false');
     if (node.getAttribute('aria-describedby') === describedBy) node.removeAttribute('aria-describedby');

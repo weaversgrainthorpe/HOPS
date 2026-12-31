@@ -38,6 +38,8 @@ export interface HoverCardState {
 export const HOVER_DELAY_MS = 500;
 /** Marks an element whose own HOPS pop-up shows its name on hover and keyboard focus (no `title`). */
 export const HOVER_POPUP_ATTR = 'data-hover-popup';
+/** On an element while its own note is open (revealNote): the hover popup stays away. */
+export const NOTE_OPEN_ATTR = 'data-note-open';
 /** Moving from one popup straight onto the next shows it at once (as native tooltips do). */
 const WARM_MS = 300;
 /** A scroll this soon after a keyboard show is the focus scrolling its item into view; later ones hide it. */
@@ -121,7 +123,7 @@ export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
   };
   const show = (byKeyboard = false) => {
     cancel();
-    if (current && !suppressed && node.isConnected) state.set({ anchor: node, content: current, byKeyboard, shownAt: Date.now() });
+    if (current && !suppressed && node.isConnected && !node.hasAttribute(NOTE_OPEN_ATTR)) state.set({ anchor: node, content: current, byKeyboard, shownAt: Date.now() });
   };
   const hide = () => {
     cancel();

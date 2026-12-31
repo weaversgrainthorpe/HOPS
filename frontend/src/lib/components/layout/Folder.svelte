@@ -1355,8 +1355,8 @@
         {/snippet}
       </TileContent>
     </div>
-    <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
-    <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="corner" />
+    <!-- Edit mode: a failed background image, a mark that opens its words. -->
+    <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement={item ? 'inside' : 'corner'} />
     {#if editing && unreadableColour}
       <span class="tile-notes">
         {@render lookNotes('tile-note')}
