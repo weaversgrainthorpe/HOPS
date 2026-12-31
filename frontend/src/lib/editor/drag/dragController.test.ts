@@ -1251,6 +1251,9 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     await tick();
     const marker = () => (document.querySelector('.drag-layer .marker') as HTMLElement | null)?.style.left;
     expect(marker()).toBe('98px'); // at k2's left edge (100 − 2)
+    // Drawn above the dragged tile, which lies over it (F1).
+    const [ghost, mark] = ['.ghost', '.marker'].map((c) => document.querySelector(`.drag-layer ${c}`) as HTMLElement);
+    expect(ghost.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     go(110, 420); // k3's left quarter
     go(10, 520); // k4's left quarter, passing
     expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 4 });

@@ -287,6 +287,9 @@ describe('a drop on a folder\'s bar, a sub-folder tile or an empty open folder: 
     expect(get(drag)!.over).toEqual({ left: 500, top: 300, width: 280, height: 200 });
     await tick();
     expect(document.querySelector('.drag-layer .cue')?.textContent).toMatch(/Into "E"/);
+    // Drawn above the dragged tile, which lies over it (F1).
+    const ghost = document.querySelector('.drag-layer .ghost') as HTMLElement;
+    expect(ghost.compareDocumentPosition(document.querySelector('.drag-layer .cue')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     drop(700, 400);
     expect(order('E')).toEqual(['a']);
   });

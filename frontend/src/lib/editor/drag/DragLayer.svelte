@@ -120,6 +120,23 @@
         ></div>
       {/each}
     {/if}
+    {#if !s.resize}
+      {#if group > 1}
+        <!-- A group: two layers behind the ghost, offset down and right (static: no motion at all). -->
+        <div class="ghost-stack layer-2" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
+        <div class="ghost-stack layer-1" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
+      {/if}
+      <div class="ghost" class:invalid={invalid !== null} style={ghostStyle}>
+        <span class="ghost-label">{s.ghost?.label ?? ''}</span>
+        {#if group > 1 || s.copy}
+          <span class="badges">
+            {#if s.copy}<span class="badge" title="Copy">+</span>{/if}
+            {#if group > 1}<span class="count" data-ghost-count aria-hidden="true">{group}</span>{/if}
+          </span>
+        {/if}
+      </div>
+    {/if}
+    <!-- After the ghost, so drawn above it: the dragged item lies over the place these speak of. -->
     {#if cue !== null && live?.over}
       <div
         class="cue"
@@ -143,22 +160,6 @@
       {:else}
         <div class="marker" style="left:{px(s.marker.left - 2)};top:{px(s.marker.top)};width:4px;height:{px(s.marker.height)};"></div>
       {/if}
-    {/if}
-    {#if !s.resize}
-      {#if group > 1}
-        <!-- A group: two layers behind the ghost, offset down and right (static: no motion at all). -->
-        <div class="ghost-stack layer-2" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
-        <div class="ghost-stack layer-1" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
-      {/if}
-      <div class="ghost" class:invalid={invalid !== null} style={ghostStyle}>
-        <span class="ghost-label">{s.ghost?.label ?? ''}</span>
-        {#if group > 1 || s.copy}
-          <span class="badges">
-            {#if s.copy}<span class="badge" title="Copy">+</span>{/if}
-            {#if group > 1}<span class="count" data-ghost-count aria-hidden="true">{group}</span>{/if}
-          </span>
-        {/if}
-      </div>
     {/if}
     {#if readout !== null && s}
       <div class="reason readout" data-resize-readout style="left:{px(s.pointer.x + 16)};top:{px(s.pointer.y + 16)};">{readout}</div>
