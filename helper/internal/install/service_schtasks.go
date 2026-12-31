@@ -240,9 +240,10 @@ func settingsSDDL(sid string) string {
 // Administrators, protected, SYSTEM and Administrators full control. The
 // account may, on the folder itself, only list, traverse, read its
 // attributes and add files and folders (0x1200af: no delete, no write of
-// its ACL or owner, so it can't remove, relink or re-permission the
-// folder); on what is in it (inherit-only), Modify (0x1301bf). The
-// account has no delete-child on the settings folder above it.
+// its ACL or owner); on what is in it (inherit-only), Modify (0x1301bf).
+// The account has no delete-child on the settings folder above it. As the
+// account may add and change files in the folder, the helper checks at each
+// start that it is still the one the install made (HoldState).
 func stateSDDL(sid string) string {
 	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200af;;;" + sid + ")(A;OICIIO;0x1301bf;;;" + sid + ")"
 }

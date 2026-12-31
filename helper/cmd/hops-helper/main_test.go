@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
@@ -97,6 +98,77 @@ func TestSecondStartRefused(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(dir, "helper.log"))
 	if err != nil || !strings.Contains(string(b), "The HOPS helper is already running") {
 		t.Errorf("helper.log %q, %v", b, err)
+	}
+}
+
+// winSys is a Windows with its program data in dir, as far as "run" asks. Its
+// paths are joined with a backslash, which is part of a file's name here.
+type winSys struct {
+	install.Sys
+	dir   string
+	other bool // the log folder isn't the one the install made
+	held  *bool
+}
+
+func (s winSys) GOOS() string                         { return "windows" }
+func (s winSys) ProgramDirs() (string, string, error) { return s.dir, s.dir, nil }
+func (s winSys) Local(p string) string                { return p }
+func (s winSys) HoldDir(string) (func(), bool, error) {
+	if s.other {
+		return nil, true, install.ErrUntrusted
+	}
+	*s.held = true
+	return func() { *s.held = false }, true, nil
+}
+
+// On Windows the service doesn't start in a log folder that isn't its
+// install's: it says so where it can be seen and writes nothing in that folder.
+// In its own folder it starts as ever and lets go of it.
+func TestWindowsServiceChecksItsLogFolder(t *testing.T) {
+	dir := t.TempDir()
+	base := dir + `\HOPS helper`
+	state, note := base+`\state`, base+`\HOPS helper didn't start.txt`
+	if err := os.Mkdir(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held := false
+	old := newSys
+	t.Cleanup(func() { newSys = old })
+	args := []string{"run", "--settings", base + `\settings.json`, "--state", state}
+
+	newSys = func() install.Sys { return winSys{dir: dir, other: true, held: &held} }
+	code, _, errOut := capture(t, args...)
+	if code != 1 || !strings.HasPrefix(errOut, "The HOPS helper didn't start: its log folder "+state+" isn't the one its install made") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	if b, _ := os.ReadFile(note); !strings.Contains(string(b), "The HOPS helper didn't start: its log folder ") {
+		t.Errorf("note %q", b)
+	}
+	if left, _ := os.ReadDir(state); len(left) != 0 {
+		t.Errorf("written in the folder: %v", left)
+	}
+
+	// (With no settings here it stops later, and says that in its log.)
+	newSys = func() install.Sys { return winSys{dir: dir, held: &held} }
+	code, _, errOut = capture(t, args...)
+	if code != 1 || !strings.Contains(errOut, "settings.json is missing") || held {
+		t.Errorf("exit %d, said %q, still held %v", code, errOut, held)
+	}
+	if b, _ := os.ReadFile(filepath.Join(state, "helper.log")); !strings.Contains(string(b), "settings.json is missing") {
+		t.Errorf("helper.log %q", b)
+	}
+	if _, err := os.Stat(note); !os.IsNotExist(err) {
+		t.Errorf("the note is still there: %v", err)
+	}
+
+	// A second copy is refused as ever.
+	lock, err := instance.Acquire(filepath.Join(state, "helper.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	if code, _, errOut = capture(t, args...); code != 1 || errOut != "The HOPS helper is already running\n" || held {
+		t.Errorf("second copy: exit %d, said %q, still held %v", code, errOut, held)
 	}
 }
 

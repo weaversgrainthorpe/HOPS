@@ -138,12 +138,17 @@ func (osSys) Local(p string) string { return p }
 
 // openDir opens dir without following a reparse point, with access.
 func openDir(dir string, access uint32) (windows.Handle, error) {
+	return openDirShared(dir, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+}
+
+// openDirShared is openDir that lets others open the folder meanwhile only as
+// share says.
+func openDirShared(dir string, access, share uint32) (windows.Handle, error) {
 	p, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return 0, err
 	}
-	return windows.CreateFile(p, access,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING,
+	return windows.CreateFile(p, access, share, nil, windows.OPEN_EXISTING,
 		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
 }
 
@@ -175,15 +180,41 @@ func checkDir(h windows.Handle) error {
 // Administrators, checked by a handle. ProgramData lets every user make
 // folders, and the owner of one can always change who may open it.
 func (osSys) TrustedDir(dir string) (bool, error) {
-	h, err := openDir(dir, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES)
+	h, exists, err := openTrusted(dir, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+	if h != 0 {
+		windows.CloseHandle(h)
+	}
+	return exists, err
+}
+
+// HoldDir is TrustedDir with the folder kept open and not shared for deleting
+// (a rename needs that too). Windows counts what a handle shares only when it
+// may read the folder's list, so this one asks for that.
+func (osSys) HoldDir(dir string) (func(), bool, error) {
+	h, exists, err := openTrusted(dir, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES|windows.FILE_LIST_DIRECTORY,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE)
+	if h == 0 {
+		return nil, exists, err
+	}
+	return func() { windows.CloseHandle(h) }, true, nil
+}
+
+// openTrusted opens dir and checks it (checkDir). The handle is 0 unless dir
+// is there and trusted.
+func openTrusted(dir string, access, share uint32) (h windows.Handle, exists bool, err error) {
+	h, err = openDirShared(dir, access, share)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
-		return false, nil
+		return 0, false, nil
 	}
 	if err != nil {
-		return false, err
+		return 0, false, err
 	}
-	defer windows.CloseHandle(h)
-	return true, checkDir(h)
+	if err := checkDir(h); err != nil {
+		windows.CloseHandle(h)
+		return 0, true, err
+	}
+	return h, true, nil
 }
 
 func (osSys) ServiceGroup() (int, []string, bool, error) { return 0, nil, false, nil }

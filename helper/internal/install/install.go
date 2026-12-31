@@ -147,6 +147,10 @@ type Sys interface {
 	// folder owned by root (Linux) or SYSTEM/Administrators (Windows), the
 	// error is ErrUntrusted.
 	TrustedDir(dir string) (exists bool, err error)
+	// HoldDir (Windows) is TrustedDir that keeps the folder open, so that no
+	// one can rename or delete it until release. release is nil unless the
+	// folder is there and trusted.
+	HoldDir(dir string) (release func(), exists bool, err error)
 	// ServiceGroup looks the hops-helper group up (Linux): its id, its
 	// members, whether it exists. CreateServiceGroup makes it;
 	// RemoveServiceGroup removes it. Windows has no such group.
@@ -166,10 +170,12 @@ type Sys interface {
 	SecureSettingsFile(file string, gid int) error
 	// PrepareState makes the folder the service writes its log and lock in
 	// (Windows: owned by Administrators; the account may add and change
-	// what is in it, but not delete, relink or re-permission the folder
-	// itself), with its security in the same step. One already there is
-	// only checked, by a handle that doesn't follow links (a real folder
-	// the administrator owns, else ErrUntrusted), never changed.
+	// what is in it, but isn't given the right to delete the folder itself
+	// or change its permissions), with its security in the same step. One
+	// already there is only checked, by a handle that doesn't follow links
+	// (a real folder the administrator owns, else ErrUntrusted), never
+	// changed. As the account may add and change files in it, the service
+	// checks it again at each start (HoldState).
 	// Linux: nothing, systemd makes it as the account.
 	PrepareState(dir string, a Account) (created bool, err error)
 	// AccountFolder makes folder (and, when it is new, the example scripts)

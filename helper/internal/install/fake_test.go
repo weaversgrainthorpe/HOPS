@@ -62,6 +62,8 @@ type fakeSys struct {
 	state          map[string]string // state folder -> account
 	protected      map[string]string // actions folder -> account (Windows)
 	asAccount      []string          // "account:folder" for each AccountFolder
+	held           int               // folders HoldDir holds now
+	holdErr        error             // HoldDir can't look
 }
 
 type pairCall struct {
@@ -247,6 +249,18 @@ func (f *fakeSys) TrustedDir(dir string) (bool, error) {
 		return true, ErrUntrusted
 	}
 	return true, nil
+}
+
+func (f *fakeSys) HoldDir(dir string) (func(), bool, error) {
+	if f.holdErr != nil {
+		return nil, false, f.holdErr
+	}
+	exists, err := f.TrustedDir(dir)
+	if err != nil || !exists {
+		return nil, exists, err
+	}
+	f.held++
+	return func() { f.held-- }, true, nil
 }
 
 // secureDir makes dir, or checks an existing one.

@@ -129,6 +129,11 @@ func (osSys) TrustedDir(dir string) (bool, error) {
 	return true, nil
 }
 
+// HoldDir: Windows only.
+func (osSys) HoldDir(string) (func(), bool, error) {
+	return nil, false, errors.New("holding a folder is only needed on Windows")
+}
+
 // getentGroup looks a group up with one getent call: its id and listed
 // members. getent's exit code 2 is "no such group"; any other failure is
 // an error, never "no group" or "no members".

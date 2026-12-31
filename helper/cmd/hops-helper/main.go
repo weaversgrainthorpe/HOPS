@@ -211,6 +211,13 @@ func serve(args []string) int {
 	}
 	logPath := filepath.Join(stateDir, "helper.log")
 	lockPath := filepath.Join(stateDir, "helper.lock")
+	// On Windows the service has more rights than the programs that may change
+	// that folder: it is checked first, and held until the lock is taken (or
+	// the log says why not).
+	release, err := install.HoldState(newSys(), stateDir)
+	if err != nil {
+		return fail("%v", err)
+	}
 	lock, err := instance.Acquire(lockPath)
 	if err != nil {
 		msg := fmt.Sprintf("The HOPS helper can't start: %v", err)
@@ -220,8 +227,12 @@ func serve(args []string) int {
 		if lerr := logfile.AppendLine(logPath, msg); lerr != nil {
 			fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, lerr)
 		}
+		if err := release(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		return fail("%s", msg)
 	}
+	noteErr := release()
 	defer lock.Release()
 	// Under launchd, standard error is the file the service names with
 	// --stderr (in a folder only root may change): it keeps what is said
@@ -242,6 +253,9 @@ func serve(args []string) int {
 		}
 		log.SetFlags(0)
 		defer func() { fileLog = nil; log.SetOutput(logfile.Stamped(os.Stderr)) }()
+	}
+	if noteErr != nil {
+		log.Print(noteErr)
 	}
 
 	store, err := settings.Load(settingsPath)
