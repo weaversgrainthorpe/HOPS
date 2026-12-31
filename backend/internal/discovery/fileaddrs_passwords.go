@@ -16,9 +16,11 @@ import (
 var (
 	// fileSecretNameRe: the end of a setting's name for a password or key, in one of its forms ("passwords", "SECRET_KEY",
 	// "DB_PASSWORD_1"), with what stands before its value: ":", "=", "," or ">" ("<password>"), or after the longer words a
-	// space (".netrc"). "pass" counts only where no letter stands straight before it: "Compass" and "Bypass" are no passwords.
+	// space (".netrc"). Where a letter stands straight before it, "pass" counts only before a "=" ("dbpass=pwd"):
+	// "Compass: nas.lan" and "Bypass: 192.168.1.40" are no passwords.
 	fileSecretNameRe = regexp.MustCompile(`(?i)(?:(?:password|passwort|passwd|passphrase|pwd|(?:^|\P{L})pass|secret|token|api[ _-]?key)` +
-		`(?:s|[ _-]?key|[ _-]?\d{1,3})?(?:\\?["'])?[ \t]*[:=,>][ \t]*|(?:password|passwort|passwd|passphrase|pwd)[ \t]+)`)
+		`(?:s|[ _-]?key|[ _-]?\d{1,3})?(?:\\?["'])?[ \t]*[:=,>][ \t]*|(?:password|passwort|passwd|passphrase|pwd)[ \t]+|` +
+		`pass(?:s|[ _-]?key|[ _-]?\d{1,3})?(?:\\?["'])?[ \t]*=[ \t]*)`)
 	// passwordColumnRe: a column's heading in a password list ("login_password", "Password (old)").
 	passwordColumnRe = regexp.MustCompile(`(?i)^[^:={/.]{0,12}(?:password|passwort|passwd|pwd)[^:={/.]{0,12}$`)
 )
