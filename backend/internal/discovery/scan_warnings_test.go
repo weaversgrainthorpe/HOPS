@@ -55,6 +55,10 @@ func TestADeviceHOPSCouldntReadIsNotSaidAsNotAsked(t *testing.T) {
 // Task 9.13, A13-05: the question printers and switches answer has time for every address of the 2 home networks a scan
 // may cover, though none answers, and the addresses are asked in order, so no scan leaves out others than the last did.
 func TestEveryAddressOfALargerRangeIsAsked(t *testing.T) {
+	// The names are looked up by a stand-in: their pace, which keeps to a home DNS server's limit, isn't waited for.
+	oldP := HomeDNSPacer
+	t.Cleanup(func() { HomeDNSPacer = oldP })
+	HomeDNSPacer = NewDNSPacer(1_000_000)
 	ask := func(ranges string) (ips []string, rounds float64) {
 		preludeWith(t, context.Background(), ranges, nil, func(ctx context.Context, hosts []string) ([]snmpResult, error) {
 			end, ok := ctx.Deadline()
