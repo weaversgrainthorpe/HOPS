@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Tests for 6 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
-# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh and scripts/check-versions.sh. From any folder, in
-# about 20 seconds:
+# Tests for 7 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh, scripts/check-versions.sh and
+# scripts/deploy-local.sh. From any folder, in about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
-# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx and node are the stand-ins below. So
-# nothing is built or downloaded, no HOPS is started, and ports 8080 and 5173 are never used.
+# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx, node, ssh and scp are the stand-ins
+# below. So nothing is built or downloaded, no HOPS is started, no other computer is reached, and ports 8080 and 5173
+# are never used.
 set -uo pipefail
 
 # A git hook hands its own repository to every git that runs under it (GIT_DIR and the like). Nothing below may act
@@ -309,6 +310,57 @@ check "the website's badge has another version: it names the place" says "docs/i
 versions_tree; sed -i '/"softwareVersion"/d' "$TREE/docs/index.html"; run 20 ./scripts/check-versions.sh
 check "the website's own data no longer states a version: it ends with 1" test "$rc" = 1
 check "the website's own data no longer states a version: it says MISSING" says "docs/index.html softwareVersion = MISSING"
+
+echo "== deploy-local.sh updates the dev box only, and only with --dev-only"
+deploy_tree() { # <the dev box> <what HOPS there answers, as its status>: a repository of its own, on main, with an older conf
+  new_tree scripts/deploy-local.sh
+  mkdir -p "$TREE/frontend/src/lib/icons"
+  echo 'export {};' > "$TREE/frontend/src/lib/icons/offline-bundle.ts"
+  printf '#!%s\n' "$BASH_BIN" | tee "$TREE/scripts/check-versions.sh" > "$TREE/scripts/build-helper-bundle.sh"
+  echo "echo \"bundle \$1\" >> \"$TREE/did\"" >> "$TREE/scripts/build-helper-bundle.sh"
+  chmod +x "$TREE"/scripts/*.sh
+  local git=(git -C "$TREE" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null)
+  git init -q -b main "$TREE"
+  # Stop here, loudly, if git would act on any repository but the throwaway one.
+  [[ "$(git -C "$TREE" rev-parse --absolute-git-dir 2>/dev/null)" == "$(cd "$TREE" && pwd -P)/.git" ]] ||
+    { echo "FAIL: the throwaway tree is not a repository of its own; nothing was run on it"; exit 1; }
+  "${git[@]}" add scripts frontend VERSION && "${git[@]}" commit -qm "one" && "${git[@]}" tag v9.9.8
+  "${git[@]}" commit -q --allow-empty -m "two"
+  BUILT="9.9.9-dev.1.$(git -C "$TREE" rev-parse --short=8 HEAD)"
+  printf '%s\n' 'PROD_HOST="user@prod.invalid"' 'PROD_DIR="/srv/prod"' "MIRROR_HOST=\"$1\"" 'DEV_DIR="/srv/dev"' \
+    'DEV_SERVICE="dev-hops"' > "$TREE/scripts/deploy-local.conf"
+  stand_in npm 'did "npm $*"; mkdir -p build; echo page > build/index.html'
+  stand_in go 'did "go $*"'
+  stand_in scp 'did "scp $*"'
+  stand_in ssh "did \"ssh \$*\"; echo '{\"version\":\"$BUILT\",\"status\":\"$2\"}'"
+}
+did_nothing() { [[ ! -s "$TREE/did" ]]; }
+
+for conf in "an older conf" "no conf"; do
+  deploy_tree user@dev.invalid ok; [[ $conf == "an older conf" ]] || rm "$TREE/scripts/deploy-local.conf"
+  run 20 ./scripts/deploy-local.sh
+  check "without --dev-only ($conf): it doesn't end with 0" test "$rc" = 2
+  check "without --dev-only ($conf): it says that nothing was changed" says "Nothing was changed."
+  check "without --dev-only ($conf): it says how prod is upgraded" says "Prod is upgraded with the install command"
+  check "without --dev-only ($conf): it builds nothing and reaches no computer" did_nothing
+done
+
+deploy_tree user@dev.invalid ok; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only, with an older conf that has PROD_ lines: it ends with 0" test "$rc" = 0
+check "--dev-only: it says which build the dev box runs" says "✓ dev-hops restarted on commit"
+check "--dev-only: the program has the party themes in order and the build's label" did " build -tags partycycle -ldflags=-s -w -X github.com/weaversgrainthorpe/HOPS/internal/version.Prerelease=dev.1."
+check "--dev-only: the helper downloads have the build's version" did "bundle $BUILT"
+check "--dev-only: the program goes to the dev box's folder" did "user@dev.invalid:/srv/dev/hops.new"
+check "--dev-only: the dev box's service is restarted" did "sudo systemctl restart dev-hops"
+check "--dev-only: prod is never reached" did_not "prod"
+
+deploy_tree user@dev.invalid degraded; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only, and the dev box answers degraded: it ends with 1" test "$rc" = 1
+check "--dev-only, and the dev box answers degraded: it says so" says "✗ dev-hops update failed: $BUILT (degraded)"
+
+deploy_tree "" ok; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only with no dev box named: it ends with 1" test "$rc" = 1
+check "--dev-only with no dev box named: it builds nothing and reaches no computer" did_nothing
 
 echo
 echo "$pass passed, $failn failed"

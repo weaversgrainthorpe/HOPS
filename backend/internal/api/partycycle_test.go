@@ -55,9 +55,9 @@ func TestPlainBuildHasNoPartyCycle(t *testing.T) {
 	}
 }
 
-// Only the dev box cycles: scripts/deploy-local.sh adds the partycycle tag on its --dev-only path alone
-// (DEV_ONLY=1), never in its normal mode (a prod deploy), and never -tags dev (that would switch on the
-// other test hooks on the dev box). No release build script or workflow names the tag.
+// Only the dev box cycles: scripts/deploy-local.sh, which updates the dev box and nothing else, builds with the
+// partycycle tag, and never with -tags dev (that would switch on the other test hooks on the dev box). Run
+// without --dev-only it builds nothing. No release build script or workflow names the tag.
 func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 	repo := filepath.Join("..", "..", "..")
 	read := func(rel string) string {
@@ -75,47 +75,54 @@ func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 			code = append(code, l)
 		}
 	}
-	const guarded = `[[ "$DEV_ONLY" == 1 ]] && BUILD_TAGS=(-tags partycycle)`
-	var tagLines []string
-	for _, l := range code {
-		if strings.Contains(l, "partycycle") {
-			tagLines = append(tagLines, strings.TrimSpace(l))
-		}
-	}
-	if len(tagLines) != 1 || tagLines[0] != guarded {
-		t.Errorf("deploy-local.sh must name partycycle exactly once, as %q; found %q", guarded, tagLines)
-	}
 	builds := regexp.MustCompile(`(?m)^[^#\n]*go build[^\n]*$`).FindAllString(strings.Join(code, "\n"), -1)
 	if len(builds) != 1 {
 		t.Fatalf("deploy-local.sh: want exactly one go build line, found %d", len(builds))
 	}
-	// ${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"}: an empty array is safe under set -u on bash before 4.4 too.
-	if !strings.Contains(builds[0], `go build ${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"} `) || strings.Contains(builds[0], "-tags") {
-		t.Errorf("deploy-local.sh's go build must take its tags only from BUILD_TAGS: %s", strings.TrimSpace(builds[0]))
+	if !strings.Contains(builds[0], "go build -tags partycycle -ldflags=") {
+		t.Errorf("deploy-local.sh's go build must have the partycycle tag: %s", strings.TrimSpace(builds[0]))
 	}
-	if regexp.MustCompile(`-tags[ =]"?[^ ]*\bdev\b`).MatchString(strings.Join(code, "\n")) {
-		t.Error("deploy-local.sh must never build with -tags dev")
+	all := strings.Join(code, "\n")
+	if n := len(regexp.MustCompile(`(^|[^-])-tags\b`).FindAllString(all, -1)); n != 1 { // (git's --tags is another thing)
+		t.Errorf("deploy-local.sh must name one build tag, partycycle, in one place; found -tags %d times", n)
+	}
+	if n := strings.Count(all, "partycycle"); n != 1 {
+		t.Errorf("deploy-local.sh must name partycycle exactly once; found it %d times", n)
+	}
+	if strings.Contains(all, "GOFLAGS") {
+		t.Error("deploy-local.sh must not set GOFLAGS: a build tag could hide there")
 	}
 
-	// What the script's own lines give, run by bash: the tag with --dev-only, nothing for a prod deploy.
-	var setup []string
-	for _, l := range code {
-		if strings.Contains(l, "BUILD_TAGS=") {
-			setup = append(setup, l)
-		}
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
+	// Without --dev-only it builds nothing. Run as a copy, with nothing on PATH but stand-ins, which leave a mark.
+	bash, err := exec.LookPath("bash")
+	if err != nil {
 		t.Skip("bash not found: the static checks above still ran")
 	}
-	for devOnly, want := range map[string]string{"1": "-tags partycycle", "0": ""} {
-		script := "set -euo pipefail\nDEV_ONLY=" + devOnly + "\n" + strings.Join(setup, "\n") + "\nprintf '%s ' ${BUILD_TAGS[@]+\"${BUILD_TAGS[@]}\"}\n"
-		out, err := exec.Command("bash", "-c", script).CombinedOutput()
-		if err != nil {
-			t.Fatalf("DEV_ONLY=%s: %v: %s", devOnly, err, out)
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, ran := filepath.Join(dir, "deploy-local.sh"), filepath.Join(dir, "ran")
+	if err := os.WriteFile(script, []byte(deploy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"git", "go", "npm", "node", "ssh", "scp", "dirname", "python3"} {
+		body := "#!" + bash + "\necho " + name + " >> '" + ran + "'\n"
+		if err := os.WriteFile(filepath.Join(dir, "bin", name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		if got := strings.TrimSpace(string(out)); got != want {
-			t.Errorf("DEV_ONLY=%s: build tags %q, want %q", devOnly, got, want)
-		}
+	}
+	cmd := exec.Command(bash, script)
+	cmd.Dir, cmd.Env = dir, []string{"PATH=" + filepath.Join(dir, "bin")}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Errorf("deploy-local.sh without --dev-only ended as if it had done something: %s", out)
+	}
+	if !strings.Contains(string(out), "Nothing was changed.") {
+		t.Errorf("deploy-local.sh without --dev-only doesn't say that nothing was changed: %s", out)
+	}
+	if b, err := os.ReadFile(ran); !os.IsNotExist(err) {
+		t.Errorf("deploy-local.sh without --dev-only started %q (%v)", strings.Fields(string(b)), err)
 	}
 
 	for _, rel := range []string{"scripts/build.sh", "scripts/build-rc.sh", ".github/workflows/release.yml", ".github/workflows/ci.yml"} {
