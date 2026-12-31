@@ -1220,6 +1220,7 @@ details.list ul {
 [data-cut] {
   outline: 2px dashed var(--text-primary);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--bg-primary); /* under the dashes: a dashboard's layer is dark in light themes too */
 }
 [data-cut] > * {
   opacity: 0.5;

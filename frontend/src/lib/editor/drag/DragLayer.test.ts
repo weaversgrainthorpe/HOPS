@@ -211,7 +211,8 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ["a search's found item", 'lib/components/Dashboard.svelte', ':global([data-search-hit])'],
     ['a new copy', 'app.css', '[data-copy-hit]'],
     ["the canvas's own focus ring", 'lib/components/Dashboard.svelte', '.canvas-panel.editing:focus-visible'],
-    ["the focus ring of the tab bar's arrows", 'lib/components/tabbar/TabRail.svelte', '.rail-arrow:focus-visible::after']
+    ["the focus ring of the tab bar's arrows", 'lib/components/tabbar/TabRail.svelte', '.rail-arrow:focus-visible::after'],
+    ['a cut item', 'app.css', '[data-cut]']
   ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
     const rule = block(path, selector);
     for (const { name, t, canvas, bar } of themes)
