@@ -59,8 +59,7 @@ func tabNamed(t *testing.T, d configdoc.Obj, name string) configdoc.Obj {
 	return nil
 }
 
-// The 3.2 sample (design/specs/2026-11-20-sample-dashboards-design.md): Home, Homelab, Tiles,
-// Folders and Look, plus a small Admin only dashboard.
+// The 3.2 sample: Home, Homelab, Tiles, Folders and Look, plus a small Admin only dashboard.
 func TestSample_TabsAndAdminTools(t *testing.T) {
 	sample, admin := sampleDashes(t)
 	var names []string

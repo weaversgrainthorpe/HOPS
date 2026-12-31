@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests for 8 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# Tests for 8 developer scripts and a git hook: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
 # tests/prerelease/start-test-server.sh, scripts/install-hooks.sh, scripts/check-versions.sh,
-# scripts/deploy-local.sh and scripts/security-check.sh. From any folder, in about 20 seconds:
+# scripts/deploy-local.sh, scripts/security-check.sh and scripts/hooks/pre-push. From any folder, in about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
@@ -31,7 +31,7 @@ did_not()  { ! grep -qF -- "$1" "$TREE/did"; }
 # new_tree <script>...: a folder with a copy of those scripts and nothing else of HOPS but the shared ones they use.
 new_tree() {
   TREE="$(mktemp -d "$WORK/tree.XXXXXX")" OUT="$TREE/out"
-  mkdir -p "$TREE"/{bin,home,tmp,scripts/lib,frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
+  mkdir -p "$TREE"/{bin,home,tmp,scripts/{lib,hooks},frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
   : > "$TREE/did"
   cp "$REPO"/scripts/lib/{node,ui-build}.sh "$TREE/scripts/lib/"
   local f
@@ -311,6 +311,15 @@ versions_tree; sed -i '/"softwareVersion"/d' "$TREE/docs/index.html"; run 20 ./s
 check "the website's own data no longer states a version: it ends with 1" test "$rc" = 1
 check "the website's own data no longer states a version: it says MISSING" says "docs/index.html softwareVersion = MISSING"
 
+versions_tree; sed -i -E 's/("version": "9?[0-9.]+)"/\1-rc1"/' "$TREE/frontend/package.json"; run 20 ./scripts/check-versions.sh
+check "package.json's version can't be read: it ends with 1" test "$rc" = 1
+check "package.json's version can't be read: it says MISSING" says "frontend/package.json = MISSING"
+
+versions_tree; sed -i -E 's/Minor = [0-9]+/Minor = theMinor/; s/withPrerelease\("[^"]*"/withPrerelease(number/' "$TREE/backend/internal/version/version.go"; run 20 ./scripts/check-versions.sh
+check "version.go's version can't be read: it ends with 1" test "$rc" = 1
+check "version.go's version can't be read: it says MISSING" says "version.go String() = MISSING"
+check "one of version.go's 3 numbers can't be read: it says which" grep -qE 'Major\.Minor\.Patch = [0-9]+\.MISSING\.[0-9]+' "$OUT"
+
 echo "== deploy-local.sh updates the dev box only, and only with --dev-only"
 deploy_tree() { # <the dev box> <what HOPS there answers, as its status>: a repository of its own, on main, with an older conf
   new_tree scripts/deploy-local.sh
@@ -406,6 +415,57 @@ security_tree; echo 'found' > "$TREE/gosec-helper"; security
 check "security-check.sh: a new finding in the helper: it ends with 1" test "$rc" = 1
 check "security-check.sh: a new finding in the helper: the summary says so" in_summary "gosec \\(helper\\)" FAIL
 check "security-check.sh: a new finding in the helper: HOPS's own reviewed one still passes" in_summary "gosec \\(backend\\)" PASS
+
+echo "== the pre-push hook reads every commit and tag it sends, and asks about the approvals in them once"
+in_push() { git -C "$TREE" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null "$@"; }
+push_tree() { # a repository with the hook, and a bare one beside it as "GitHub"; the guards' own scripts stand in for them all
+  new_tree scripts/hooks/pre-push scripts/lib/tenet_guards.py scripts/lib/counts_in_digits.py
+  mkdir -p "$TREE/node_modules/.bin" "$TREE/.superpowers"
+  printf '%s\n' /bin/ /home/ /tmp/ /did /out /node_modules/ /.superpowers/ /github.git/ __pycache__/ > "$TREE/.gitignore"
+  printf '%s\n' 'zz-made-up-private-name' '#must-match: on zz-made-up-private-name' > "$TREE/.superpowers/private-patterns.txt"
+  printf '#!%s\n' "$BASH_BIN" | tee "$TREE"/scripts/{run-guards,check-versions}.sh > "$TREE/node_modules/.bin/stylelint"
+  chmod +x "$TREE"/scripts/*.sh "$TREE/node_modules/.bin/stylelint"
+  stand_in go ''
+  touch "$TREE/family-guards.toml"
+  git init -q -b main "$TREE" && git init -q --bare "$TREE/github.git"
+  # Stop here, loudly, if git would act on any repository but the throwaway ones.
+  [[ "$(git -C "$TREE" rev-parse --absolute-git-dir 2>/dev/null)" == "$(cd "$TREE" && pwd -P)/.git" ]] ||
+    { echo "FAIL: the throwaway tree is not a repository of its own; nothing was pushed"; exit 1; }
+  in_push remote add origin "$TREE/github.git"
+  # The release check wants the first commit of the waivers file to have had one.
+  echo "one-time-zone | a.go | b | 1 | Task 1 | 2026-01-01" > "$TREE/scripts/guard-waivers.txt"
+  in_push add -A && in_push commit -qm "one"
+  : > "$TREE/scripts/guard-waivers.txt"; in_push commit -qam "two" && in_push push -q origin main
+}
+# push <what>...: with the hook, and with no terminal, so nothing waits for an answer.
+push() { run 60 setsid -w git -c core.hooksPath=scripts/hooks push origin "$@"; }
+on_github() { git -C "$TREE/github.git" rev-parse -q --verify "$1^{commit}" 2>/dev/null; }
+
+push_tree; before="$(on_github main)"
+mkdir -p "$TREE/docs"; touch "$TREE/TENETS.md" "$TREE/docs/zz-made-up-private-name.md"
+in_push add -A && in_push commit -qm "three" && in_push rm -rq TENETS.md docs && in_push commit -qm "four"
+in_push tag -a v1 -m "tried on zz-made-up-private-name"
+push main v1
+check "a push that must not go: it is refused" test "$rc" != 0
+check "a push that must not go: nothing of it is on GitHub" test "$(on_github main) $(on_github v1)" = "$before "
+check "TENETS.md, in a commit that a later one puts right: it says so" says "TENETS.md [local-file-in-history] in 1 of the 2 commits being pushed"
+check "a private name in a file's name: it says which file, without the name" says "docs/….md [private-name"
+in_push tag -d v1 > "$OUT"; in_push reset -q --hard HEAD~2; in_push tag -a v1 -m "tried on zz-made-up-private-name"; push v1
+check "a private name in a tag's message: the push is refused" test "$rc$(on_github v1)" = 1
+check "a private name in a tag's message: it says which tag" says "tag v1 [private-name"
+check "a private name is never printed" says_not "zz-made-up-private-name"
+
+push_tree
+in_push commit -q --allow-empty -m "three" -m "Waiver-Approved: 2026-01-01 a made-up approval"
+in_push tag -a v1 -m "the release"; new="$(in_push rev-parse HEAD)"
+push main v1
+check "an approval, and no terminal to ask on: the push is refused" test "$rc" != 0
+check "an approval, and no terminal to ask on: it says so" says "there is no terminal to ask on"
+check "main and a tag in one push: the approval in both is shown once" test "$(grep -c "${new:0:10} three" "$OUT")" = 1
+echo "$new" > "$TREE/.git/hops-push-approvals"; push main v1
+check "main and a tag in one push, with the file it asks for: the push goes" test "$rc" = 0
+check "main and a tag in one push, with the file it asks for: both are on GitHub" test "$(on_github main) $(on_github v1)" = "$new $new"
+check "the file is used once" test ! -e "$TREE/.git/hops-push-approvals"
 
 echo
 echo "$pass passed, $failn failed"

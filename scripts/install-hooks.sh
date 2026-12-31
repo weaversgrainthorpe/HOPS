@@ -35,6 +35,5 @@ fi
 
 chmod +x scripts/hooks/pre-commit scripts/hooks/commit-msg scripts/hooks/pre-push scripts/check-tenets.sh scripts/run-guards.sh
 git config core.hooksPath scripts/hooks || exit 2
-git config --unset hops.guards.public 2>/dev/null || true
 echo "✓ hooks set up: every guard runs before each commit and again before each push; the commit message is"
 echo "  checked; a push checks the commits it sends, and refuses main or a tag while a waiver is open."
