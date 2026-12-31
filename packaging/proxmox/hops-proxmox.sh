@@ -419,9 +419,11 @@ done_banner() {
   echo
   log "HOPS is installed and running in container $id ($hostname)."
   echo
-  echo "  Open HOPS:  http://$1:$HOPS_PORT"
+  echo "  Open HOPS. Type this in a web browser:"
+  echo "    http://$1:$HOPS_PORT"
   echo
-  echo "  Shell in the container: pct enter $id  (on this host; no root password is set${ssh_pub:+, or SSH as root with your key})"
+  echo "  To work inside the container, type this here, on the Proxmox server. root has no password there${ssh_pub:+; SSH works with your key}."
+  echo "    pct enter $id"
   echo
 }
 

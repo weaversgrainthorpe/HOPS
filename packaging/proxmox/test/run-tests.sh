@@ -164,9 +164,9 @@ if runit full_ct 0 --yes --url http://172.16.0.50:8099 --hostname hops-trial; th
   has $t log '^curl .*http://10.0.0.42:8080/api/health' &&
   has $t out 'install.sh checksum OK' &&
   has $t log '^curl .*--noproxy' &&
-  has $t out 'Open HOPS:  http://10.0.0.42:8080' &&
+  has $t out '^ +http://10\.0\.0\.42:8080$' && has $t out '^ +pct enter 105$' && # each on a line of its own, to be copied whole
   has $t out 'HOPS is installed and running in container 105 \(hops-trial\)\.' && hasnt $t out 'healthy in CT' && hasnt $t out 'health: ' &&
-  has $t out 'pct enter 105' && hasnt $t out 'Console' && ok "full CT run installs, checks health from host, prints URL + pct enter"
+  hasnt $t out 'Console' && ok "full CT run installs, checks health from host, prints URL + pct enter"
 fi
 
 echo "== CT: pct start fails after create"
