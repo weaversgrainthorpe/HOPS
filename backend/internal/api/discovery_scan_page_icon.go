@@ -38,9 +38,6 @@ const (
 func (r *Router) heldPicture(id int64) (discovery.FoundIcon, bool) {
 	held := heldPageIcon
 	if held == nil {
-		if r.discoveryOrch == nil {
-			return discovery.FoundIcon{}, false
-		}
 		held = r.discoveryOrch.FoundIcon
 	}
 	f, ok := held(id)

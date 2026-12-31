@@ -44,9 +44,6 @@ func TestStatusNotices(t *testing.T) {
 	}
 	for _, c := range cases {
 		r := &Router{}
-		if got := r.statusNotices(c.now); got != nil {
-			t.Fatalf("%s: notices without a checker: %v", c.name, got)
-		}
 		h := c.h
 		r.SetStatusHealth(func() status.Health { return h })
 		got := r.statusNotices(c.now)

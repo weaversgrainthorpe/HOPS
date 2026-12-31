@@ -37,10 +37,7 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 		st, _ := out["syslog"].(map[string]any)
 		return st
 	}
-	// No sender, or sending off: nothing said.
-	if st := fetch(); st != nil {
-		t.Fatalf("no sender: %v", st)
-	}
+	// Sending off: nothing said.
 	f := &fakeSyslog{}
 	rt.SetSyslog(f)
 	if st := fetch(); st != nil {

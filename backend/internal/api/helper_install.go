@@ -217,14 +217,10 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 
 // bundleProblem is why there are no downloads to give ("" when ready).
 func (r *Router) bundleProblem() string {
-	b := r.helperBundle
-	if b != nil && b.State == helperbundle.Ready {
+	if r.helperBundle.State == helperbundle.Ready {
 		return ""
 	}
-	if b != nil && b.Problem != "" {
-		return b.Problem
-	}
-	return helperbundle.NoBundleMessage
+	return r.helperBundle.Problem
 }
 
 func plainText(w http.ResponseWriter, status int, text string) {
