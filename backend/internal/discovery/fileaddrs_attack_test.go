@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Every line of the security review of Sites from a file (Task 9.08), through the whole way a file goes: read
@@ -154,16 +156,12 @@ func (f *leakFinder) leaks(t *testing.T, text string) (places string, where map[
 		f.log.Reset()
 		d, looked, opened := f.s.checked(t, f.o, text, run.names, run.rootFound)
 		f.asked += len(opened)
-		kept, err := json.Marshal([]any{d.scan, d.results, d.entries, d.warnings, d.leftOut, d.end})
-		if err != nil {
-			t.Fatal(err)
-		}
 		tiles := []string{""}
 		for _, r := range d.results {
 			tiles = append(tiles, fmt.Sprint(r.URL, " ", r.Name, " ", r.Description, " ", r.PageIconURL, " ", r.Paths))
 		}
 		for place, all := range map[string][]string{"shown": {fmt.Sprintf("%+v %+v", d.results, d.entries)},
-			"kept": {string(kept), f.log.String()}, "looked up": looked, "opened": opened, "tile": tiles} {
+			"kept": keptOf(t, d, f.log.String()), "looked up": looked, "opened": opened, "tile": tiles} {
 			if i := slices.IndexFunc(all, hasSecret); i >= 0 && where[place] == "" {
 				where[place] = all[i]
 			}
@@ -176,6 +174,43 @@ func (f *leakFinder) leaks(t *testing.T, text string) (places string, where map[
 		}
 	}
 	return strings.Join(got, ", "), where
+}
+
+// logTimeRe is a log line's time.
+var logTimeRe = regexp.MustCompile(`(?m)^time=\S+ `)
+
+// keptOf is what a check kept: d, what it stored, and its log, each without its times.
+func keptOf(t *testing.T, d sinkData, log string) []string {
+	t.Helper()
+	if d.scan != nil {
+		scan := *d.scan
+		scan.At = 0
+		d.scan = &scan
+	}
+	d.end.At = 0
+	kept, err := json.Marshal([]any{d.scan, d.results, d.entries, d.warnings, d.leftOut, d.end})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{string(kept), logTimeRe.ReplaceAllString(log, "")}
+}
+
+// The clock is no password (review of Task 9.09, R09-7): a scan's times and its log's can hold "4711" too.
+func TestAScansTimesAreNoPassword(t *testing.T) {
+	const line = `time=2026-12-31T02:47:11.4711Z level=INFO msg="file check started"`
+	d := sinkData{scan: &scanfacts.NewScan{At: 1798685247110}, end: scanfacts.ScanEnd{At: 1798685247114}}
+	if kept := keptOf(t, d, line+"\n"+line); slices.ContainsFunc(kept, hasSecret) {
+		t.Errorf("a time counts as a password: %q", kept)
+	}
+	if d.scan.At == 0 {
+		t.Error("the scan itself was changed")
+	}
+	for _, kept := range [][]string{keptOf(t, d, line+" host=4711\n"),
+		keptOf(t, sinkData{scan: &scanfacts.NewScan{Ranges: "4711"}}, ""), keptOf(t, sinkData{end: scanfacts.ScanEnd{Failure: "4711"}}, "")} {
+		if !slices.ContainsFunc(kept, hasSecret) {
+			t.Errorf("a password isn't seen: %q", kept)
+		}
+	}
 }
 
 func TestEveryLineOfTheSecurityReviewOfAFile(t *testing.T) {
