@@ -214,6 +214,8 @@ var (
 	// in it is a setting's path ("…/login?redirect_uri=/reset/KEY"), or part of
 	// one site's address would be opened on the others.
 	fileWholeAddressRe = regexp.MustCompile(`[^\s"'<>]*(?:://|\?)[^\s"'<>]*`)
+	// A query's part in a path, "&name=" (parseFileURL).
+	queryInPathRe = regexp.MustCompile(`&[^/&=]+=`)
 	// One path of those.
 	filePathRe = regexp.MustCompile(`(?:^|[\s"'(])(/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)\*?`)
 )
@@ -858,12 +860,16 @@ func parseFileURL(raw string) (FileAddress, bool) {
 		}
 	}
 	// The path is kept escaped, cut at the first ";" (path parameters such
-	// as ;jsessionid= carry secrets). A decoded control character refuses
+	// as ;jsessionid= carry secrets) and at the first "&name=" (a query with
+	// no "?": "/login&password=…"). A decoded control character refuses
 	// the address, so a stored path never holds CR/LF, "?" or "#" and can
 	// never turn back into a query when it is put after a host.
 	path := u.EscapedPath()
 	if k := strings.IndexByte(path, ';'); k >= 0 {
 		path = path[:k]
+	}
+	if m := queryInPathRe.FindStringIndex(path); m != nil {
+		path = path[:m[0]]
 	}
 	if !safeFilePath(path) {
 		return FileAddress{}, false
