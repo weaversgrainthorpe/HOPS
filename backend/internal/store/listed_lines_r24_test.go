@@ -70,7 +70,7 @@ func TestAConvertedRestoreStoppedAfterItsCarryIsLoggedOnce(t *testing.T) {
 			t.Fatalf("logged before the restore is in place: %v", r)
 		}
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || applied.Outcome != restoreswap.OutcomeApplied {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -85,7 +85,7 @@ func TestAConvertedRestoreStoppedDuringItsSwapIsLoggedOnce(t *testing.T) {
 	ctx := context.Background()
 	restoreswap.SetRestoreCrashAfter(func(step string) bool { return step == "rename-in" })
 	t.Cleanup(func() { restoreswap.SetRestoreCrashAfter(nil) })
-	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err == nil || applied.Applied() {
+	if applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err == nil || applied.Applied() {
 		t.Fatalf("the swap didn't stop: %+v", applied)
 	}
 	for _, r := range records() {
@@ -94,7 +94,7 @@ func TestAConvertedRestoreStoppedDuringItsSwapIsLoggedOnce(t *testing.T) {
 		}
 	}
 	restoreswap.SetRestoreCrashAfter(nil)
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || applied.Outcome != restoreswap.OutcomeRecoveredApplied {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -112,11 +112,11 @@ func TestAConvertedRestoreStoppedWhileTidyingUpIsLoggedOnce(t *testing.T) {
 			ctx := context.Background()
 			restoreswap.SetRestoreCrashAfter(func(s string) bool { return s == step })
 			t.Cleanup(func() { restoreswap.SetRestoreCrashAfter(nil) })
-			if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err == nil || applied.Applied() {
+			if applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err == nil || applied.Applied() {
 				t.Fatalf("the start didn't stop: %+v", applied)
 			}
 			restoreswap.SetRestoreCrashAfter(nil)
-			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+			applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 			if err != nil || applied.Outcome != restoreswap.OutcomeNone {
 				t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 			}

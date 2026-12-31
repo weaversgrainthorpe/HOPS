@@ -44,7 +44,7 @@ func TestARestoreNeverTakesAPictureFromTheOldFolders(t *testing.T) {
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil {
+	if _, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err != nil {
 		t.Fatal(err)
 	}
 	live := openLiveDB(t, f.dir)

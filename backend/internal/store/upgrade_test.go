@@ -58,6 +58,12 @@ type oldInst struct {
 	fetchLog string // when set, each fetch is written here
 }
 
+// stopped closes the database, as a start that applies a restore finds it (see backupFixture.stopped), and gives the data folder.
+func (in *oldInst) stopped() string {
+	_ = in.db.Close()
+	return in.dir
+}
+
 func (in *oldInst) path(rel string) string { return filepath.Join(in.dir, filepath.FromSlash(rel)) }
 
 func (in *oldInst) put(rel string, b []byte) {

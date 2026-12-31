@@ -92,7 +92,7 @@ func TestAnUpgradeThatRemovedNothingDoesntSayPicturesWereRemoved(t *testing.T) {
 
 func TestAConvertedRestoreThatRemovedPicturesSaysSoWithALinkToTheList(t *testing.T) {
 	f := stageOldBackup(t)
-	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(context.Background(), f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

@@ -66,7 +66,7 @@ func TestARestoreKeepsThePortAndListenOnHOPSUsesNow(t *testing.T) {
 			if p, l := savedListenAt(t, f.s.PendingRestorePath()); p != tc.now.Port || l != tc.now.Listen {
 				t.Fatalf("the staged restore listens at %d %s, want %+v", p, l, tc.now)
 			}
-			if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil || !applied.Applied() {
+			if applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err != nil || !applied.Applied() {
 				t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 			}
 			if p, l := savedListenAt(t, LiveDBPath(f.dir)); p != tc.now.Port || l != tc.now.Listen {
@@ -110,7 +110,7 @@ func TestARestoreOfAnOldBackupKeepsThePortAndListenOnHOPSUsesNow(t *testing.T) {
 			if p, l := savedListenAt(t, f.s.PendingRestorePath()); p != now.Port || l != now.Listen {
 				t.Errorf("%s: the staged restore listens at %d %s, want %+v", version, p, l, now)
 			}
-			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+			applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 			if err != nil || !applied.Applied() {
 				t.Fatalf("%s: ApplyRestore: %+v, %v", version, applied, err)
 			}

@@ -111,7 +111,7 @@ func TestAStartAfterAnOlderBackupsRestoreKeepsThePicturesOfABackupNotInTheList(t
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

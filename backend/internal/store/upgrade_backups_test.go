@@ -110,7 +110,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	if _, err := s.StageRestore(ctx, oldStartup, newHash); err != nil {
 		t.Fatalf("StageRestore: %v", err)
 	}
-	applied, err := ApplyRestore(ctx, in.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, in.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

@@ -180,7 +180,7 @@ func TestAPictureHOPSCouldntLookForSaysHowToCheck(t *testing.T) {
 // Removed pictures list still has them.
 func TestAConvertedRestoresReportDoesntRepeatItsRemovedPictures(t *testing.T) {
 	f := stageOldBackup(t)
-	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(context.Background(), f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

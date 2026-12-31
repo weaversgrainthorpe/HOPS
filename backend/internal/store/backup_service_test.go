@@ -57,6 +57,13 @@ func newBackupFixture(t *testing.T) *backupFixture {
 	return f
 }
 
+// stopped closes the database, as a start that applies a restore finds it (Windows can't move a file that is open), and
+// gives the data folder.
+func (f *backupFixture) stopped() string {
+	_ = f.db.Close()
+	return f.dir
+}
+
 func (f *backupFixture) make(t *testing.T, reason string) Backup {
 	t.Helper()
 	m, err := f.s.Make(context.Background(), reason, "")

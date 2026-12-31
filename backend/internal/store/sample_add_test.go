@@ -203,7 +203,7 @@ func restoreFromBefore32(t *testing.T, due, added bool, want string) {
 	if _, err := f.s.StageRestore(ctx, file.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil || !applied.Applied() {
+	if applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
 	live := openLiveDB(t, f.dir)

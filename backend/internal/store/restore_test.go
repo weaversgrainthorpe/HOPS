@@ -75,7 +75,7 @@ func TestARestoreIsStagedWithItsPasswordAndASafetyBackupThenAppliedKeepingTodays
 	}
 	_ = pdb.Close()
 
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -179,7 +179,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 		t.Fatal(err)
 	}
 	before := fileSum(t, filepath.Join(f.dir, "hops.db"))
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	var step *RestoreStepFailed
 	var nu *restoreswap.StagedNotUsable
 	if !errors.As(err, &step) || step.Step != RestoreStepCarry || !errors.As(err, &nu) || nu.KeptAs == "" {
@@ -259,7 +259,7 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	if err != nil || st.OldForm != string(OldHOPS3) {
 		t.Fatalf("StageRestore: %+v, %v", st, err)
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -312,7 +312,7 @@ func TestAnOldBackupWithNoPictureNamesListsItsPicturesAsRemoved(t *testing.T) {
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil {
+	if _, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err != nil {
 		t.Fatal(err)
 	}
 	live := openLiveDB(t, f.dir)
@@ -361,7 +361,7 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 	if err := ConvertRestored(ctx, f.s.PendingRestorePath(), f.dir, "3.2.0", unreached, 1_700_000_000_000); err != nil {
 		t.Fatalf("the first try's conversion: %v", err)
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -436,7 +436,7 @@ func TestARestoreKeepsTodaysIconsAndBackgroundsTheBackupDoesntHave(t *testing.T)
 	if _, err := f.s.StageRestore(ctx, b.FileName, newHash); err != nil {
 		t.Fatalf("StageRestore: %v", err)
 	}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -524,7 +524,7 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	mustExec(t, pdb, `UPDATE config SET data = '{"dashboards": "not a list"}'`)
 	_ = pdb.Close()
 	before := fileSum(t, filepath.Join(f.dir, "hops.db"))
-	_, err = ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	_, err = ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	var step *RestoreStepFailed
 	var nu *restoreswap.StagedNotUsable
 	if !errors.As(err, &step) || step.Step != RestoreStepConvert || !errors.As(err, &nu) || nu.KeptAs == "" {
@@ -573,7 +573,7 @@ func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, f.db, `ALTER TABLE backups RENAME TO backups_unreadable`)
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -731,7 +731,7 @@ VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
 		t.Fatal(err)
 	}
 	fetch := &fakeFetch{}
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", fetch.fetch)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", fetch.fetch)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

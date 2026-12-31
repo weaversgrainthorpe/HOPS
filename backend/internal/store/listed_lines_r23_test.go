@@ -150,7 +150,7 @@ func TestAnOlderBackupsRestoreStopsWhenThePicturesFolderCantBeLookedIn(t *testin
 				t.Fatal(err)
 			}
 			before := fileSum(t, filepath.Join(f.dir, "hops.db"))
-			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+			applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 			if !c.stops {
 				if err != nil || !applied.Applied() {
 					t.Fatalf("applied %v: %v; want the restore done, its missing picture listed", applied.Applied(), err)
@@ -186,7 +186,7 @@ func TestAConvertedRestoreWhoseCarryFailsLogsNoListLine(t *testing.T) {
 	f := stageOldBackup(t)
 	carryCrashAfter = func(s string) bool { return s == "keys" }
 	t.Cleanup(func() { carryCrashAfter = nil })
-	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(context.Background(), f.stopped(), "3.2.0", unreached)
 	if err == nil || applied.Applied() {
 		t.Fatalf("the restore went ahead: %+v", applied)
 	}
@@ -201,7 +201,7 @@ func TestAConvertedRestoreWhoseCarryFailsLogsNoListLine(t *testing.T) {
 func TestAnAppliedConvertedRestoreLogsEachLineOnce(t *testing.T) {
 	records := logRecords(t)
 	f := stageOldBackup(t)
-	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(context.Background(), f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
@@ -223,7 +223,7 @@ func TestARestoreRecoveredAtTheNextStartLogsEachLineOnce(t *testing.T) {
 		t.Fatal("the carry didn't stop")
 	}
 	carryCrashAfter = nil
-	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached)
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}

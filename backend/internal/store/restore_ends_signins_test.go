@@ -41,7 +41,7 @@ func TestARestoreEndsEveryEarlierSignIn(t *testing.T) {
 	if _, err := today.ValidateSession(after.SessionID); err != nil {
 		t.Fatalf("staging alone ended a sign-in: %v", err)
 	}
-	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil || !applied.Applied() {
+	if applied, err := ApplyRestore(ctx, f.stopped(), "3.2.0", unreached); err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
 	restored := NewSignIns(openLiveDB(t, f.dir))
