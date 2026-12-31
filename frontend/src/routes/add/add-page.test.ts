@@ -30,6 +30,7 @@ import { TreeOpError } from '#lib/editor/treeOps.ts';
 import * as api from '#lib/utils/api.ts';
 import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
+import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import type { Config } from '#lib/types/index.ts';
 import { FOUND_ICON_NOTE } from '#lib/utils/addressLookup.ts';
 import type { PictureEntry } from '#lib/generated/wire.ts';
@@ -278,6 +279,17 @@ describe("Add to HOPS and the page's own icon", () => {
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
       "The tile was not added: The picture can't be used: it can't be decoded as an image. Choose another icon, or No icon, and click Add again."));
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+  });
+
+  it('signed out meanwhile: only that, with nothing about the icon, which was never the trouble', async () => {
+    vi.mocked(api.addFoundIcon).mockRejectedValue(new Error(SIGNED_OUT_TEXT));
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The tile was not added: You were signed out. Click Add again.'));
     expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });

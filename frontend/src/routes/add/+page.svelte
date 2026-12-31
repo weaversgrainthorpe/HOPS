@@ -334,7 +334,8 @@
         await tick();
       } catch (err) {
         const why = err instanceof Error && err.message ? errorReasonShort(err) : "the page's icon couldn't be added to your icons";
-        error = `The tile was not added: ${why}. Choose another icon, or No icon, and click Add again.`;
+        // Signed out: the icon isn't the trouble. The form comes back with these words once signed in again.
+        error = `The tile was not added: ${why}. ${isSignedOut(err) ? 'Click' : 'Choose another icon, or No icon, and click'} Add again.`;
         return;
       } finally {
         waitingForLookup = false;
