@@ -30,8 +30,8 @@ func (r *Router) timeZoneNotice() (notice, bool) {
 		bad := v.Stored
 		return notice{
 			ID: "time-zone-unknown",
-			Text: fmt.Sprintf("The saved time zone %q isn't one this HOPS knows, so HOPS is showing dates and times in %s. "+
-				"Choose your time zone: Settings › Global settings › Time zone.", bad, st.Name),
+			Text: fmt.Sprintf("The saved time zone %s isn't one this HOPS knows, so HOPS is showing dates and times in %s. "+
+				"Choose your time zone: Settings › Global settings › Time zone.", plainerr.Quoted(bad), st.Name),
 			Level:  "warning",
 			Sticky: true,
 			Link:   timeZoneLink,

@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -243,7 +244,7 @@ func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[s
 		})
 		if inside {
 			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf(
-				"Some of the ticked tiles and folders are inside the ticked folder %q: untick them, then try again.", itemLabel(f)))
+				"Some of the ticked tiles and folders are inside the ticked folder %s: untick them, then try again.", plainerr.Quoted(itemLabel(f))))
 		}
 	}
 	// Where they go.
@@ -359,7 +360,7 @@ func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[st
 	}
 	if body.Mode == "move" && len(left) == 0 {
 		return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf(
-			"Can't move every tab off the dashboard %q: a dashboard needs at least one tab. Nothing was moved.", untitled(src.Name)))
+			"Can't move every tab off the dashboard %s: a dashboard needs at least one tab. Nothing was moved.", plainerr.Quoted(untitled(src.Name))))
 	}
 	namer := newNamesCopyNamer(false)
 	for _, t := range dst.Tabs {
@@ -568,7 +569,7 @@ func tabPartWords(key string) string {
 func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 	name := dashboardLabel(prev)
 	refuse := func(what string) *apiError {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move never changes. Nothing was changed.", what, name))
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %s, which a move never changes. Nothing was changed.", what, plainerr.Quoted(name)))
 	}
 	for _, k := range unionKeys(prev, in) {
 		if k == "tabs" || k == "revision" || k == "position" {
@@ -592,7 +593,7 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 		for _, k := range unionKeys(ptab, itab) {
 			if k != "items" && !sameJSON(ptab[k], itab[k]) {
 				tn, _ := ptab["name"].(string)
-				return refuse(fmt.Sprintf("%s of the tab %q", tabPartWords(k), tn))
+				return refuse(tabPartWords(k) + " of the tab " + plainerr.Quoted(untitled(tn)))
 			}
 		}
 	}
@@ -679,7 +680,7 @@ func transferRequestProblem(body *transferRequest) (map[string]bool, *apiError) 
 func undoConflict(id string, d configdoc.Obj, cur int) *apiError {
 	e := conflictError(id, cur)
 	e.body["dashboardName"] = dashboardLabel(d)
-	e.body["detail"] = fmt.Sprintf("Can't undo the move: the dashboard %q has changed since. Nothing was changed.", dashboardLabel(d))
+	e.body["detail"] = fmt.Sprintf("Can't undo the move: the dashboard %s has changed since. Nothing was changed.", plainerr.Quoted(dashboardLabel(d)))
 	return e
 }
 
@@ -690,7 +691,7 @@ func undoConflict(id string, d configdoc.Obj, cur int) *apiError {
 func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *apiError) {
 	name := dashboardLabel(prev)
 	refuse := func(what string) *apiError {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %s, which a move of tabs never changes. Nothing was changed.", what, plainerr.Quoted(name)))
 	}
 	for _, k := range unionKeys(prev, in) {
 		// position: the dashboard's place in the list, which the save keeps from the stored dashboard.
@@ -744,7 +745,7 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *ap
 	for _, id := range pBoth {
 		if !sameJSON(pm[id], im[id]) {
 			tn, _ := pm[id]["name"].(string)
-			return nil, nil, refuse(fmt.Sprintf("the tab %q", tn))
+			return nil, nil, refuse("the tab " + plainerr.Quoted(untitled(tn)))
 		}
 	}
 	for _, id := range iorder {
@@ -781,8 +782,8 @@ func undoOnlyMovedTabsDiffer(prevs, ins [2]configdoc.Obj, ids [2]string) *apiErr
 	sort.Strings(gone)
 	if len(back) == 0 || len(diffs[0].removed) > 0 || len(diffs[1].added) > 0 || !sameJSON(back, gone) {
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
-			"Can't undo the move: the tabs it would give back to %q are not the tabs it would take from %q. Nothing was changed.",
-			dashboardLabel(prevs[0]), dashboardLabel(prevs[1])))
+			"Can't undo the move: the tabs it would give back to %s are not the tabs it would take from %s. Nothing was changed.",
+			plainerr.Quoted(dashboardLabel(prevs[0])), plainerr.Quoted(dashboardLabel(prevs[1]))))
 	}
 	return nil
 }

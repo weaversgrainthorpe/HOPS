@@ -393,7 +393,7 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 	}
 	f, ok := r.helperBundle.Find(name)
 	if !ok {
-		plainText(w, http.StatusNotFound, fmt.Sprintf("There is no HOPS helper download called %s in this HOPS.\n", strconv.Quote(name)))
+		plainText(w, http.StatusNotFound, fmt.Sprintf("There is no HOPS helper download called %s in this HOPS.\n", plainerr.Quoted(name)))
 		return
 	}
 	rc, err := r.helperBundle.Open(f)

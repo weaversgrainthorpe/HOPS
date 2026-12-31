@@ -402,7 +402,7 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 	n := len(done.Cleared)
 	the := "The " + k.what
 	if name != "" {
-		the += fmt.Sprintf(" %q", name)
+		the += " " + plainerr.Quoted(name)
 	}
 	msg := the + " was deleted."
 	if n > 0 {

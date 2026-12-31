@@ -210,8 +210,8 @@ func decodeWireDashboard(raw json.RawMessage, id string) (*store.Dashboard, *api
 				field, where = strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`), "this dashboard"
 			}
 			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "dashboard", id, "field", field, "where", where)
-			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page sent a setting HOPS doesn't know (%q) "+
-				"on %s; reload the page, then make your change again.", field, where))
+			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page sent a setting HOPS doesn't know (%s) "+
+				"on %s; reload the page, then make your change again.", plainerr.Quoted(field), where))
 		}
 		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "dashboard", id, "error", err)
 		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
@@ -220,8 +220,8 @@ func decodeWireDashboard(raw json.RawMessage, id string) (*store.Dashboard, *api
 	// would both mean "hidden", while the table's own default is "shown").
 	if field, where, ok := store.MissingField(clean); ok {
 		slog.Warn("dashboard save: a required setting left out", "component", "dashboards", "dashboard", id, "field", field, "where", where)
-		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page left out a setting HOPS needs (%q) "+
-			"on %s; reload the page, then make your change again.", field, where))
+		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page left out a setting HOPS needs (%s) "+
+			"on %s; reload the page, then make your change again.", plainerr.Quoted(field), where))
 	}
 	return &d, nil
 }

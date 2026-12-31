@@ -2,11 +2,11 @@ package api
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -52,9 +52,9 @@ type addressLeftOut struct {
 func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
 	label := func(l addressLeftOut) string {
 		// The name in double quotes, "Untitled" for none (review 3.6c list r13, R13-4).
-		name := strconv.Quote(untitled(l.tile))
+		name := plainerr.Quoted(untitled(l.tile))
 		if dashboards > 1 {
-			name = fmt.Sprintf("%s (on %q)", name, l.dashboard)
+			name = name + " (on " + plainerr.Quoted(l.dashboard) + ")"
 		}
 		return name + ": " + l.why
 	}
