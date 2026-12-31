@@ -270,13 +270,29 @@
     if ($layoutStale) void loadConfig({ background: true });
     watch = watchPresence((p) => (presence = p));
     void watch.query(1000).then(() => (presenceChecked = true));
-    return () => watch?.close();
+    return () => {
+      gone = true;
+      // A tile on its way still needs to hear from the tab editing its dashboard: closed when it has ended (add).
+      if (!busy && !waitingForLookup) watch?.close();
+    };
   });
 
   let waitingForLookup = $state(false);
+  /** The page was left (the browser's Back, a link in the top bar). */
+  let gone = false;
+  const LEFT_FIRST = 'The tile was not added: you left the Add to HOPS page first.';
   async function add(e?: Event, recheck = false) {
     e?.preventDefault();
     if (busy || waitingForLookup) return;
+    await addNow(recheck);
+    if (!gone) return;
+    // Left meanwhile: how it ended is said where you are now.
+    watch?.close();
+    if (error) toast.error(error, 0);
+    else if (added) toast.success(`Added "${cleanName(name)}" to "${named(added.dashboardName)}".`);
+  }
+
+  async function addNow(recheck: boolean) {
     error = '';
     // The tile dialog's own check and words (tileUrl.ts), at the field, before anything else.
     urlError = linkUrlProblem(url) ?? '';
@@ -288,6 +304,10 @@
       await lookUp();
     } finally {
       waitingForLookup = false;
+    }
+    if (gone) {
+      error = LEFT_FIRST;
+      return;
     }
     const target = $layoutDoc ? findLayoutDashboard(dashboardId, $layoutDoc) : undefined;
     // Said at the tree, where it is chosen (rulebook 5): nothing chosen, or the chosen place has gone.
@@ -338,6 +358,10 @@
         return;
       } finally {
         waitingForLookup = false;
+      }
+      if (gone) {
+        error = LEFT_FIRST;
+        return;
       }
     }
     if (intoDraft) {
@@ -625,7 +649,8 @@
         {/if}
 
         <div class="actions">
-          <ActionButton action="cancel" onclick={leave} />
+          <!-- Off while the tile is on its way, as in the tile dialog: leaving wouldn't stop it. -->
+          <ActionButton action="cancel" onclick={leave} disabled={busy || waitingForLookup} />
           <ActionButton action="add" type="submit" busy={busy || waitingForLookup} />
         </div>
       </form>

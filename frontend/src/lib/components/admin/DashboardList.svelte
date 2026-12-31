@@ -380,7 +380,7 @@
     <div class="section-actions">
       <Button variant="secondary" icon="mdi:import" onclick={() => (showImport = true)}>Import</Button>
       <Button variant="secondary" icon="mdi:export" loading={exportingAll} disabled={$dashboards.length === 0} onclick={handleExportAll}>Export all</Button>
-      <Button icon="mdi:plus" onclick={handleNew}>New dashboard</Button>
+      <Button icon="mdi:plus" onclick={handleNew} disabled={busy}>New dashboard</Button>
     </div>
   </header>
 
@@ -416,7 +416,7 @@
           </div>
         </div>
         <div class="edit-actions">
-          <ActionButton action="cancel" small onclick={cancelNew} />
+          <ActionButton action="cancel" small onclick={cancelNew} disabled={busy} />
           <ActionButton action="create" small onclick={saveNew} disabled={!newName.trim() || busy} busy={busy} />
         </div>
       </div>

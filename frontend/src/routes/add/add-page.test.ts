@@ -28,7 +28,7 @@ vi.mock('#lib/editor/editorActions.ts', async () => {
 import { goto } from '$app/navigation';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
 import * as api from '#lib/utils/api.ts';
-import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
+import { config, resetPartialLoadingForTests, configError, configLoading, layoutStale, STILL_SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
 import { HopsUnreachableError, SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
 import type { Config } from '#lib/types/index.ts';
@@ -99,6 +99,78 @@ describe('Add to HOPS, Cancel', () => {
       nav.from = null;
       history.replaceState(null, '', location.pathname);
     }
+  });
+});
+
+// F5: Cancel said nothing would be added while the tile was on its way. As in the tile dialog, it is off until HOPS answers.
+describe('Add to HOPS while the tile is being added', () => {
+  beforeEach(() => configLoading.set(false));
+  const adding = async () => {
+    let answer!: { ok: (r: unknown) => void; fail: (e: unknown) => void };
+    vi.mocked(api.saveDashboard).mockImplementation(() => new Promise((ok, fail) => { answer = { ok, fail }; }) as never);
+    toast.clear();
+    config.set(whole());
+    const page = render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Example'));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
+    return { page, answer };
+  };
+  const done = { id: 'a', revision: 4, layout: whole() };
+
+  it('Cancel is off and Add says Adding…; a refusal turns both on again with the reason', async () => {
+    const { answer } = await adding();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled();
+    answer.fail(new Error('The disk is full.'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The tile was not added: The disk is full.'));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+  });
+
+  it.each([
+    ['added', (a: { ok: (r: unknown) => void }) => a.ok(done), 'success:Added "Example" to "Home".'],
+    ["HOPS can't be reached", (a: { fail: (e: unknown) => void }) => a.fail(new HopsUnreachableError()), "error:The tile was not added: HOPS couldn't be reached. Check that it's running and your network is up, then try again."]
+  ])('the page was left meanwhile (the browser\'s Back): how it ended is still said: %s', async (_what, end, words) => {
+    const { page, answer } = await adding();
+    page.unmount();
+    end(answer as never);
+    await waitFor(() => expect(get(toast).map((t) => `${t.type}:${t.message}`).filter((t) => /Example|not added/.test(t))).toEqual([words]), { timeout: 1500 });
+    toast.clear();
+  });
+
+  it('left before it was sent, while the other tabs are asked: it is still added, and said', async () => {
+    vi.mocked(api.saveDashboard).mockResolvedValue(done as never);
+    toast.clear();
+    config.set(whole());
+    const page = render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Example'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled());
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    page.unmount();
+    await waitFor(() => expect(get(toast).map((t) => t.message)).toContain('Added "Example" to "Home".'), { timeout: 4000 });
+    toast.clear();
+  });
+
+  it('left while its address is still being looked up: nothing is added, and that is said', async () => {
+    const found: ((r: unknown) => void)[] = [];
+    vi.mocked(api.lookupAddress).mockImplementation(() => new Promise((r) => { found.push(r); }) as never);
+    toast.clear();
+    config.set(whole());
+    const page = render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Example' } });
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled());
+    page.unmount();
+    for (const answer of found) answer({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
+    await waitFor(() => expect(get(toast).map((t) => t.message)).toEqual(['The tile was not added: you left the Add to HOPS page first.']));
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    toast.clear();
   });
 });
 

@@ -124,6 +124,28 @@ describe('DashboardList create (POST /api/dashboards)', () => {
   });
 });
 
+// F5: Cancel closed the form while the dashboard was on its way, and it was made all the same.
+describe('DashboardList create, until HOPS answers', () => {
+  const NAME = 'New dashboard';
+  it('Cancel and New dashboard are off, Create says Creating…; a refusal turns them on again and keeps what was typed', async () => {
+    let refuse!: (e: unknown) => void;
+    vi.mocked(api.createDashboard).mockImplementation(() => new Promise((_, no) => { refuse = no; }) as never);
+    render(DashboardList);
+    await fireEvent.click(screen.getByRole('button', { name: NAME }));
+    await tick();
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: NAME })).toBeDisabled(); // it would empty the form
+    refuse(new Error('The disk is full.'));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: NAME })).toBeEnabled();
+    expect(screen.getByLabelText('Name')).toHaveValue('Media');
+  });
+});
+
 describe('DashboardList Edit dashboard (the one dialog; saves at the stored revision)', () => {
   it('the pencil is titled Edit dashboard and opens the Edit dashboard dialog on its Name section', async () => {
     render(DashboardList);
