@@ -160,7 +160,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 2
 	}
 	if flags.NArg() > 0 {
-		hopsfind.Say(stderr, "%s isn't an option. Nothing was changed.\n", strconv.Quote(flags.Arg(0)))
+		hopsfind.Say(stderr, "%s isn't an option. Nothing was changed.\n", hopsfind.Quoted(flags.Arg(0)))
 		howTo()
 		return 2
 	}

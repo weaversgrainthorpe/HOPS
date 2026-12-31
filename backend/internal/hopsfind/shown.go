@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The command line's words (`hops reset-password`) name folders, services and programs that HOPS didn't make, and a
@@ -26,6 +28,16 @@ func Shown(s string) string {
 		return s
 	}
 	return strconv.Quote(s)
+}
+
+// Quoted is a name, or another text HOPS didn't make, in quote marks for a line a terminal shows: as it was typed
+// (plainerr.Quoted), or, when a character of it wouldn't show or would act on the terminal, with each of those spelled
+// out, as Shown does.
+func Quoted(s string) string {
+	if hidden(s) {
+		return strconv.Quote(s)
+	}
+	return plainerr.Quoted(s)
 }
 
 // Textf is fmt.Sprintf with every string and error put through Shown.

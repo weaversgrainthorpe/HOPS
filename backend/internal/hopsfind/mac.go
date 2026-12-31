@@ -85,7 +85,7 @@ func (m mac) programs() ([]Proc, error) {
 			numbers = errors.Join(pidErr, parentErr)
 		}
 		if numbers != nil {
-			err = errors.New(Textf("ps answered with a line that can't be read: %s", strconv.Quote(strings.TrimSpace(line))))
+			err = errors.New(Textf("ps answered with a line that can't be read: %s", Quoted(strings.TrimSpace(line))))
 			continue
 		}
 		if pid == 0 || strings.HasPrefix(f[2], "Z") {
