@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '@iconify/svelte';
   import { errorReasonInline, errorReasonShort, endSentence, isSignedOut } from '#lib/utils/errors.ts';
   import { get } from 'svelte/store';
   import { toast } from '#lib/stores/toast.ts';
@@ -27,8 +28,11 @@
     return !!why;
   }
 
+  /** From the confirmed question until the starting dashboards are read (a safety backup can take a while). */
+  let resetting = $state(false);
+
   async function handleFactoryReset() {
-    if (resetRefused()) return;
+    if (resetting || resetRefused()) return;
     const confirmed = await confirmWithAlsoAffected({
       title: 'Reset all dashboards to the starting ones?',
       message: "Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2, take their place. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; if that fails, nothing is reset. You can get your dashboards back only by restoring that safety backup from Settings › Backups. If HOPS's database is damaged, HOPS keeps a copy of it instead of a safety backup, and that copy can't be restored.",
@@ -36,6 +40,15 @@
       confirmStyle: 'danger',
     });
     if (!confirmed || resetRefused()) return;
+    resetting = true;
+    try {
+      await reset();
+    } finally {
+      resetting = false;
+    }
+  }
+
+  async function reset() {
     let warning = '';
     try {
       ({ warning = '' } = await resetConfig());
@@ -82,7 +95,8 @@
   onkeydown={onKeyDown}
   onkeyup={release}
   onblur={release}
-  disabled={$isBackendOffline}
+  disabled={$isBackendOffline || resetting}
+  aria-busy={resetting || undefined}
 >
   <span class="estop-housing" aria-hidden="true">
     <span class="estop-collar"></span>
@@ -95,6 +109,9 @@
   </span>
   <span class="estop-label">Factory reset</span>
 </button>
+{#if resetting}
+  <p class="resetting" role="status"><Icon icon="mdi:loading" width="18" class="spin" /> Resetting…</p>
+{/if}
 
 <style>
   /* The emergency stop. Colours (WCAG AA, non-text ≥ 3:1):
@@ -176,6 +193,14 @@
 
   .estop:not(:disabled):hover .estop-cap {
     filter: brightness(1.08);
+  }
+
+  .resetting {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.5rem 0 0;
+    color: var(--text-primary);
   }
 
   .estop-label {

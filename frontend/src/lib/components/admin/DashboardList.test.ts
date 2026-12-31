@@ -245,6 +245,36 @@ describe('DashboardList single Delete: no clear answer', () => {
   });
 });
 
+// F4: nothing on the page moved until HOPS answered, and Delete could be clicked again.
+describe('DashboardList single Delete, until HOPS answers', () => {
+  it('its row dims with a spinner on Delete, no dashboard can be deleted meanwhile, and a refusal puts it all back', async () => {
+    let refuse!: (e: unknown) => void;
+    vi.mocked(api.deleteDashboard).mockImplementation(() => new Promise((_, no) => { refuse = no; }) as never);
+    toast.clear();
+    render(DashboardList);
+    await tick();
+    const del = (name: string) => row(name).getByRole('button', { name: `Delete ${name}` });
+    const dims = (name: string) => screen.getByText(name).closest('.dashboard-item')!.querySelector('.dashboard-actions.busy') !== null;
+    await fireEvent.click(del('Fancy'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(dims('Fancy')).toBe(false); // only once it is confirmed
+    closeConfirmModal(true);
+    await vi.waitFor(() => expect(del('Fancy')).toHaveAttribute('aria-busy', 'true'));
+    expect(dims('Fancy')).toBe(true);
+    expect(dims('Home')).toBe(false);
+    expect(del('Fancy')).toBeDisabled();
+    expect(del('Home')).toBeDisabled();
+    expect(row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' })).toBeDisabled();
+    expect(row('Home').getByRole('button', { name: 'Edit dashboard Home' })).toBeEnabled();
+    refuse(api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500)));
+    await vi.waitFor(() => expect(del('Fancy')).toBeEnabled());
+    expect(dims('Fancy')).toBe(false);
+    expect(get(toast).map((t) => t.message)).toEqual(['Not deleted: The disk is full.']);
+    expect(api.deleteDashboard).toHaveBeenCalledTimes(1);
+    toast.clear();
+  });
+});
+
 describe('DashboardList delete while the dashboard is being edited (audit #4)', () => {
   const lastError = () => get(toast).filter((t) => t.type === 'error').at(-1)?.message;
   afterEach(() => toast.clear());

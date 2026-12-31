@@ -280,8 +280,11 @@
     return !!why;
   }
 
+  /** The dashboard being deleted right now: its row shows it, and no other can be deleted until HOPS answers. */
+  let deletingId = $state<string | null>(null);
+
   async function handleDelete(dashboard: TreeDashboard) {
-    if (deleteRefused(dashboard)) return;
+    if (deletingId || deleteRefused(dashboard)) return;
     const confirmed = await confirm({
       title: `Delete "${dashboard.name}"?`,
       message: "All its tabs, folders and tiles go with it. This can't be undone.",
@@ -289,10 +292,13 @@
       confirmStyle: 'danger'
     });
     if (!confirmed || deleteRefused(dashboard)) return;
+    deletingId = dashboard.id;
     try {
       await deleteDashboard(dashboard.id);
     } catch {
       // nsf: allow Nothing was deleted, and the store has already shown a toast or banner.
+    } finally {
+      deletingId = null;
     }
   }
 
@@ -464,11 +470,13 @@
       {/snippet}
       {#snippet actions(id)}
         {@const dashboard = byId.get(id)}
+        {@const deletingThis = deletingId === id}
         {#if dashboard}
-          <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
-            <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" onclick={() => (editingId = dashboard.id)} />
+          <span class="dashboard-actions" class:busy={deletingThis} data-dashboard-id={dashboard.id}>
+            <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" disabled={deletingThis} onclick={() => (editingId = dashboard.id)} />
             <Button variant="secondary" class="btn-icon"
               onclick={() => openTabOrder(dashboard)}
+              disabled={deletingThis}
               title={dashboard.tabs.length < 2 ? ONE_TAB : 'Tab order…'}
               aria-label="Tab order for {dashboard.name}"
               aria-disabled={dashboard.tabs.length < 2 ? 'true' : undefined}
@@ -483,10 +491,10 @@
               iconOnly
               ariaLabel="Duplicate {dashboard.name}"
               busy={duplicatingId === dashboard.id}
-              disabled={duplicatingId !== null}
+              disabled={duplicatingId !== null || deletingThis}
               onclick={() => handleDuplicate(dashboard)}
             />
-            <ActionButton action="export" iconOnly ariaLabel="Export {dashboard.name}" busy={exportingId === dashboard.id} onclick={() => handleExport(dashboard)} />
+            <ActionButton action="export" iconOnly ariaLabel="Export {dashboard.name}" busy={exportingId === dashboard.id} disabled={deletingThis} onclick={() => handleExport(dashboard)} />
             <Button variant="secondary" class="btn-icon"
               onclick={() => (qrDashboard = dashboard)}
              
@@ -499,7 +507,7 @@
             <a href={dashboardHref(dashboard.path)} class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name}" title="Open">
               <Icon icon="mdi:link" width="18" />
             </a>
-            <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" onclick={() => handleDelete(dashboard)} />
+            <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" busy={deletingThis} disabled={deletingId !== null} onclick={() => handleDelete(dashboard)} />
           </span>
         {/if}
       {/snippet}
@@ -561,6 +569,11 @@
     flex-wrap: wrap;
     padding: 0.75rem;
     gap: 0.75rem;
+  }
+
+  /* Being deleted: as a backup's row (BackupsPanel). */
+  .dashboard-list :global(.row.dashboard-item:has(.dashboard-actions.busy)) {
+    opacity: 0.6;
   }
 
   .dashboard-list :global(.row.dashboard-item .main) {

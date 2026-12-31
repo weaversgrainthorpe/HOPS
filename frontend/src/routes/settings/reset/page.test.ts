@@ -75,6 +75,25 @@ describe('/settings/reset', () => {
 		expect(api.resetConfig).not.toHaveBeenCalled();
 	});
 
+	// F4: the button stayed as it was until HOPS answered, and could be pressed again.
+	it('until HOPS answers the page says Resetting… and the button is off; then both are as before', async () => {
+		let refuse!: (e: unknown) => void;
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((_, no) => { refuse = no; }));
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(screen.getByRole('button', { name: 'Factory reset' })).toBeEnabled();
+		closeConfirmModal(true);
+		expect((await screen.findByRole('status')).textContent?.trim()).toBe('Resetting…');
+		const busy = screen.getByRole('button', { name: 'Factory reset' });
+		expect(busy).toBeDisabled();
+		expect(busy.getAttribute('aria-busy')).toBe('true');
+		refuse(refusal('database is locked'));
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Factory reset' })).toBeEnabled());
+		expect(screen.queryByRole('status')).toBeNull();
+		expect(api.resetConfig).toHaveBeenCalledTimes(1);
+	});
+
 	it('refused by the server: the error says why', async () => {
 		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal('database is locked'));
 		const { seen, unsub } = watchToasts();
