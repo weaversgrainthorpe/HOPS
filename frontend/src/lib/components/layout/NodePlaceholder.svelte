@@ -3,7 +3,7 @@
 
   // A tile or folder whose saved data can't be drawn. It is named by its name (never its id: the
   // id goes to the console only, with the technical reason). Why, and what to do, are for the signed-in admin
-  // alone (owner, 2026-11-30, R2 "Who is told why"; as ParkedDraftBanner and MigrationFailed decide it): a
+  // alone (owner, 2026-11-30, R2 "Who is told why"; as ParkedDraftBanner decides it): a
   // signed-out visitor sees only that it can't be shown.
   interface Props {
     id: string;

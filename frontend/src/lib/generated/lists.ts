@@ -172,7 +172,6 @@ export const BACKUP_PROBLEMS = {
   restoreRecovered: "restore-recovered",
   rotationFailed: "rotation-failed",
   tempFilesLeft: "temp-files-left",
-  upgradeBackupFailed: "upgrade-backup-failed",
 } as const;
 
 /** When a database check ran. (Go: dbcheck.CheckTriggers) */

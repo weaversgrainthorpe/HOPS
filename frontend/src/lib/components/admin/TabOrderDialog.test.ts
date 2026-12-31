@@ -19,7 +19,7 @@ vi.mock('#lib/stores/config.ts', async () => ({
 
 import * as api from '#lib/utils/api.ts';
 import { get } from 'svelte/store';
-import { loadConfig, config, configError, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '#lib/stores/config.ts';
+import { loadConfig, config, configError, SIGNED_OUT_VIEW } from '#lib/stores/config.ts';
 import { PAGE_OUT_OF_DATE } from '#lib/utils/api.ts';
 import { guardNavigation, guardUnload, pageUnsaved, session, setPageSave, undo, redo, apply as applyEdit } from '#lib/stores/editSession.ts';
 import { confirmChoice } from '#lib/stores/confirmModal.ts';
@@ -504,17 +504,6 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       await fireEvent.click(btn('Save'));
       expect(screen.getByRole('alert').textContent).toBe(SIGNED_OUT_VIEW);
       expect(save).not.toHaveBeenCalled();
-      expect(rows()[0]).toBe('t2');
-    });
-
-    it('a failed migration shows the migration-failed page state and keeps the order', async () => {
-      save.mockRejectedValue(new api.MigrationFailedError('corrupt'));
-      open();
-      await fireEvent.click(btn('Move t1 down'));
-      await fireEvent.click(btn('Save'));
-      await waitFor(() => expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version"));
-      expect(get(migrationFailureKind)).toBe('corrupt');
-      expect(screen.getByRole('alert').textContent).toContain('Your order is kept');
       expect(rows()[0]).toBe('t2');
     });
   });

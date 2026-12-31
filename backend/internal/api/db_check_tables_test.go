@@ -174,14 +174,18 @@ func TestACheckThatCouldntRunIsSaidWithWhichPart(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	laterStart(r)
 	<-waitChecks(r)
-	r.dbChecks().SetNotUpgraded(true) // as SetUpgradeOutcome does after an upgrade at start that failed
-	if _, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckAtStart); err != nil {
+	live := store.LiveDBPath(r.config.DataDir)
+	if err := os.Rename(live, live+".away"); err != nil { // the check opens the file afresh, so it can't
 		t.Fatal(err)
+	}
+	_, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckAtStart)
+	if back := os.Rename(live+".away", live); err != nil || back != nil {
+		t.Fatal(err, back)
 	}
 	session := loginTestUser(t, h)
 	ns := noticesByText(t, h, session)
 	n := noticeStarting(ns, "HOPS couldn't check its database when it started")
-	if n == nil || !strings.Contains(fmt.Sprint(n["text"]), "the database file: HOPS couldn't bring your data to this version's form") ||
+	if n == nil || !strings.Contains(fmt.Sprint(n["text"]), "the database file: HOPS couldn't open its database file") ||
 		n["at"] == nil {
 		t.Fatalf("%v", ns)
 	}

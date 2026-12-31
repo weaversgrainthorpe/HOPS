@@ -121,16 +121,13 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !r.migrationGuard(w, req) {
-		return
-	}
 	var body addResultsBody
 	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	if err := validatePromoteTarget(&body.Target); err != nil {
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
+	if ae := validatePromoteTarget(&body.Target); ae != nil {
+		writeAPIError(w, ae)
 		return
 	}
 	if len(body.IDs) == 0 {

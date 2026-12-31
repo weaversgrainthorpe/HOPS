@@ -34,13 +34,12 @@ const (
 	CheckWhyReadFailed = "read-failed" // a read failed (its technical side: the line's Detail, in HOPS's log)
 	// CheckWhyPictureFiles: the pictures check couldn't read a picture's file or the pictures folder (not the database).
 	CheckWhyPictureFiles = "picture-files"
-	CheckWhyNotUpgraded  = "not-upgraded" // the upgrade at start failed, so the data isn't in this version's form
-	CheckWhyNotTried     = "not-tried"    // an earlier part's failure stopped it
+	CheckWhyNotTried     = "not-tried" // an earlier part's failure stopped it
 )
 
 // checkWhys are the reasons a part couldn't run.
 var checkWhys = []string{CheckWhyBusy, CheckWhyTimeout, CheckWhyStopping, CheckWhyNotOpened, CheckWhyNotAllowed,
-	CheckWhyReadFailed, CheckWhyPictureFiles, CheckWhyNotUpgraded, CheckWhyNotTried}
+	CheckWhyReadFailed, CheckWhyPictureFiles, CheckWhyNotTried}
 
 // checkWhyWords is why, after "because", in the reader's words: no pointer to Settings › Logs, as the report outlives
 // the log.
@@ -60,8 +59,6 @@ func checkWhyWords(why string) string {
 		return "a read of the database failed"
 	case CheckWhyPictureFiles:
 		return "HOPS couldn't read the files in its pictures folder"
-	case CheckWhyNotUpgraded:
-		return "HOPS couldn't bring your data to this version's form"
 	case CheckWhyNotTried:
 		return "the database file couldn't be checked first"
 	}

@@ -24,8 +24,8 @@ const users = all.filter((f) => /<details class="list"/.test(f.text));
 
 // The failure screens the owner named (round 24's list): each once had a Details fold.
 const FAILURE_SCREENS = ['lib/components/admin/DatabaseCheck.svelte', 'lib/components/admin/BackupsPanel.svelte',
-  'lib/components/NoticesBanner.svelte', 'routes/settings/discovery/detectors/+page.svelte',
-  'lib/components/MigrationFailed.svelte'];
+  'lib/components/NoticesBanner.svelte', 'routes/settings/discovery/detectors/+page.svelte'];
+// weakened-test: allow the failed-upgrade page's check went with the page, which nothing could reach (owner, 2026-12-31)
 
 describe('one list fold, and no Details fold on a failure screen (review B7; owner, 2026-12-08)', () => {
   it('app.css draws the list fold, and no Details box', () => {
@@ -70,8 +70,5 @@ describe('one list fold, and no Details fold on a failure screen (review B7; own
     expect(looks).toEqual([]);
     expect(all.filter((f) => /class="problem-details"/.test(f.text) || (screen(f) && /class="detail"/.test(f.text)))
       .map((f) => f.rel)).toEqual([]);
-    // The failed-upgrade page shows the words it is given, never the technical words it once held ($migrationFailure).
-    const failed = all.find((f) => f.rel === 'lib/components/MigrationFailed.svelte')!.text.replace(/<!--[\s\S]*?-->/g, '');
-    expect(failed).not.toMatch(/\{\$migrationFailure\}/);
   });
 });

@@ -37,7 +37,7 @@ func startedInstall(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
 	sw := runStart(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
+	if sw.Unsafe != nil {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
 	if err := sw.Store.Close(); err != nil { // Windows never moves a file that is still open
@@ -137,7 +137,7 @@ func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
 	}
 	// The next start: it finds the new form and goes on, and the restored password still signs in.
 	sw := runStart(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
+	if sw.Unsafe != nil {
 		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
 	_ = sw.Store.Close()
@@ -186,7 +186,7 @@ func TestASignInLastsAcrossARestart(t *testing.T) {
 		t.Fatal("couldn't sign in")
 	}
 	sw := runStart(t, dir, "3.2.0") // the restart
-	if sw.Unsafe != nil || sw.Outcome.Failed {
+	if sw.Unsafe != nil {
 		t.Fatalf("the restart: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
 	if _, err := newSignIns(sw.Store).ValidateSession(session); err != nil {

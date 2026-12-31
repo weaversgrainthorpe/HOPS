@@ -21,10 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -356,107 +354,6 @@ func TestTablesReadDamagedDashboardIsSaid(t *testing.T) {
 	code, body, _ = getJSON(t, h, "/api/config?dashboard="+id, "")
 	if code != http.StatusInternalServerError || !strings.HasPrefix(body["error"].(string), publicLoadErrText) {
 		t.Fatalf("viewer: %d %v", code, body)
-	}
-}
-
-// An upgrade refused or failed: the start-up page's answer to every dashboard read and write. The admin is told
-// what happened in the upgrade's own words, with no technical words (owner, 2026-12-08: "failure technical details
-// should go"; HOPS's log has them); anyone else only that HOPS isn't available (R2 "Who
-// is told why", owner 2026-11-30). And HOPS serves nothing else (review 1, finding 3): signing in, its health,
-// and reading the backups the page names, but no other read and no change, so nothing is written to data the
-// next start replaces.
-func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	plain := `The upgrade stopped and changed nothing. A copy of your data from before the upgrade is in the backup ` +
-		`named "Before the upgrade to 3.2.0" on Settings › Backups`
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: plain})
-	session, csrf := loginTestUserWithCSRF(t, h) // signing in still works
-	code, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
-	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
-		body["backupHint"] != plain+"." || body["detail"] != nil {
-		t.Fatalf("admin: %d %v", code, body)
-	}
-	for _, path := range []string{"/api/config?dashboard=", "/api/config", "/api/settings", "/api/icons", "/api/notices/x"} {
-		code, body, _ := getJSON(t, h, path, "")
-		if code != http.StatusServiceUnavailable || len(body) != 2 || body["error"] != unavailableCode {
-			t.Fatalf("signed out %s: %d %v", path, code, body)
-		}
-	}
-	// Nothing else is served, read or change (Restore of a backup neither: owner, 2026-12-08, "lets stop").
-	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/api/settings"},
-		{http.MethodGet, "/api/icons"},
-		{http.MethodPut, "/api/settings/display.dateStyle"},
-		{http.MethodPost, "/api/backups"},
-		{http.MethodPost, "/api/backups/some-backup.db.gz"},
-		{http.MethodPost, "/api/backups/upload"},
-		{http.MethodPost, "/api/backups/cleanup"},
-		{http.MethodPatch, "/api/backups/some-backup.db.gz"},
-		{http.MethodDelete, "/api/backups/some-backup.db.gz"},
-		{http.MethodPost, "/api/icon-categories"},
-	} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
-		var got map[string]any
-		_ = json.Unmarshal(w.Body.Bytes(), &got)
-		if w.Code != http.StatusServiceUnavailable || got["error"] != "migration_failed" {
-			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
-		}
-		// HOPS's own 503, marked as HOPS's: the browser's offline copy passes it on, never a kept copy over it.
-		if w.Header().Get(safemode.AnswerHeader) != "1" {
-			t.Fatalf("%s %s: HOPS's 503 not marked as HOPS's", c.method, c.path)
-		}
-	}
-	for _, path := range []string{"/api/backups", "/api/health", "/api/auth/check"} {
-		if code, body, _ := getJSON(t, h, path, session); code != http.StatusOK {
-			t.Fatalf("%s: %d %v", path, code, body)
-		}
-	}
-}
-
-// After `hops reset-password` the admin must change the password before being told anything: while the upgrade
-// has failed, signing in with the temporary password, changing it, then reading gives the reason (review 2, N2).
-func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
-	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
-	temp, err := auth.HashNewPassword("a-temporary-password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := storeDB.Exec(`UPDATE admin SET password_hash = ?, must_change_password = 1`, temp); err != nil {
-		t.Fatal(err)
-	}
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})
-	login := func(password string) (string, string) {
-		body, _ := json.Marshal(map[string]string{"password": password})
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body)))
-		if w.Code != http.StatusOK {
-			t.Fatalf("sign in: %d %s", w.Code, w.Body.String())
-		}
-		var session, csrf string
-		for _, c := range w.Result().Cookies() {
-			switch c.Name {
-			case "hops_session":
-				session = c.Value
-			case "hops_csrf":
-				csrf = c.Value
-			}
-		}
-		return session, csrf
-	}
-	session, csrf := login("a-temporary-password")
-	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != unavailableCode {
-		t.Fatalf("before the change: %v", body)
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/auth/change-password",
-		strings.NewReader(`{"oldPassword":"a-temporary-password","newPassword":"the-admins-own-password"}`), session, csrf))
-	if w.Code != http.StatusOK {
-		t.Fatalf("change: %d %s", w.Code, w.Body.String())
-	}
-	session, _ = login("the-admins-own-password")
-	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != "migration_failed" || body["detail"] != nil {
-		t.Fatalf("after the change: %v", body)
 	}
 }
 

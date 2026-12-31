@@ -538,7 +538,7 @@ Read the last lines of [its log](#logs): they say why it stopped.
 
 HOPS shows this page when it can't open your dashboards safely, for example after an upgrade that failed, or when it
 can't open its database. HOPS deleted nothing, and tries again each time it starts. Once you are signed in, the title of
-the page is *HOPS can't start safely* or *HOPS couldn't update your saved dashboards to this version*.
+the page is *HOPS can't start safely*.
 
 1. **Sign in on that page,** with the password you had. On a phone it may have no **Sign in**: use a computer or a tablet.
    HOPS then says what happened and what to do. Visitors never see that.

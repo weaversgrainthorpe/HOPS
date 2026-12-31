@@ -6,14 +6,13 @@
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
   import { toast } from '#lib/stores/toast.ts';
-  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword, logout, isAdminOnlyPath } from '#lib/stores/auth.ts';
+  import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword, signInEnded, logout, isAdminOnlyPath } from '#lib/stores/auth.ts';
   import { isBackendOffline, backendStatus } from '#lib/stores/backendStatus.ts';
-  import { config, migrationFailure, refreshServerNotices, needsWholeConfig, ensureFullConfig } from '#lib/stores/config.ts';
+  import { config, refreshServerNotices, needsWholeConfig, ensureFullConfig } from '#lib/stores/config.ts';
   import OtherDashboardsStatus from '#lib/components/OtherDashboardsStatus.svelte';
   import LoginDialog from '#lib/components/LoginDialog.svelte';
   import SessionCheckNotice from '#lib/components/SessionCheckNotice.svelte';
   import ConnectionNotice from '#lib/components/shared/ConnectionNotice.svelte';
-  import MigrationFailed from '#lib/components/MigrationFailed.svelte';
   import NoticesBanner from '#lib/components/NoticesBanner.svelte';
   import NeedsBiggerScreen from '#lib/components/NeedsBiggerScreen.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '#lib/stores/phoneScreen.ts';
@@ -21,7 +20,7 @@
   import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle } from '#lib/settings/settingsPages.ts';
 
   // Settings is the one admin home, one page per section: this shell is shared
-  // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
+  // by all of them. It holds what every settings page needs: the sidebar, the
   // notices on top, and the sign-in. Logged out, ANY settings address asks for the password in
   // place (the same dialog as the dashboard pencil) and then shows that same page; Cancel goes
   // back where you came from. An expired session asks again, in place.
@@ -105,6 +104,18 @@
     else if (!showShell) shellSeenWide = false;
   });
   let loadsAllowed = $derived(ready && !$editTooNarrow);
+
+  // Signed out while Settings was open: its page went, with anything it was saying about a change being saved, so the
+  // sign-in says that the change may not be saved. Part of one made in several requests may be, so never that it isn't.
+  let wasOpen = $state(false);
+  $effect(() => {
+    if (loadsAllowed) wasOpen = true;
+  });
+  const signInIntro = $derived(
+    wasOpen && $signInEnded
+      ? 'You were signed out, so a change you were making may not be saved. Sign in, then check it.'
+      : 'Sign in to open Settings.'
+  );
 
   function toDashboard() {
     const to = previous ?? '/';
@@ -265,12 +276,6 @@
         <h1 class="page-title">Settings</h1>
       {/if}
 
-      {#if $migrationFailure}
-        <!-- On top: the stored data could not be upgraded, and HOPS changed nothing; the page says what to do (start the
-             HOPS you had before), and Settings › Backups lists the backups to download. -->
-        <MigrationFailed onSettingsPage signedIn={ready} onBackupsPage={page.url.pathname === '/settings/backups'} />
-      {/if}
-
       {#if $isBackendOffline && !$sessionUnsettled}
         {#if $backendStatus.status === 'error'}
           <ConnectionNotice
@@ -301,9 +306,7 @@
       {:else if $mustChangePassword}
         <p class="muted" role="status">Set a new password to continue.</p>
       {:else}
-        {#if !$migrationFailure}
-          <NoticesBanner />
-        {/if}
+        <NoticesBanner />
 
         {#if partialHeld}
           <OtherDashboardsStatus onRetry={loadAll} />
@@ -321,7 +324,7 @@
 {/if}
 
 {#if needsLogin && !leaving && !$editTooNarrow}
-  <LoginDialog intro="Sign in to open Settings." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : toDashboard())} />
+  <LoginDialog intro={signInIntro} onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : toDashboard())} />
 {/if}
 
 <style>

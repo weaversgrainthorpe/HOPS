@@ -24,10 +24,8 @@
     listSettings,
     type SettingRow as Setting,
     type SettingsChanges,
-    MigrationFailedError,
     type EffectiveDashboardSettings
   } from '#lib/utils/api.ts';
-  import { noteMigrationFailure } from '#lib/stores/config.ts';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '#lib/editor/statusChecks.ts';
   import { unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '#lib/settings/units.ts';
@@ -120,7 +118,6 @@
       originalGate = gateSetting(original.statusChecksEnabled);
       gate = originalGate;
     } catch (e) {
-      if (e instanceof MigrationFailedError) noteMigrationFailure(e);
       loadError = errorReason(e);
     } finally {
       loading = false;

@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -45,9 +44,6 @@ func wire(f *file) error {
 	f.line("")
 	f.line("/** The Delete question's words for an old picture only an older backup used, by whether HOPS has its own copy (none) or couldn't read the file (unread); the report's lines agree (Go: store.OldBackupPictureRestore). */")
 	f.line("export const OLD_BACKUP_PICTURE_RESTORE = { none: %s, unread: %s } as const;", js(store.OldBackupPictureRestore[store.OwnCopyNone]), js(store.OldBackupPictureRestore[store.OwnCopyUnread]))
-	f.line("")
-	f.line("/** How what to do ends when a start was refused: the start-up page and Settings › Backups say it in these words (Go: plainerr.ThenStartAgain). */")
-	f.line("export const THEN_START_AGAIN = %s;", js(plainerr.ThenStartAgain))
 	f.line("")
 	f.line("/** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */")
 	f.line("export const LEFTOVER_KINDS = { backupFile: %s, pictureFile: %s, oldFile: %s } as const;", js(store.LeftoverBackupFile), js(store.LeftoverPictureFile), js(store.LeftoverOldFile))

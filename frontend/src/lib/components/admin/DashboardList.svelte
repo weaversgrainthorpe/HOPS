@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
   import { errorReason, errorReasonInline, mayBeDone } from '#lib/utils/errors.ts';
   import { countWords } from '#lib/utils/formatCount.ts';
   import EmptyState from '#lib/components/shared/EmptyState.svelte';
@@ -16,7 +15,6 @@
   import { toast } from '#lib/stores/toast.ts';
   import { goto } from '$app/navigation';
   import { exportDashboards } from '#lib/utils/exportDashboards.ts';
-  import { MigrationFailedError } from '#lib/utils/api.ts';
   import { sameOrder } from '#lib/editor/tabOrder.ts';
   import type { TreeDashboard } from '#lib/types/layout.ts';
   import { isWholeDashboard } from '#lib/types/layout.ts';
@@ -161,10 +159,8 @@
       list?.settle(false);
       toast.success('Saved the dashboard order');
     } catch (e) {
-      problem = e instanceof MigrationFailedError
-        ? `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`
-        : mayBeDone(e) ? errorReason(e) : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
-      if (!(e instanceof MigrationFailedError)) await afterRefusal(attempt);
+      problem = mayBeDone(e) ? errorReason(e) : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
+      await afterRefusal(attempt);
     } finally {
       saving = false;
     }

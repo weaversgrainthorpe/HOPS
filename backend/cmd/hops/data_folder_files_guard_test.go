@@ -120,7 +120,7 @@ func guardStart(t *testing.T, dir string) {
 		t.Fatalf("GUARD COULDN'T CHECK: the restore at start failed: %+v %v", unsafe, restored.Err)
 	}
 	st, err := startIn(ctx, dir, "3.2.0", time.Now().UnixMilli(), noFetch)
-	if err != nil || st.Unsafe != nil || st.Outcome.Failed {
+	if err != nil || st.Unsafe != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the start failed: %v %+v %+v", err, st.Unsafe, st.Outcome)
 	}
 	t.Cleanup(func() { _ = st.Store.Close() })

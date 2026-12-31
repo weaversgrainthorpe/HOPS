@@ -14,7 +14,6 @@ vi.mock('#lib/utils/api.ts', () => ({
 	// nothing a test looks at.
 	getConfig: vi.fn(() => new Promise(() => {})),
 	getConfigFor: vi.fn(() => new Promise(() => {})),
-	MigrationFailedError: class MigrationFailedError extends Error {},
 	// auth store does `error instanceof LoginError`, so the mock must export
 	// a real class — mirror the shape of the one in api.ts.
 	LoginError: class LoginError extends Error {

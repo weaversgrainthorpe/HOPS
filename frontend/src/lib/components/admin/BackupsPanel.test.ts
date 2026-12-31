@@ -193,31 +193,6 @@ describe('BackupsPanel', () => {
     expect(line.textContent).not.toContain('()');
   });
 
-  // Task 199: the safety backup before an upgrade that couldn't be made says the next start tries again.
-  it('says the failed safety backup before the upgrade is tried again at the next start', async () => {
-    listed({
-      backups: [backup],
-      problems: [{ kind: 'upgrade-backup-failed', trigger: 'before-upgrade', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' }]
-    });
-    render(BackupsPanel);
-    expect(
-      await screen.findByText(/HOPS couldn't make the safety backup before the upgrade \(.*\): the disk is full\. HOPS tries again each time it starts\./)
-    ).toBeTruthy();
-  });
-
-  // Review B, I1: that start was refused, and a refused start can't be restarted from Settings, so the line says to
-  // start HOPS again, in the start-up page's words, and never points at Restart HOPS.
-  it('says to start HOPS again after a failed safety backup before the upgrade, never Restart HOPS', async () => {
-    listed({
-      backups: [backup],
-      problems: [{ kind: 'upgrade-backup-failed', trigger: 'before-upgrade', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' }]
-    });
-    render(BackupsPanel);
-    const line = await screen.findByText(/HOPS couldn't make the safety backup before the upgrade/);
-    expect(line.textContent).toMatch(/, then start HOPS again\.$/);
-    expect(line.textContent).not.toMatch(/Restart HOPS|Global settings/i);
-  });
-
   it("Task 162 L2: the listing's own problem shows as the server words it, as an alert", async () => {
     const none = "There are no backups, though HOPS takes one every time it starts and before each change to your dashboards. If you didn't delete them all, check that its backups folder is still in its data folder.";
     listed({

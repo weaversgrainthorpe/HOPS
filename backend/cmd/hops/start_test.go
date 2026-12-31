@@ -115,7 +115,7 @@ func TestStartConvertsOldData(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := runStart(t, dir, "3.2.0")
-	if st.Unsafe != nil || st.Outcome.Failed || !st.Outcome.Reported {
+	if st.Unsafe != nil || !st.Outcome.Reported {
 		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
 	if n := dashboardsIn(t, st.Store); n == 0 {
@@ -132,7 +132,7 @@ func TestStartConvertsOldData(t *testing.T) {
 		t.Fatal("hops.db isn't in the new form")
 	}
 	again := runStart(t, dir, "3.2.0")
-	if again.Unsafe != nil || again.Outcome.Failed || again.Outcome.Reported {
+	if again.Unsafe != nil || again.Outcome.Reported {
 		t.Fatalf("a later start: %+v %+v", again.Unsafe, again.Outcome)
 	}
 	if got := safetyBackups(t, dir); len(got) != 1 {
@@ -145,7 +145,7 @@ func TestStartConvertsOldData(t *testing.T) {
 func TestStartFreshInstall(t *testing.T) {
 	dir := t.TempDir()
 	st := runStart(t, dir, "3.2.0")
-	if st.Unsafe != nil || st.Outcome.Failed {
+	if st.Unsafe != nil {
 		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
 	if got := strings.Join(dashboardNames(t, st.Store), "|"); got != "Sample 3.2|Admin tools 3.2" {
@@ -176,7 +176,7 @@ INSERT INTO app_settings (key, value) VALUES ('server.port', '18123')`); err != 
 	}
 	db.Close()
 	st := runStart(t, dir, "3.2.0")
-	if st.Unsafe != nil || st.Outcome.Failed || dashboardsIn(t, st.Store) == 0 {
+	if st.Unsafe != nil || dashboardsIn(t, st.Store) == 0 {
 		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
 	s, err := store.ReadSettings(context.Background(), st.Store)
@@ -207,8 +207,8 @@ func TestStartStoppedTryReusesItsSafetyBackup(t *testing.T) {
 	}
 	db.Close()
 	sw := runStart(t, dir, "3.2.0")
-	if sw.Outcome.Failed {
-		t.Fatalf("%+v", sw.Outcome)
+	if sw.Unsafe != nil {
+		t.Fatalf("%+v", sw.Unsafe)
 	}
 	if got := safetyBackups(t, dir); len(got) != 1 {
 		t.Fatalf("a second safety backup: %v", got)
@@ -252,8 +252,8 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 	backups := len(safetyBackups(t, dir))
 	set(db, "9.0.0")
 	sw := runStart(t, dir, "3.2.0")
-	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it") {
-		t.Fatalf("newer: %+v", sw.Outcome)
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Msg, "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it") {
+		t.Fatalf("newer: %+v", sw.Unsafe)
 	}
 	if dump(sw.Store) != before || len(safetyBackups(t, dir)) != backups || lastRun(sw.Store) != "9.0.0" {
 		t.Fatal("newer: changed the data, the record or took a backup")
@@ -273,9 +273,9 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	sw = runStart(t, dir, "3.2.0")
-	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "that backup couldn't be made") ||
-		!strings.Contains(sw.Outcome.Plain, "HOPS didn't change your data") {
-		t.Fatalf("a failed safety backup: %+v", sw.Outcome)
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Msg, "that backup couldn't be made") ||
+		!strings.Contains(sw.Unsafe.Msg, "HOPS didn't change your data") {
+		t.Fatalf("a failed safety backup: %+v", sw.Unsafe)
 	}
 	if lastRun(sw.Store) != "3.1.9" || dump(sw.Store) != before {
 		t.Fatal("a failed safety backup: the record or the data changed")
@@ -293,8 +293,8 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 		set(db, last)
 		backups = len(safetyBackups(t, dir))
 		sw = runStart(t, dir, "3.2.0")
-		if sw.Outcome.Failed {
-			t.Fatalf("%s: %+v", last, sw.Outcome)
+		if sw.Unsafe != nil {
+			t.Fatalf("%s: %+v", last, sw.Unsafe)
 		}
 		if got := len(safetyBackups(t, dir)); got != backups+1 {
 			t.Fatalf("%s: %d safety backups, want %d", last, got, backups+1)
@@ -312,8 +312,8 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 	set(db, "3.1.8")
 	backups = len(safetyBackups(t, dir))
 	for range 2 {
-		if out, stop := newFormVersionCheck(t.Context(), db, dir, "3.2.0"); stop {
-			t.Fatalf("%+v", out)
+		if refused := newFormVersionCheck(t.Context(), db, dir, "3.2.0"); refused != nil {
+			t.Fatalf("%+v", refused)
 		}
 	}
 	if got := len(safetyBackups(t, dir)); got != backups+1 {
@@ -321,7 +321,7 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 	}
 	set(db, "3.2.0-dev.4")
 	sw = runStart(t, dir, "3.2.0")
-	if sw.Outcome.Failed || len(sw.Outcome.Notices) != 0 {
+	if sw.Unsafe != nil || len(sw.Outcome.Notices) != 0 {
 		t.Fatalf("%+v", sw.Outcome)
 	}
 	var last string
@@ -503,7 +503,7 @@ func TestStartOnlySettingsFirstIsFresh(t *testing.T) {
 		}
 		db.Close()
 		sw := runStart(t, dir, "3.2.0")
-		if c.fresh != (sw.Unsafe == nil && !sw.Outcome.Failed) {
+		if c.fresh != (sw.Unsafe == nil) {
 			t.Fatalf("%s: %+v %+v", c.tables, sw.Unsafe, sw.Outcome)
 		}
 		if !c.fresh && dashboardsInFile(t, dir) {
@@ -568,14 +568,14 @@ func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	}
 }
 
-// A version with no release number: the upgrade refuses before anything, said on the start-up page.
+// A version with no release number: the upgrade refuses before anything, said on the "can't start" page.
 func TestStartNeedsAReleaseNumber(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
 	sw := runStart(t, dir, "dev")
-	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "doesn't know its own version") || len(safetyBackups(t, dir)) != 0 {
-		t.Fatalf("%+v", sw.Outcome)
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Msg, "doesn't know its own version") || len(safetyBackups(t, dir)) != 0 {
+		t.Fatalf("%+v", sw.Unsafe)
 	}
-	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know its own version") {
+	if !strings.Contains(sw.Unsafe.Lead, "doesn't know its own version") {
 		t.Fatalf("older data isn't refused on the page: %+v", sw.Unsafe)
 	}
 	// An empty data folder: no new install is made, and the page says why.
@@ -593,7 +593,7 @@ func TestStartAddsTheSampleOnce(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
 	names := func(db *sql.DB) []string { return dashboardNames(t, db) }
 	sw := runStart(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed || sw.Outcome.SampleAddProblem != nil {
+	if sw.Unsafe != nil || sw.Outcome.SampleAddProblem != nil {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
 	first := names(sw.Store)
@@ -602,7 +602,7 @@ func TestStartAddsTheSampleOnce(t *testing.T) {
 	}
 	_ = sw.Store.Close()
 	again := runStart(t, dir, "3.2.0")
-	if again.Outcome.Failed || again.Outcome.SampleAddProblem != nil || len(names(again.Store)) != len(first) {
+	if again.Unsafe != nil || again.Outcome.SampleAddProblem != nil || len(names(again.Store)) != len(first) {
 		t.Fatalf("the second start: %+v %q", again.Outcome, names(again.Store))
 	}
 
@@ -629,7 +629,7 @@ func TestStartSaysWhenTheSampleCantBeAdded(t *testing.T) {
 	}
 	_ = sw.Store.Close()
 	again := runStart(t, dir, "3.2.0")
-	if again.Outcome.Failed || again.Outcome.SampleAddProblem == nil ||
+	if again.Unsafe != nil || again.Outcome.SampleAddProblem == nil ||
 		!strings.Contains(again.Outcome.SampleAddProblem.Error(), "disk on fire") || dashboardsIn(t, again.Store) != 1 {
 		t.Fatalf("%+v", again.Outcome)
 	}

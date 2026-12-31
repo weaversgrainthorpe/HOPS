@@ -58,7 +58,7 @@ const (
 	FormNew = "new"
 )
 
-// Why an upgrade failed, so the start-up page can say what will help.
+// Why an upgrade failed, so the "can't start" page can say what will help.
 const (
 	// UpgradeFailNewer: the data is from a HOPS this one doesn't know (perhaps a newer one); nothing changed.
 	UpgradeFailNewer = "newer"
@@ -177,7 +177,7 @@ const (
 	// upgradeDamagedWhat and upgradeDamagedToDo: the check before the backup (*OldDataDamaged), or making the backup, found the
 	// old database damaged. HOPS 3.0.0 to 3.1.0 may still open such a database and restore a backup, but it copies the damaged
 	// data first, and refuses the restore when it can't; or it doesn't start. Its own guide has the steps for both, and where
-	// Restore is: this page sends nobody to Restore on Settings › Backups, which this HOPS refuses while an upgrade failed.
+	// Restore is: this page sends nobody to Restore on Settings › Backups, which isn't open on it.
 	// upgradeDamagedToDoHOPS2: the same for data of HOPS 2 (OldHOPS2), whose guide has other headings: only the by-hand steps
 	// are under its Database issues, so where Restore is is said here. HOPS 2 copies the backup over the database unchecked.
 	upgradeDamagedWhat = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't " +

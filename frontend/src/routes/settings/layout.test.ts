@@ -6,7 +6,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // The Settings shell: every settings page shares this layout. Logged out it
 // asks for the password in place (the same LoginDialog as the pencil) on ANY settings address;
 // signed in it shows the sidebar (Dashboards, Icons, Backgrounds, Global settings, Discovery, HOPS helpers, Backups, Logs, Password,
-// Factory reset, Sign out) beside the page, with MigrationFailed / notices on top.
+// Factory reset, Sign out) beside the page, with the notices on top.
 const nav = vi.hoisted(() => ({ after: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
@@ -29,7 +29,7 @@ import { goto } from '$app/navigation';
 import { toast } from '#lib/stores/toast.ts';
 import { backendStatus } from '#lib/stores/backendStatus.ts';
 import { isAuthenticated, authChecked, authUnknown, authFailure, mustChangePassword, clearMustChangePassword } from '#lib/stores/auth.ts';
-import { config, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport, otherDashboards, resetPartialLoadingForTests } from '#lib/stores/config.ts';
+import { config, otherDashboards, resetPartialLoadingForTests } from '#lib/stores/config.ts';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import { begin, apply, resetEditSessionForTests, dirty } from '#lib/stores/editSession.ts';
 import { updateNode } from '#lib/editor/treeOps.ts';
@@ -78,7 +78,6 @@ beforeEach(() => {
 	resetEditSessionForTests();
 	at('/settings/dashboards');
 	config.set(doc());
-	migrationFailure.set(null);
 	mustChangePassword.set(false);
 	authChecked.set(true);
 	isAuthenticated.set(true);
@@ -260,18 +259,6 @@ describe('settings shell, logged out', () => {
 		expect(gotoMock).not.toHaveBeenCalledWith('/admin/discovery');
 	});
 
-	// R2 "Who is told why" (owner, 2026-11-30): signed out, only that HOPS isn't available; the page's own
-	// sign-in is the way in, so the notice has no Sign in button and no link.
-	it('a failed migration, logged out: only that HOPS isn\'t available, no reason and no link', async () => {
-		migrationFailure.set('could not migrate');
-		renderShell();
-		const notice = screen.getByTestId('hops-unavailable');
-		expect(within(notice).getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
-		expect(notice.textContent).not.toContain('could not migrate');
-		expect(within(notice).queryAllByRole('link')).toEqual([]);
-		expect(within(notice).queryByRole('button', { name: 'Sign in' })).toBeNull();
-	});
-
 	it('a sign-in that must change the password shows nothing until the password is changed', async () => {
 		apiLogin.mockResolvedValue({ mustChangePassword: true });
 		renderShell();
@@ -282,14 +269,6 @@ describe('settings shell, logged out', () => {
 		expect(childShown()).toBe(false);
 		clearMustChangePassword();
 		await waitFor(() => expect(childShown()).toBe(true));
-	});
-
-	it('a failed migration is shown on top even before signing in, as "isn\'t available" only', async () => {
-		migrationFailure.set('could not migrate');
-		renderShell();
-		expect(screen.getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
-		expect(screen.queryByRole('heading', { name: /couldn't update your saved dashboards/ })).toBeNull();
-		expect(await screen.findByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 	});
 
 	it('nothing is decided before the first auth check answers (no dialog, no page)', async () => {
@@ -365,39 +344,12 @@ describe('settings shell, signed in', () => {
 		expect(notice.compareDocumentPosition(pageEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
-	// The server's one kind for the signed-in admin, 'upgrade', with the upgrade's own words (Task 3.12 b12a).
-	it('a failed upgrade: MigrationFailed on top, with the upgrade\'s words, a report and a link to /settings/backups, on any page', () => {
-		at('/settings/password');
-		migrationFailure.set('could not migrate');
-		migrationFailureKind.set('upgrade');
-		migrationFailureHint.set('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.');
-		migrationFailureReport.set(true);
-		config.set(null);
-		renderShell();
-		const notice = screen.getByRole('alert');
-		expect(within(notice).getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
-		// The page's one main landmark holds the notice; the notice never brings a second one.
-		expect(document.querySelectorAll('main')).toHaveLength(1);
-		expect(screen.getByRole('main').contains(notice)).toBe(true);
-		expect(within(notice).getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
-		expect(within(notice).getByText('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.')).toBeTruthy();
-		expect(within(notice).queryByText(/2\.2\.1/)).toBeNull();
-		expect(within(notice).getByRole('link', { name: /HOPS\/issues/ })).toBeTruthy();
-		expect(screen.queryByRole('dialog', { name: /Backup/ })).toBeNull();
-		migrationFailureKind.set('');
-		migrationFailureHint.set('');
-		migrationFailureReport.set(false);
-	});
-
-	it('signed out: the migration notice has no Backups link; signing in is asked for', async () => {
-		migrationFailure.set('could not migrate');
+	it('signed out while Settings is open: signing in is asked for, and the page isn\'t shown', async () => {
 		renderShell();
 		isAuthenticated.set(false);
 		expect(await screen.findByRole('dialog', { name: 'Sign in' })).toBeTruthy();
-		expect(screen.queryByRole('link', { name: 'Settings › Backups' })).toBeNull();
 		expect(childShown()).toBe(false);
 	});
-
 
 	it('Sign out signs out and goes to /', async () => {
 		renderShell();

@@ -9,7 +9,6 @@ vi.mock('#lib/utils/api.ts', async () => {
   return {
     ConflictError: actual.ConflictError,
     EditLeaseError: actual.EditLeaseError,
-    MigrationFailedError: actual.MigrationFailedError,
     getConfig: vi.fn(),
     saveDashboard: vi.fn(),
     deleteDashboard: vi.fn(),
@@ -28,8 +27,6 @@ import {
   dashboards,
   loadConfig,
   saveConflict,
-  migrationFailure,
-  showMigrationFailedPage,
   layoutDoc,
   layoutStale,
   configLoading,
@@ -67,7 +64,6 @@ beforeEach(() => {
   noticesStale.set(null);
   config.set(makeConfig());
   saveConflict.set(null);
-  migrationFailure.set(null);
   layoutStale.set(false);
 });
 
@@ -226,22 +222,6 @@ describe('global Settings save', () => {
   });
 });
 
-describe('loadConfig', () => {
-  it('sets migrationFailure on MigrationFailedError', async () => {
-    vi.mocked(api.getConfig).mockRejectedValue(new api.MigrationFailedError('corrupt'));
-    await loadConfig();
-    expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version");
-    expect(get(config)).toBeNull();
-  });
-
-  it('clears migrationFailure on a later successful load', async () => {
-    migrationFailure.set('boom');
-    vi.mocked(api.getConfig).mockResolvedValue(makeConfig());
-    await loadConfig();
-    expect(get(migrationFailure)).toBeNull();
-  });
-});
-
 describe('loadConfig while the layout is stale', () => {
   it('reloads in the background: never shows the global loading screen', async () => {
     configLoading.set(false);
@@ -272,30 +252,6 @@ describe('loadConfig while the layout is stale', () => {
     await loadConfig();
     expect(get(configError)).toBe('offline');
     expect(get(layoutStale)).toBe(true);
-  });
-});
-
-describe('showMigrationFailedPage', () => {
-  it('is true on a dashboard route when migration failed', () => {
-    expect(showMigrationFailedPage('/home', 'bad')).toBe(true);
-  });
-  it('is false on / (the home page shows its own notice)', () => {
-    expect(showMigrationFailedPage('/', 'bad')).toBe(false);
-  });
-  it('is false on /settings (the admin home: sign-in and Backups, the remedy)', () => {
-    expect(showMigrationFailedPage('/settings', 'bad')).toBe(false);
-  });
-  it('is false on every settings page: each shows the notice on top, with Backups reachable', () => {
-    for (const p of ['/settings/dashboards', '/settings/global', '/settings/backups', '/settings/password', '/settings/reset']) {
-      expect(showMigrationFailedPage(p, 'bad')).toBe(false);
-    }
-    expect(showMigrationFailedPage('/settingsx', 'bad')).toBe(true);
-  });
-  it('is true on the other admin pages', () => {
-    expect(showMigrationFailedPage('/admin/discovery', 'bad')).toBe(true);
-  });
-  it('is false when there is no failure', () => {
-    expect(showMigrationFailedPage('/home', null)).toBe(false);
   });
 });
 
@@ -477,11 +433,10 @@ describe('saveDashboardDetails with settings: one write (review M-2)', () => {
     expect(sent.settings).toEqual({ statusCheckTimeoutSeconds: 20, statusChecksEnabled: false });
   });
 
-  it('a migration failure is routed to migrationFailure and leaves the store alone', async () => {
-    vi.mocked(api.saveDashboard).mockRejectedValue(new api.MigrationFailedError('corrupt'));
+  it('a refused save leaves the store alone', async () => {
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error('interval must be at least 1'));
     const before = JSON.stringify(get(config));
-    await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow("HOPS couldn't update your saved dashboards to this version");
-    expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version");
+    await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow('interval must be at least 1');
     expect(JSON.stringify(get(config))).toBe(before);
   });
 });

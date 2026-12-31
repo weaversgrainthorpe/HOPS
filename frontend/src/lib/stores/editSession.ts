@@ -1,7 +1,7 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { TreeDashboard, TreeConfig } from '#lib/types/layout.ts';
 import type { PictureEntry } from '#lib/generated/wire.ts';
-import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, noClearAnswer, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '#lib/utils/api.ts';
+import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, noClearAnswer, outcomeUnknown, ConflictError, EditLeaseError } from '#lib/utils/api.ts';
 import { TreeOpError } from '#lib/editor/treeOps.ts';
 import { boundsProblem } from '#lib/editor/bounds.ts';
 import {
@@ -11,7 +11,6 @@ import {
   applySavedLayout,
   loadConfig,
   configError,
-  noteMigrationFailure,
   noteWholeConfigNeeded,
   hasPartialDashboards,
   config,
@@ -1035,9 +1034,6 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       // Deleted somewhere else: the banner says so and what to do; the draft is kept.
       sessionGone.set({ dashboardId: s.dashboardId, name: s.saved.name || s.saved.path, when: 'save' });
       return 'error';
-    }
-    if (error instanceof MigrationFailedError) {
-      noteMigrationFailure(error);
     }
     if (isSignedOut(error)) {
       // Kept as a parked draft: its banner says so, beside the signed-out toast (one message each, not a

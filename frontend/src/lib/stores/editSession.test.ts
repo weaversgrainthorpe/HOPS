@@ -1256,12 +1256,12 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 	});
 
-	it('HOPS\'s own 503 (migration_failed, with its body) is a refusal, not an unknown result', async () => {
+	it('HOPS\'s own 503 (with its body) is a refusal, not an unknown result', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('The configuration failed to migrate.')), 503));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS is starting.')), 503));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: The configuration failed to migrate\. The tile is still on "O \u203a OT"\.$/);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: HOPS is starting\. The tile is still on "O \u203a OT"\.$/);
 		expect(get(session)!.crossMove).toBe(m);
 	});
 

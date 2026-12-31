@@ -595,9 +595,6 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !r.migrationGuard(w, req) {
-		return
-	}
 	if f := req.URL.Query().Get("format"); f != "" && f != "json" {
 		writeDevRefusal(w, "HOPS exports JSON only: leave out format, or use format=json", http.StatusBadRequest)
 		return
@@ -742,11 +739,6 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	// A start-up that failed or was refused (HOPS didn't change the data) never offers a reset as its way out, so a
-	// reset is refused too, as export and import are: it would delete every dashboard HOPS refused to change.
-	if !r.migrationGuard(w, req) {
-		return
-	}
 	r.handleResetTables(w, req) // reset_tables.go
 }
 
@@ -769,9 +761,6 @@ func untitled(name string) string {
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if !r.migrationGuard(w, req) {
 		return
 	}
 

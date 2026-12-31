@@ -11,7 +11,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 	getDashboardSettings: vi.fn(() => new Promise(() => {}))
 }));
 
-import { config, migrationFailure } from '#lib/stores/config.ts';
+import { config } from '#lib/stores/config.ts';
 import ListPage from './+page.svelte';
 import DeadLinksPage from './dead-links/+page.svelte';
 import DuplicatesPage from './duplicates/+page.svelte';
@@ -20,7 +20,6 @@ import { load as oldOverridesLoad } from './status-overrides/+page';
 import type { Config } from '#lib/types/index.ts';
 
 beforeEach(() => {
-	migrationFailure.set(null);
 	config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, tabs: [] }] } as unknown as Config);
 });
 
@@ -52,14 +51,4 @@ describe('Dashboards sub-pages', () => {
 		expect(() => oldOverridesLoad()).toThrow(expect.objectContaining({ location: '/settings/dashboards/blocked-status-checks' }));
 	});
 
-	for (const [name, Page] of [['Dead links', DeadLinksPage], ['Duplicates', DuplicatesPage], ['Blocked status checks', BlockedPage]] as const) {
-		it(`${name}: a failed migration says it cannot be shown, never an empty result`, () => {
-			migrationFailure.set('could not migrate');
-			config.set(null);
-			render(Page);
-			expect(screen.getByRole('heading', { name, level: 2 })).toBeTruthy();
-			expect(screen.getByText(/can't be shown until the problem at the top of this page is put right\. What to do is said there\.$/)).toBeTruthy();
-			expect(screen.queryByRole('heading', { name: 'Tiles with their own status rules' })).toBeNull();
-		});
-	}
 });

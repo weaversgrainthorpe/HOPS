@@ -272,19 +272,6 @@ func TestCheckDatabaseBackupsPartMarksADamagedBackupAndNamesOneItCouldntCheck(t 
 	}
 }
 
-func TestCheckDatabaseNotUpgradedChecksNothingAndSaysWhy(t *testing.T) {
-	f := checkFixture(t)
-	res := DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, NotUpgraded: true, Trigger: dbcheck.CheckAtStart}.Run(context.Background())
-	if res.Outcome != dbcheck.CheckFailed || len(res.Unchecked) == 0 {
-		t.Fatalf("outcome %q unchecked %v", res.Outcome, res.Unchecked)
-	}
-	for _, p := range res.Parts {
-		if p.State != dbcheck.PartCouldnt || p.Reason == "" {
-			t.Fatalf("part %+v", p)
-		}
-	}
-}
-
 // fixtureIconRef is how a dashboard points at the fixture's icon.
 func fixtureIconRef(t *testing.T, f *backupFixture) string {
 	t.Helper()

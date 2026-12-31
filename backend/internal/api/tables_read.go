@@ -27,18 +27,9 @@ import (
 // the store's Assemble, in the wire form (store/wire.go): an Admin only dashboard is never sent to a viewer, and a
 // viewer gets the signed-out view (R17).
 
-// UpgradeOutcome is what start-up's upgrade left for the admin to see.
+// UpgradeOutcome is what a start that goes on left for the admin to see. A start whose upgrade was refused or failed never
+// gets here: it ends on the "can't start" page (cmd/hops startIn).
 type UpgradeOutcome struct {
-	// Failed: the upgrade was refused or failed, so no dashboard is served; the start-up page says Plain (what
-	// happened, whether the safety backup holds a copy, what to do) to the signed-in admin only. The technical words
-	// are logged where the failure happens (owner, 2026-12-08: "failure technical details should go"; review R24-7).
-	Failed bool
-	Plain  string
-	// Report: what to do is to report the problem, so the page gives the address to report it at.
-	Report bool
-	// Failure: the store's own failure, when it is one: its what and its step said apart, for a start that can't go on
-	// to the page above (review R26-1: data still in its older form has no settings to start with).
-	Failure *store.UpgradeFailure
 	// Notices: what start-up left to say (what went wrong after a conversion committed, a restore's outcome), for
 	// the admin after sign-in: raised in the store's notices (SetUpgradeOutcome); one that can't be is shown for
 	// the run, saying so.
@@ -57,10 +48,6 @@ type UpgradeOutcome struct {
 	// Shown for the run as the sample-add notice; the next start tries again.
 	SampleAddProblem error
 }
-
-// UpgradeFailedKind is the start-up page's kind for an upgrade that was refused or failed: its words are the
-// upgrade's own (backupHint).
-const UpgradeFailedKind = "upgrade"
 
 // useStore makes the dashboard reads come from the tables in db and starts their backups (NewRouter, once; a test
 // may call it again for a later start). The paired computers are the tables' too (phase 3.8 a2). A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
@@ -118,10 +105,9 @@ func (r *Router) readDB() (*sql.DB, error) {
 	return r.storeDB, nil
 }
 
-// SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
-// write on the start-up page, as a failed migration does (migrationGuard).
+// SetUpgradeOutcome hands the router what the start left to say.
 func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
-	r.upgrade = o // a failure's technical side is logged where it failed
+	r.upgrade = o
 	r.RaiseStartNotices(o.Notices)
 	r.reportOrWaitStartCheck(r.startTablesCheck())
 	r.writeReports() // everything this start says is raised: its reports are whole (round 29)
@@ -133,36 +119,6 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 // Called only before HOPS serves (main.go).
 func (r *Router) RaiseStartNotices(ns []store.NewNotice) {
 	r.upgradeUnsaved = append(r.upgradeUnsaved, r.raiseStartNotices(ns, len(r.upgradeUnsaved))...)
-}
-
-// gate is what every request meets first, for the start-up's outcome: while a start-up upgrade has failed,
-// HOPS serves nothing but the start-up page, signing in, and the backups that page points the admin at
-// (review 1, finding 3: anything else would run on data the next start replaces).
-func (r *Router) gate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if strings.HasPrefix(req.URL.Path, "/api/") {
-			if r.upgrade.Failed && !openWhileFailed(req) {
-				r.migrationGuard(w, req)
-				return
-			}
-		}
-		next.ServeHTTP(w, req)
-	})
-}
-
-// openWhileFailed: what a failed start-up upgrade still serves: signing in and out, changing the password, HOPS's health and
-// version (the page's own checks), and reading the backups (the start-up page names the safety backup on
-// Settings › Backups). Nothing that changes anything: a rejected upgrade leaves the data as it was, and the HOPS the
-// admin had before still opens it (owner, 2026-12-08: no Restore-while-failed).
-func openWhileFailed(req *http.Request) bool {
-	switch req.URL.Path {
-	// Changing the password too: after `hops reset-password` the admin must change it before being told why
-	// (review 2, N2).
-	case "/api/auth/login", "/api/auth/logout", "/api/auth/check", "/api/auth/change-password", "/api/health", "/api/version":
-		return true
-	}
-	read := req.Method == http.MethodGet || req.Method == http.MethodHead
-	return read && (req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/"))
 }
 
 // handleGetConfigFromTables is GET /api/config (and ?dashboard=) from the tables.
@@ -275,8 +231,8 @@ func readIndexAndOne(ctx context.Context, r *Router, pick func([]store.IndexEntr
 	return store.ReadIndexAndOne(ctx, db, pick)
 }
 
-// tablesReadStart is what every read starts with: the answer varies by session, an
-// admin's is private, and a failed start-up stops it.
+// tablesReadStart is what every read starts with: the answer varies by session, and an
+// admin's is private.
 func (r *Router) tablesReadStart(w http.ResponseWriter, req *http.Request) (signedIn, ok bool) {
 	w.Header().Add("Vary", "Cookie")
 	signedIn, err := r.adminState(req)
@@ -286,9 +242,6 @@ func (r *Router) tablesReadStart(w http.ResponseWriter, req *http.Request) (sign
 	}
 	if signedIn {
 		w.Header().Set("Cache-Control", "private")
-	}
-	if !r.migrationGuard(w, req) {
-		return false, false
 	}
 	return signedIn, true
 }

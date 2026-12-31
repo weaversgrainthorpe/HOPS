@@ -170,7 +170,7 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		// A new install, with the settings written before the first start kept. One that can't be made changes
 		// nothing, and the page says why.
 		if ferr := store.FreshInstall(ctx, db, dir, running, now); ferr != nil {
-			st.Unsafe = refusedStart(dir, path, failedOutcome(ferr))
+			st.Unsafe = refusedStart(dir, path, upgradeFailed(ferr))
 			return st, nil
 		}
 		logNewInstall(running, found, lookErr)
@@ -181,21 +181,23 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 	}
 	if err != nil {
 		// Data HOPS can't read or doesn't know: refused, nothing changed.
-		st.Unsafe = refusedStart(dir, path, failedOutcome(err))
+		st.Unsafe = refusedStart(dir, path, upgradeFailed(err))
 		return st, nil
 	}
-	st.Outcome = upgradeAtStart(ctx, db, dir, running, safetyBackupFor(db, path, running), fetch, now)
-	st.Outcome.Notices = append(st.Outcome.Notices, startedAsNew...)
-	if !wal {
-		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
-		st.Outcome.SlowSavingFolder = filepath.Dir(path)
-	}
-	if st.Outcome.Failed {
+	out, refused := upgradeAtStart(ctx, db, dir, running, safetyBackupFor(db, path, running), fetch, now)
+	if refused != nil {
 		// The start ends here, on the page, in the refusal's own words. Older data is still in its older form, with no
 		// settings this HOPS can start on (review R26-1: never "HOPS couldn't read its settings", which is what opening
 		// them would say). Data in this HOPS's form was refused as a newer HOPS's, or as its safety backup couldn't be
 		// made: the page says HOPS didn't change it, so nothing that writes in it may start (Task 9.18).
-		st.Unsafe = refusedStart(dir, path, st.Outcome)
+		st.Unsafe = refusedStart(dir, path, refused)
+		return st, nil
+	}
+	st.Outcome = out
+	st.Outcome.Notices = append(st.Outcome.Notices, startedAsNew...)
+	if !wal {
+		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
+		st.Outcome.SlowSavingFolder = filepath.Dir(path)
 	}
 	return st, nil
 }
@@ -293,12 +295,11 @@ var startsThisHOPS = regexp.MustCompile(`; to start that service after that, typ
 // stopForANewerHOPS is b's stop without the line that starts the service again, as that service is this older HOPS.
 func stopForANewerHOPS(b byHand) string { return startsThisHOPS.ReplaceAllString(b.stop, "") }
 
-// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path), out's Failure: what
-// happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
+// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path), for f: what
+// happened as its lead, and its step, then the request for a report when f asks for one. Settings isn't open
 // on that page, so it names no Settings page, and the report says where HOPS's log is. For this HOPS's own data in a damaged
 // database, the steps are those to put a backup back by hand, as when that database can't be opened (databaseNotOpened).
-func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
-	f := out.Failure
+func refusedStart(dir, path string, f *store.UpgradeFailure) *safemode.UnsafeStartError {
 	step := "1. " + restartHOPS + "."
 	switch {
 	case f.Kind == store.UpgradeFailNewer:
@@ -313,11 +314,11 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStar
 		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
 		steps = settingsUnreadableAtStart(dir, program).Steps
 	}
-	if out.Report {
+	if f.AsksForReport() {
 		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
 	}
 	return &safemode.UnsafeStartError{
-		Msg:   out.Plain, // its technical words are logged by failedOutcome
+		Msg:   f.Plain(), // its technical words are logged where it failed
 		Lead:  "HOPS can't start: " + strings.TrimSuffix(f.What, ".") + ".",
 		Files: []string{path},
 		Steps: steps,
@@ -342,7 +343,7 @@ func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
 		f.ToDo = "Check that the account HOPS runs as is allowed to read and change the folder " + dir +
 			" and every file in it, " + plainerr.ThenStartAgain
 	}
-	u := refusedStart(dir, path, api.UpgradeOutcome{Failure: f})
+	u := refusedStart(dir, path, f)
 	first := strings.TrimPrefix(u.Steps[0], "1. ")
 	if putBack {
 		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"

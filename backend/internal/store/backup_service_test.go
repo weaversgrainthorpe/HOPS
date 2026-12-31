@@ -281,32 +281,14 @@ func TestTheBackupBeforeASaveWaitsThenIsSkippedAndSaid(t *testing.T) {
 	}
 }
 
-func TestAFailedUpgradeBackupStaysSaidUntilOneIsMade(t *testing.T) {
+func TestTheBackupBeforeAnUpgradeIsPinnedAndNamedForTheRelease(t *testing.T) {
 	f := newBackupFixture(t)
-	ctx := context.Background()
-	f.s.SetHooks(BackupHooks{Create: func(reason string) error {
-		if reason == backupBeforeUpgrade {
-			return errors.New("no room")
-		}
-		return nil
-	}})
-	if _, err := f.s.Make(ctx, backupBeforeUpgrade, "3.2.1"); err == nil {
-		t.Fatal("the upgrade backup should have failed")
-	}
-	f.make(t, backupStartup) // another backup working doesn't hide it
-	if f.s.Facts().UpgradeBackup == nil {
-		t.Fatal("a later start-up backup cleared the failed upgrade backup")
-	}
-	f.s.SetHooks(BackupHooks{})
-	m, err := f.s.Make(ctx, backupBeforeUpgrade, "3.2.1")
+	m, err := f.s.Make(context.Background(), backupBeforeUpgrade, "3.2.1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !m.Backup.Pinned || m.Backup.UpgradeTo != "3.2.1" || !strings.HasSuffix(m.Backup.FileName, "_pre-upgrade-to-3.2.1.db.gz") {
 		t.Fatalf("the upgrade backup: %+v", m.Backup)
-	}
-	if f.s.Facts().UpgradeBackup != nil {
-		t.Fatal("the fact stayed after the upgrade backup was made")
 	}
 }
 

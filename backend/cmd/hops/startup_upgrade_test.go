@@ -9,20 +9,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // What went wrong after a committed conversion is a notice the admin sees, never only a log line; a failure
-// is the start-up page with the upgrade's own words.
+// is the "can't start" page with the upgrade's own words.
 func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	logs := captureStartLogs(t) // a failure's technical words: in HOPS's log only (review R24-7)
 	out := outcomeOf(&store.UpgradeResult{Form: "3.0-3.1", Converted: true,
-		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil)
-	if out.Failed || len(out.Notices) != 2 || !out.Reported {
+		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")})
+	if len(out.Notices) != 2 || !out.Reported {
 		t.Fatalf("%+v", out)
 	}
 	// A start that converted nothing made no report.
-	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}, nil); out.Reported {
+	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}); out.Reported {
 		t.Fatalf("an ordinary start: %+v", out)
 	}
 	// Facts, worded when shown (phase 3.6c); the cause is for the log alone (fix round 25), kept with the notice.
@@ -38,27 +39,28 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	const copyHeld = "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder"
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped. " + copyHeld, BackupHolds: true,
 		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
-	out = outcomeOf(&store.UpgradeResult{}, f)
-	if !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report || !strings.Contains(out.Plain, copyHeld) {
-		t.Fatalf("failure: %+v", out)
+	page := refusedStart("/data", "/data/hops.db", upgradeFailed(f))
+	if page.Msg != f.Plain() || !strings.Contains(logs.String(), "row 4") || len(page.Steps) != 1 || !strings.Contains(page.Msg, copyHeld) {
+		t.Fatalf("failure: %+v", page)
 	}
-	if page := refusedStart("/data", "/data/hops.db", out); !strings.Contains(page.Lead, copyHeld) {
+	if !strings.Contains(page.Lead, copyHeld) {
 		t.Fatalf("the can't-start page: %q", page.Lead)
 	}
 	// A rejected upgrade (the HOPS the admin had before still opens the data) asks for a report: the page gives the
 	// address (owner, 2026-12-08).
-	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
-		ToDo: store.UpgradeRejectedToDo}); !out.Report {
-		t.Fatalf("convert: %+v", out)
+	if page := refusedStart("/data", "/data/hops.db", upgradeFailed(&store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
+		ToDo: store.UpgradeRejectedToDo})); len(page.Steps) != 2 || !strings.Contains(page.Steps[1], plainerr.IssuesAddress) {
+		t.Fatalf("convert: %+v", page)
 	}
-	if out := outcomeOf(nil, errors.New("boom")); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {
-		t.Fatalf("other: %+v", out)
+	other := upgradeFailed(errors.New("boom"))
+	if !strings.Contains(logs.String(), "boom") {
+		t.Fatalf("other: not logged: %s", logs.String())
 	}
 	// The can't-start page's one data-folder sentence (review M2; tenet 12).
-	if out := outcomeOf(nil, errors.New("boom")); out.Plain != "HOPS couldn't check its data before starting, so it "+
+	if got := other.Plain(); got != "HOPS couldn't check its data before starting, so it "+
 		"didn't change anything. Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use "+
 		"its data folder and that the disk it is on is working" {
-		t.Errorf("other's words: %q", out.Plain)
+		t.Errorf("other's words: %q", got)
 	}
 }
 
@@ -114,7 +116,7 @@ func TestTheCantStartPageSaysWhatToDoOnce(t *testing.T) {
 			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type sudo systemctl start hops). Start HOPS again to try " +
 				"once more. If it happens again, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
 	} {
-		page := refusedStart("/data", "/data/hops.db", failedOutcome(c.err))
+		page := refusedStart("/data", "/data/hops.db", upgradeFailed(c.err))
 		if page.Lead != c.lead || len(page.Steps) != 1 || page.Steps[0] != c.step {
 			t.Errorf("%s: %q %q", c.name, page.Lead, page.Steps)
 		}

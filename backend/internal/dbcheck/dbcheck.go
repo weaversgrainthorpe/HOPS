@@ -350,10 +350,6 @@ const (
 	// ProblemRestoreRecovered reports what startup did with an interrupted
 	// restore (undone, or completed). Dismissible.
 	ProblemRestoreRecovered = "restore-recovered"
-	// ProblemUpgradeBackupFailed (Task 199 review 1, I2): the safety backup before this start's upgrade
-	// couldn't be made. Its own kind, so its notice never shares an id with a failed start-up backup's.
-	// Not dismissible; kept for the whole run.
-	ProblemUpgradeBackupFailed = "upgrade-backup-failed"
 )
 
 // ProblemTempFilesLeft: the start sweep couldn't remove the temporary files

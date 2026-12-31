@@ -9,7 +9,6 @@ vi.mock('#lib/utils/api.ts', async () => {
 		...actual,
 		ConflictError: actual.ConflictError,
 		EditLeaseError: actual.EditLeaseError,
-		MigrationFailedError: actual.MigrationFailedError,
 		getDashboardSettings: vi.fn(),
 		saveDashboard: vi.fn(),
 		listSettings: vi.fn(),
@@ -22,7 +21,7 @@ vi.mock('#lib/utils/api.ts', async () => {
 
 import * as api from '#lib/utils/api.ts';
 import DashboardEditModal from './DashboardEditModal.svelte';
-import { config, migrationFailure, saveConflict } from '#lib/stores/config.ts';
+import { config, saveConflict } from '#lib/stores/config.ts';
 import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft, park } from '#lib/stores/editSession.ts';
 import { startSession } from './editorTestKit';
 import { resetStatusBaseCache } from '#lib/stores/statusCheckBase.ts';
@@ -82,7 +81,6 @@ const section = (name: 'Name' | 'Header' | 'Background' | 'Settings') =>
 beforeEach(() => {
 	vi.clearAllMocks();
 	resetEditSessionForTests();
-	migrationFailure.set(null);
 	saveConflict.set(null);
 	config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(4)] } as never);
 	startSession('d1');
@@ -580,16 +578,6 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('interval must be at least 1');
-	});
-
-	it('routes a migration failure to the migrationFailure store', async () => {
-		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboard).mockRejectedValue(new api.MigrationFailedError('corrupt'));
-		await openSettings();
-		await screen.findByText('Wait for an answer for');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
-		await save();
-		await waitFor(() => expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version"));
 	});
 
 	it('shows an inline error when loading fails, not default rows; the Settings tab says so', async () => {

@@ -256,10 +256,10 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 
 // Task 162 fix round, H2: the other sign-in checks say the same, never "signed out" nor a reduced
 // view: /api/config/dashboard/{id}, script runs (their own code), the helper download (plain
-// text), change-password, and the migration guard. Every answer carries the one fixed restart
+// text) and change-password. Every answer carries the one fixed restart
 // sentence (Q1).
 func TestSessionStoreFailureOtherCallers(t *testing.T) {
-	rt, router, _ := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
+	_, router, _ := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
 	token, csrf := loginTestUserWithCSRF(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
@@ -295,11 +295,7 @@ func TestSessionStoreFailureOtherCallers(t *testing.T) {
 	}
 	check("helper download", serve(authedRequest(http.MethodGet, helperDownloadPrefix+"hops-helper-linux-amd64", nil, token, "")), "")
 	check("change-password", serve(authedRequest(http.MethodPost, "/api/auth/change-password", strings.NewReader(`{"oldPassword":"admin","newPassword":"something-new"}`), token, csrf)), "error")
-
-	// The migration guard (an upgrade that failed: the one start-failure kind left): the same 503, never the
-	// viewer's text.
-	rt.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})
-	check("migration guard", serve(authedRequest(http.MethodGet, "/api/config", nil, token, "")), "error")
+	check("config", serve(authedRequest(http.MethodGet, "/api/config", nil, token, "")), "error")
 }
 
 // M-b: a session whose admin is gone is signed out at the auth check, as everywhere else, never the

@@ -180,29 +180,6 @@ func getView(t *testing.T, c *apiClient) map[string]interface{} {
 	return v
 }
 
-// Upgrade refused or failed (the old start's failure kinds are gone: only the upgrade's outcome is left): every
-// dashboard read and write, and a reset, answers 503 in the upgrade's own words, and nothing is changed (a refused
-// start never deletes the dashboards it refused to change, b13b item 10). The rest of the start-up page is
-// TestTablesUpgradeFailureIsTheStartPage.
-func TestGetConfig_MigrationFailed503(t *testing.T) {
-	plain := "The upgrade stopped and changed nothing"
-	router, db := setupTestRouterWithUpgrade(t, UpgradeOutcome{Failed: true, Plain: plain})
-	before := tablesDump(t, db)
-	c := newClient(t, router)
-	for _, tc := range []struct{ m, p string }{
-		{"GET", "/api/config"}, {"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"},
-		{"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
-		{"POST", "/api/config/reset"}, {"POST", "/api/dashboards/transfer"},
-	} {
-		code, resp := c.do(tc.m, tc.p, map[string]interface{}{"dashboards": []interface{}{}})
-		if code != 503 || resp["error"] != "migration_failed" || resp["detail"] != nil || resp["kind"] != UpgradeFailedKind ||
-			resp["backupHint"] != plain+"." {
-			t.Fatalf("%s %s: %d %v", tc.m, tc.p, code, resp)
-		}
-	}
-	assertNothingChanged(t, db, before, "requests while the upgrade has failed")
-}
-
 func TestPutDashboard_BumpsRevision(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)

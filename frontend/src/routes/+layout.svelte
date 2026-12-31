@@ -12,7 +12,7 @@
 	import { installIconifyGuard } from '#lib/icons/iconSets.ts';
 	installIconifyGuard();
 	import { reloadAnimationsOnReturn } from '#lib/settings/globalAnimations.ts';
-	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '#lib/stores/config.ts';
+	import { config, currentRoute, loadConfig, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn } from '#lib/stores/config.ts';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { cancelDropAnimations } from '#lib/editor/drag/dropAnimation.ts';
 	import { get } from 'svelte/store';
@@ -33,7 +33,6 @@
 	import VersionMismatchBanner from '#lib/components/VersionMismatchBanner.svelte';
 	import ConflictBanner from '#lib/components/ConflictBanner.svelte';
 	import ParkedDraftBanner from '#lib/components/ParkedDraftBanner.svelte';
-	import MigrationFailed from '#lib/components/MigrationFailed.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import HoverCard from '#lib/components/shared/HoverCard.svelte';
 	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
@@ -206,15 +205,8 @@
 
 <!-- dashboard-route: the same column layout as :has() below, for browsers without :has()
      (Firefox < 121, older kiosk WebViews), where the panel would otherwise stop short. -->
-<div class="app-page" class:dashboard-route={page.route.id === '/[dashboard]' && !showMigrationFailedPage(page.url.pathname, $migrationFailure)}>
-<!-- While the config migration has failed, only "/" (which shows the notice
-     itself) and Settings (sign-in + Backups, the remedy) stay reachable;
-     everything else shows the notice. -->
-{#if showMigrationFailedPage(page.url.pathname, $migrationFailure)}
-	<MigrationFailed />
-{:else}
+<div class="app-page" class:dashboard-route={page.route.id === '/[dashboard]'}>
 	{@render children()}
-{/if}
 </div>
 </div>
 

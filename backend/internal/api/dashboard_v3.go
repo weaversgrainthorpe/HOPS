@@ -103,9 +103,6 @@ const signedOutViewWriteText = "Not saved: this is the signed-out view of the da
 
 // handleDashboardsRoot serves /api/dashboards (no id): POST creates one.
 func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) {
-	if !r.migrationGuard(w, req) {
-		return
-	}
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

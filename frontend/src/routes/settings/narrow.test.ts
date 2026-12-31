@@ -27,7 +27,7 @@ vi.mock('#lib/stores/config.ts', async () => ({
 import { afterNavigate, goto } from '$app/navigation';
 import { refreshServerNotices, ensureFullConfig } from '#lib/stores/config.ts';
 import { isAuthenticated, authChecked, mustChangePassword } from '#lib/stores/auth.ts';
-import { config, migrationFailure } from '#lib/stores/config.ts';
+import { config } from '#lib/stores/config.ts';
 import Layout from './+layout.svelte';
 import type { Config } from '#lib/types/index.ts';
 
@@ -56,7 +56,6 @@ function narrow(on: boolean, tooNarrowToEdit = on) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [] }] } as unknown as Config);
-	migrationFailure.set(null);
 	mustChangePassword.set(false);
 	authChecked.set(true);
 });

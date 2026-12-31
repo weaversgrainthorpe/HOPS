@@ -17,7 +17,7 @@
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '#lib/utils/api.ts';
-  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE, THEN_START_AGAIN } from '#lib/generated/wire.ts';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE } from '#lib/generated/wire.ts';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '#lib/stores/config.ts';
   import { confirm } from '#lib/stores/confirmModal.ts';
@@ -851,7 +851,7 @@
   /** The reasons a backup is made, as HOPS sends them (the one list, generated from the server). */
   const REASON = {
     startup: 'startup', beforeSave: 'before-save', byYou: 'by-you', beforeRestore: 'before-restore',
-    beforeReset: 'before-factory-reset', beforeUpgrade: 'before-upgrade'
+    beforeReset: 'before-factory-reset'
   } as const satisfies Record<string, BackupReason>;
 
   function problemText(p: BackupProblem): string {
@@ -877,9 +877,6 @@
     }
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
-    // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup. That start was
-    // refused, so Restart HOPS isn't there: the start-up page's words (review B, I1).
-    if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make the safety backup before the upgrade (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, ${THEN_START_AGAIN}.`;
     if (p.kind === BACKUP_PROBLEMS.restoreRecovered || p.kind === BACKUP_PROBLEMS.tempFilesLeft) return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
     if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged. Restore a recent backup: in the list below, click ${RESTORE_BUTTON} on the row of one from before ${at}. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
@@ -892,7 +889,7 @@
     }
     if (p.kind === BACKUP_PROBLEMS.backupSkippedBusy) return `HOPS didn't make a backup before a save (${at}): ${p.reason}. The next save makes one.`;
     if (p.kind === BACKUP_PROBLEMS.backupRefused) {
-      const which = p.trigger === REASON.startup ? 'The backup HOPS takes when it starts' : p.trigger === REASON.beforeSave ? 'The backup HOPS takes before each save' : p.trigger === REASON.byYou ? 'The backup you asked for' : p.trigger === REASON.beforeUpgrade ? 'The safety backup before the upgrade' : 'A backup';
+      const which = p.trigger === REASON.startup ? 'The backup HOPS takes when it starts' : p.trigger === REASON.beforeSave ? 'The backup HOPS takes before each save' : p.trigger === REASON.byYou ? 'The backup you asked for' : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged. HOPS kept every older backup.`; // what the check found: in HOPS's log (review R26-3)
     }
     const what =
@@ -901,7 +898,6 @@
       p.trigger === REASON.beforeRestore ? 'the safety backup before a restore' :
       p.trigger === REASON.beforeReset ? 'the safety backup before a factory reset' :
       p.trigger === REASON.byYou ? 'the backup you asked for' :
-      p.trigger === REASON.beforeUpgrade ? 'the safety backup before the upgrade' :
       'a backup';
     return `HOPS couldn't make ${what} (${at}): ${p.reason}`;
   }

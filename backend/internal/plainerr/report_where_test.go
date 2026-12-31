@@ -14,7 +14,7 @@ import (
 
 // Review 3.6c list r18, R18-1 (R29 7, R5, tenet 12): every message that asks the reader to report a problem says where,
 // in one wording: ReportWhere, the Sample notice's words. The only other place is the can't-start page, which gives the
-// address to report at under its own words (MigrationFailed.svelte's report line), as these two do.
+// address to report at under its own words.
 var reportsOnTheCantStartPage = map[string]string{
 	// The one request for a report on the "can't start" page, where About HOPS doesn't open (ReportOnStartPage): the
 	// address itself.

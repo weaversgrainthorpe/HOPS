@@ -14,14 +14,13 @@ vi.mock('#lib/utils/api.ts', async () => {
   return {
     ConflictError: actual.ConflictError,
     EditLeaseError: actual.EditLeaseError,
-    MigrationFailedError: actual.MigrationFailedError,
     getConfig: vi.fn(),
     getConfigFor: vi.fn()
   };
 });
 
 import * as api from '#lib/utils/api.ts';
-import { config, loadConfig, refreshServerNotices, migrationFailure, migrationFailureKind, noticesStale, settingsStale, settingsReturn, signedOutButtonsHidden, configLoading, refreshSettingsOnReturn, RETURN_AWAY_MS, RETURN_GAP_MS } from './config';
+import { config, loadConfig, noticesStale, settingsStale, settingsReturn, signedOutButtonsHidden, configLoading, refreshSettingsOnReturn, RETURN_AWAY_MS, RETURN_GAP_MS } from './config';
 import { isOffline } from './network';
 import { noteKept } from '#lib/utils/swCache.ts';
 import { dateStyle } from '#lib/utils/dateTime.ts';
@@ -327,24 +326,5 @@ describe('a dashboard that has gone, on a viewer page', () => {
     await settle();
     expect(api.getConfig).toHaveBeenCalledTimes(1);
     expect(get(config)!.dashboards.map((d) => d.id)).toEqual(['a', 'lab']);
-  });
-
-  // Review R26-2 (R29 4/7): while an upgrade has failed the page itself says what failed; a refresh that the failed state
-  // makes impossible toasts nothing ("reload" can't help), and the failed state is what the page shows.
-  it('a refresh refused because the upgrade has failed toasts nothing; the failed page says it', async () => {
-    const err = vi.spyOn(toast, 'error');
-    vi.mocked(api.getConfig).mockRejectedValue(new api.MigrationFailedError('upgrade', 'HOPS couldn\'t read your saved dashboards.'));
-    await refreshServerNotices();
-    const tab = fakeTab();
-    tab.install();
-    tab.hide();
-    tab.show();
-    await settle();
-    expect(api.getConfig).toHaveBeenCalledTimes(2);
-    expect(err).not.toHaveBeenCalled();
-    expect(get(migrationFailureKind)).toBe('upgrade');
-    expect(get(migrationFailure)).not.toBeNull();
-    migrationFailure.set(null);
-    migrationFailureKind.set('');
   });
 });

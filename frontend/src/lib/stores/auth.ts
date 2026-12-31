@@ -4,7 +4,7 @@ import { toast } from './toast';
 import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence, isSignedOut } from '#lib/utils/errors.ts';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
-import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView, migrationFailure } from './config';
+import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView } from './config';
 import { isInstalledApp } from '#lib/utils/installedApp.ts';
 
 // Auth state
@@ -32,6 +32,10 @@ export const sessionUnsettled = derived(
   [isAuthenticated, authUnknown, authFailure],
   ([$authenticated, $unknown, $failure]) => !$authenticated && ($unknown || $failure !== null)
 );
+
+// This page's sign-in ended by itself: HOPS said so when it was asked for something. Never after Sign out, and over once
+// signed in again. Settings' sign-in says then that a change may not be saved.
+export const signInEnded = writable(false);
 
 /**
  * Whether this page's reader is told why something of HOPS isn't there or doesn't work (R2, "Who is told why"): the
@@ -128,6 +132,7 @@ setSessionExpiredHandler(() => {
   const gearShown = !get(signedOutButtonsHidden) || isInstalledApp();
   authUnknown.set(false);
   authFailure.set(null);
+  if (wasSignedIn) signInEnded.set(true);
   isAuthenticated.set(false);
   mustChangePassword.set(false);
   const narrow = get(phoneScreen);
@@ -166,6 +171,7 @@ async function runAuthCheck() {
     authUnknown.set(status.unknown === true);
     authFailure.set(status.failure ?? null);
     if (status.unknown || status.failure !== undefined) return; // what was known stays; checked again later
+    if (get(isAuthenticated) && !status.authenticated) signInEnded.set(true);
     isAuthenticated.set(status.authenticated);
     mustChangePassword.set(status.mustChangePassword);
   } finally {
@@ -200,23 +206,23 @@ export function whenPasswordSettled(fn: () => void): () => void {
 }
 
 let authenticatedValue = false;
-isAuthenticated.subscribe((v) => { authenticatedValue = v; });
+isAuthenticated.subscribe((v) => {
+  authenticatedValue = v;
+  if (v) signInEnded.set(false);
+});
 let mustChangeValue = false;
 mustChangePassword.subscribe((v) => { mustChangeValue = v; });
 
 // Signing in (or finishing a forced password change) on a page that holds the signed-out view of
 // the dashboards: read them again in the background, as the admin, so the page shows the whole
-// config (and the admin notices), or, after a failed migration, the real reason. A failure shows
-// like any background load's.
+// config (and the admin notices). A failure shows like any background load's.
 // Signing out, or the session ending (or a forced password change being set): the admin's config
 // is dropped and the signed-out view read in its place (forgetSignedInView).
 let fullySignedIn = false;
 derived([isAuthenticated, mustChangePassword], ([$a, $m]) => $a && !$m).subscribe((now) => {
   const was = fullySignedIn;
   fullySignedIn = now;
-  // A failed migration: a signed-out caller is told only to sign in (Task 113, F5), so read the
-  // config again now, as the admin, and the page shows the real reason without a manual reload.
-  if (now && !was && (get(config)?.signedOutView || get(migrationFailure) !== null)) void loadConfig({ background: true });
+  if (now && !was && get(config)?.signedOutView) void loadConfig({ background: true });
   if (!now && was) void forgetSignedInView();
 });
 
@@ -268,6 +274,7 @@ export async function signOutPhone(): Promise<void> {
       toast.error(`Couldn't sign this phone out: ${endSentence(errorReason(error))}`);
     }
   } finally {
+    signInEnded.set(false);
     isAuthenticated.set(false);
     mustChangePassword.set(false);
     phoneSigningOut = false;
@@ -298,6 +305,7 @@ export async function logout(): Promise<boolean> {
       toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);
     }
   } finally {
+    signInEnded.set(false);
     isAuthenticated.set(false);
     mustChangePassword.set(false);
     // Edit mode will automatically disable via its subscription to isAuthenticated

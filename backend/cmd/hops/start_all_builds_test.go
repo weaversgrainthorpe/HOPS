@@ -30,9 +30,6 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 		t.Fatal("the start was refused")
 	}
 	t.Cleanup(func() { _ = storeDB.Close() })
-	if out.Failed {
-		t.Fatalf("%+v", out)
-	}
 	settingsSvc, unreadable := openSettingsAtStart(dir, storeDB)
 	if unreadable != nil {
 		t.Fatalf("%+v", unreadable)
@@ -134,20 +131,20 @@ func TestNoStartMakesOrOpensTheOldCopy(t *testing.T) {
 	}
 	fresh := t.TempDir()
 	st := runStart(t, fresh, "3.2.0")
-	if st.Unsafe != nil || st.Outcome.Failed {
+	if st.Unsafe != nil {
 		t.Fatalf("new install: %+v %+v", st.Unsafe, st.Outcome)
 	}
 	noCopy("new install", fresh)
 	_ = st.Store.Close()
 	later := runStart(t, fresh, "3.2.0")
-	if later.Unsafe != nil || later.Outcome.Failed {
+	if later.Unsafe != nil {
 		t.Fatalf("later start: %+v %+v", later.Unsafe, later.Outcome)
 	}
 	noCopy("later start", fresh)
 
 	old := released310Data(t)
 	up := runStart(t, old, "3.2.0")
-	if up.Unsafe != nil || up.Outcome.Failed || !up.Outcome.Reported || dashboardsIn(t, up.Store) == 0 {
+	if up.Unsafe != nil || !up.Outcome.Reported || dashboardsIn(t, up.Store) == 0 {
 		t.Fatalf("3.1.0 upgrade: %+v %+v", up.Unsafe, up.Outcome)
 	}
 	noCopy("3.1.0 upgrade", old)

@@ -12,7 +12,7 @@ setPage({ url: new URL('http://localhost/settings'), params: {}, route: { id: '/
 import { get } from 'svelte/store';
 import * as api from '#lib/utils/api.ts';
 import { authFailure, authUnknown, isAuthenticated } from './auth';
-import { config, configError, configLoading, loadConfig, migrationFailure, showingKept, resetPartialLoadingForTests } from './config';
+import { config, configError, configLoading, loadConfig, showingKept, resetPartialLoadingForTests } from './config';
 import { apply, begin, dirty, pageUnsaved, resetEditSessionForTests, session } from './editSession';
 import { recoverFromOutage } from './outageRecovery';
 import type { Config } from '#lib/types/index.ts';
@@ -37,7 +37,6 @@ beforeEach(() => {
   showingKept.set(false);
   configError.set(null);
   configLoading.set(false);
-  migrationFailure.set(null);
   pageUnsaved.set(false);
   authUnknown.set(false);
   authFailure.set(null);
@@ -145,13 +144,5 @@ describe('recoverFromOutage', () => {
     await flush();
     expect(checkAuth).toHaveBeenCalledTimes(1);
     expect(get(authFailure)).toBeNull();
-  });
-
-  it('never reloads over a failed migration', async () => {
-    showingKept.set(true);
-    migrationFailure.set('broken');
-    recoverFromOutage();
-    await flush();
-    expect(getConfig).not.toHaveBeenCalled();
   });
 });

@@ -162,7 +162,6 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 			Reason: strings.TrimSuffix(b.Why, ".")})
 	}
 	one(f.Backup, "")
-	one(f.UpgradeBackup, dbcheck.ProblemUpgradeBackupFailed)
 	one(f.TempsLeft, dbcheck.ProblemTempFilesLeft)
 	if u := f.Unchecked; u != nil {
 		out = append(out, store.BackupProblem{Kind: dbcheck.ProblemDatabaseUnchecked, Trigger: dbcheck.CheckBeforeBackup,

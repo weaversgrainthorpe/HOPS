@@ -8,17 +8,16 @@ package dbcheck
 // browser uses (Settings › Backups says each in its own words). A new Problem* constant must be
 // added here: problem_kinds_test.go fails until it is.
 var BackupProblemKinds = map[string]string{
-	"databaseDamaged":     ProblemDatabaseDamaged,
-	"databaseProblems":    ProblemDatabaseProblems,
-	"databaseUnchecked":   ProblemDatabaseUnchecked,
-	"backupRefused":       ProblemBackupRefused,
-	"backupSkippedBusy":   ProblemBackupSkippedBusy,
-	"backupFailed":        ProblemBackupFailed,
-	"rotationFailed":      ProblemRotationFailed,
-	"restoreFailed":       ProblemRestoreFailed,
-	"restoreRecovered":    ProblemRestoreRecovered,
-	"upgradeBackupFailed": ProblemUpgradeBackupFailed,
-	"tempFilesLeft":       ProblemTempFilesLeft,
+	"databaseDamaged":   ProblemDatabaseDamaged,
+	"databaseProblems":  ProblemDatabaseProblems,
+	"databaseUnchecked": ProblemDatabaseUnchecked,
+	"backupRefused":     ProblemBackupRefused,
+	"backupSkippedBusy": ProblemBackupSkippedBusy,
+	"backupFailed":      ProblemBackupFailed,
+	"rotationFailed":    ProblemRotationFailed,
+	"restoreFailed":     ProblemRestoreFailed,
+	"restoreRecovered":  ProblemRestoreRecovered,
+	"tempFilesLeft":     ProblemTempFilesLeft,
 }
 
 // CheckTriggers are when a database check ran (CheckResult.Trigger), by a short name.

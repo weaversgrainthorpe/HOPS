@@ -33,9 +33,6 @@ function pageSource(routeDir: string, dialogs = true): string {
   return text.replace(/<!--[\s\S]*?-->/g, '');
 }
 
-// The migration-failure branch repeats the title; the normal page is what the guard is about.
-const normalPart = (src: string) => src.replace(/\{#if \$migrationFailure\}[\s\S]*?\{:else\}/, '');
-
 const LISTED = [...SECTIONS, ...DASHBOARD_PAGES.slice(1), ...DISCOVERY_PAGES.slice(1), ...DATABASE_PAGES.slice(1)];
 const UNLISTED = [
   { dir: '/settings/discovery/new', title: 'New discovery scan', back: '/settings/discovery' }
@@ -44,7 +41,7 @@ const UNLISTED = [
 describe('settings pages: one title, the sidebar label', () => {
   for (const p of [...LISTED, ...UNLISTED.map((u) => ({ href: u.dir, label: u.title }))]) {
     it(`${p.href}: h2.section-title "${p.label}"`, () => {
-      const src = normalPart(pageSource(p.href));
+      const src = pageSource(p.href);
       const esc = p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
       // No other title look: every h2 carries the section-title class.
@@ -56,7 +53,7 @@ describe('settings pages: one title, the sidebar label', () => {
 describe('settings pages: a lede intro under the title', () => {
   for (const p of [...LISTED, ...UNLISTED.map((u) => ({ href: u.dir, label: u.title }))]) {
     it(`${p.href} has a .lede`, () => {
-      expect(normalPart(pageSource(p.href))).toMatch(/class="lede"/);
+      expect(pageSource(p.href)).toMatch(/class="lede"/);
     });
   }
 });
@@ -64,10 +61,10 @@ describe('settings pages: a lede intro under the title', () => {
 describe('settings pages: sub-headings are h3.sub-title', () => {
   for (const p of LISTED) {
     it(`${p.href}: every h3 is a .sub-title (or screen-reader only)`, () => {
-      const h3s = [...normalPart(pageSource(p.href, false)).matchAll(/<h3\b[^>]*>/g)].map((m) => m[0]);
+      const h3s = [...pageSource(p.href, false).matchAll(/<h3\b[^>]*>/g)].map((m) => m[0]);
       for (const h of h3s) expect(h, h).toMatch(/class="[^"]*\b(sub-title|sr-only)\b/);
       // Only one h2 on the page: the title.
-      expect([...normalPart(pageSource(p.href)).matchAll(/<h2\b/g)].length, p.href).toBeLessThanOrEqual(1);
+      expect([...pageSource(p.href).matchAll(/<h2\b/g)].length, p.href).toBeLessThanOrEqual(1);
     });
   }
 });

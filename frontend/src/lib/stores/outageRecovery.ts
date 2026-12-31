@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { authFailure, authUnknown, initAuth } from './auth';
-import { configError, configReadRunning, migrationFailure, retryLoadForPage, showingKept } from './config';
+import { configError, configReadRunning, retryLoadForPage, showingKept } from './config';
 import { pageUnsaved, session } from './editSession';
 
 /**
@@ -13,7 +13,7 @@ import { pageUnsaved, session } from './editSession';
  */
 export function recoverFromOutage(): void {
   if (get(authUnknown) || get(authFailure) !== null) void initAuth();
-  if (get(session) !== null || get(pageUnsaved) || get(migrationFailure) !== null) return;
+  if (get(session) !== null || get(pageUnsaved)) return;
   if (configReadRunning()) return; // never a second read on top: a slow server has enough to do
   if (get(showingKept) || get(configError) !== null) void retryLoadForPage();
 }

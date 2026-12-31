@@ -11,7 +11,7 @@ vi.mock('#lib/utils/api.ts', async () => ({
 }));
 
 import { goto } from '$app/navigation';
-import { config, configLoading, configError, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '#lib/stores/config.ts';
+import { config, configLoading, configError } from '#lib/stores/config.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import { backendStatus } from '#lib/stores/backendStatus.ts';
 import { getBackendVersion } from '#lib/utils/api.ts';
@@ -33,7 +33,6 @@ beforeEach(() => {
 	config.set(null);
 	configLoading.set(true);
 	configError.set(null);
-	migrationFailure.set(null);
 	isAuthenticated.set(false);
 });
 
@@ -177,46 +176,6 @@ describe('/ (the home page)', () => {
 		expect(screen.getByRole('alert').textContent).toContain('boom');
 	});
 
-	// R2 "Who is told why" (owner, 2026-11-30): only the signed-in admin is told why HOPS is unavailable.
-	it('a failed migration, to a visitor: only that HOPS isn\'t available, and Sign in; no reason, no redirect', async () => {
-		configLoading.set(false);
-		configError.set('migration failed');
-		migrationFailure.set('could not migrate: bad tile');
-		render(Page);
-		const notice = screen.getByTestId('hops-unavailable');
-		expect(screen.getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
-		expect(notice.textContent).not.toContain('could not migrate');
-		expect(screen.queryByText(/HOPS 2\.2\.1/)).toBeNull();
-		expect(screen.queryByRole('link', { name: /Settings › Backups/ })).toBeNull();
-		expect(screen.queryByText('No dashboards yet')).toBeNull();
-		expect(gotoMock).not.toHaveBeenCalled();
-	});
-
-	// The server's one kind for the signed-in admin, 'upgrade', with the upgrade's own words (Task 3.12 b12a).
-	it('a failed upgrade, to the signed-in admin: MigrationFailed (the upgrade\'s words and Settings › Backups), no redirect', async () => {
-		isAuthenticated.set(true);
-		configLoading.set(false);
-		configError.set('migration failed');
-		migrationFailure.set('could not migrate: bad tile');
-		migrationFailureKind.set('upgrade');
-		migrationFailureHint.set('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.');
-		migrationFailureReport.set(true);
-		render(Page);
-		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
-		// No technical words on the page (fix round 25): they are in HOPS's log.
-		expect(screen.queryByText(/could not migrate/)).toBeNull();
-		expect(screen.getByText('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.')).toBeTruthy();
-		expect(screen.queryByText(/2\.2\.1/)).toBeNull();
-		const link = screen.getByRole('link', { name: /Settings › Backups/ });
-		expect(link.getAttribute('href')).toBe('/settings/backups'); // review R26-6: the link goes to the page it names
-		expect(screen.queryByText('No dashboards yet')).toBeNull();
-		expect(gotoMock).not.toHaveBeenCalled();
-		migrationFailureKind.set('');
-		migrationFailureHint.set('');
-		migrationFailureReport.set(false);
-	});
-
 	// Review R27-3: the server answered with an error, so Settings may not open: a real step, then the one report request
 	// that says where HOPS's log is (as the can't-start page does), never a command or "open Settings › Logs".
 	it('the server answered with an error: Retry, then the report request with where the log is', async () => {
@@ -237,11 +196,10 @@ describe('/ (the home page)', () => {
 		backendStatus.reset();
 	});
 
-	it('a failed upgrade: one main on the page (the notice\'s own), never one inside another', () => {
-		migrationFailure.set('could not migrate');
+	it('dashboards that couldn\'t be loaded: one main on the page', () => {
+		configError.set('boom');
 		configLoading.set(false);
 		const { container } = render(Page);
 		expect(container.querySelectorAll('main')).toHaveLength(1);
-		expect(container.querySelector('main main')).toBeNull();
 	});
 });

@@ -28,13 +28,6 @@ func setupTestRouter(t *testing.T) (http.Handler, *sql.DB) {
 	return setupTestRouterFull(t, "", nil)
 }
 
-// setupTestRouterWithUpgrade is setupTestRouter whose start-up upgrade had outcome o (SetUpgradeOutcome), as
-// start-up hands it over: e.g. a refused or failed upgrade, which serves no dashboard.
-func setupTestRouterWithUpgrade(t *testing.T, o UpgradeOutcome) (http.Handler, *sql.DB) {
-	t.Helper()
-	return setupTestRouterFull(t, "", &o)
-}
-
 // setupTestRouterSeeded is setupTestRouter on the tables an upgrade of an install holding storedConfig (a stored
 // document of any released form) makes, as start-up makes them.
 func setupTestRouterSeeded(t *testing.T, storedConfig string) (http.Handler, *sql.DB) {
@@ -71,7 +64,7 @@ func setupTestRouterCore(t *testing.T, storedConfig string, upgrade *UpgradeOutc
 // (storeDB, or a new one: an upgrade of an install holding storedConfig, when given, else an empty one), handed
 // the tables (NewRouter). The bootstrap config is changed by tweak first (when not nil); settingsRows are written
 // into the store's settings before they load (testLiveSettings). upgrade, when given, is what start-up's upgrade
-// did (SetUpgradeOutcome; a failed one serves no dashboard). The *sql.DB returned is the store database.
+// did (SetUpgradeOutcome). The *sql.DB returned is the store database.
 func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutcome, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
 	if storeDB == nil && storedConfig != "" {

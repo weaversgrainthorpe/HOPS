@@ -59,8 +59,8 @@ const (
 	BackupFactDamaged = "backup-refused-damaged" // refused: the database is damaged
 )
 
-// BackupFact is the latest backup of its group (the automatic and by-you ones; or the before-upgrade one)
-// that couldn't be made. It goes when a later backup of that group is made.
+// BackupFact is the latest backup that couldn't be made. It goes when a later backup is made. (A safety backup before an
+// upgrade that couldn't be made ends the start: the "can't start" page says it.)
 type BackupFact struct {
 	Kind   string // BackupFactFailed, BackupFactBusy or BackupFactDamaged
 	Reason string // the backup's reason (BackupReasons)
@@ -124,11 +124,10 @@ type UncheckedFact struct {
 
 // BackupFacts is what HOPS's own backup work couldn't finish, as facts (worded when shown).
 type BackupFacts struct {
-	Backup        *BackupFact
-	UpgradeBackup *BackupFact
-	Unchecked     *UncheckedFact
-	Rotation      *RotationFact
-	Sweep         *SweepFact
+	Backup    *BackupFact
+	Unchecked *UncheckedFact
+	Rotation  *RotationFact
+	Sweep     *SweepFact
 	// TempsLeft: the start's sweep couldn't remove the temporary files a stopped backup, download or upload left in
 	// the backups folder, a picture being added left in the pictures folder, or a stopped restore left in the data
 	// folder (SweepBackupTemps). It goes when a later sweep removes them.
@@ -232,11 +231,6 @@ func (s *BackupService) noteMade(reason string, err error) {
 		case errors.As(err, &f):
 			fact.Detail = f.Technical
 		}
-		if reason == backupBeforeUpgrade && fact.Kind == BackupFactFailed {
-			// That start was refused, so Settings › Backups says it with the start-up page's step: the backup's own
-			// words ("then try again", Settings › Logs) point at what a refused start can't open (review 3.12 W12).
-			fact.Why = plainerr.ReasonAtStart(err)
-		}
 		// Its technical side, once, as it fails: Settings › Backups and a notice say it in plain words (fix round 25).
 		slog.Warn("a backup couldn't be made", "component", "backup", "reason", reason, "kind", fact.Kind, "why", fact.Why,
 			"detail", fact.Detail)
@@ -251,13 +245,6 @@ func (s *BackupService) noteMade(reason string, err error) {
 			s.made = map[string]bool{}
 		}
 		s.made[reason] = true
-	}
-	if reason == backupBeforeUpgrade {
-		// Its own place: a failed safety backup before an upgrade stays said until one is made (tenet 9).
-		if err != nil || s.facts.UpgradeBackup != nil {
-			s.facts.UpgradeBackup = fact
-		}
-		return
 	}
 	s.facts.Backup = fact
 }

@@ -28,9 +28,8 @@ func captureStartLogs(t *testing.T) *bytes.Buffer {
 // Data a newer HOPS last used: the page says so in plain words; the log says what HOPS read.
 func TestARefusalForNewerDataIsLogged(t *testing.T) {
 	logs := captureStartLogs(t)
-	out := newerDataOutcome("3.2.0", "3.3.0", "data_facts.last_run_version 3.3.0")
-	if !out.Failed {
-		t.Fatalf("%+v", out)
+	if f := newerData("3.2.0", "3.3.0", "data_facts.last_run_version 3.3.0"); strings.Contains(f.Plain(), "data_facts") {
+		t.Fatalf("%q", f.Plain())
 	}
 	if n := strings.Count(logs.String(), "data_facts.last_run_version 3.3.0"); n != 1 {
 		t.Fatalf("logged %d times, want once: %s", n, logs.String())

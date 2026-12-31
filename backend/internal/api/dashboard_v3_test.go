@@ -314,9 +314,6 @@ func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
 	assertNothingChanged(t, db, before, "refused requests")
 }
 
-// TestV3Routes_MigrationFailed503 (the old start's failure kinds) is gone: only the upgrade's outcome is left, and
-// every dashboard write answers 503 while the upgrade has failed, transfer included: TestGetConfig_MigrationFailed503.
-
 func TestReservedIDs_ImportRenames(t *testing.T) {
 	// On the tables (phase 3.9 b12w): every imported dashboard gets an id of HOPS's own, never the file's.
 	r, router, _ := tablesInstall(t, "v2_basic.v31.json")

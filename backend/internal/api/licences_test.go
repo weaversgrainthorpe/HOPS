@@ -29,12 +29,4 @@ func TestLicencesDownload(t *testing.T) {
 	if got := w.Header().Get("Content-Disposition"); got != before && got != name() { // the date may change meanwhile
 		t.Errorf("Content-Disposition %q", got)
 	}
-
-	// While a start-up upgrade has failed it waits like every other public read but health, version and signing in.
-	failed, _ := setupTestRouterWithUpgrade(t, UpgradeOutcome{Failed: true})
-	w = httptest.NewRecorder()
-	failed.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/licences", nil))
-	if w.Code != http.StatusServiceUnavailable {
-		t.Errorf("while an upgrade has failed: %d", w.Code)
-	}
 }

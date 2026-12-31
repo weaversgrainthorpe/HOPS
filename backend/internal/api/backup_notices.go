@@ -98,8 +98,6 @@ func backupRefusedWhat(trigger string) string {
 		return "The safety backup before a restore"
 	case store.BackupBeforeReset:
 		return "The safety backup before a factory reset"
-	case store.BackupBeforeUpgrade:
-		return "The safety backup before the upgrade"
 	}
 	return "A backup"
 }
@@ -212,9 +210,7 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		out = append(out, healthUnreadNotice())
 	}
 	for _, p := range backupFactProblems(facts) {
-		// The safety backup before an upgrade that couldn't be made has no notice: that start was refused, so the
-		// notices (GET /api/config) aren't served, and the start-up page and Settings › Backups say it (review B, I1).
-		if p.Kind != ProblemPictureSweep && p.Kind != dbcheck.ProblemUpgradeBackupFailed {
+		if p.Kind != ProblemPictureSweep {
 			problems = append(problems, p)
 		}
 	}

@@ -81,6 +81,36 @@ func TestRequestsOnlyAPageCanGetWrongAreMarked(t *testing.T) {
 	}
 }
 
+// The same for Discovery's Add: its page always sends where the tiles go, whole. A new dashboard's address and a name
+// too long are the person's to put right, so they stay sentences (Task 9.44).
+func TestAnAddWithoutAWholePlaceIsMarked(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	named := func(name string) map[string]any { return map[string]any{"name": name} }
+	long := strings.Repeat("n", MaxDashboardNameRunes+1)
+	for _, c := range []struct {
+		name   string
+		target map[string]any
+		marked bool
+	}{
+		{"no dashboard", map[string]any{"tabId": "t"}, true},
+		{"no tab", map[string]any{"dashboardId": "d"}, true},
+		{"a new dashboard with no name", map[string]any{"newDashboard": named(" "), "newTab": named("T")}, true},
+		{"a new tab with no name", map[string]any{"dashboardId": "d", "newTab": named(" ")}, true},
+		{"a new dashboard with no new tab", map[string]any{"newDashboard": named("Lab"), "tabId": "t"}, true},
+		{"a folder in a new tab", map[string]any{"dashboardId": "d", "newTab": named("T"), "folderId": "f"}, true},
+		{"an address HOPS uses", map[string]any{"newDashboard": map[string]any{"name": "Lab", "path": "/api/x"}, "newTab": named("T")}, false},
+		{"a dashboard's name too long", map[string]any{"newDashboard": named(long), "newTab": named("T")}, false},
+		{"a tab's name too long", map[string]any{"dashboardId": "d", "newTab": named(long)}, false},
+	} {
+		code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(c.target, 1), session, csrf)
+		if code != http.StatusBadRequest || (body["code"] == devRefusalCode) != c.marked {
+			t.Errorf("%s: %d %v, want 400, marked %v", c.name, code, body, c.marked)
+		}
+	}
+}
+
 // Every refusal of a run has its own sentence here: the page shows it, and has none of its own (R28).
 func TestEveryRunRefusalHasItsSentence(t *testing.T) {
 	said := map[string]string{runErrorText("", ""): "the answer for a code nobody worded"}

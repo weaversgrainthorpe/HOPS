@@ -48,7 +48,6 @@ type DatabaseChecks struct {
 	// red notice may stay (said on Settings › Database until a later check settles it).
 	clearNotRecorded bool
 	facts            CheckFacts
-	notUpgraded      bool
 	// partHook: a test seam (nil in the product, so it does nothing; tenet 2): told each part as it starts, with the
 	// check's context, outside the lock, so a test can hold a check at a part (until it is stopped).
 	partHook func(ctx context.Context, part string)
@@ -125,14 +124,6 @@ func (s *BackupService) Checks() *DatabaseChecks {
 	return s.checks
 }
 
-// SetNotUpgraded: HOPS's data isn't in this version's form (the upgrade at start failed), so a check checks nothing
-// and says why.
-func (h *DatabaseChecks) SetNotUpgraded(v bool) {
-	h.mu.Lock()
-	h.notUpgraded = v
-	h.mu.Unlock()
-}
-
 // claim marks a check running (false: one already is, and its done channel is answered; or the checks are stopped,
 // and a closed channel is: nothing to wait for).
 func (h *DatabaseChecks) claim(full bool, trigger string, parts int) (bool, <-chan struct{}, context.Context) {
@@ -155,10 +146,7 @@ func (h *DatabaseChecks) claim(full bool, trigger string, parts int) (bool, <-ch
 }
 
 func (h *DatabaseChecks) check(ctx context.Context, full bool, trigger string) DatabaseCheck {
-	h.mu.Lock()
-	notUpgraded := h.notUpgraded
-	h.mu.Unlock()
-	dc := DatabaseCheck{DB: h.db, Pictures: h.pictures, Full: full, Trigger: trigger, NotUpgraded: notUpgraded, BackupFolder: h.backups,
+	dc := DatabaseCheck{DB: h.db, Pictures: h.pictures, Full: full, Trigger: trigger, BackupFolder: h.backups,
 		OnPart: func(n, of int, name string) {
 			h.mu.Lock()
 			h.part, h.parts, h.partName = n, of, name

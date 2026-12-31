@@ -49,44 +49,6 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	}
 }
 
-// migrationGuard writes the 503 for a failed start-up upgrade and returns false when it failed. The gate
-// (tables_read.go) calls it for every /api/ route but those openWhileFailed serves, and some handlers call it again
-// themselves. Only the signed-in admin is told what happened (the kind and what will help, in plain words; the technical words are in HOPS's log, written when it failed, never sent:
-// owner, 2026-12-08, "failure technical details should go"); anyone else is sent only that HOPS isn't available
-// ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the page says so with a
-// Sign in.
-func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
-	if !r.upgrade.Failed {
-		return true
-	}
-	admin, err := r.adminState(req)
-	if err != nil {
-		writeSessionStoreError(w, err)
-		return false
-	}
-	if !admin {
-		writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
-			"error": unavailableCode, "status": http.StatusServiceUnavailable}})
-		return false
-	}
-	body := map[string]interface{}{
-		"error":  "migration_failed",
-		"status": http.StatusServiceUnavailable,
-		"kind":   UpgradeFailedKind,
-		// The upgrade's words end bare (they are also put inside other sentences): the page shows them as a sentence
-		// (review R24-6).
-		"backupHint": sentence(r.upgrade.Plain),
-	}
-	if r.upgrade.Report {
-		body["report"] = true // the upgrade's words ask for a report: the page gives where
-	}
-	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: body})
-	return false
-}
-
-// unavailableCode is the whole answer anyone but the signed-in admin gets while HOPS is unavailable.
-const unavailableCode = "unavailable"
-
 // publicLoadErrText is what a signed-out caller is told when the stored
 // dashboards can't be read: a visible failure, but no internal error text.
 const publicLoadErrText = "HOPS couldn't read its dashboards. The details are in HOPS's log."
@@ -103,9 +65,6 @@ func intRevision(v any) (int, bool) {
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
 // /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
-	if !r.migrationGuard(w, req) {
-		return
-	}
 	rest := strings.TrimPrefix(req.URL.Path, "/api/dashboards/")
 	id, sub, _ := strings.Cut(rest, "/")
 	if id == "" {

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { IF_IT_KEEPS_HAPPENING } from '#lib/utils/reportWhere.ts';
   import { errorReason, errorReasonInline, errorReasonShort, mayBeDone, notSaved } from '#lib/utils/errors.ts';
   import { countWords } from '#lib/utils/formatCount.ts';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
@@ -16,9 +15,9 @@
   // (OrderList pageGuard={false}): ×, Escape or Cancel just closes it and the unsaved order is dropped,
   // as every HOPS dialog does. Not while its save is on its way: closing wouldn't stop it (as Edit dashboard).
   import { get } from 'svelte/store';
-  import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '#lib/stores/config.ts';
+  import { config, layoutFormProblem, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '#lib/stores/config.ts';
   import { apply, beingEditedRefusal, session } from '#lib/stores/editSession.ts';
-  import { saveDashboard, ConflictError, MigrationFailedError } from '#lib/utils/api.ts';
+  import { saveDashboard, ConflictError } from '#lib/utils/api.ts';
   import { reorderTabs } from '#lib/editor/treeOps.ts';
   import { mergeAfterConflict, sameOrder } from '#lib/editor/tabOrder.ts';
   import { toast } from '#lib/stores/toast.ts';
@@ -137,10 +136,7 @@
       done = true;
     } catch (e) {
       if (e instanceof ConflictError) await afterConflict();
-      else if (e instanceof MigrationFailedError) {
-        noteMigrationFailure(e);
-        problem = `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`;
-      } else problem = mayBeDone(e) ? errorReason(e) : `${notSaved(`${errorReasonInline(e)}.`)} Your order is kept.`;
+      else problem = mayBeDone(e) ? errorReason(e) : `${notSaved(`${errorReasonInline(e)}.`)} Your order is kept.`;
     } finally {
       busy = false;
     }

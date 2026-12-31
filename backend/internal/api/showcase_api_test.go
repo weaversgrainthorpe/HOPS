@@ -55,24 +55,6 @@ func TestDeleteDashboard(t *testing.T) {
 	}
 }
 
-// While start-up's upgrade has failed, a delete is refused as every change is (TestGetConfig_MigrationFailed503):
-// the upgrade's own words, nothing changed, no backup.
-func TestDeleteDashboard_MigrationFailed503(t *testing.T) {
-	plain := "The upgrade stopped and changed nothing"
-	router, db := setupTestRouterWithUpgrade(t, UpgradeOutcome{Failed: true, Plain: plain})
-	seed(t, db)
-	before := tablesDump(t, db)
-	c := newClient(t, router)
-	code, resp := c.do("DELETE", "/api/dashboards/d1?revision=1", nil)
-	if code != 503 || resp["error"] != "migration_failed" || resp["kind"] != UpgradeFailedKind || resp["backupHint"] != plain+"." {
-		t.Fatalf("%d %v", code, resp)
-	}
-	assertNothingChanged(t, db, before, "a delete while the upgrade has failed")
-	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
-		t.Fatalf("a refused delete made %d backups", n)
-	}
-}
-
 func TestDeleteDashboard_RequiresAuth(t *testing.T) {
 	router, db := setupTestRouter(t)
 	seed(t, db)

@@ -181,33 +181,6 @@ function leaseHeaders(token?: string): Record<string, string> {
   return token ? { [EDIT_LEASE_HEADER]: token } : {};
 }
 
-/** What anyone but the signed-in admin is told while HOPS is unavailable (owner, 2026-11-30, R2 "Who is told why"). */
-export const UNAVAILABLE_TEXT = "HOPS isn't available right now.";
-
-/**
- * 503 migration_failed: the stored config could not be migrated to v3 (or the start-up upgrade failed). Anyone but
- * the signed-in admin gets 503 unavailable instead, with no words, kind or hint: kind 'unavailable' here. No technical
- * words are sent (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log).
- */
-export class MigrationFailedError extends Error {
-  /**
-   * Why: 'upgrade' (the start-up upgrade of the data failed or was refused, said in `hint`; the only kind the
-   * server sends the signed-in admin), 'unavailable' (anyone else: no reason); '' if not said.
-   */
-  kind: string;
-  /** What will help, in the server's words (its backupHint): for 'upgrade', the upgrade's own words. */
-  hint: string;
-  /** The upgrade's words ask for a report: the page gives where. */
-  report: boolean;
-  constructor(kind = '', hint = '', report = false) {
-    super(kind === 'unavailable' ? UNAVAILABLE_TEXT : "HOPS couldn't update your saved dashboards to this version");
-    this.name = 'MigrationFailedError';
-    this.kind = kind;
-    this.hint = hint;
-    this.report = report;
-  }
-}
-
 /**
  * 409 from a category's DELETE (an icon, background or Discovery category): things are in it (CategoryNotEmpty, as HOPS
  * sends it), so the page asks where they go. `count` is how many.
@@ -257,8 +230,7 @@ export function outcomeUnknown(e: unknown): boolean {
   const status = httpStatusOf(e);
   if (status === undefined) return true;
   if (status < 500) return false;
-  // HOPS never answers 502 or 504 itself; its own 503s (migration_failed, a sign-in it couldn't check,
-  // dashboards it can't read) carry its body, so they are refusals: nothing was written.
+  // HOPS never answers 502 or 504 itself; its own 503s (a sign-in it couldn't check, say) carry its body, so they are refusals: nothing was written.
   if (status === 502 || status === 504) return true;
   return !(e instanceof Error && HOPS_ANSWER in e);
 }
@@ -404,13 +376,6 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 409 && typeof parsedBody?.inCategory === 'number') {
         throw new CategoryNotEmptyError(serverMsg, parsedBody.inCategory);
-      }
-      if (response.status === 503 && parsedBody?.error === 'migration_failed') {
-        throw new MigrationFailedError(typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
-          typeof parsedBody.backupHint === 'string' ? parsedBody.backupHint : '', parsedBody.report === true);
-      }
-      if (response.status === 503 && parsedBody?.error === 'unavailable') {
-        throw new MigrationFailedError('unavailable');
       }
       // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
@@ -1022,8 +987,8 @@ export function savedDashboard(dashboard: TreeDashboard): Dashboard {
 
 /**
  * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
- * `{format, dashboard, revision}`: the dashboard in the wire form, less its answer-only fields (savedDashboard). A 409 surfaces as ConflictError and a 503 as
- * MigrationFailedError (fetchAPI); a 400 carries the server's message. The response's fresh layout is returned
+ * `{format, dashboard, revision}`: the dashboard in the wire form, less its answer-only fields (savedDashboard). A 409 surfaces as
+ * ConflictError (fetchAPI); a 400 carries the server's message. The response's fresh layout is returned
  * when present; a response without one is passed on without it so the caller can mark the held layout stale
  * rather than trust it. `warning` says what the save left out (settings other choices hide) and any backup
  * not taken first.

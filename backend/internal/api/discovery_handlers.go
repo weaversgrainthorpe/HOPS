@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -87,44 +86,46 @@ const promoteTilesPerRow = 4
 // validatePromoteTarget enforces the "exactly one of ID-or-new" rule for
 // dashboard and tab, plus the cascading rule (new dashboard ⇒ new tab), and
 // bounds new names like POST /api/dashboards. Folders come from result
-// categories (or the picked folder) at promote time.
-func validatePromoteTarget(t *promoteTarget) error {
+// categories (or the picked folder) at promote time. Only the address and the
+// too-long names are the person's to put right; the rest only a fault in
+// HOPS's own page can send, so they are developer refusals.
+func validatePromoteTarget(t *promoteTarget) *apiError {
 	dashNew := t.NewDashboard != nil
 	tabNew := t.NewTab != nil
 
 	if dashNew && strings.TrimSpace(t.NewDashboard.Name) == "" {
-		return errors.New("newDashboard.name is required")
+		return devRefusal("newDashboard.name is required", http.StatusBadRequest)
 	}
 	if dashNew && t.NewDashboard.Path != "" {
 		if why := store.DashboardAddressProblem(t.NewDashboard.Path); why != "" {
-			return fmt.Errorf("the address for the new dashboard %s can't be used. %s", plainerr.Quoted(strings.TrimSpace(t.NewDashboard.Name)), why)
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("the address for the new dashboard %s can't be used. %s", plainerr.Quoted(strings.TrimSpace(t.NewDashboard.Name)), why))
 		}
 	}
 	if tabNew && strings.TrimSpace(t.NewTab.Name) == "" {
-		return errors.New("newTab.name is required")
+		return devRefusal("newTab.name is required", http.StatusBadRequest)
 	}
 	if dashNew && utf8.RuneCountInString(strings.TrimSpace(t.NewDashboard.Name)) > MaxDashboardNameRunes {
-		return errors.New(store.DashboardNameTooLong(strings.TrimSpace(t.NewDashboard.Name), store.NameInFront))
+		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(strings.TrimSpace(t.NewDashboard.Name), store.NameInFront))
 	}
 	if tabNew && utf8.RuneCountInString(strings.TrimSpace(t.NewTab.Name)) > MaxDashboardNameRunes {
 		dash := "" // a dashboard HOPS has is named by its id here
 		if dashNew {
 			dash = strings.TrimSpace(t.NewDashboard.Name)
 		}
-		return errors.New(store.TabNameTooLong(dash, strings.TrimSpace(t.NewTab.Name), store.NameInFront))
+		return newAPIError(http.StatusBadRequest, store.TabNameTooLong(dash, strings.TrimSpace(t.NewTab.Name), store.NameInFront))
 	}
 
 	if !dashNew && t.DashboardID == "" {
-		return errors.New("either target.dashboardId or target.newDashboard is required")
+		return devRefusal("either target.dashboardId or target.newDashboard is required", http.StatusBadRequest)
 	}
 	if dashNew && !tabNew {
-		return errors.New("creating a new dashboard requires creating a new tab inside it")
+		return devRefusal("creating a new dashboard requires creating a new tab inside it", http.StatusBadRequest)
 	}
 	if !tabNew && t.TabID == "" {
-		return errors.New("either target.tabId or target.newTab is required")
+		return devRefusal("either target.tabId or target.newTab is required", http.StatusBadRequest)
 	}
 	if tabNew && t.FolderID != "" {
-		return errors.New("a folder can only be picked in an existing tab")
+		return devRefusal("a folder can only be picked in an existing tab", http.StatusBadRequest)
 	}
 	return nil
 }

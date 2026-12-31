@@ -56,11 +56,9 @@ func (r *Router) handleDatabaseCheckTables(w http.ResponseWriter, req *http.Requ
 
 // startTablesCheck runs the check at start on the new tables: the quick check, or the full one while damage only
 // the full check can see is on record (a quick one would pass and say nothing). It waits up to startCheckWait, then
-// carries on while HOPS serves; its notice comes when it is done. An upgrade at start that failed leaves nothing in
-// this version's form, so the check says that, part by part.
+// carries on while HOPS serves; its notice comes when it is done.
 func (r *Router) startTablesCheck() <-chan struct{} {
 	c := r.dbChecks()
-	c.SetNotUpgraded(r.upgrade.Failed)
 	_, done := c.Start(c.StartNeedsFull(context.Background()), dbcheck.CheckAtStart)
 	return done
 }

@@ -2,9 +2,8 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import {
-    config, configLoading, configError, migrationFailure, dashboards, dashboardHref, loadConfig
+    config, configLoading, configError, dashboards, dashboardHref, loadConfig
   } from '#lib/stores/config.ts';
-  import MigrationFailed from '#lib/components/MigrationFailed.svelte';
   import DashboardLoadFailed from '#lib/components/DashboardLoadFailed.svelte';
   import Button from '#lib/components/shared/Button.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '#lib/stores/phoneScreen.ts';
@@ -16,7 +15,7 @@
   // home is Settings (the gear). Every other state says what it is — a load that failed is never
   // shown as "no dashboards", and an old document held after a failed reload is never followed.
   let first = $derived(
-    !$configLoading && !$configError && !$migrationFailure && $config ? $visibleDashboards[0] : undefined
+    !$configLoading && !$configError && $config ? $visibleDashboards[0] : undefined
   );
   let redirected = false;
   // A redirect that fails (an aborted navigation, a route that won't load) is shown, with a plain
@@ -35,11 +34,8 @@
   });
 </script>
 
-<!-- The page's main landmark; while the upgrade failed, MigrationFailed brings its own. -->
-<svelte:element this={$migrationFailure ? 'div' : 'main'} class="home">
-  {#if $migrationFailure}
-    <MigrationFailed />
-  {:else if $configLoading}
+<main class="home">
+  {#if $configLoading}
     <p class="muted" role="status">Loading dashboards…</p>
   {:else if $configError || !$config}
     <DashboardLoadFailed
@@ -81,7 +77,7 @@
       {/if}
     </div>
   {/if}
-</svelte:element>
+</main>
 
 <style>
   .home {

@@ -14,7 +14,7 @@ const { getBackendVersion, getConfigFor } = vi.hoisted(() => ({
 vi.mock('#lib/utils/api.ts', async (orig) => ({ ...(await orig<object>()), getBackendVersion, getConfigFor }));
 
 import { backendStatus } from '#lib/stores/backendStatus.ts';
-import { config, configError, configLoading, migrationFailure } from '#lib/stores/config.ts';
+import { config, configError, configLoading } from '#lib/stores/config.ts';
 import { isAuthenticated } from '#lib/stores/auth.ts';
 import { HOPS_UNREACHABLE } from '#lib/utils/errors.ts';
 import Home from '../../routes/+page.svelte';
@@ -26,7 +26,6 @@ const words = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ').t
 beforeEach(() => {
 	config.set(null);
 	configLoading.set(false);
-	migrationFailure.set(null);
 	configError.set('The database is locked');
 	isAuthenticated.set(false);
 });

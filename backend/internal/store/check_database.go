@@ -64,15 +64,9 @@ type DatabaseCheck struct {
 	BackupFolder *BackupService
 	Full         bool   // integrity_check rather than quick_check
 	Trigger      string // one of dbcheck.CheckTriggers
-	// NotUpgraded: HOPS's data isn't in this version's form (the upgrade at start failed), so nothing is checked and
-	// every part says why.
-	NotUpgraded bool
 	// OnPart is told each part as it starts: its number, of how many, and its name (nil: not told).
 	OnPart func(n, of int, name string)
 }
-
-// dataNotUpgraded is each part's reason while the upgrade at start has failed.
-const dataNotUpgraded = "HOPS couldn't bring your data to this version's form when it started, so it wasn't checked"
 
 // checkRun collects one run's result, streaming: only the first maxCheckFindings are kept.
 type checkRun struct {
@@ -255,16 +249,6 @@ func (dc DatabaseCheck) Run(parent context.Context) (res dbcheck.CheckResult) {
 			p.State, p.Reason = dbcheck.PartCouldnt, why
 		}
 	}
-	if dc.NotUpgraded {
-		res.Unchecked = append(res.Unchecked, checkPartFile+": "+dataNotUpgraded)
-		res.UncheckedFacts = append(res.UncheckedFacts, dbcheck.UncheckedFact{Part: dbcheck.PartFile, Why: CheckWhyNotUpgraded})
-		notRun(dataNotUpgraded, file, tables, links, data)
-		if dc.Backups != nil {
-			extra = []dbcheck.CheckPart{{Part: dbcheck.PartBackups, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded}}
-		}
-		return res
-	}
-
 	begin(1, dbcheck.PartFile)
 	q, closeQ, err := readOnlyConn(ctx, dc.DB)
 	if err != nil {

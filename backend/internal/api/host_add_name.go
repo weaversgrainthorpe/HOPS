@@ -27,8 +27,7 @@ import (
 //   - The password is checked by HOPS's one sign-in (Router.signIn): the same limit with the same counts as
 //     /api/auth/login (a guess here counts there, and the other way round), the same words, the same session.
 //   - A HOPS whose admin has no password of their own yet (the fresh install's, which everyone knows) never offers
-//     the form, and the endpoint refuses (store.NoPasswordYet); so does a HOPS whose upgrade failed, which changes
-//     nothing until it is fixed.
+//     the form, and the endpoint refuses (store.NoPasswordYet).
 //   - It answers only POST, only for a name HOPS doesn't know (HostCheck.Front); by a name HOPS knows, the path is
 //     the normal router's, where nothing claims it (a 404).
 //   - No form token. The page and its post share the unknown name's origin, so a page from another website that
@@ -63,7 +62,6 @@ type nameAdder interface {
 const (
 	addNameSafeModeNote = "HOPS can't start right now, so this page can't add the name. Open HOPS by its address (step 1) to see why."
 	addNameNoPassword   = "This HOPS still has its first password, so this page can't add the name. Open HOPS by its address first (step 1), sign in and choose a password of your own. Then open this page again."
-	addNameUpgradeNote  = "HOPS couldn't finish its upgrade, so this page can't add the name now. Open HOPS by its address (step 1) and sign in to see what to do."
 	addNameUncheckable  = "HOPS couldn't check its sign-in just now, so this page can't add the name. Reload the page to try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
 	addNameUnreadable   = "HOPS couldn't read what this page sent, so you aren't signed in and nothing was added. Reload the page and try again."
 	addNameSaveFailed   = "Couldn't add {name}. Nothing was added and you aren't signed in. Try again; " + plainerr.IfItKeepsHappeningWithLogFile + "."
@@ -131,17 +129,14 @@ func addNameAction(r *http.Request) string {
 // routerNameAdder is HOPS's own server's nameAdder.
 type routerNameAdder struct{ r *Router }
 
-// offer: the form, for a name the list can take, unless the admin has no password yet, the upgrade failed, or
-// HOPS couldn't check.
+// offer: the form, for a name the list can take, unless the admin has no password yet, or HOPS couldn't
+// check.
 func (a routerNameAdder) offer(req *http.Request, name string) addOffer {
 	entry, err := settings.HostNameEntry(name)
 	if err != nil {
 		return addOffer{} // not a name the list can take: the steps above are all there is
 	}
 	r := a.r
-	if r.upgrade.Failed {
-		return addOffer{Note: addNameUpgradeNote, status: http.StatusForbidden}
-	}
 	none, err := store.NoPasswordYet(req.Context(), r.storeDB)
 	if err != nil {
 		slog.Error("HOPS couldn't check its sign-in for the page for a name it doesn't know", "component", "auth", "error", err)

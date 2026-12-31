@@ -167,8 +167,7 @@ const ReportWithLogFile = "with HOPS's log: " + LogFileWhere
 const IssuesAddress = "https://github.com/weaversgrainthorpe/HOPS/issues"
 
 // ReportOnStartPage is the one request for a report on a page HOPS shows instead of starting (the "can't start" page),
-// where neither Settings nor About HOPS opens: the address itself, and where HOPS's log is. The failed-upgrade page's
-// report line says the same, with the address as a link (MigrationFailed.svelte; review R26-7).
+// where neither Settings nor About HOPS opens: the address itself, and where HOPS's log is.
 const ReportOnStartPage = "Please report it at " + IssuesAddress + ", " + ReportWithLogFile
 
 // IfItKeepsHappeningWithLogFile is IfItKeepsHappening where Settings › Logs can't be opened (signing in failed; review
@@ -205,9 +204,8 @@ const (
 	DataFolderCheckAtStartSentence = "Check that HOPS is allowed to use its data folder and that the disk it is on is working"
 	// DataFolderCheckSentence is DataFolderCheck starting a sentence (a constant, for the words other constants make).
 	DataFolderCheckSentence = "Check that HOPS can use its data folder " + DataFolderWhere
-	// ThenStartAgain ends what to do when a start was refused and the admin has put its cause right: the start-up
-	// page and Settings › Backups (which a refused start still opens) say it in the same words. A refused start
-	// can't be restarted from Settings, so neither points at Restart HOPS (review B, I1).
+	// ThenStartAgain ends what to do when a start was refused and the admin has put its cause right, in the same words
+	// everywhere. A refused start can't be restarted from Settings, so it never points at Restart HOPS (review B, I1).
 	ThenStartAgain = "then start HOPS again"
 )
 

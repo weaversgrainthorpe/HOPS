@@ -22,7 +22,6 @@ import {
   duplicateDashboard as apiDuplicateDashboard,
   ConflictError,
   EditLeaseError,
-  MigrationFailedError,
   noClearAnswer,
   outcomeUnknown,
   PAGE_OUT_OF_DATE,
@@ -241,24 +240,6 @@ export const configError = writable<string | null>(null);
 // that was NOT saved can never look saved.
 export const saveConflict = writable<{ dashboardId: string } | null>(null);
 
-// Set (to the failure's plain message, never technical words) while the stored config failed to
-// migrate to v3 and the server refuses config-touching requests (HTTP 503).
-export const migrationFailure = writable<string | null>(null);
-/** Why the migration failed (MigrationFailedError.kind), so the page gives advice that helps. */
-export const migrationFailureKind = writable<string>('');
-/** What will help, in the server's words (for the start-up upgrade: its own words). */
-export const migrationFailureHint = writable<string>('');
-/** The start-up upgrade's words ask for a report: the page gives where. */
-export const migrationFailureReport = writable<boolean>(false);
-
-/** Show the migration-failed page for `error`. */
-export function noteMigrationFailure(error: MigrationFailedError) {
-  migrationFailureKind.set(error.kind);
-  migrationFailureHint.set(error.hint ?? '');
-  migrationFailureReport.set(error.report === true);
-  migrationFailure.set(error.message);
-}
-
 /**
  * Set (to the reason) when the last re-read of the server notices failed: the held notices may
  * no longer match the document, and the banner says so instead of presenting them as fresh.
@@ -294,22 +275,11 @@ export async function dismissServerNotice(id: string): Promise<void> {
   config.update((c) => (c?.notices ? { ...c, notices: c.notices.filter((n) => n.id !== id) } : c));
 }
 
-/**
- * True when the layout should replace the page with the migration-failed
- * notice. Exempt: "/" (shows the notice itself) and every Settings page, the
- * admin home (sign-in + Backups, the remedy), which shows it on top.
- */
-export function showMigrationFailedPage(pathname: string, failure: string | null): boolean {
-  return failure !== null && pathname !== '/' && pathname !== '/settings' && !pathname.startsWith('/settings/');
-}
-
-// Record a failed write where the user can see it. Conflicts raise the
-// persistent banner; a migration failure swaps in the migration-failed page.
+// Record a failed write where the user can see it: a conflict raises the
+// persistent banner.
 function noteSaveFailure(error: unknown) {
   if (error instanceof ConflictError) {
     saveConflict.set({ dashboardId: error.dashboardId });
-  } else if (error instanceof MigrationFailedError) {
-    noteMigrationFailure(error);
   }
 }
 
@@ -477,12 +447,6 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
     }
   } catch (error) {
     if (seq !== loadSeq) return;
-    if (error instanceof MigrationFailedError) {
-      // Never keep showing an old config as if it were current.
-      config.set(null);
-      showFresh();
-      noteMigrationFailure(error);
-    }
     logError('Config load', error);
     // A quiet retry that fails over held data leaves it on show: it never swaps a page for a card.
     if (!quiet || get(config) === null) configError.set(errorReason(error));
@@ -527,7 +491,6 @@ function adoptLoaded(data: Config): void {
   // A fresh whole read brings the settings too (N1); a kept copy is not fresh, so the line stays.
   if (!isKept(data)) settingsStale.set(null);
   layoutStale.set(false);
-  migrationFailure.set(null);
   saveConflict.set(null);
 }
 
@@ -960,12 +923,6 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
   } catch (error) {
     if (mine !== refreshSeq) return; // superseded: the newer read reports its own outcome
     logError('Notices refresh', error);
-    if (error instanceof MigrationFailedError) {
-      // HOPS failed to start (an upgrade, say): the failed page says what failed and what to do. A refresh can't help
-      // until HOPS is started again, so it toasts nothing (review R26-2); the page shows the failed state.
-      noteMigrationFailure(error);
-      return;
-    }
     const why = errorReasonShort(error);
     if (opts.fromReturn) {
       returnReadFailed(why);
@@ -1121,7 +1078,7 @@ export async function deleteDashboard(id: string): Promise<void> {
  * `howToTell`: its own sentence on how to find out, for a page that shows no dashboards (Factory reset).
  */
 export function saidOutcomeUnknown(error: unknown, whatWasDone: string, howToTell = ''): boolean {
-  if (error instanceof EditLeaseError || error instanceof ConflictError || error instanceof MigrationFailedError) return false;
+  if (error instanceof EditLeaseError || error instanceof ConflictError) return false;
   if (!outcomeUnknown(error)) return false;
   toast.error(`${noClearAnswer(error)} HOPS couldn't tell whether ${whatWasDone}${howToTell ? `. ${howToTell}` : ', so the dashboards are being reloaded to show what is there now.'}`, 0);
   void loadConfig({ background: true });

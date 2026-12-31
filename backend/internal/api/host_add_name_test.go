@@ -462,22 +462,6 @@ func TestSafeModesRefusalPageOffersNoForm(t *testing.T) {
 	}
 }
 
-// A HOPS whose upgrade failed changes nothing until it is fixed: the page offers no form, says where to go, and
-// the endpoint refuses.
-func TestAFailedUpgradeOffersNoFormAndAddsNothing(t *testing.T) {
-	useComputerName(t, testsComputerName)
-	r, h, db := setupTestRouterCfg(t, "", &UpgradeOutcome{Failed: true, Plain: "The upgrade failed."}, nil, t.TempDir(), nil, nil)
-	body := html.UnescapeString(serve(h, asHost("GET", "/", proxyName, nil, "", "")).Body.String())
-	if strings.Contains(body, "<form") || !strings.Contains(body, "HOPS couldn't finish its upgrade, so this page can't add the name now. Open HOPS by its address (step 1) and sign in to see what to do.") {
-		t.Fatalf("the page:\n%s", body)
-	}
-	before := sessionCount(t, db)
-	w := serve(h, pagePost(proxyName, passwordForm(testAdminPassword)))
-	if w.Code != http.StatusForbidden || len(r.settings.HostNames()) != 0 || sessionCount(t, db) != before {
-		t.Fatalf("%d, names %v", w.Code, r.settings.HostNames())
-	}
-}
-
 // The "HOPS didn't open" page can't be framed by anyone (frame-ancestors 'none', X-Frame-Options DENY): on a
 // rebinding name, 'self' is the other website's own origin, which could frame the page and overlay its sign-in.
 // Every other page keeps 'self' and SAMEORIGIN.

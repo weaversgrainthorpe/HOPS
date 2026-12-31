@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  saveDashboard, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError, MigrationFailedError
+  saveDashboard, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError
 } from './api';
 import type { TreeDashboard } from '#lib/types/layout.ts';
 import { savedDashboard } from '#lib/utils/api.ts';
@@ -38,34 +38,9 @@ describe('fetchAPI error mapping', () => {
     expect(err.message).toBe('/a is already the address of "a"; choose another.');
   });
 
-  // Fix round 25 (owner, 2026-12-08: "failure technical details should go"): the error carries the plain message, the
-  // kind and the hint; technical words an older server sent are never read.
-  it('maps 503 migration_failed to MigrationFailedError, with no technical words', async () => {
-    respond(503, { error: 'migration_failed', detail: 'bad row', backupHint: 'x' });
-    const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
-    expect(err).toBeInstanceOf(MigrationFailedError);
-    expect([err.message, err.hint]).toEqual(["HOPS couldn't update your saved dashboards to this version", 'x']);
-    expect(JSON.stringify({ ...err, message: err.message })).not.toContain('bad row');
-  });
-
-  // R2 "Who is told why" (owner, 2026-11-30): a visitor is sent only "unavailable"; the page then says only that.
-  it('maps 503 unavailable to MigrationFailedError of kind unavailable, with no words', async () => {
-    respond(503, { error: 'unavailable', status: 503 });
-    const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
-    expect(err).toBeInstanceOf(MigrationFailedError);
-    expect([err.kind, err.hint, err.report, err.message]).toEqual(['unavailable', '', false, "HOPS isn't available right now."]);
-  });
-
-  it('carries the upgrade\'s ask for a report', async () => {
-    respond(503, { error: 'migration_failed', kind: 'upgrade', detail: 'row 7', backupHint: 'Please report the problem', report: true });
-    const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
-    expect([err.kind, err.report]).toEqual(['upgrade', true]);
-  });
-
-  it('leaves other 503s as plain errors', async () => {
+  it('a 503 says what HOPS answered', async () => {
     respond(503, { error: 'Config unavailable' });
     const err = await getConfig().catch((e: unknown) => e) as Error;
-    expect(err).not.toBeInstanceOf(MigrationFailedError);
     expect(err.message).toBe('Config unavailable');
   });
 });

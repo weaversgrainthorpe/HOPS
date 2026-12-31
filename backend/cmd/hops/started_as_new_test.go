@@ -77,7 +77,7 @@ func TestANewInstallSaysTheBackupsFromBeforeItFound(t *testing.T) {
 			c.setup(t, dir)
 			logs := captureStartLogs(t)
 			st := runStart(t, dir, "3.2.0")
-			if st.Unsafe != nil || st.Outcome.Failed || dashboardsIn(t, st.Store) != 2 {
+			if st.Unsafe != nil || dashboardsIn(t, st.Store) != 2 {
 				t.Fatalf("HOPS didn't start as new: %+v %+v", st.Unsafe, st.Outcome)
 			}
 			if got := strings.Join(startedAsNewSaid(st), ","); got != c.want {

@@ -5,7 +5,7 @@ import { REPORT_WHERE, REPORT_ISSUE_LABEL, ISSUES_ADDRESS, ABOUT_BUTTON_WHERE, A
 
 // Review 3.6c list r18, R18-1 (R29 7, R5, tenet 12): every message that asks the reader to report a problem says where,
 // in one wording, one source per side: REPORT_WHERE here, plainerr.ReportWhere on the server (the same words).
-// The can't-start page gives the address itself (MigrationFailed.svelte's report line), as a link does.
+// The can't-start page gives the address itself (plainerr.ReportOnStartPage).
 // Review 3.6c list r19, R19-1: the request is joined to the place by " in ", never a colon, and where About HOPS is
 // (the ⓘ in the top bar, or in its ☰ menu when the bar is short of room) is said from ABOUT_BUTTON_WHERE alone.
 

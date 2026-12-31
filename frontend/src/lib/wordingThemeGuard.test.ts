@@ -83,14 +83,13 @@ describe('theme and text size (T1, T3)', () => {
     'lib/components/ConflictBanner.svelte',
     'lib/components/VersionMismatchBanner.svelte',
     'lib/components/NoticesBanner.svelte',
-    'lib/components/MigrationFailed.svelte',
     'lib/components/admin/BackupsPanel.svelte'
   ];
   it.each(BANNERS)('T1: %s uses no fixed colour', (rel) => {
     expect(style(read(rel)), rel).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|linear-gradient/);
   });
   it('T1: every top-of-page banner uses the one banner look', () => {
-    for (const rel of BANNERS.slice(0, 5)) expect(read(rel), rel).toContain('status-banner');
+    for (const rel of BANNERS.slice(0, 4)) expect(read(rel), rel).toContain('status-banner');
   });
   it('K2: the fix in a folder\'s bar is a normal control: no warning colour in its style', () => {
     const css = style(read('lib/components/layout/Folder.svelte'));

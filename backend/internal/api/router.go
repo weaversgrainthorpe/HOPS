@@ -439,7 +439,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	r.setupRoutes()
 	r.appCSP = appContentSecurityPolicy(r.spaIndexHTML())
 	r.hosts = newRouterHostCheck(r, db)
-	return r, r.securityHeadersMiddleware(r.hosts.Front(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.gate(r.mux)))))))
+	return r, r.securityHeadersMiddleware(r.hosts.Front(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.mux))))))
 }
 
 // ParseTrustedProxies is parseTrustedProxyCIDRs, for the safe-mode page's sign-in (main.go).
