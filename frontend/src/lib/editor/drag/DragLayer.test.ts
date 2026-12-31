@@ -217,6 +217,14 @@ describe('marks on a dashboard, in all 16 presets', () => {
       }
   });
 
+  // Words straight on the layer or on a background picture: on the panel look, whose text colours are right on it.
+  it.each([
+    ['"No tiles yet" on an empty tab', 'lib/components/layout/TabCanvas.svelte', '.tab-canvas > :global(.empty-state)']
+  ])('%s: its words are at least 4.5 to 1 on a panel of their own', (_what, path, selector) => {
+    expect(block(path, selector)).toMatch(/background: var\(--bg-secondary\)/);
+    for (const { name, t } of themes) expect(contrastRatio(t['--text-secondary'], t['--bg-secondary']), name).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("a shaped folder's own ring is in the same two colours", () => {
     expect(block('lib/components/layout/FolderShape.svelte', '.ring-outer')).toContain('var(--ring-under)');
     expect(block('lib/components/layout/FolderShape.svelte', '.ring-inner')).toContain('var(--ring-over)');

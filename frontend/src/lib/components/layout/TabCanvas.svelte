@@ -182,6 +182,10 @@
   .tab-canvas {
     width: 100%;
   }
+  /* On a panel: the dashboard's own layer is dark in light themes too, where these words can't be read. */
+  .tab-canvas > :global(.empty-state) {
+    background: var(--bg-secondary);
+  }
 .refreshing {
     padding: 1rem;
     color: var(--text-secondary);
