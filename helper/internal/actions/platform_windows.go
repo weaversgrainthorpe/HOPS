@@ -4,20 +4,19 @@ package actions
 
 import (
 	"os/exec"
-	"strings"
 	"syscall"
 )
 
-// applyPlatform gives a .bat or .cmd its hand-built command line, since
-// cmd.exe does not unescape arguments the way Go escapes them.
-func applyPlatform(cmd *exec.Cmd, args []string, goos string) {
-	if goos != "windows" || len(args) == 0 || !strings.EqualFold(args[0], "cmd") {
+// applyCmdLine gives a .bat or .cmd its hand-built command line (line), since
+// cmd.exe does not unescape arguments the way Go escapes them; "" is left to Go.
+func applyCmdLine(cmd *exec.Cmd, line string) {
+	if line == "" {
 		return
 	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CmdLine = windowsCmdLine(args[len(args)-1])
+	cmd.SysProcAttr.CmdLine = line
 }
 
 // isHiddenAttr reports the Windows hidden attribute.

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/winsys"
 )
 
 type osSys struct{}
@@ -355,22 +356,14 @@ func sidName(s string) string {
 	return acct
 }
 
-func systemDir() (string, error) {
-	sys, err := windows.KnownFolderPath(windows.FOLDERID_System, windows.KF_FLAG_DEFAULT)
-	if err != nil {
-		return "", fmt.Errorf("finding the Windows System folder: %w", err)
-	}
-	return sys, nil
-}
-
 func (osSys) Service() (Service, error) {
-	sys, err := systemDir()
+	sys, err := winsys.Dir()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("finding the Windows System folder: %w", err)
 	}
 	return &schtasks{
-		Schtasks:   joinPath("windows", sys, "schtasks.exe"),
-		PowerShell: powershellPath(sys),
+		Schtasks:   winsys.Schtasks(sys),
+		PowerShell: winsys.PowerShell(sys),
 		Run:        runCommand,
 	}, nil
 }

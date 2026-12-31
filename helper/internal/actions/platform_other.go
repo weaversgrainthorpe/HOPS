@@ -14,8 +14,8 @@ import (
 	"syscall"
 )
 
-// applyPlatform needs nothing outside Windows.
-func applyPlatform(cmd *exec.Cmd, args []string, goos string) {}
+// applyCmdLine: only Windows has command lines.
+func applyCmdLine(cmd *exec.Cmd, line string) {}
 
 // isHiddenAttr: outside Windows, hidden means a leading dot only.
 func isHiddenAttr(path, goos string) bool { return false }

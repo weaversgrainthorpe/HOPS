@@ -313,14 +313,6 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		}
 		return fail(StatusCouldNotStart, err.Error())
 	}
-	if cmd.Err != nil {
-		ru.startDetail = cmd.Err.Error()
-		var ee *exec.Error
-		if errors.As(cmd.Err, &ee) {
-			return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS helper couldn't find the program %s on that computer, which it needs to run %s. Check that %s is installed there.", ee.Name, a.File, ee.Name))
-		}
-		return fail(StatusCouldNotStart, r.cantStartWords(a.File))
-	}
 	outW = newLineWriter(func(s string) { r.emit(ru, "out", r.lineText(s)) })
 	errW = newLineWriter(func(s string) { r.emit(ru, "err", r.lineText(s)) })
 	start := func(cmd *exec.Cmd) (*procTree, error) {

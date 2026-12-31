@@ -900,28 +900,33 @@ func TestConsoleCharacterSetIsRead(t *testing.T) {
 	}
 }
 
-// A .sh that isn't executable runs with sh; with no sh to be found the run
-// says which program is missing, and the OS error goes to the helper's log.
-func TestMissingShellSaysWhatToDo(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "backup.sh"), []byte("echo hi\n"), 0o644); err != nil {
-		t.Fatal(err)
+// A .sh that isn't executable runs with the system's own sh, never with
+// another one that the search path has first. What the script itself calls is
+// still looked for there.
+func TestScriptRunsWithTheSystemsOwnSh(t *testing.T) {
+	dir, first := t.TempDir(), t.TempDir()
+	for file, body := range map[string]string{"sh": "echo another sh", "own-tool": "echo my own tool"} {
+		if err := os.WriteFile(filepath.Join(first, file), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Setenv("PATH", t.TempDir())
+	t.Setenv("PATH", first+":"+os.Getenv("PATH"))
 	r := New(testCap)
-	var logs []string
-	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	id, err := r.Start(actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	end := endOf(t, collect(t, r, id, 5*time.Second))
-	want := "The HOPS helper couldn't find the program sh on that computer, which it needs to run backup.sh. Check that sh is installed there."
-	if end.Status != StatusCouldNotStart || end.Reason != want {
-		t.Errorf("end = %+v, want reason %q", end, want)
-	}
-	if len(logs) != 1 || !strings.Contains(logs[0], "executable file not found") {
-		t.Errorf("log = %q, want one line with the OS error", logs)
+	for _, c := range []struct {
+		file string
+		mode os.FileMode
+	}{{"back up.sh", 0o644}, {"no first line.sh", 0o755}} {
+		if err := os.WriteFile(filepath.Join(dir, c.file), []byte("echo the script\nown-tool\n"), c.mode); err != nil {
+			t.Fatal(err)
+		}
+		id, err := r.Start(actions.Action{Name: c.file, File: c.file}, dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev := collect(t, r, id, 5*time.Second)
+		if got := strings.Join(lines(ev, "out"), "|"); got != "the script|my own tool" {
+			t.Errorf("%s: out = %q, end %+v", c.file, got, endOf(t, ev))
+		}
 	}
 }
 

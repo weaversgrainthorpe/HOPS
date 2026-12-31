@@ -45,9 +45,3 @@ func TestRemoveTempCopiesSaysWhatItCouldnt(t *testing.T) {
 		t.Errorf("the other copy is still there: %v", err)
 	}
 }
-
-func TestPowershellPathIsFixed(t *testing.T) {
-	if got := powershellPath(`C:\Windows\System32`); got != `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` {
-		t.Errorf("powershellPath = %s", got)
-	}
-}

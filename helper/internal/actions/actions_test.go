@@ -305,7 +305,7 @@ func TestCommandUnix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"sh", filepath.Join(dir, "a.sh")}; !equalSlices(cmd.Args, want) {
+	if want := []string{"/bin/sh", filepath.Join(dir, "a.sh")}; !equalSlices(cmd.Args, want) {
 		t.Errorf("a.sh args = %v, want %v", cmd.Args, want)
 	}
 	if cmd.Dir != dir {
@@ -342,7 +342,7 @@ func TestCommandUnix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"sh", filepath.Join(dir, "d.command")}; !equalSlices(cmd.Args, want) {
+	if want := []string{"/bin/sh", filepath.Join(dir, "d.command")}; !equalSlices(cmd.Args, want) {
 		t.Errorf("d.command args = %v, want %v", cmd.Args, want)
 	}
 	write(t, dir, "e.command", 0o755)
@@ -357,28 +357,67 @@ func TestCommandUnix(t *testing.T) {
 	}
 }
 
+// Windows's own programs are named by their full place, whatever the search
+// path and the environment say.
 func TestCommandWindowsArgs(t *testing.T) {
+	setSystemDir(t, `C:\Windows\System32`, nil)
+	t.Setenv("SystemRoot", `D:\elsewhere`)
+	t.Setenv("ComSpec", `D:\elsewhere\cmd.exe`)
+	const cmdExe = `C:\Windows\System32\cmd.exe`
 	dir := `C:\Users\J\Documents\HOPS actions`
 	cases := []struct {
 		file string
 		want []string
 	}{
-		{"r.bat", []string{"cmd", "/d", "/s", "/c", dir + `\r.bat`}},
-		{"c.CMD", []string{"cmd", "/d", "/s", "/c", dir + `\c.CMD`}},
-		{"u.ps1", []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", dir + `\u.ps1`}},
+		{"back up & go.bat", []string{cmdExe, "/d", "/s", "/c", dir + `\back up & go.bat`}},
+		{"c.CMD", []string{cmdExe, "/d", "/s", "/c", dir + `\c.CMD`}},
+		{"up date.ps1", []string{`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", dir + `\up date.ps1`}},
 		{"t.exe", []string{dir + `\t.exe`}},
 	}
 	for _, c := range cases {
-		args, err := windowsArgs(dir, c.file)
+		args, line, err := windowsArgs(dir, c.file)
 		if err != nil {
 			t.Fatalf("%s: %v", c.file, err)
+		}
+		// Only a .bat or .cmd gets the command line built by hand.
+		wantLine := ""
+		if c.want[0] == cmdExe {
+			wantLine = `cmd /d /s /c ""` + dir + `\` + c.file + `""`
+		}
+		if line != wantLine {
+			t.Errorf("%s: command line %s, want %s", c.file, line, wantLine)
 		}
 		if !equalSlices(args, c.want) {
 			t.Errorf("%s: args = %q, want %q", c.file, args, c.want)
 		}
 	}
-	if _, err := windowsArgs(dir, "x.sh"); err == nil {
+	if _, _, err := windowsArgs(dir, "x.sh"); err == nil {
 		t.Error("x.sh: no error")
+	}
+}
+
+func setSystemDir(t *testing.T, dir string, err error) {
+	t.Helper()
+	old := systemDir
+	systemDir = func() (string, error) { return dir, err }
+	t.Cleanup(func() { systemDir = old })
+}
+
+// When Windows can't say where its own programs are, a script that needs one
+// isn't run, and never with whatever the search path has. An .exe needs none.
+func TestCommandWindowsSystemFolderUnknown(t *testing.T) {
+	setSystemDir(t, "", errors.New("the system said no"))
+	for _, file := range []string{"r.bat", "c.cmd", "u.ps1"} {
+		cmd, err := Command(Action{Name: "x", File: file}, `C:\a`, "windows")
+		want := "The HOPS helper didn't run " + file + ": Windows couldn't say where its own programs are, and the helper runs scripts only with those. " +
+			"Restart that computer, then run the script again."
+		var ue *UnreadableError
+		if cmd != nil || !errors.As(err, &ue) || ue.Words != want || ue.Detail != "the system said no" {
+			t.Errorf("%s: %v, %#v", file, cmd, err)
+		}
+	}
+	if args, _, err := windowsArgs(`C:\a`, "t.exe"); err != nil || !equalSlices(args, []string{`C:\a\t.exe`}) {
+		t.Errorf("t.exe: %q, %v", args, err)
 	}
 }
 

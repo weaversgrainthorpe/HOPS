@@ -198,7 +198,7 @@ func TestInstallShHoldsAddressCodeAndDownloads(t *testing.T) {
 	if !strings.Contains(script, `--code `+shellQuote(typed)+` "$@"`) {
 		t.Errorf("the install doesn't pass the code then the line's options:\n%s", script)
 	}
-	if !strings.Contains(script, `$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops"`) {
+	if !strings.Contains(script, `$sudo /bin/sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops"`) {
 		t.Errorf("no sudo install line:\n%s", script)
 	}
 	b := g.rt.helperBundle
@@ -561,7 +561,7 @@ func TestUpdateLinesKeepThePairing(t *testing.T) {
 		t.Fatalf("update install.sh: %d %s", sh.Code, sh.Body)
 	}
 	shParses(t, sh.Body.String())
-	if strings.Contains(sh.Body.String(), "--code") || !strings.Contains(sh.Body.String(), `$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"`) ||
+	if strings.Contains(sh.Body.String(), "--code") || !strings.Contains(sh.Body.String(), `$sudo /bin/sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"`) ||
 		!strings.Contains(sh.Body.String(), "?key="+info.UpdateKey) {
 		t.Errorf("update install.sh:\n%s", sh.Body)
 	}

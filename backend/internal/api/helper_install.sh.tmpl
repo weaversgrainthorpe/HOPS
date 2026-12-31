@@ -39,7 +39,7 @@ hash_fn='sha256_of() {
 }'
 eval "$hash_fn"
 
-# root_stage is what runs as root: sh -c "$root_stage" hops-stage SUM FILE
+# root_stage is what runs as root: /bin/sh -c "$root_stage" hops-stage SUM FILE
 # ARGS... It copies FILE into a new folder of root's, checks the copy against
 # SUM there (with the system's own tools), runs the copy with ARGS, removes
 # that folder and exits with the program's status: what runs as root is
@@ -239,10 +239,10 @@ main() {
 	fi
 
 {{- if .Code}}
-	$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" --code {{shq .Code}} "$@"
+	$sudo /bin/sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" --code {{shq .Code}} "$@"
 {{- else}}
 	# An update: no pairing code, so the computer keeps its pairing and folder.
-	$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"
+	$sudo /bin/sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"
 {{- end}}
 }
 

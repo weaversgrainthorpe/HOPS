@@ -3,10 +3,12 @@
 //
 // The rules (Fixed decisions, HOPS 3.2):
 //   - Windows: .bat and .cmd (via cmd /c), .ps1 (via powershell -NoProfile
-//     -ExecutionPolicy Bypass -File) and .exe.
+//     -ExecutionPolicy Bypass -File) and .exe. cmd and powershell are
+//     Windows's own, by their full place (package winsys).
 //   - Linux and Unix: an executable regular file (run directly, so its #!
 //     line is honoured, .sh or not), or a non-executable .sh (via sh).
 //     An executable .sh with no #! line is run via sh too, as a shell does.
+//     sh is always the system's own, /bin/sh.
 //   - macOS: as Unix, and a non-executable .command (Terminal's script
 //     type) is run via sh like a .sh.
 //   - Everything else is ignored with "not a script type HOPS runs", and
@@ -25,6 +27,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/winsys"
 )
 
 // The reasons a file is ignored. The UI shows them as they are.
@@ -187,8 +191,9 @@ func FileUnreadableWords(file, folder, goos string, err error) string {
 	return fmt.Sprintf("The HOPS helper can't read %s in the HOPS actions folder %s. Check that the account the helper runs as can open it%s.", file, folder, MacPrivacyHint(goos, err))
 }
 
-// UnreadableError is a script the helper can't look at: Error is the plain
-// words for the admin, Detail the OS's own error for the helper's log.
+// UnreadableError is a script the helper can't look at, or has no way to
+// start: Error is the plain words for the admin, Detail the OS's own error
+// for the helper's log.
 type UnreadableError struct{ Words, Detail string }
 
 func (e *UnreadableError) Error() string { return e.Words }
@@ -266,9 +271,10 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 		return nil, err
 	}
 	var args []string
+	cmdLine := ""
 	if goos == "windows" {
 		var err error
-		if args, err = windowsArgs(folder, a.File); err != nil {
+		if args, cmdLine, err = windowsArgs(folder, a.File); err != nil {
 			return nil, err
 		}
 	} else {
@@ -295,41 +301,55 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = folder
-	applyPlatform(cmd, args, goos)
+	applyCmdLine(cmd, cmdLine)
 	return cmd, nil
 }
 
-// ShCommand runs a with sh, or is nil when a isn't a file sh may run: a
+// ShCommand runs a with the system's own sh, or is nil when a isn't a file sh may run: a
 // script that isn't executable, or one with no #! line, which the system
 // itself doesn't start.
 func ShCommand(a Action, folder, goos string) *exec.Cmd {
 	if goos == "windows" || !shFile(a.File, goos) {
 		return nil
 	}
-	cmd := exec.Command("sh", filepath.Join(folder, a.File))
+	cmd := exec.Command("/bin/sh", filepath.Join(folder, a.File))
 	cmd.Dir = folder
 	return cmd
 }
 
-// windowsArgs is the argument list for a Windows script. It joins with a
-// backslash itself so it can be tested on any OS.
-func windowsArgs(folder, file string) ([]string, error) {
+// systemDir is where Windows's own programs are; a test replaces it.
+var systemDir = winsys.Dir
+
+// windowsArgs is the argument list for a Windows script and, for a .bat or
+// .cmd, the command line to use as it is (windowsCmdLine; "" for the rest). It
+// joins with a backslash itself so it can be tested on any OS.
+func windowsArgs(folder, file string) (args []string, cmdLine string, err error) {
 	path := strings.TrimRight(folder, `\/`) + `\` + file
-	switch ext(file) {
-	case ".bat", ".cmd":
-		return []string{"cmd", "/d", "/s", "/c", path}, nil
-	case ".ps1":
-		return []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, nil
+	kind := ext(file)
+	switch kind {
 	case ".exe":
-		return []string{path}, nil
+		return []string{path}, "", nil
+	case ".bat", ".cmd", ".ps1":
+	default:
+		return nil, "", fmt.Errorf("%s: %s", file, ReasonNotScript)
 	}
-	return nil, fmt.Errorf("%s: %s", file, ReasonNotScript)
+	sys, err := systemDir()
+	if err != nil {
+		return nil, "", &UnreadableError{Words: fmt.Sprintf("The HOPS helper didn't run %s: Windows couldn't say where its own programs are, "+
+			"and the helper runs scripts only with those. Restart that computer, then run the script again.", file), Detail: err.Error()}
+	}
+	if kind == ".ps1" {
+		return []string{winsys.PowerShell(sys), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, "", nil
+	}
+	return []string{winsys.Cmd(sys), "/d", "/s", "/c", path}, windowsCmdLine(path), nil
 }
 
 // windowsCmdLine is the raw command line for a .bat or .cmd. cmd.exe does not
 // parse arguments the way Go escapes them, so the line is built by hand: with
 // /s, cmd strips the outer pair of quotes and runs what is inside verbatim,
-// so a path with spaces or & stays one path. (/d skips AutoRun commands.)
+// so a path with spaces or & stays one path. (/d skips AutoRun commands.) The
+// "cmd" in it is only what cmd sees as its own name: Windows starts the
+// program the command names.
 func windowsCmdLine(path string) string {
 	return `cmd /d /s /c ""` + path + `""`
 }

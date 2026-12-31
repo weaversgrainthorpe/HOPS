@@ -108,9 +108,3 @@ func windowsDir(p string) string {
 
 // psQuote is a PowerShell single-quoted literal.
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-
-// powershellPath is Windows PowerShell under the System folder, never
-// found through PATH.
-func powershellPath(system string) string {
-	return strings.TrimRight(system, `\`) + `\WindowsPowerShell\v1.0\powershell.exe`
-}
