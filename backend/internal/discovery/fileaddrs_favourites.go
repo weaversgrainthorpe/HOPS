@@ -136,8 +136,8 @@ func (r *favouriteReader) extracted() Extracted {
 }
 
 // favouriteName is how a favourite with title is listed: the title in double quotes, its spaces tidied, when it
-// is short; else "a favourite". A title with an "@" is "an address": a page with no title is named by its address, which
-// may hold a user name and password. Always a string of its own, never a piece of the file's text.
+// is short; else "a favourite". So is a title with an "@" in it: a page with no title is named by its address, which may
+// hold a user name and password. Always a string of its own, never a piece of the file's text.
 func favouriteName(title string) string {
 	if title == "" || len(title) > 8*maxFavouriteTitle {
 		return unnamedFavourite
@@ -148,11 +148,8 @@ func favouriteName(title string) string {
 		}
 		return r
 	}, stdhtml.UnescapeString(title))), " ")
-	if t == "" || utf8.RuneCountInString(t) > maxFavouriteTitle {
+	if t == "" || utf8.RuneCountInString(t) > maxFavouriteTitle || strings.Contains(t, "@") {
 		return unnamedFavourite
-	}
-	if strings.Contains(t, "@") {
-		return unnamedAddress
 	}
 	return `"` + t + `"`
 }

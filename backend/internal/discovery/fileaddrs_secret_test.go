@@ -205,10 +205,10 @@ func TestAFavouriteIsNeverListedByItsSignIn(t *testing.T) {
 		return "<DT><A HREF=\"" + strings.ReplaceAll(href, `"`, "&quot;") + "\">" + title + "</A>\n"
 	}
 	for _, c := range []struct{ text, name, why, scheme string }{
-		{bookmark("ftp://usr:pwd@nas.lan/", "ftp://usr:pwd@nas.lan/"), unnamedAddress, scanfacts.FileFavouriteOther, "ftp:"},
-		{bookmark("http://usr:pwd|pwd@nas.lan/", "http://usr:pwd|pwd@nas.lan/"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
-		{bookmark("http://usr:4711/pwd@nas.lan/", "usr:4711/pwd&#64;nas.lan"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
-		{bookmark("usr:pwd@nas.lan", "usr:pwd@nas.lan"), unnamedAddress, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("ftp://usr:pwd@nas.lan/", "ftp://usr:pwd@nas.lan/"), unnamedFavourite, scanfacts.FileFavouriteOther, "ftp:"},
+		{bookmark("http://usr:pwd|pwd@nas.lan/", "http://usr:pwd|pwd@nas.lan/"), unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("http://usr:4711/pwd@nas.lan/", "usr:4711/pwd&#64;nas.lan"), unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
+		{bookmark("usr:pwd@nas.lan", "usr:pwd@nas.lan"), unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
 		{bookmark("usr:pwd@nas.lan", "NAS"), `"NAS"`, scanfacts.FileFavouriteUnreadable, ""},
 		{bookmark("usr:pwd@nas.lan", ""), unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
 		{"[InternetShortcut]\nURL=usr:pwd@nas.lan\n", unnamedFavourite, scanfacts.FileFavouriteUnreadable, ""},
