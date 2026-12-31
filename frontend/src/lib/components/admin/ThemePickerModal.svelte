@@ -187,12 +187,12 @@
                   {#if preset.colours.gradient}
                     <Icon icon="mdi:gradient-horizontal" width="16" />
                   {/if}
+                  {#if selectedPreset === preset.id}
+                    <Icon icon="mdi:check-circle-outline" width="20" class="check-icon" />
+                  {/if}
                 </div>
                 <div class="preset-desc">{preset.description}</div>
               </div>
-              {#if selectedPreset === preset.id}
-                <Icon icon="mdi:check-circle-outline" width="20" class="check-icon" />
-              {/if}
             </button>
           {/each}
         </div>
@@ -362,10 +362,10 @@
     color: var(--text-secondary);
   }
 
-  .preset-card :global(.check-icon) {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
+  /* At the end of the name's row, on the card itself: on the colour strip some presets hid it. */
+  .preset-name :global(.check-icon) {
+    margin: -0.25rem 0 -0.25rem auto; /* the card stays as tall as the others */
+    flex-shrink: 0;
   }
 
   .recent-option {

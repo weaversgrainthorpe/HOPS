@@ -7,8 +7,9 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import { confirmModalState, closeConfirmModal } from '#lib/stores/confirmModal.ts';
 import { loadRecent, recordTileOpen, setRecentOn } from '#lib/utils/recentTiles.ts';
+vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 import ThemePickerModal from './ThemePickerModal.svelte';
-import { theme, applyThemePreset, themeTokens } from '#lib/stores/theme.ts';
+import { theme, applyThemePreset, contrastRatio, themeTokens } from '#lib/stores/theme.ts';
 import { themePresets } from '#lib/stores/themeColours.ts';
 
 const root = () => document.documentElement;
@@ -143,6 +144,27 @@ describe('Theme settings: the colour strips', () => {
       expectStrips(computer);
     });
   }
+});
+
+// F10: the tick lay half on the colour strip, where some presets' own colours hid it.
+describe('Theme settings: the tick on the chosen preset', () => {
+  it('is beside the name, on the card itself, and 3 to 1 there in all 16', async () => {
+    open();
+    let seen = 0;
+    for (const mode of ['light', 'dark'] as const) {
+      await fireEvent.click(screen.getByRole('radio', { name: mode === 'dark' ? /^Dark/ : /^Light/ }));
+      for (const id of Object.keys(themePresets)) {
+        await fireEvent.click(document.querySelectorAll<HTMLElement>('.preset-card')[Object.keys(themePresets).indexOf(id)]);
+        const ticks = document.querySelectorAll('.preset-card [data-icon-stub="mdi:check-circle-outline"]');
+        expect(ticks, `${id}, ${mode}`).toHaveLength(1);
+        expect(ticks[0].closest('.preset-card.selected .preset-name'), `${id}, ${mode}`).not.toBeNull();
+        const t = themeTokens(id, mode)!;
+        expect(contrastRatio(t['--accent-text'], t['--bg-tertiary']), `${id}, ${mode}`).toBeGreaterThanOrEqual(3);
+        seen++;
+      }
+    }
+    expect(seen).toBe(16);
+  });
 });
 
 // As in every other set of choices in HOPS (the browser's own radio buttons): an arrow key moves the focus with the
