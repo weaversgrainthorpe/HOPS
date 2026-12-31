@@ -3,10 +3,10 @@ package converters
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // What an import from Homer, Dashy or Heimdall leaves out is listed, never dropped silently: each
@@ -120,7 +120,7 @@ func keyName(k string) string {
 	if cut && !strings.HasSuffix(s, "…") {
 		s += "…"
 	}
-	return strconv.Quote(s)
+	return plainerr.Quoted(s)
 }
 
 // keyList joins field names for a note: at most maxKeysListed, then "and n more".

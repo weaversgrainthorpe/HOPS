@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -74,7 +75,7 @@ func TileAddressProblem(raw string) string {
 	if c, cut := capRunes(shown, 60); cut {
 		shown = c + "…"
 	}
-	return fmt.Sprintf("its address %q isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:)", shown)
+	return fmt.Sprintf("its address %s isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:)", plainerr.Quoted(shown))
 }
 
 // unopenable collects, over one import, the items left out because their address can't be a tile's.

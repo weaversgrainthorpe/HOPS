@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -223,7 +223,7 @@ func quotedName(name string) string {
 	if c, cut := capRunes(name, 80); cut {
 		name = c + "…"
 	}
-	return strconv.Quote(name)
+	return plainerr.Quoted(name)
 }
 
 // iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies), "the icon … it"

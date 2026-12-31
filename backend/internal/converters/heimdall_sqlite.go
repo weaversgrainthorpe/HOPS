@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	_ "modernc.org/sqlite"
 )
@@ -59,7 +60,7 @@ var (
 type UnknownColumnError struct{ Table, Column string }
 
 func (e *UnknownColumnError) Error() string {
-	return fmt.Sprintf("%s: its %s table has a column HOPS doesn't know (%q)", ErrUnsafeDatabase, e.Table, e.Column)
+	return fmt.Sprintf("%s: its %s table has a column HOPS doesn't know (%s)", ErrUnsafeDatabase, e.Table, plainerr.Quoted(e.Column))
 }
 func (e *UnknownColumnError) Is(target error) bool { return target == ErrUnsafeDatabase }
 
@@ -161,7 +162,7 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 			}
 			switch {
 			case hidden != 0:
-				problem = fmt.Sprintf("its %s table has a column SQLite computes (%q)", table, snippet(name))
+				problem = fmt.Sprintf("its %s table has a column SQLite computes (%s)", table, plainerr.Quoted(snippet(name)))
 			case !allowed[name] && problem == "":
 				unknown = &UnknownColumnError{Table: table, Column: snippet(name)}
 			}

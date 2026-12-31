@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 
 	"gopkg.in/yaml.v3"
 )
@@ -105,7 +106,7 @@ func formatProblem(data []byte) *FormatError {
 		}
 		keys := sortedKeys(x)
 		for i, k := range keys {
-			keys[i] = fmt.Sprintf("%q", snippet(k))
+			keys[i] = plainerr.Quoted(snippet(k))
 		}
 		// What the file has, in the reader's words (Task 5.A8c, U9: never "top level").
 		has := noteListAsIs(keys)
