@@ -2042,7 +2042,7 @@ GUARDS: list[Guard] = [
           "another but equivalent way reads as different (rebuild the table)",
           scan_schema_shape, [], [],
           "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
-          "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",
+          "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt.",
           delegated=True),
     Guard("no-json-in-database", "Ruling R31 (no JSON in any column; owner, 2026-12-15)",
           "every non-test Go file of backend/ (a Go syntax-tree check, with its canaries): no value made by JSON "
