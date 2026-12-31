@@ -995,8 +995,11 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Hide the 1 advanced settings/ }));
 		expect(screen.queryByLabelText(/Keep an idle connection open for/)).toBeNull();
 		// The sidebar's link to Advanced opens it.
+		// Its settings are drawn before the page moves: with them the page is long enough to bring it to the top (F7).
+		const drawn: boolean[] = [];
+		document.getElementById('advanced')!.scrollIntoView = () => { drawn.push(!!screen.queryByLabelText(/Keep an idle connection open for/)); };
 		jumpToGroup('advanced');
-		await waitFor(() => expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy());
+		expect(drawn).toEqual([true]);
 	});
 
 	it('no row carries a "Default for dashboards" tag: the description says a dashboard can choose differently', async () => {

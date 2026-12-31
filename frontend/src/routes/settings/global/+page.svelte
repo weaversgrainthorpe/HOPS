@@ -6,7 +6,7 @@
   import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '#lib/utils/dateTime.ts';
   import LoadError from '#lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline, errorReasonShort } from '#lib/utils/errors.ts';
-  import { onMount, onDestroy, untrack } from 'svelte';
+  import { flushSync, onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { askUnsaved, pageUnsaved, setPageSave } from '#lib/stores/editSession.ts';
@@ -101,10 +101,11 @@
     const el = groupsEl;
     if (!el) return;
     const sections = Array.from(el.querySelectorAll<HTMLElement>(':scope > section.group'));
-    // A link to a collapsed group (the sidebar, another page) opens it.
+    // A link to a collapsed group (the sidebar, another page) opens it, drawn at once: the page then moves to it, and is
+    // only long enough to bring it to the top with its settings there.
     const onJump = (e: Event) => {
       const id = (e.currentTarget as HTMLElement).id;
-      if (!opened[id]) opened[id] = true;
+      if (!opened[id]) flushSync(() => { opened[id] = true; });
     };
     for (const s of sections) s.addEventListener(GROUP_JUMP_EVENT, onJump);
     if (!deepLinked) {
