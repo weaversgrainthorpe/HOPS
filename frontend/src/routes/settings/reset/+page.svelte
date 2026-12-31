@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  /** From the confirmed question until the starting dashboards are read (a safety backup can take a while). Kept outside the
+   *  page, so one left and opened again meanwhile still shows it. */
+  let resetting = $state(false);
+</script>
+
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { errorReasonInline, errorReasonShort, endSentence, isSignedOut } from '#lib/utils/errors.ts';
@@ -27,9 +33,6 @@
     if (why) toast.error(why, 0);
     return !!why;
   }
-
-  /** From the confirmed question until the starting dashboards are read (a safety backup can take a while). */
-  let resetting = $state(false);
 
   async function handleFactoryReset() {
     if (resetting || resetRefused()) return;

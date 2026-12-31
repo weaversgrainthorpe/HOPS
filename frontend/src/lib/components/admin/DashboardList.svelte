@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  /** The dashboard being deleted right now: its row shows it, and no other can be deleted until HOPS answers. Kept outside
+   *  the page, so one left and opened again meanwhile still shows it. */
+  let deletingId = $state<string | null>(null);
+</script>
+
 <script lang="ts">
   import { errorReason, errorReasonInline, mayBeDone } from '#lib/utils/errors.ts';
   import { countWords } from '#lib/utils/formatCount.ts';
@@ -279,9 +285,6 @@
     if (why) toast.error(why, 0);
     return !!why;
   }
-
-  /** The dashboard being deleted right now: its row shows it, and no other can be deleted until HOPS answers. */
-  let deletingId = $state<string | null>(null);
 
   async function handleDelete(dashboard: TreeDashboard) {
     if (deletingId || deleteRefused(dashboard)) return;

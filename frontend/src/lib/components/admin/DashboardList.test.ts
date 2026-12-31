@@ -296,6 +296,33 @@ describe('DashboardList single Delete, until HOPS answers', () => {
     expect(api.deleteDashboard).toHaveBeenCalledTimes(1);
     toast.clear();
   });
+
+  it.each([
+    ['refused', () => api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500))],
+    ['no answer', () => new HopsUnreachableError()]
+  ])('left and opened again while HOPS is at it: the row still shows it, until it ends (%s)', async (_how, why) => {
+    let refuse!: (e: unknown) => void;
+    vi.mocked(api.deleteDashboard).mockImplementation(() => new Promise((_, no) => { refuse = no; }) as never);
+    vi.mocked(api.getConfig).mockResolvedValue(cfg());
+    const del = (name: string) => row(name).getByRole('button', { name: `Delete ${name}` });
+    const first = render(DashboardList);
+    await tick();
+    await fireEvent.click(del('Fancy'));
+    await confirmYes();
+    await vi.waitFor(() => expect(api.deleteDashboard).toHaveBeenCalled());
+    first.unmount();
+    render(DashboardList);
+    await tick();
+    try {
+      expect(del('Fancy')).toHaveAttribute('aria-busy', 'true');
+      expect(del('Home')).toBeDisabled();
+    } finally {
+      refuse(why());
+    }
+    await vi.waitFor(() => expect(del('Fancy')).toBeEnabled());
+    expect(del('Fancy')).not.toHaveAttribute('aria-busy', 'true');
+    toast.clear();
+  });
 });
 
 describe('DashboardList single Delete: signed out, or an error from between', () => {

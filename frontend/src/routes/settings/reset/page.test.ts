@@ -94,6 +94,29 @@ describe('/settings/reset', () => {
 		expect(api.resetConfig).toHaveBeenCalledTimes(1);
 	});
 
+	it.each([
+		['refused', () => refusal('database is locked')],
+		['no answer', () => new HopsUnreachableError()]
+	])('left and opened again while HOPS is at it: still Resetting… and off, until it ends (%s)', async (_how, why) => {
+		let refuse!: (e: unknown) => void;
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((_, no) => { refuse = no; }));
+		const first = render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await screen.findByRole('status');
+		first.unmount();
+		render(Page);
+		try {
+			expect(screen.getByRole('status').textContent?.trim()).toBe('Resetting…');
+			expect(screen.getByRole('button', { name: 'Factory reset' })).toBeDisabled();
+		} finally {
+			refuse(why());
+		}
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Factory reset' })).toBeEnabled());
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
 	it('refused by the server: the error says why', async () => {
 		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(refusal('database is locked'));
 		const { seen, unsub } = watchToasts();
@@ -187,6 +210,7 @@ describe('/settings/reset', () => {
 	it('done over a damaged database: the sign-out warning is said first, before the reload, never a plain success (Task 169 re-review R2)', async () => {
 		const words = 'Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in Settings › Backups). Sign in again.';
 		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ warning: words });
+		(api.getConfig as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] });
 		const { seen, unsub } = watchToasts();
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
