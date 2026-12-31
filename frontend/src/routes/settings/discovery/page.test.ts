@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, fireEvent, screen, within } from '@testing-library/svelte';
@@ -1344,6 +1346,15 @@ describe('a file check: where every address went (Task 142)', () => {
     proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
   });
   const entry = (group: string, address: string, words: string) => ({ group, address, words }) as LatestScan['fileEntries'][number];
+
+  // F12: "git.example.c / om" with room to spare: `anywhere` lets a table's column shrink below its longest address.
+  it("an address keeps its column wide enough for it, up to a limit, and breaks only past that", () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/lib/components/admin/FileCheckGroups.svelte'), 'utf8').split('<style>')[1];
+    const rule = /\.address \{([^}]*)\}/.exec(css)![1];
+    expect(rule).toContain('width: max-content');
+    expect(rule).toMatch(/max-width: min\(/);
+    expect(rule).toContain('overflow-wrap: break-word');
+  });
 
   it("the server's counts, then each group listing its addresses with why", async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', position: 0, revision: 1, adminOnly: false, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [

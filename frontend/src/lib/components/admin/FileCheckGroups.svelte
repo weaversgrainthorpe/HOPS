@@ -48,7 +48,7 @@
                     <thead><tr><th>Address</th><th>{l.why}</th></tr></thead>
                     <tbody>
                       {#each l.entries as e, i (i)}
-                        <tr><td class="address">{e.address}</td><td>{e.words}</td></tr>
+                        <tr><td><span class="address">{e.address}</span></td><td>{e.words}</td></tr>
                       {/each}
                     </tbody>
                   </table></div>
@@ -71,5 +71,6 @@
   .lines li { margin: 0.15rem 0; }
   summary { cursor: pointer; color: var(--accent-text); }
   .muted { color: var(--text-secondary); font-size: var(--font-small); margin: 0.3rem 0; }
-  .address { overflow-wrap: anywhere; }
+  /* As wide as the address, so the column can't shrink and break it; one longer than this breaks. */
+  .address { display: inline-block; width: max-content; max-width: min(28rem, 36vw); overflow-wrap: break-word; }
 </style>
