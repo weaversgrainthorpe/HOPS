@@ -1291,6 +1291,11 @@
     z-index: 2;
   }
 
+  /* A new copy's mark (app.css), in place of the open tab's glow. */
+  .tab.active:global([data-copy-hit]) {
+    box-shadow: 0 0 0 3px var(--on-accent);
+  }
+
   .tab.active::before {
     background: var(--tab-bg, var(--bg-primary));
     opacity: 1;

@@ -1249,6 +1249,7 @@ details.list ul {
 [data-copy-hit] {
   outline: 3px solid var(--accent-solid);
   outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--on-accent); /* the second tone, in the gap: a dashboard's layer is dark in light themes too */
   border-radius: 0.5rem;
   z-index: 5;
 }
@@ -1272,6 +1273,7 @@ details.list ul {
    a light accent tint. Still: 4px edges. Pulse: 3px edges and the tint swells once. */
 tr[data-copy-hit] {
   outline: none;
+  box-shadow: none;
   border-radius: 0;
   animation: none;
   --row-hit: 3px;
@@ -1300,6 +1302,7 @@ tr[data-copy-hit='pulse'] > td {
 /* The same mark on a row drawn as one <tbody> of two lines (its fields, then its actions: Detectors,
    as Discovery's results): one box round both lines. */
 tbody[data-copy-hit] {
+  box-shadow: none;
   --row-hit: 3px;
 }
 tbody[data-copy-hit='still'] {

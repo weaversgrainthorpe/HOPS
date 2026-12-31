@@ -208,7 +208,8 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ['where a dragged tile lands', 'lib/editor/drag/DragLayer.svelte', '.target'],
     ['what it pushes', 'lib/editor/drag/DragLayer.svelte', '.push'],
     ['the drop marker', 'lib/editor/drag/DragLayer.svelte', '.marker'],
-    ["a search's found item", 'lib/components/Dashboard.svelte', ':global([data-search-hit])']
+    ["a search's found item", 'lib/components/Dashboard.svelte', ':global([data-search-hit])'],
+    ['a new copy', 'app.css', '[data-copy-hit]']
   ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
     const rule = block(path, selector);
     for (const { name, t, canvas, bar } of themes)
@@ -235,6 +236,11 @@ describe('marks on a dashboard, in all 16 presets', () => {
     const red = /--color-error: (#[0-9a-f]{6});/.exec(read('app.css'))![1]; // the same in every preset
     for (const { name, t } of themes)
       expect(contrastRatio(t['--text-primary'], mixColours(t['--bg-secondary'], red, 0.15)), name).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("a new copy that is the open tab has the mark's second tone in place of its glow", () => {
+    expect(block('app.css', '[data-copy-hit]')).toContain('box-shadow: 0 0 0 3px var(--on-accent)');
+    expect(block('lib/components/Dashboard.svelte', '.tab.active:global([data-copy-hit])')).toContain('box-shadow: 0 0 0 3px var(--on-accent)');
   });
 
   it("a shaped folder's own ring is in the same two colours", () => {
