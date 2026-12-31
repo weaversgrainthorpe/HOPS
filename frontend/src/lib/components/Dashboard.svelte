@@ -1135,8 +1135,9 @@
   /* Focus lands on the edit canvas itself when the ticked row closes and no item is left to take
      it (selectionActions.focusFirstItem): it shows. */
   .canvas-panel.editing:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px var(--ring-under);
   }
 
   .layout-missing {
