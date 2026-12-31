@@ -191,8 +191,9 @@
     position: absolute;
     inset: 4px var(--arrow-inset-x);
     border-radius: 0.375rem;
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: 1px;
+    box-shadow: 0 0 0 4px var(--ring-under);
   }
   /* aria-disabled, not disabled: an arrow that reaches its end keeps keyboard focus. The box and
      the glyph are dimmed one by one (the one disabled dimming, app.css; no dashed edge), not the
