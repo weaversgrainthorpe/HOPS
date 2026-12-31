@@ -105,8 +105,9 @@ func TestEditLease_TakeRenewRelease(t *testing.T) {
 	}
 
 	// Bad requests.
-	if code, _ := a.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{"token": "guess"}); code != 400 {
-		t.Errorf("a token HOPS didn't make: %d", code)
+	// Only a fault in HOPS's own page can send one: marked, so the page says so in its own plain words.
+	if code, resp := a.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{"token": "guess"}); code != 400 || resp["code"] != devRefusalCode {
+		t.Errorf("a token HOPS didn't make: %d %v", code, resp)
 	}
 	if code, _ := a.do("POST", "/api/dashboards/nope/edit-lease", map[string]interface{}{"token": ""}); code != 404 {
 		t.Errorf("unknown dashboard: %d", code)

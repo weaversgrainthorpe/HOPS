@@ -448,7 +448,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		}
 	}
 	if body.Token != "" && !editLeaseToken.MatchString(body.Token) {
-		writeJSONError(w, "Not a lease token HOPS made: take a new lease with an empty token", http.StatusBadRequest)
+		writeDevRefusal(w, "Not a lease token HOPS made: take a new lease with an empty token", http.StatusBadRequest)
 		return
 	}
 	switch req.Method {
