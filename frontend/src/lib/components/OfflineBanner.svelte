@@ -36,7 +36,7 @@
 
   // Tiles are spoken of only when the page has some: a dashboard that couldn't load has none below.
   const offlineDetail = $derived(
-    [$offlineSinceLabel && `Last reachable ${$offlineSinceLabel}.`, $config && 'Tiles below show their last known status.'].filter(Boolean).join(' ')
+    [$offlineSinceLabel && `Last reachable ${$offlineSinceLabel}.`, $config && "The statuses of the tiles below aren't known until HOPS answers."].filter(Boolean).join(' ')
   );
 </script>
 

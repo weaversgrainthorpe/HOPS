@@ -95,10 +95,16 @@ describe('OfflineBanner', () => {
     configStore.config.set(null);
     render(OfflineBanner);
     expect(screen.getByRole('status').textContent).toContain("Can't reach the HOPS server");
-    expect(screen.getByRole('status').textContent).not.toContain('Tiles below');
+    expect(screen.getByRole('status').textContent).not.toContain('tiles below');
     configStore.config.set({ dashboards: [] } as unknown as Parameters<typeof configStore.config.set>[0]);
     await tick();
-    expect(screen.getByRole('status').textContent).toContain('Tiles below show their last known status.');
+    // F9: what every tile's dot shows meanwhile ("Not known"), whether HOPS can't be reached or is slow.
+    const NOT_KNOWN = "The statuses of the tiles below aren't known until HOPS answers.";
+    expect(screen.getByRole('status').textContent).toContain(NOT_KNOWN);
+    await dotSays('slow');
+    expect(screen.getByRole('status').textContent).toContain('HOPS is slow to answer');
+    expect(screen.getByRole('status').textContent).toContain(NOT_KNOWN);
+    expect(screen.getByRole('status').textContent).not.toMatch(/last known/i);
     configStore.config.set(null);
   });
 
