@@ -112,8 +112,8 @@ type Router struct {
 	// reason is in HOPS's log): it waits a day to be safe, and says so (backups_tables.go startBackups).
 	cleanupWaitUnread bool
 	cleanupStop       chan struct{}        // stops the daily backup cleanup
-	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
-	syslog            syslogSender         // the syslog sender (syslog.go); nil until SetSyslog
+	statusHealth      func() status.Health // the status checker's own state (status_notices.go); main.go sets it before HOPS answers
+	syslog            syslogSender         // the syslog sender (syslog.go); main.go sets it before HOPS answers
 	csrfKeyMu         sync.Mutex           // guards csrfKey
 	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 	helperReg         *helpers.Registry    // their live links
@@ -137,7 +137,7 @@ type Router struct {
 	streamsMu         sync.Mutex
 	streamsPerClient  map[string]int    // run event streams open per client (script_runs.go)
 	linkScanMu        sync.Mutex        // guards linkScanner and linkScan
-	linkScanner       LinkScanner       // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
+	linkScanner       LinkScanner       // the status checker's one-off scan (dead_links_scan.go); main.go sets it before HOPS answers
 	linkScan          *linkScan         // the latest "Check all links now" scan, or nil
 	linkScanPrev      *linkScan         // the scan the latest one replaced, kept so its page can read why it stopped
 	leases            *editLeases       // dashboards open in an edit session, in memory only (edit_lease.go)
@@ -181,46 +181,16 @@ func (r *Router) ShutdownRequested() <-chan struct{} { return r.shutdownReq }
 // Defer-friendly: callers wire `defer router.Stop()` in main alongside
 // the other component teardowns.
 func (r *Router) Stop() {
-	if r.rateLimiter != nil {
-		r.rateLimiter.Stop()
+	for _, l := range []*RateLimiter{r.rateLimiter, r.lookupLimiter, r.runLimiter, r.tileCheckLimiter, r.statusLimiter,
+		r.downloadLimiter, r.pairLimiter, r.reportLimiter, r.scriptLimiter, r.versionLimiter} {
+		l.Stop()
 	}
-	if r.lookupLimiter != nil {
-		r.lookupLimiter.Stop()
-	}
-	if r.runLimiter != nil {
-		r.runLimiter.Stop()
-	}
-	if r.tileCheckLimiter != nil {
-		r.tileCheckLimiter.Stop()
-	}
-	if r.statusLimiter != nil {
-		r.statusLimiter.Stop()
-	}
-	if r.downloadLimiter != nil {
-		r.downloadLimiter.Stop()
-	}
-	if r.pairLimiter != nil {
-		r.pairLimiter.Stop()
-	}
-	if r.reportLimiter != nil {
-		r.reportLimiter.Stop()
-	}
-	if r.scriptLimiter != nil {
-		r.scriptLimiter.Stop()
-	}
-	if r.versionLimiter != nil {
-		r.versionLimiter.Stop()
-	}
-	if r.versionCheck != nil {
-		r.versionCheck.Stop() // a GitHub check under way ends before the database closes
-	}
+	r.versionCheck.Stop() // a GitHub check under way ends before the database closes
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
 		r.cleanupStop = nil
 	}
-	if c := r.dbChecks(); c != nil {
-		c.Stop() // a running database check ends before the database closes
-	}
+	r.dbChecks().Stop() // a running database check ends before the database closes
 	r.stopLinkScan()
 }
 

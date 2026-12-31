@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -29,9 +30,9 @@ func removedWords(names []string) string {
 
 // placeLabel is how a line names a place: `tile "Name"`, with its dashboard when the file has more than one.
 func placeLabel(kind, name, dashboard string, dashboards int) string {
-	s := fmt.Sprintf("%s %q", kind, trunc(untitled(name), 80))
+	s := kind + " " + plainerr.Quoted(trunc(untitled(name), 80))
 	if dashboards > 1 && kind != "dashboard" {
-		s += fmt.Sprintf(" (on %q)", trunc(dashboard, 80))
+		s += " (on " + plainerr.Quoted(trunc(dashboard, 80)) + ")"
 	}
 	return s
 }

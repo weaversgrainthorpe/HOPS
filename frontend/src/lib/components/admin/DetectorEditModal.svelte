@@ -216,7 +216,7 @@
       <div>
         <label for="d-ports">Ports <span class="req">*</span></label>
         <input id="d-ports" type="text" bind:value={portsText} placeholder="80, 443, 8080" />
-        <p class="hint">Separate them with commas or spaces, for example 80, 443. Each a number from 1 to 65535, listed only once.</p>
+        <p class="hint">Separate them with commas or spaces, for example 80, 443. Each port is a number from 1 to 65535, listed only once.</p>
         {#if detector?.anyPort}
           <!-- Task 110: the built-in's any-port rule isn't a field here; a customised copy keeps it. -->
           <p class="hint" data-testid="any-port-hint">HOPS also recognises this app on any other port, by a mark only its own page has. Your copy keeps that.</p>

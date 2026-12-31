@@ -39,9 +39,6 @@ const (
 
 // settleTables settles the latest scan in the tables, once per read of the scans; the words for a failure, or "".
 func (r *Router) settleTables() string {
-	if r.discoveryOrch == nil {
-		return ""
-	}
 	stuck, err := r.discoveryOrch.SettleTables()
 	switch {
 	case err == nil:

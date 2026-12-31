@@ -23,7 +23,6 @@ stage "1/6  Version alignment"
 
 stage "2/6  Backend tests (Go)"
 (cd backend && CGO_ENABLED=0 go test -timeout 27m ./...)
-(cd backend && CGO_ENABLED=0 go test -tags dev ./internal/api/ -run 'Race')
 ok "backend tests"
 
 stage "3/6  Frontend type-check (svelte-check)"
@@ -70,5 +69,5 @@ ok "playwright"
 
 elapsed=$(( $(date +%s) - start ))
 echo
-echo "✓ All pre-release stages passed in ${elapsed}s."
-echo "  You are clear to tag + push."
+echo "✓ The main tests passed in ${elapsed}s."
+echo "  CONTRIBUTING.md › Running Tests says what this leaves out."

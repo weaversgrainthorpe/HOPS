@@ -131,6 +131,7 @@ func serveStarted(t *testing.T, dir string, st started) servedAs {
 	r, h := api.NewRouter(st.Store, newSignIns(st.Store), cfg, settingsSvc, time.Now(), orch)
 	t.Cleanup(r.Stop)
 	r.SetUpgradeOutcome(st.Outcome)
+	giveParts(r, st.Store, settingsSvc)
 	return servedAs{t, h}
 }
 

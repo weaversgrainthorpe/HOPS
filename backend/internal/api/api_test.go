@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"golang.org/x/crypto/bcrypt"
@@ -91,8 +92,17 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutco
 	if upgrade != nil {
 		r.SetUpgradeOutcome(*upgrade)
 	}
+	giveParts(r)
 
 	return r, router, storeDB
+}
+
+// giveParts gives a test's router the parts that main.go gives it before HOPS answers its first request, as fakes: a
+// real status checker would check the tiles, over the network, as soon as a test turns status checks on.
+func giveParts(r *Router) {
+	r.SetStatusHealth(func() status.Health { return status.Health{} })
+	r.SetSyslog(&fakeSyslog{})
+	r.SetLinkScanner(&fakeScanner{})
 }
 
 // newTestStoreDB is a new store database, made as a real fresh start makes it (cmd/hops startIn:
@@ -145,6 +155,7 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 	svc := testLiveSettings(t, db, nil)
 	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc))
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
+	giveParts(r)
 	return r, h
 }
 

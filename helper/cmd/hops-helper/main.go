@@ -34,6 +34,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/logfile"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/words"
 )
 
 // version is set at build time with -ldflags "-X main.version=x.y.z".
@@ -121,7 +122,7 @@ func run(args []string) int {
 		return 0
 	case "uninstall":
 		if len(args) > 1 {
-			fmt.Fprintf(os.Stderr, "hops-helper uninstall: unexpected %q\n", args[1])
+			fmt.Fprintf(os.Stderr, "hops-helper uninstall: unexpected %s\n", words.Quoted(args[1]))
 			return 2
 		}
 		res, err := install.Uninstall(newSys())
@@ -137,7 +138,7 @@ func run(args []string) int {
 		fmt.Println(usage)
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "hops-helper: unknown command %q\n\n%s\n", args[0], usage)
+	fmt.Fprintf(os.Stderr, "hops-helper: unknown command %s\n\n%s\n", words.Quoted(args[0]), usage)
 	return 2
 }
 
@@ -159,7 +160,7 @@ func installOptions(args []string) (install.Options, int) {
 		return o, 2
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "hops-helper install: unexpected %q\n", fs.Arg(0))
+		fmt.Fprintf(os.Stderr, "hops-helper install: unexpected %s\n", words.Quoted(fs.Arg(0)))
 		return o, 2
 	}
 	return o, -1
@@ -177,7 +178,7 @@ func serve(args []string) int {
 		return 2
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "hops-helper run: unexpected %q\n", fs.Arg(0))
+		fmt.Fprintf(os.Stderr, "hops-helper run: unexpected %s\n", words.Quoted(fs.Arg(0)))
 		return 2
 	}
 	if err := dev.check(); err != nil {
@@ -316,11 +317,27 @@ func serviceStderr(path string) bool {
 		return false
 	}
 	if es.Size() > stderrCap {
-		os.Stderr.Truncate(0)
-		os.Stderr.Seek(0, io.SeekStart)
-		fmt.Fprintf(os.Stderr, "%s: emptied at %d KB\n", logfile.Stamp(time.Now()), es.Size()>>10)
+		emptyStderr(os.Stderr, es.Size())
 	}
 	return true
+}
+
+// emptyStderr empties f (size bytes) and writes in it that it did, or that
+// it couldn't and why.
+func emptyStderr(f interface {
+	io.WriteSeeker
+	Truncate(size int64) error
+}, size int64) {
+	err := f.Truncate(0)
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		fmt.Fprintf(f, "%s: this file is %d KB and couldn't be emptied, so it keeps growing (%v). The HOPS helper tries again when it next starts.\n",
+			logfile.Stamp(time.Now()), size>>10, err)
+		return
+	}
+	fmt.Fprintf(f, "%s: emptied at %d KB\n", logfile.Stamp(time.Now()), size>>10)
 }
 
 // stopsScripts: the helper itself stops the scripts still running as it

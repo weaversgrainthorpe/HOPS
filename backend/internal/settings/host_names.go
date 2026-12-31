@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Other names for HOPS (Task 5.A5c, owner 2026-12-20: "yes - add the known names list"): HOPS answers only a
@@ -103,7 +105,7 @@ func hostLabelProblem(label string, whole bool) string {
 			return "Only *. at the very start is allowed, for every name in a domain: for example *.example.lan."
 		}
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
-			return fmt.Sprintf("A name has only letters a to z, numbers, hyphens (-), underscores (_) and dots, so %q can't be in it: %s.", string(r), hostNameExample)
+			return fmt.Sprintf("A name has only letters a to z, numbers, hyphens (-), underscores (_) and dots, so %s can't be in it: %s.", plainerr.Quoted(string(r)), hostNameExample)
 		}
 	}
 	return ""
@@ -137,5 +139,5 @@ func quoteEntry(v string) string {
 	if r := []rune(v); len(r) > 80 {
 		v = string(r[:80]) + "…"
 	}
-	return fmt.Sprintf("%q", v)
+	return plainerr.Quoted(v)
 }

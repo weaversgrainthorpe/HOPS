@@ -394,12 +394,12 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
 	lookAt = append(lookAt, importCategoryLines(im)...)
 	for _, n := range im.PicturesUnused {
-		nothing = append(nothing, fmt.Sprintf("The picture %q in the file wasn't brought in, because nothing you imported "+
-			"uses it. Nothing to do.", n))
+		nothing = append(nothing, fmt.Sprintf("The picture %s in the file wasn't brought in, because nothing you imported "+
+			"uses it. Nothing to do.", plainerr.Quoted(n)))
 	}
 	for _, k := range im.KeptHere {
-		nothing = append(nothing, fmt.Sprintf("The built-in %s %q kept the name and category you gave it here, "+
-			"instead of the file's. Nothing to do.", listThing(k.List), k.Name))
+		nothing = append(nothing, fmt.Sprintf("The built-in %s %s kept the name and category you gave it here, "+
+			"instead of the file's. Nothing to do.", listThing(k.List), plainerr.Quoted(k.Name)))
 	}
 	if im.CopiesLeft != "" {
 		slog.Warn("import: HOPS's temporary copies of pictures were left in the data folder", "component", "import", "detail", im.CopiesLeft)
@@ -526,9 +526,9 @@ func importedAtWords(d store.DashboardImported, keptBoth bool) string {
 func addsAsWords(name, path string, at store.ImportPlaced) string {
 	why := takenWords(at.ImportTaken, name, path)
 	if why == "" {
-		return fmt.Sprintf("It will be %q at %s.", at.Name, at.Path)
+		return fmt.Sprintf("It will be %s at %s.", plainerr.Quoted(at.Name), at.Path)
 	}
-	return fmt.Sprintf("%s, so it will be %q at %s.", strings.ToUpper(why[:1])+why[1:], at.Name, at.Path)
+	return fmt.Sprintf("%s, so it will be %s at %s.", strings.ToUpper(why[:1])+why[1:], plainerr.Quoted(at.Name), at.Path)
 }
 
 // takenWords is why the clash rule moved a dashboard called name at path, naming only what was really taken (its name,
@@ -552,9 +552,9 @@ func takenWords(t store.ImportTaken, name, path string) string {
 	switch {
 	case !t.NameTaken:
 	case t.NameInFile:
-		nameWhy = fmt.Sprintf("%q is already taken by another dashboard in the file", name)
+		nameWhy = plainerr.Quoted(name) + " is already taken by another dashboard in the file"
 	default:
-		nameWhy = fmt.Sprintf("you already have a dashboard called %q", yours(t.NameTakenBy))
+		nameWhy = "you already have a dashboard called " + plainerr.Quoted(yours(t.NameTakenBy))
 	}
 	pathBy := ""
 	switch {
@@ -564,7 +564,7 @@ func takenWords(t store.ImportTaken, name, path string) string {
 	case t.PathInFile:
 		pathBy = "another dashboard in the file"
 	case t.PathTakenBy != "":
-		pathBy = fmt.Sprintf("your dashboard %q", t.PathTakenBy)
+		pathBy = "your dashboard " + plainerr.Quoted(t.PathTakenBy)
 	default:
 		pathBy = "one of your dashboards"
 	}
@@ -585,9 +585,9 @@ func takenWords(t store.ImportTaken, name, path string) string {
 	case t.Parts:
 		return nameWhy + ", and " + pathWhy
 	case t.Page == "" && t.NameInFile && t.PathInFile:
-		return fmt.Sprintf("%q and %s are already taken by another dashboard in the file", name, path)
+		return fmt.Sprintf("%s and %s are already taken by another dashboard in the file", plainerr.Quoted(name), path)
 	case t.Page == "" && !t.NameInFile && !t.PathInFile && t.PathTakenBy != "" && t.PathTakenBy == t.NameTakenBy:
-		return fmt.Sprintf("you already have a dashboard called %q at %s", yours(t.NameTakenBy), path)
+		return fmt.Sprintf("you already have a dashboard called %s at %s", plainerr.Quoted(yours(t.NameTakenBy)), path)
 	case t.Page == "" && t.NameInFile:
 		return fmt.Sprintf("%s, and %s by %s", nameWhy, path, pathBy)
 	}
@@ -616,7 +616,7 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 	for _, m := range missing {
 		thing := listThing(m.List)
 		if m.Name != "" { // none only in a file changed by hand
-			thing += fmt.Sprintf(" %q", m.Name)
+			thing += " " + plainerr.Quoted(m.Name)
 		}
 		if m.Refusal != "" && m.Uses == 0 {
 			unused = append(unused, refusedPictureLine(m, thing))
@@ -728,14 +728,14 @@ func importRemovalLines(rm *store.Removal) []string {
 func importCategoryLines(im *store.Imported) []string {
 	var out []string
 	for _, c := range im.UnknownCategories {
-		out = append(out, fmt.Sprintf("%s from the file %s in the category %q, which this HOPS doesn't have, so %s "+
+		out = append(out, fmt.Sprintf("%s from the file %s in the category %s, which this HOPS doesn't have, so %s "+
 			"without it (one of yours is in Uploads). To put one in another category: on %s, change its Category.",
-			counted.Words(c.Entries, listThing(c.List), listThing(c.List)+"s"), wasWere(c.Entries, "was", "were"), c.Name,
+			counted.Words(c.Entries, listThing(c.List), listThing(c.List)+"s"), wasWere(c.Entries, "was", "were"), plainerr.Quoted(c.Name),
 			wasWere(c.Entries, "it came in", "they came in"), listPage(c.List)))
 	}
 	for _, c := range im.CategoriesWithoutIcon {
-		out = append(out, fmt.Sprintf("The category %q came in without its icon, a built-in icon this HOPS doesn't have. "+
-			"To give it one: on %s, click Manage categories.", c.Name, listPage(c.List)))
+		out = append(out, fmt.Sprintf("The category %s came in without its icon, a built-in icon this HOPS doesn't have. "+
+			"To give it one: on %s, click Manage categories.", plainerr.Quoted(c.Name), listPage(c.List)))
 	}
 	return out
 }

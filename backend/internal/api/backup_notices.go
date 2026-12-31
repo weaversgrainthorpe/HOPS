@@ -224,10 +224,8 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		out = append(out, *sweep)
 	}
 	// One backup number (Task 172): the saved number can't be read (sticky).
-	if r.settings != nil {
-		if n, ok := r.backupCountUnreadableNotice(); ok {
-			out = append(out, n)
-		}
+	if n, ok := r.backupCountUnreadableNotice(); ok {
+		out = append(out, n)
 	}
 	return out
 }

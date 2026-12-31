@@ -88,6 +88,8 @@ func TestInstall_Mistyped(t *testing.T) {
 		{"--yes=no", `"--yes" is typed by itself, without "=no".`},
 		{"--yes please", `"please" isn't an option.`},
 		{"-- --yes", `There is no option "--".`},
+		{`Café"Süd"`, `"Café"Süd"" isn't an option.`},
+		{"a\x1b[2J", `"a\x1b[2J" isn't an option.`}, // what a terminal would act on is spelled out
 	} {
 		var out, screen strings.Builder
 		if code := c.install(strings.Fields(bad.typed), &out, &screen); code != 2 {

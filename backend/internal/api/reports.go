@@ -70,13 +70,13 @@ func (r *Router) withReportFile(w *notice, n store.ShownNotice) {
 	w.ReportFile = n.ReportFile
 	switch _, err := os.Stat(filepath.Join(r.config.DataDir, store.ReportsFolder, n.ReportFile)); {
 	case err == nil:
-		w.Text += " The same report is in the file " + strconv.Quote(n.ReportFile) + ", in " + reportsWhere + "."
+		w.Text += " The same report is in the file " + plainerr.Quoted(n.ReportFile) + ", in " + reportsWhere + "."
 	case errors.Is(err, fs.ErrNotExist):
-		w.Text += " The report's file " + strconv.Quote(n.ReportFile) + " is no longer in " + reportsWhere +
+		w.Text += " The report's file " + plainerr.Quoted(n.ReportFile) + " is no longer in " + reportsWhere +
 			". To keep a copy, click Download."
 	default:
 		logRaw("reports: couldn't look for a report's file", err, "file", n.ReportFile)
-		w.Text += " HOPS couldn't look for the report's file " + strconv.Quote(n.ReportFile) + " in " + reportsWhere + " (" +
+		w.Text += " HOPS couldn't look for the report's file " + plainerr.Quoted(n.ReportFile) + " in " + reportsWhere + " (" +
 			plainerr.LogsHaveReason + "). To keep a copy, click Download."
 	}
 }

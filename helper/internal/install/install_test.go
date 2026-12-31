@@ -251,6 +251,95 @@ func undoneAfterPairing(t *testing.T, f *fakeSys) {
 	}
 }
 
+// A failed first install whose own removal fails too never says that nothing
+// was installed: it names each step that failed, with the line that removes
+// what is left under it.
+func TestFailedRemovalAfterAFailedInstallSaysWhatIsLeft(t *testing.T) {
+	const left = " Some of what this install put on this computer couldn't be removed again, so it may still be here. " +
+		"To remove it, type the line under each step that failed, in this window:"
+	for goos, line := range map[string]string{
+		"linux":   "sudo systemctl disable --now hops-helper.service; sudo rm -f /etc/systemd/system/hops-helper.service; sudo systemctl daemon-reload",
+		"darwin":  "sudo launchctl bootout system/lan.hops.helper; sudo rm -f /Library/LaunchDaemons/lan.hops.helper.plist",
+		"windows": `schtasks /End /TN "HOPS helper"; schtasks /Delete /TN "HOPS helper" /F`,
+	} {
+		f := box(t, goos)
+		f.svc.installErr, f.svc.removeErr = errors.New("access denied"), errors.New("the manager said no")
+		_, err := Install(firstLine(), f)
+		if err == nil || strings.Contains(err.Error(), "Nothing was installed.") ||
+			!strings.HasSuffix(err.Error(), " HOPS had added this computer; it has been removed from HOPS again."+nextText(true)+left+
+				"\nremoving the service: the manager said no\n  "+line) {
+			t.Errorf("%s: err %v", goos, err)
+		}
+		if f.exists(f.binary()) { // the other steps are done all the same
+			t.Errorf("%s: the program was left too", goos)
+		}
+	}
+	for goos, want := range map[string][]string{
+		"linux": {
+			"\nremoving the log folder /var/lib/hops-helper: ", "\n  sudo rm -r '/var/lib/hops-helper'",
+			"\nremoving the hops-helper group: no such tool\n  sudo groupdel hops-helper",
+			"\nremoving /usr/local/bin/hops-helper: ", "\n  sudo rm -r '/usr/local/bin/hops-helper'",
+			"\nremoving unused copies of the program from /usr/local/bin: ", "\n  sudo rm -r '/usr/local/bin'/.hops-helper-*",
+			"\nremoving the settings folder /etc/hops-helper: ", "\n  sudo rm -r '/etc/hops-helper'"},
+		"darwin": {
+			"\nremoving the log folder /Library/Logs/HOPS helper: ", "\n  sudo rm -r '/Library/Logs/HOPS helper'",
+			"\nremoving the hops-helper group: no such tool\n  sudo dseditgroup -o delete hops-helper",
+			"\nremoving the folder /Library/Application Support/HOPS helper: ", "\n  sudo rmdir '/Library/Application Support/HOPS helper'"},
+		"windows": {
+			"\nremoving the folder C:\\Program Files\\HOPS helper: ", "\n  Remove-Item 'C:\\Program Files\\HOPS helper'",
+			"\nremoving the settings folder C:\\ProgramData\\HOPS helper: ", "\n  Remove-Item -Recurse -Force 'C:\\ProgramData\\HOPS helper'"},
+	} {
+		f := box(t, goos)
+		f.svc.installErr, f.groupRemoveErr = errors.New("access denied"), errors.New("no such tool")
+		if goos == "linux" {
+			os.WriteFile(f.Local("/usr/local/bin/.hops-helper-1.new"), nil, 0o600)
+		}
+		f.svc.onInstall = func() {
+			if goos == "linux" { // systemd makes it
+				os.MkdirAll(f.Local("/var/lib/hops-helper"), 0o700)
+			}
+			for _, d := range []string{"/etc", "/var/lib", "/usr/local/bin", "/Library/Logs", "/Library/Application Support", `C:\Program Files`, `C:\ProgramData`} {
+				if d := f.Local(d); os.Chmod(d, 0o555) == nil {
+					t.Cleanup(func() { os.Chmod(d, 0o755) })
+				}
+			}
+		}
+		_, err := Install(firstLine(), f)
+		if err == nil || strings.Contains(err.Error(), "Nothing was installed.") || !strings.Contains(err.Error(), left) {
+			t.Errorf("%s: err %v", goos, err)
+			continue
+		}
+		for _, w := range want {
+			if !strings.Contains(err.Error()+"\n", w) {
+				t.Errorf("%s: no %q in: %v", goos, w, err)
+			}
+		}
+	}
+}
+
+// A group that was made but can't be found (macOS) is taken back out too.
+func TestFailedInstallRemovesAGroupItCouldntFind(t *testing.T) {
+	f := macBox(t)
+	f.groupMakeErr = errors.New("it was made but can't be found")
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "Nothing was installed.") || !f.groupGone {
+		t.Errorf("group removed %v, err %v", f.groupGone, err)
+	}
+}
+
+// Someone else's file in the program's folder on Windows isn't the
+// install's: it is kept, and isn't called something left behind.
+func TestFailedInstallKeepsOthersFiles(t *testing.T) {
+	f := windowsBox(t)
+	mine := f.Local(`C:\Program Files\HOPS helper\mine.txt`)
+	os.MkdirAll(filepath.Dir(mine), 0o755)
+	os.WriteFile(mine, nil, 0o600)
+	f.svc.installErr = errors.New("access denied")
+	_, err := Install(firstLine(), f)
+	if _, serr := os.Stat(mine); serr != nil || err == nil || !strings.Contains(err.Error(), "Nothing was installed.") {
+		t.Errorf("the file: %v; err %v", serr, err)
+	}
+}
+
 // When HOPS can't be told, the message says to remove the computer there,
 // and why it wasn't removed from here.
 func TestFailedUnpairSaysRemoveItThere(t *testing.T) {
@@ -482,7 +571,7 @@ func TestWindowsAccountComesFromCaller(t *testing.T) {
 	// An account that isn't on this computer stops it before pairing.
 	f = windowsBox(t)
 	o.Account = `DESKTOP\nobody`
-	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), `DESKTOP\\nobody`) || len(f.pairs) != 0 {
+	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), `the account "DESKTOP\nobody": `) || len(f.pairs) != 0 {
 		t.Errorf("err %v, pairs %v", err, f.pairs)
 	}
 }
@@ -1407,12 +1496,63 @@ func TestExistingServiceGroup(t *testing.T) {
 	if _, err := Install(Options{Version: "3.2.1"}, f); err != nil {
 		t.Fatal(err)
 	}
-	if rec, _ := readRecord(f.Local("/etc/hops-helper/install.json")); !rec.CreatedGroup {
+	if rec, _, err := readRecord(f.Local("/etc/hops-helper/install.json")); err != nil || !rec.CreatedGroup {
 		t.Errorf("record %+v", rec)
 	}
 	Uninstall(f)
 	if !f.groupGone {
 		t.Error("the install's group was kept")
+	}
+}
+
+// A damaged install record: uninstall can't tell whether the group is the
+// install's, so it keeps it, says so and gives the line that removes it. An
+// update in between doesn't hide that. With no such group there is nothing
+// to say.
+func TestUninstallWithADamagedRecordNamesTheGroup(t *testing.T) {
+	for goos, line := range map[string]string{"linux": "sudo groupdel hops-helper", "darwin": "sudo dseditgroup -o delete hops-helper", "windows": ""} {
+		for _, what := range []string{"uninstall", "update first", "no group"} {
+			f := box(t, goos)
+			if _, err := Install(firstLine(), f); err != nil {
+				t.Fatal(err)
+			}
+			dir := "/etc/hops-helper/"
+			if goos == "windows" {
+				dir = `C:\ProgramData\HOPS helper\`
+			}
+			os.WriteFile(f.Local(dir+"install.json"), []byte(`{"createdGr`), 0o600)
+			if what == "update first" {
+				if _, err := Install(Options{Version: "3.2.1"}, f); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.groupExists = goos != "windows" && what != "no group"
+			_, err := Uninstall(f)
+			if !f.groupExists {
+				if err != nil {
+					t.Errorf("%s, %s: err %v", goos, what, err)
+				}
+				continue
+			}
+			want := UninstallFailedText + "removing the hops-helper group: it may still be here, as the record of whether the install made it couldn't be read. " +
+				"If you didn't make that group yourself, type this line to remove it:\n  " + line + "\n"
+			if err == nil || !strings.HasPrefix(err.Error(), want) || f.groupGone {
+				t.Errorf("%s, %s: group removed %v, err %v", goos, what, f.groupGone, err)
+			}
+		}
+	}
+}
+
+// A record an earlier helper wrote says more than is used now: it is read
+// all the same.
+func TestOlderRecordIsRead(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f.Local("/etc/hops-helper/install.json"), []byte(`{"createdGroup":true,"createdState":true}`), 0o600)
+	if _, err := Uninstall(f); err != nil || !f.groupGone {
+		t.Errorf("group removed %v, err %v", f.groupGone, err)
 	}
 }
 

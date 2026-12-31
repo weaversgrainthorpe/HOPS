@@ -56,6 +56,10 @@ func TestParseUpCodes_ReasonText(t *testing.T) {
 	if err == nil || err.Error() != `"299-200": the first number must not be bigger than the second` {
 		t.Errorf("got %v", err)
 	}
+	// What was typed is shown as it was typed, as the page shows it (upCodes.ts; Task 9.43).
+	if _, err := ParseUpCodes(`"é"`); err == nil || err.Error() != `""é"" isn't a code or range: use numbers like 404 or 200-299` {
+		t.Errorf("got %v", err)
+	}
 }
 
 // A tile's own wait goes as high as the global Wait for an answer for (and so a dashboard's, which has the same

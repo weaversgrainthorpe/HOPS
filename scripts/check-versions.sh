@@ -17,16 +17,16 @@ version_file=${version_file//[$'\t\r\n ']/}
 # time for release candidates); accept the older bare `return "X.Y.Z"` too.
 go_string=$(grep -oE 'return (withPrerelease\()?"[0-9]+\.[0-9]+\.[0-9]+"' \
   "$REPO_DIR/backend/internal/version/version.go" | head -1 | \
-  grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+  grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 
-go_major=$(grep -oE 'Major = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+')
-go_minor=$(grep -oE 'Minor = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+')
-go_patch=$(grep -oE 'Patch = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+')
+go_major=$(grep -oE 'Major = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+' || echo "MISSING")
+go_minor=$(grep -oE 'Minor = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+' || echo "MISSING")
+go_patch=$(grep -oE 'Patch = [0-9]+' "$REPO_DIR/backend/internal/version/version.go" | grep -oE '[0-9]+' || echo "MISSING")
 go_constants="${go_major}.${go_minor}.${go_patch}"
 
 pkg_version=$(grep -oE '"version": "[0-9]+\.[0-9]+\.[0-9]+"' \
   "$REPO_DIR/frontend/package.json" | head -1 | \
-  grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+  grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 
 ok=1
 build_problems=()

@@ -1,9 +1,9 @@
-# Icons that must stay in the offline bundle (src/lib/icons/offline-bundle.ts)
+# Icons that must stay in the page's own bundle (src/lib/icons/offline-bundle.ts), so they draw at once,
 # even when no frontend source file, backend testdata fixture or DB icon seed
 # references them. One `prefix:name` per line; `#` starts a comment.
 # Read by scripts/generate-icon-bundle.mjs — regenerate with: npm run icons:bundle
 #
-# Common user-chosen tile/tab icons (an offline host has no runtime API fallback).
+# Common user-chosen tile/tab icons (HOPS sends any other built-in icon when a page asks for it).
 mdi:home
 mdi:chevron-up
 mdi:eye-outline
@@ -22,12 +22,12 @@ mdi:movie-cog
 mdi:dns
 
 # Alias names an existing install may still have stored (icon audit 2026-11-16 moved the UI to
-# the canonical names image-filter-hdr / sitemap). Kept so stored values still draw offline.
+# the canonical names image-filter-hdr / sitemap). Kept so stored values still draw at once.
 mdi:landscape
 mdi:workflow
 
 # Names the icon audit (2026-11-16) took out of the UI that a user's tile may still have stored
-# (chosen in the icon picker before): kept so they still draw offline.
+# (chosen in the icon picker before): kept so they still draw at once.
 mdi:cloud-upload-outline
 mdi:plus-circle
 mdi:tray-arrow-up
@@ -36,5 +36,5 @@ mdi:airplay
 
 # The background-category folder a category was given by default before Task 87 (a category's icon
 # is optional now, so nothing in the UI names it); the built-in Uploads background category had it
-# until Task 90 (now mdi:upload, as the icon Uploads category): kept so stored values still draw offline.
+# until Task 90 (now mdi:upload, as the icon Uploads category): kept so stored values still draw at once.
 mdi:folder-image

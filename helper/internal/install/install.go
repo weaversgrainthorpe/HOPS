@@ -57,6 +57,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/words"
 )
 
 // Options are the install line's: HOPS's address for helpers and the
@@ -229,6 +230,11 @@ const (
 	installFailedText   = "The HOPS helper couldn't be installed: "
 )
 
+// leftText: a failed first install couldn't take everything back out.
+// Under it, each step that failed, with the line that removes what it left.
+const leftText = " Some of what this install put on this computer couldn't be removed again, so it may still be here. " +
+	"To remove it, type the line under each step that failed, in this window:"
+
 // unpairedText: a failed first install has taken its computer back out
 // of HOPS.
 const unpairedText = " HOPS had added this computer; it has been removed from HOPS again."
@@ -312,19 +318,21 @@ const ServiceGroupName = "hops-helper"
 // the install made, so uninstall removes exactly that.
 type installRecord struct {
 	CreatedGroup bool `json:"createdGroup"`
-	CreatedState bool `json:"createdState"`
 }
 
 const installRecordFile = "install.json"
 
-func readRecord(file string) (installRecord, []byte) {
-	var r installRecord
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return r, nil
+// readRecord reads the record at file, and gives its bytes. One that isn't
+// there says that nothing was made; one that can't be read is an error.
+func readRecord(file string) (r installRecord, raw []byte, err error) {
+	raw, err = os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return r, nil, nil
 	}
-	json.Unmarshal(b, &r)
-	return r, b
+	if err == nil {
+		err = json.Unmarshal(raw, &r)
+	}
+	return r, raw, err
 }
 
 // layout is where the helper's files go on goos.
@@ -461,7 +469,7 @@ func installAccount(o Options, sys Sys) (Account, error) {
 	}
 	a, err := sys.LookupAccount(name)
 	if err != nil {
-		return Account{}, fmt.Errorf("%sthe account %q: %w", installFailedText, name, err)
+		return Account{}, fmt.Errorf("%sthe account %s: %w", installFailedText, words.Quoted(name), err)
 	}
 	return a, nil
 }
@@ -613,7 +621,7 @@ func install(o Options, sys Sys) (Result, error) {
 			"Choose a folder on this computer (Settings › HOPS helpers › Add a computer › Options). Nothing was installed.", installFailedText, folder)
 	}
 	if !absPath(goos, folder) {
-		return res, fmt.Errorf("%sthe %s %q must be a full path.", installFailedText, what, folder)
+		return res, fmt.Errorf("%sthe %s %s must be a full path.", installFailedText, what, words.Quoted(folder))
 	}
 	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary), lay.Stage} {
 		if own != "" && settings.PathWithin(goos, folder, own) {
@@ -626,8 +634,9 @@ func install(o Options, sys Sys) (Result, error) {
 	// members, isn't taken over.
 	var rec installRecord
 	var recRaw []byte
+	var recErr error
 	if hadSettingsDir {
-		rec, recRaw = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
+		rec, recRaw, recErr = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
 	}
 	groupExists := false
 	if goos != "windows" {
@@ -731,12 +740,16 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
+		rec: rec, recRaw: recRaw, recBad: recErr != nil, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg, next := sentence(installFailedText+err.Error()), nextText(paired)
+		left := ""
 		if in.fresh {
-			in.undo(svc)
-			msg += " Nothing was installed."
+			if uerr := in.undo(svc); uerr != nil {
+				left = leftText + "\n" + uerr.Error()
+			} else {
+				msg += " Nothing was installed."
+			}
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
 				if len(in.exampleErrs) > 0 {
@@ -767,7 +780,7 @@ func install(o Options, sys Sys) (Result, error) {
 				msg += unpairedText
 			}
 		}
-		return res, errors.New(msg + next)
+		return res, errors.New(msg + next + left)
 	}
 	running, rerr := waitRunning(svc, sys)
 	if rerr != nil || !running {
@@ -925,6 +938,7 @@ type installer struct {
 
 	rec         installRecord // what earlier installs made
 	recRaw      []byte        // the record file as it was (nil: none)
+	recBad      bool          // it couldn't be read: it is left, so Uninstall says so
 	groupExists bool
 	hadState    bool
 	hadBinDir   bool // macOS: the program's folder was there
@@ -975,11 +989,12 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 			}
 			gid = g
 		} else {
+			in.madeGroup = true // also when it fails: it may be made but not found
 			g, err := in.sys.CreateServiceGroup()
 			if err != nil {
 				return fmt.Errorf("making the %s group: %w", ServiceGroupName, err)
 			}
-			gid, in.madeGroup = g, true
+			gid = g
 		}
 	}
 	created, err := in.sys.SecureSettings(in.lay.SettingsDir, in.acct, gid)
@@ -992,14 +1007,14 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 	// What the install made, recorded at once so uninstall (or a later
 	// failure) removes exactly that.
-	rec := installRecord{CreatedGroup: in.rec.CreatedGroup || in.madeGroup,
-		CreatedState: in.rec.CreatedState || !in.hadState}
-	if b, err := json.Marshal(rec); err != nil {
-		return err
-	} else if err := writeFileAtomic(in.local(joinPath(in.goos, in.lay.SettingsDir, installRecordFile)), b, 0o600); err != nil {
-		return fmt.Errorf("recording what the install made: %w", err)
+	if !in.recBad {
+		if b, err := json.Marshal(installRecord{CreatedGroup: in.rec.CreatedGroup || in.madeGroup}); err != nil {
+			return err
+		} else if err := writeFileAtomic(in.local(joinPath(in.goos, in.lay.SettingsDir, installRecordFile)), b, 0o600); err != nil {
+			return fmt.Errorf("recording what the install made: %w", err)
+		}
+		in.wroteRecord = true
 	}
-	in.wroteRecord = true
 
 	madeState, err := in.sys.PrepareState(in.lay.StateDir, in.acct)
 	in.madeState = madeState
@@ -1189,7 +1204,7 @@ func (in *installer) copyBinary(self string) error {
 func untrustedNow(goos, dir string) error {
 	how := "in File Explorer (it asks for administrator permission: click Continue)"
 	if goos != "windows" {
-		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
+		how = "(" + removeLine(goos, dir) + ")"
 	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
 		"nothing was written into it. Delete it %s", dir, how)
@@ -1200,15 +1215,22 @@ func untrustedNow(goos, dir string) error {
 // folder, its log folder, the group); a settings folder that was there
 // before gets its old settings and record back, so no new secret is left.
 // The HOPS actions folder is the account's and is left (the message says
-// so).
-func (in *installer) undo(svc Service) {
-	svc.Remove()
+// so). Every step is tried; the error names each one that failed, as
+// Uninstall does, with the line that removes what it left under it.
+func (in *installer) undo(svc Service) error {
+	var errs []error
+	step := func(what string, err error, line string) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w\n  %s", what, err, line))
+		}
+	}
+	step("removing the service", svc.Remove(), removeServiceLine(in.goos))
 	if !in.madeSettingsDir {
 		restore := func(file string, raw []byte) {
 			if raw == nil {
-				os.Remove(in.local(file))
+				step("removing "+file, os.RemoveAll(in.local(file)), removeLine(in.goos, file)) // nil if it isn't there
 			} else {
-				writeFileAtomic(in.local(file), raw, 0o600)
+				step("putting the old "+file+" back", writeFileAtomic(in.local(file), raw, 0o600), removeLine(in.goos, file))
 			}
 		}
 		if in.wroteSettings {
@@ -1218,30 +1240,74 @@ func (in *installer) undo(svc Service) {
 			restore(joinPath(in.goos, in.lay.SettingsDir, installRecordFile), in.recRaw)
 		}
 		if in.madeState && in.goos == "windows" {
-			os.RemoveAll(in.local(in.lay.StateDir))
+			step("removing the log folder "+in.lay.StateDir, removeFolder(in.goos, in.sys, in.lay.StateDir), removeLine(in.goos, in.lay.StateDir))
 		}
 	}
-	if in.goos != "windows" && !in.hadState {
-		os.RemoveAll(in.local(in.lay.logRoot())) // systemd may have made it
+	if in.goos != "windows" && !in.hadState { // systemd may have made it
+		dir := in.lay.logRoot()
+		step("removing the log folder "+dir, removeFolder(in.goos, in.sys, dir), removeLine(in.goos, dir))
 	}
 	if in.madeGroup {
-		in.sys.RemoveServiceGroup()
+		step("removing the "+ServiceGroupName+" group", in.sys.RemoveServiceGroup(), removeGroupLine(in.goos))
 	}
+	binDir := dirPath(in.goos, in.lay.Binary)
 	if in.madeBinary {
-		os.Remove(in.local(in.lay.Binary))
-		if in.goos == "windows" {
-			cleanInstallFolder(in.local(dirPath(in.goos, in.lay.Binary)))
-		} else {
-			removeTempCopies(in.local(dirPath(in.goos, in.lay.Binary)))
-		}
+		step("removing "+in.lay.Binary, removeProgram(in.goos, in.sys, in.lay.Binary), removeLine(in.goos, in.lay.Binary))
+		step("removing unused copies of the program from "+binDir, removeTempCopies(in.local(binDir)),
+			removeLine(in.goos, joinPath(in.goos, binDir, ".hops-helper-*")))
 	}
-	if in.madeBinDir {
-		os.Remove(in.local(dirPath(in.goos, in.lay.Binary))) // only if empty
+	if in.madeBinDir || (in.madeBinary && in.goos == "windows") {
+		step("removing the folder "+binDir, removeIfEmpty(in.local(binDir)), removeEmptyLine(in.goos, binDir))
 	}
 	if in.madeSettingsDir {
-		os.RemoveAll(in.local(in.lay.SettingsDir))
+		dir := in.lay.SettingsDir
+		step("removing the settings folder "+dir, removeFolder(in.goos, in.sys, dir), removeLine(in.goos, dir))
 	}
+	return errors.Join(errs...)
 }
+
+// The lines a person types (Linux, macOS: with sudo; Windows: in PowerShell
+// as administrator) to remove what a step couldn't.
+
+func removeServiceLine(goos string) string {
+	switch goos {
+	case "windows":
+		return `schtasks /End /TN "` + taskName + `"; schtasks /Delete /TN "` + taskName + `" /F`
+	case "darwin":
+		return "sudo launchctl bootout " + launchdTarget + "; sudo rm -f " + launchdPlistPath
+	}
+	return "sudo systemctl disable --now " + unitName + "; sudo rm -f " + systemdUnitPath + "; sudo systemctl daemon-reload"
+}
+
+func removeGroupLine(goos string) string {
+	if goos == "darwin" {
+		return "sudo dseditgroup -o delete " + ServiceGroupName
+	}
+	return "sudo groupdel " + ServiceGroupName
+}
+
+// removeLine removes the file or folder p. A * at its end stands for the
+// rest of a name, so it is outside a shell's quotes.
+func removeLine(goos, p string) string {
+	if goos == "windows" {
+		return "Remove-Item -Recurse -Force " + psQuote(p)
+	}
+	if dir, name := path.Split(p); strings.HasSuffix(name, "*") {
+		return "sudo rm -r " + shQuote(path.Clean(dir)) + "/" + name
+	}
+	return "sudo rm -r " + shQuote(p)
+}
+
+// removeEmptyLine removes the folder p, never with something in it unasked.
+func removeEmptyLine(goos, p string) string {
+	if goos == "windows" {
+		return "Remove-Item " + psQuote(p)
+	}
+	return "sudo rmdir " + shQuote(p)
+}
+
+// shQuote is a shell's single-quoted word.
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // samePath reports whether a (this program) is the installed program b.
 func samePath(goos, a, b string) bool {
@@ -1303,6 +1369,7 @@ func Uninstall(sys Sys) (Result, error) {
 		return res, nil
 	}
 	var rec installRecord
+	var recErr error
 	var prev settings.Settings
 	notAsked := "its settings weren't there" // why HOPS can't be asked, when it can't
 	switch {
@@ -1326,17 +1393,8 @@ func Uninstall(sys Sys) (Result, error) {
 		default:
 			notAsked = "it had no link to HOPS in its settings"
 		}
-		rec, _ = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
-		// On Windows the stopped helper may hold its log for a moment.
-		var rerr error
-		for i := 0; ; i++ {
-			rerr = os.RemoveAll(sys.Local(lay.SettingsDir))
-			if rerr == nil || goos != "windows" || i == 20 {
-				break
-			}
-			sys.Sleep(500 * time.Millisecond)
-		}
-		if rerr != nil {
+		rec, _, recErr = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
+		if rerr := removeFolder(goos, sys, lay.SettingsDir); rerr != nil {
 			errs = append(errs, fmt.Errorf("removing the settings folder %s: %w", lay.SettingsDir, rerr))
 		}
 	}
@@ -1350,6 +1408,11 @@ func Uninstall(sys Sys) (Result, error) {
 	if rec.CreatedGroup {
 		if err := sys.RemoveServiceGroup(); err != nil {
 			errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
+		}
+	} else if recErr != nil && goos != "windows" {
+		if _, _, exists, err := sys.ServiceGroup(); exists || err != nil {
+			errs = append(errs, fmt.Errorf("removing the %s group: it may still be here, as the record of whether the install made it couldn't be read. "+
+				"If you didn't make that group yourself, type this line to remove it:\n  %s", ServiceGroupName, removeGroupLine(goos)))
 		}
 	}
 	// install.sh's root folder for checking downloads (root's; a link in
@@ -1404,6 +1467,18 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	res.Text += later + "\n\n" + listed
 	return res, nil
+}
+
+// removeFolder deletes the folder dir and what is in it. On Windows the
+// stopped helper may hold its log for a moment.
+func removeFolder(goos string, sys Sys, dir string) error {
+	for i := 0; ; i++ {
+		err := os.RemoveAll(sys.Local(dir))
+		if err == nil || goos != "windows" || i == 20 {
+			return err
+		}
+		sys.Sleep(500 * time.Millisecond)
+	}
 }
 
 // removeProgram deletes the installed program. On Windows a program that was

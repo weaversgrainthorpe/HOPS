@@ -4,20 +4,17 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -1275,7 +1272,7 @@ func why(err error) string {
 	for { // without the call and the path, which the message has said
 		in := errors.Unwrap(err)
 		if in == nil {
-			return fmt.Sprintf("this computer's reason is %q", err.Error())
+			return "this computer's reason is " + named(err.Error())
 		}
 		err = in
 	}
@@ -1292,9 +1289,4 @@ func (w *inWords) Unwrap() error { return w.cause }
 
 // named is a name in quote marks, with any character in it that wouldn't show, or that a terminal would act on,
 // spelled out.
-func named(s string) string {
-	if !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsGraphic(r) }) {
-		return strconv.Quote(s)
-	}
-	return `"` + s + `"`
-}
+func named(s string) string { return hopsfind.Quoted(s) }

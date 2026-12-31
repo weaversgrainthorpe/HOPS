@@ -1034,11 +1034,11 @@ func TestEveryEndsReasonIsPlainWords(t *testing.T) {
 	}
 
 	// No script of that name: the words HOPS's page has for it (runs.ts, missing-action).
-	id, err = r.Start(actions.Action{Name: "backup"}, dir, 0)
+	id, err = r.Start(actions.Action{Name: `Café "Süd"`}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `That computer's HOPS actions folder has no script called "backup".`
+	want = `That computer's HOPS actions folder has no script called "Café "Süd"".`
 	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusMissingAction || end.Reason != want {
 		t.Errorf("missing: end %+v, want reason %q", end, want)
 	}

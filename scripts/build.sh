@@ -7,7 +7,7 @@ source "$(dirname "$0")/lib/ui-build.sh" || exit 1
 # --offline: build with no network (the upgrade proof uses it: tests/prerelease/upgrade/README.md › Run).
 # npm install is skipped and the frontend's node_modules must already match package-lock.json exactly (it stops,
 # saying so, if they don't); Go uses only its local module cache (GOPROXY=off: a missing module stops the build).
-# Without it (every release build), nothing changes: npm install runs as before.
+# Without it, npm install runs first. (The release workflow and the Dockerfile build with steps of their own, and npm ci.)
 OFFLINE=0
 case "${1:-}" in
   "") ;;

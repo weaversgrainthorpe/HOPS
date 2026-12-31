@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"debug/elf"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -897,6 +896,12 @@ func (s *linuxSys) sockets(port int) (all []string, err error) {
 	return all, nil
 }
 
+// unexpectedLine is a line of /proc/net's tables that can't be read, in words of its own (inWords), so its quote marks
+// never stand inside others.
+func unexpectedLine(line string) error {
+	return &inWords{text: "a line of this computer's list of connections isn't as expected: " + named(strings.TrimSpace(line))}
+}
+
 // listening is the sockets that listen on a port, in a table of /proc/net.
 func listening(table string, port int) (sockets []string, err error) {
 	_, lines, _ := strings.Cut(table, "\n") // the first is the names of the columns
@@ -904,12 +909,12 @@ func listening(table string, port int) (sockets []string, err error) {
 		const local, state, inode = 1, 3, 9
 		f := strings.Fields(line)
 		if len(f) <= inode {
-			return nil, fmt.Errorf("a line of its list of connections isn't as expected: %q", line)
+			return nil, unexpectedLine(line)
 		}
 		_, hex, _ := strings.Cut(f[local], ":")
 		n, err := strconv.ParseUint(hex, 16, 16)
 		if err != nil {
-			return nil, fmt.Errorf("a line of its list of connections isn't as expected: %q", line)
+			return nil, unexpectedLine(line)
 		}
 		if int(n) == port && f[state] == "0A" {
 			sockets = append(sockets, "socket:["+f[inode]+"]")

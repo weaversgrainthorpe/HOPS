@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Tests for 6 developer scripts: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
-# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh and scripts/check-versions.sh. From any folder, in
-# about 20 seconds:
+# Tests for 8 developer scripts and a git hook: scripts/build.sh, scripts/dev.sh, scripts/test-prerelease.sh,
+# tests/prerelease/start-test-server.sh, scripts/install-hooks.sh, scripts/check-versions.sh,
+# scripts/deploy-local.sh, scripts/security-check.sh and scripts/hooks/pre-push. From any folder, in about 20 seconds:
 #
 #   scripts/test/dev-scripts.sh
 #
-# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx and node are the stand-ins below. So
-# nothing is built or downloaded, no HOPS is started, and ports 8080 and 5173 are never used.
+# Each script runs whole, as a copy in a throwaway folder, where go, npm, npx, node, ssh, scp and the security
+# scanners are the stand-ins below. So nothing is built or downloaded, no HOPS is started, no other computer is reached, and ports 8080 and 5173
+# are never used.
 set -uo pipefail
 
 # A git hook hands its own repository to every git that runs under it (GIT_DIR and the like). Nothing below may act
@@ -30,7 +31,7 @@ did_not()  { ! grep -qF -- "$1" "$TREE/did"; }
 # new_tree <script>...: a folder with a copy of those scripts and nothing else of HOPS but the shared ones they use.
 new_tree() {
   TREE="$(mktemp -d "$WORK/tree.XXXXXX")" OUT="$TREE/out"
-  mkdir -p "$TREE"/{bin,home,tmp,scripts/lib,frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
+  mkdir -p "$TREE"/{bin,home,tmp,scripts/{lib,hooks},frontend/{src,static,scripts},backend/{cmd,internal/web/build},helper,tests/prerelease}
   : > "$TREE/did"
   cp "$REPO"/scripts/lib/{node,ui-build}.sh "$TREE/scripts/lib/"
   local f
@@ -309,6 +310,189 @@ check "the website's badge has another version: it names the place" says "docs/i
 versions_tree; sed -i '/"softwareVersion"/d' "$TREE/docs/index.html"; run 20 ./scripts/check-versions.sh
 check "the website's own data no longer states a version: it ends with 1" test "$rc" = 1
 check "the website's own data no longer states a version: it says MISSING" says "docs/index.html softwareVersion = MISSING"
+
+versions_tree; sed -i -E 's/("version": "9?[0-9.]+)"/\1-rc1"/' "$TREE/frontend/package.json"; run 20 ./scripts/check-versions.sh
+check "package.json's version can't be read: it ends with 1" test "$rc" = 1
+check "package.json's version can't be read: it says MISSING" says "frontend/package.json = MISSING"
+
+versions_tree; sed -i -E 's/Minor = [0-9]+/Minor = theMinor/; s/withPrerelease\("[^"]*"/withPrerelease(number/' "$TREE/backend/internal/version/version.go"; run 20 ./scripts/check-versions.sh
+check "version.go's version can't be read: it ends with 1" test "$rc" = 1
+check "version.go's version can't be read: it says MISSING" says "version.go String() = MISSING"
+check "one of version.go's 3 numbers can't be read: it says which" grep -qE 'Major\.Minor\.Patch = [0-9]+\.MISSING\.[0-9]+' "$OUT"
+
+echo "== deploy-local.sh updates the dev box only, and only with --dev-only"
+deploy_tree() { # <the dev box> <what HOPS there answers, as its status>: a repository of its own, on main, with an older conf
+  new_tree scripts/deploy-local.sh
+  mkdir -p "$TREE/frontend/src/lib/icons"
+  echo 'export {};' > "$TREE/frontend/src/lib/icons/offline-bundle.ts"
+  printf '#!%s\n' "$BASH_BIN" | tee "$TREE/scripts/check-versions.sh" > "$TREE/scripts/build-helper-bundle.sh"
+  echo "echo \"bundle \$1\" >> \"$TREE/did\"" >> "$TREE/scripts/build-helper-bundle.sh"
+  chmod +x "$TREE"/scripts/*.sh
+  local git=(git -C "$TREE" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null)
+  git init -q -b main "$TREE"
+  # Stop here, loudly, if git would act on any repository but the throwaway one.
+  [[ "$(git -C "$TREE" rev-parse --absolute-git-dir 2>/dev/null)" == "$(cd "$TREE" && pwd -P)/.git" ]] ||
+    { echo "FAIL: the throwaway tree is not a repository of its own; nothing was run on it"; exit 1; }
+  "${git[@]}" add scripts frontend VERSION && "${git[@]}" commit -qm "one" && "${git[@]}" tag v9.9.8
+  "${git[@]}" commit -q --allow-empty -m "two"
+  BUILT="9.9.9-dev.1.$(git -C "$TREE" rev-parse --short=8 HEAD)"
+  printf '%s\n' 'PROD_HOST="user@prod.invalid"' 'PROD_DIR="/srv/prod"' "MIRROR_HOST=\"$1\"" 'DEV_DIR="/srv/dev"' \
+    'DEV_SERVICE="dev-hops"' > "$TREE/scripts/deploy-local.conf"
+  stand_in npm 'did "npm $*"; mkdir -p build; echo page > build/index.html'
+  stand_in go 'did "go $*"'
+  stand_in scp 'did "scp $*"'
+  stand_in ssh "did \"ssh \$*\"; echo '{\"version\":\"$BUILT\",\"status\":\"$2\"}'"
+}
+did_nothing() { [[ ! -s "$TREE/did" ]]; }
+
+for conf in "an older conf" "no conf"; do
+  deploy_tree user@dev.invalid ok; [[ $conf == "an older conf" ]] || rm "$TREE/scripts/deploy-local.conf"
+  run 20 ./scripts/deploy-local.sh
+  check "without --dev-only ($conf): it doesn't end with 0" test "$rc" = 2
+  check "without --dev-only ($conf): it says that nothing was changed" says "Nothing was changed."
+  check "without --dev-only ($conf): it says how prod is upgraded" says "Prod is upgraded with the install command"
+  check "without --dev-only ($conf): it builds nothing and reaches no computer" did_nothing
+done
+
+deploy_tree user@dev.invalid ok; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only, with an older conf that has PROD_ lines: it ends with 0" test "$rc" = 0
+check "--dev-only: it says which build the dev box runs" says "✓ dev-hops restarted on commit"
+check "--dev-only: the program has the party themes in order and the build's label" did " build -tags partycycle -ldflags=-s -w -X github.com/weaversgrainthorpe/HOPS/internal/version.Prerelease=dev.1."
+check "--dev-only: the helper downloads have the build's version" did "bundle $BUILT"
+check "--dev-only: the program goes to the dev box's folder" did "user@dev.invalid:/srv/dev/hops.new"
+check "--dev-only: the dev box's service is restarted" did "sudo systemctl restart dev-hops"
+check "--dev-only: prod is never reached" did_not "prod"
+
+deploy_tree user@dev.invalid degraded; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only, and the dev box answers degraded: it ends with 1" test "$rc" = 1
+check "--dev-only, and the dev box answers degraded: it says so" says "✗ dev-hops update failed: $BUILT (degraded)"
+
+deploy_tree "" ok; run 20 ./scripts/deploy-local.sh --dev-only
+check "--dev-only with no dev box named: it ends with 1" test "$rc" = 1
+check "--dev-only with no dev box named: it builds nothing and reaches no computer" did_nothing
+
+echo "== security-check.sh looks at HOPS and at the HOPS helper, and fails when any step of either fails"
+security_tree() { # go vet, govulncheck and gosec find nothing, unless a file named <program>-<module> says what they do (gosec: for the build in $GOOS)
+  new_tree scripts/security-check.sh
+  mkdir -p "$TREE/scripts/security"
+  cp "$REPO/scripts/security/gosec_baseline.py" "$TREE/scripts/security/"
+  printf 'G104\tbackend/a.go\tfile top\tgo()\tx1\ta made-up reviewed finding\n' > "$TREE/scripts/security/gosec-baseline.txt"
+  local m; for m in backend helper; do echo "go 1.0.0" > "$TREE/$m/go.mod"; echo 'go()' > "$TREE/$m/a.go"; done
+  local as='what="$(basename "$0")-$(basename "$PWD")"; did "$what"; [[ ! -e "$TREE/$what" ]] || { . "$TREE/$what"; }'
+  stand_in go "[[ \$1 == vet ]] || exit 0; $as"
+  stand_in govulncheck "$as; echo 'No vulnerabilities found.'"
+  stand_in gosec 'for a in "$@"; do [[ $a != -out=* ]] || report="${a#-out=}"; done
+GOOS="${GOOS:-its own}"; did "gosec-$(basename "$PWD") for $GOOS"
+says() { echo "{\"Golang errors\": {$1}, \"Issues\": [$2], \"Stats\": {\"files\": ${3:-1}}}" > "$report"; }
+at() { echo "{\"rule_id\": \"G104\", \"file\": \"$PWD/a.go\", \"line\": \"1\", \"column\": \"$1\"}"; }
+found() { says "" "$(at 1)"; exit 1; }
+[[ $PWD != */backend ]] || { did gosec-backend; [[ ! -e "$TREE/gosec-backend" ]] || . "$TREE/gosec-backend"; found; }
+says "" ""; '"$as"
+  stand_in gitleaks 'exit 0'
+}
+security() { run 20 ./scripts/security-check.sh --quick --no-npm-audit; }
+in_summary() { grep -qE "^$1 +$2 " "$OUT"; } # <the check, as a pattern> <its result>
+
+security_tree; security
+check "security-check.sh: nothing found ends with 0" test "$rc" = 0
+for m in backend helper; do
+  for what in "go vet" govulncheck gosec; do
+    check "security-check.sh: $what looked at $m/" did "${what/ vet/}-$m"
+    check "security-check.sh: $what has a line for $m/ in the summary" in_summary "$what \\($m\\)" PASS
+  done
+  security_tree; echo 'echo "a.go:1: vet says no"; exit 1' > "$TREE/go-$m"; security
+  check "security-check.sh: go vet fails in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: go vet fails in $m/: the summary says so" in_summary "go vet \\($m\\)" FAIL
+  security_tree; echo 'echo "Vulnerability #1: GO-0000-0001"; exit 3' > "$TREE/govulncheck-$m"; security
+  check "security-check.sh: a vulnerability in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: a vulnerability in $m/: the summary says so" in_summary "govulncheck \\($m\\)" FAIL
+  security_tree; echo 'rm -f "$report"; exit 2' > "$TREE/gosec-$m"; security
+  check "security-check.sh: gosec can't run in $m/: it ends with 1" test "$rc" = 1
+  check "security-check.sh: gosec can't run in $m/: the summary says so" in_summary "gosec \\($m\\)" FAIL
+  [[ $m == backend ]] && other=helper || other=backend
+  check "security-check.sh: gosec can't run in $m/: the summary says $other/ wasn't compared either" in_summary "gosec \\($other\\)" "NOT RUN"
+  security_tree # back to nothing found, for the other module's lines
+  security
+done
+security_tree; echo 'found' > "$TREE/gosec-helper"; security
+check "security-check.sh: a new finding in the helper: it ends with 1" test "$rc" = 1
+check "security-check.sh: a new finding in the helper: the summary says so" in_summary "gosec \\(helper\\)" FAIL
+check "security-check.sh: a new finding in the helper: HOPS's own reviewed one still passes" in_summary "gosec \\(backend\\)" PASS
+
+security_tree; security
+for m in backend helper; do for goos in linux windows darwin; do
+  check "security-check.sh: gosec read the $goos build of $m/" did "gosec-$m for $goos"
+done; done
+not_blamed() { grep -E "^gosec \($1\) +(NOT RUN|FAIL) " "$OUT" | grep -qv windows; }
+one_line() { [[ $(grep -c "^gosec ($1) " "$OUT") == 1 ]]; }
+security_tree; echo '[[ $GOOS != windows ]] || found' > "$TREE/gosec-helper"; security
+check "security-check.sh: a finding only in the Windows build: it ends with 1" test "$rc" = 1
+check "security-check.sh: a finding only in the Windows build: the summary counts it" in_summary "gosec \\(helper\\)" "FAIL +1"
+check "security-check.sh: a finding only in the Windows build: one line for the module" one_line helper
+security_tree; echo 'says "" "$(at 1), $(at 9)"; exit 1' > "$TREE/gosec-helper"; security
+check "security-check.sh: 2 findings on one line, in all 3 builds, are counted once each" says "gosec: 3 findings: 1 in the baseline, 2 new;"
+for m in backend helper; do
+  [[ $m == backend ]] && other=helper || other=backend
+  # The build can't run; part of its code can't be read; it has no code at all; its report is cut short.
+  for how in 'rm -f "$report"; exit 2' 'says "\"$PWD/a.go\": [{\"error\": \"no\"}]" ""; exit 1' 'says "" "" 0; exit 0' 'echo cut-short > "$report"; exit 1'; do
+    security_tree; echo "[[ \$GOOS != windows ]] || { $how; }" > "$TREE/gosec-$m"; security
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): it ends with 1" test "$rc" = 1
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): the summary says which" in_summary "gosec \\($m\\)" "FAIL +[?] +.*windows.*"
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): one line for the module" one_line "$m"
+    check "security-check.sh: the Windows build of $m/ can't be read ($how): $other/ doesn't pass, and isn't blamed" not_blamed "$other"
+  done
+done
+
+echo "== the pre-push hook reads every commit and tag it sends, and asks about the approvals in them once"
+in_push() { git -C "$TREE" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null "$@"; }
+push_tree() { # a repository with the hook, and a bare one beside it as "GitHub"; the guards' own scripts stand in for them all
+  new_tree scripts/hooks/pre-push scripts/lib/tenet_guards.py scripts/lib/counts_in_digits.py
+  mkdir -p "$TREE/node_modules/.bin" "$TREE/.superpowers"
+  printf '%s\n' /bin/ /home/ /tmp/ /did /out /node_modules/ /.superpowers/ /github.git/ __pycache__/ > "$TREE/.gitignore"
+  printf '%s\n' 'zz-made-up-private-name' '#must-match: on zz-made-up-private-name' > "$TREE/.superpowers/private-patterns.txt"
+  printf '#!%s\n' "$BASH_BIN" | tee "$TREE"/scripts/{run-guards,check-versions}.sh > "$TREE/node_modules/.bin/stylelint"
+  chmod +x "$TREE"/scripts/*.sh "$TREE/node_modules/.bin/stylelint"
+  stand_in go ''
+  touch "$TREE/family-guards.toml"
+  git init -q -b main "$TREE" && git init -q --bare "$TREE/github.git"
+  # Stop here, loudly, if git would act on any repository but the throwaway ones.
+  [[ "$(git -C "$TREE" rev-parse --absolute-git-dir 2>/dev/null)" == "$(cd "$TREE" && pwd -P)/.git" ]] ||
+    { echo "FAIL: the throwaway tree is not a repository of its own; nothing was pushed"; exit 1; }
+  in_push remote add origin "$TREE/github.git"
+  # The release check wants the first commit of the waivers file to have had one.
+  echo "one-time-zone | a.go | b | 1 | Task 1 | 2026-01-01" > "$TREE/scripts/guard-waivers.txt"
+  in_push add -A && in_push commit -qm "one"
+  : > "$TREE/scripts/guard-waivers.txt"; in_push commit -qam "two" && in_push push -q origin main
+}
+# push <what>...: with the hook, and with no terminal, so nothing waits for an answer.
+push() { run 60 setsid -w git -c core.hooksPath=scripts/hooks push origin "$@"; }
+on_github() { git -C "$TREE/github.git" rev-parse -q --verify "$1^{commit}" 2>/dev/null; }
+
+push_tree; before="$(on_github main)"
+mkdir -p "$TREE/docs"; touch "$TREE/TENETS.md" "$TREE/docs/zz-made-up-private-name.md"
+in_push add -A && in_push commit -qm "three" && in_push rm -rq TENETS.md docs && in_push commit -qm "four"
+in_push tag -a v1 -m "tried on zz-made-up-private-name"
+push main v1
+check "a push that must not go: it is refused" test "$rc" != 0
+check "a push that must not go: nothing of it is on GitHub" test "$(on_github main) $(on_github v1)" = "$before "
+check "TENETS.md, in a commit that a later one puts right: it says so" says "TENETS.md [local-file-in-history] in 1 of the 2 commits being pushed"
+check "a private name in a file's name: it says which file, without the name" says "docs/….md [private-name"
+in_push tag -d v1 > "$OUT"; in_push reset -q --hard HEAD~2; in_push tag -a v1 -m "tried on zz-made-up-private-name"; push v1
+check "a private name in a tag's message: the push is refused" test "$rc$(on_github v1)" = 1
+check "a private name in a tag's message: it says which tag" says "tag v1 [private-name"
+check "a private name is never printed" says_not "zz-made-up-private-name"
+
+push_tree
+in_push commit -q --allow-empty -m "three" -m "Waiver-Approved: 2026-01-01 a made-up approval"
+in_push tag -a v1 -m "the release"; new="$(in_push rev-parse HEAD)"
+push main v1
+check "an approval, and no terminal to ask on: the push is refused" test "$rc" != 0
+check "an approval, and no terminal to ask on: it says so" says "there is no terminal to ask on"
+check "main and a tag in one push: the approval in both is shown once" test "$(grep -c "${new:0:10} three" "$OUT")" = 1
+echo "$new" > "$TREE/.git/hops-push-approvals"; push main v1
+check "main and a tag in one push, with the file it asks for: the push goes" test "$rc" = 0
+check "main and a tag in one push, with the file it asks for: both are on GitHub" test "$(on_github main) $(on_github v1)" = "$new $new"
+check "the file is used once" test ! -e "$TREE/.git/hops-push-approvals"
 
 echo
 echo "$pass passed, $failn failed"

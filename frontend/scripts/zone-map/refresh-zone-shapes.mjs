@@ -67,7 +67,7 @@ export const NO_ZONE_LAND = {
 export const NO_ZONE = 'no zone';
 
 /**
- * mapshaper's steps, after the shapes are renamed. The map is 3600 × 1640 (tenths of a degree), so
+ * mapshaper's steps, after the shapes are renamed. The map is 3600 × 2112 (tenths of a degree), so
  * detail finer than about a tenth of a degree can't be seen, and borders are thinned to that.
  */
 export const SIMPLIFY_INTERVAL = 0.03;

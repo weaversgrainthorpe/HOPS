@@ -29,9 +29,6 @@ var statusSettingsLink = &noticeLink{Href: "/settings/global#status-checks", Lab
 // statusNotices are the status checker's sticky warnings: they go by
 // themselves once the cause is gone.
 func (r *Router) statusNotices(now time.Time) []notice {
-	if r.statusHealth == nil {
-		return nil
-	}
 	h := r.statusHealth()
 	var out []notice
 	// The saving and paused notices are one sentence each, from the admin's side: what it means for the status dots

@@ -34,6 +34,7 @@ func TestHostNameEntry(t *testing.T) {
 		"*.lan":                       "*. is for every name in a domain, and a domain has at least 2 parts: for example *.example.lan.",
 		"hops.*.lan":                  "Only *. at the very start is allowed, for every name in a domain: for example *.example.lan.",
 		"café.lan":                    `A name has only letters a to z, numbers, hyphens (-), underscores (_) and dots, so "é" can't be in it: for example hops.example.lan.`,
+		`caf"e.lan`:                   `A name has only letters a to z, numbers, hyphens (-), underscores (_) and dots, so """ can't be in it: for example hops.example.lan.`,
 		"-hops.lan":                   "A part of a name can't start or end with a hyphen (-): for example hops.example.lan.",
 		"hops..lan":                   "A name can't start or end with a dot or have 2 dots together: for example hops.example.lan.",
 		"admin@hops.lan":              "Type only the name, without a user name and @ in front: for example hops.example.lan.",

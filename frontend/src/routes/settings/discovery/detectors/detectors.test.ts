@@ -68,7 +68,7 @@ describe('Manage detectors', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
     const hint = (label: RegExp) => screen.getByLabelText(label).parentElement?.querySelector('.hint')?.textContent;
     const limits = 'At least 4 characters and at most 200 each, up to 20 lines.';
-    expect(hint(/^Ports/)).toBe('Separate them with commas or spaces, for example 80, 443. Each a number from 1 to 65535, listed only once.');
+    expect(hint(/^Ports/)).toBe('Separate them with commas or spaces, for example 80, 443. Each port is a number from 1 to 65535, listed only once.');
     expect(hint(/^Page to open/)).toBe('The page the tile opens. It starts with /. Leave it empty for the main page.');
     expect(hint(/^Extra pages to check/)).toBe('Pages to check when the main page doesn\'t match. Each starts with / and can\'t contain "..". Optional.');
     expect(hint(/^Page text contains/)).toBe('Exact text (capitals matter) found in the page. At least 4 characters each.');

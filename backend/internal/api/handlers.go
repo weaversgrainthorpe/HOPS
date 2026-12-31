@@ -865,11 +865,7 @@ func categoriesNamed(names []string) string {
 
 // quotedNames is names in quotes, joined: `"Mine"`, `"Mine" and "Uploads"`.
 func quotedNames(names []string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = plainerr.Quoted(n)
-	}
-	return joinNames(quoted)
+	return joinNames(quoted(names))
 }
 
 // writeJSONSuccess writes a standard {"success": true} response for mutations

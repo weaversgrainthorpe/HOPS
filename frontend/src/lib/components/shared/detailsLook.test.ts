@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const files = (dir: string): string[] =>
@@ -28,6 +29,8 @@ const FAILURE_SCREENS = ['lib/components/admin/DatabaseCheck.svelte', 'lib/compo
 // weakened-test: allow the failed-upgrade page's check went with the page, which nothing could reach (owner, 2026-12-31)
 
 describe('one list fold, and no Details fold on a failure screen (review B7; owner, 2026-12-08)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('detailsLook', all.map((f) => f.rel), 100));
+
   it('app.css draws the list fold, and no Details box', () => {
     const app = rules(readFileSync(join(SRC, 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
     const body = (sel: string) => app.find((r) => r.sel === sel)?.body ?? '';

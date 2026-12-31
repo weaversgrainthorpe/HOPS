@@ -25,6 +25,18 @@ func TestLinesToPasteStayRight(t *testing.T) {
 			t.Errorf("Shown(%q) = %s, want %s", in, got, want)
 		}
 	}
+	// In quote marks too: as it was typed, or with what a terminal would act on or not show spelled out (Task 9.43).
+	for in, want := range map[string]string{
+		`Café "Süd"`:     `"Café "Süd""`,
+		`C:\HOPS data`:   `"C:\HOPS data"`,
+		"a\nb":           `"a\nb"`,
+		"\x1b[2J":        `"\x1b[2J"`,
+		"HOPS\u202edata": `"HOPS\u202edata"`,
+	} {
+		if got := Quoted(in); got != want {
+			t.Errorf("Quoted(%q) = %s, want %s", in, got, want)
+		}
+	}
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Fatal("this test reads the lines back with bash, and there is none here:", err)

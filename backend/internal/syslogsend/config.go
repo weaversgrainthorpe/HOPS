@@ -126,7 +126,7 @@ func ParseCerts(s string) ([]*x509.Certificate, error) {
 			return nil, errors.New("That is a private key. Never paste a private key here: paste the server's certificate, the part between -----BEGIN CERTIFICATE----- and -----END CERTIFICATE-----.")
 		}
 		if b.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("That holds a %q block, not a certificate. Paste only the part from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.", strings.ToLower(b.Type))
+			return nil, fmt.Errorf("That holds a %s block, not a certificate. Paste only the part from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.", plainerr.Quoted(strings.ToLower(b.Type)))
 		}
 		c, err := x509.ParseCertificate(b.Bytes)
 		if err != nil {
@@ -326,7 +326,7 @@ func Describe(c Config, err error) string {
 	case errors.Is(err, netguard.ErrBlocked):
 		return fmt.Sprintf("HOPS won't send to %s: it never contacts this kind of address, for safety. Type your syslog server's own address in Server.", c.Host)
 	case errors.As(err, &dnsErr):
-		return fmt.Sprintf("Couldn't find the server %q: %s. Check the spelling in Server, or type its address (like 192.168.1.5).", c.Host, reason)
+		return fmt.Sprintf("Couldn't find the server %s: %s. Check the spelling in Server, or type its address (like 192.168.1.5).", plainerr.Quoted(c.Host), reason)
 	case errors.As(err, &hostErr):
 		return fmt.Sprintf("Connected to %s, but its certificate is for %s, not %s. Type the name the certificate is for in Server, or paste this server's certificate in Server certificate to trust it.",
 			target, certNames(hostErr.Certificate), c.host())
