@@ -204,7 +204,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	// The admin's words lead with the step (3.6b review S6), then why, that HOPS runs on its data, and where the
 	// copy is; the technical cause is for the log (S5; fix round 25: never shown); the backup is named by its time.
 	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code.
-	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
+	if n := restoreFailedShown(t, openLiveDB(t, f.dir), err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
 		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
 			"account. HOPS is still running on the data it had before. To try again: on Settings › Backups, click the "+
 			"circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password. ") || n.BackupWhen == "" || n.When == "" ||
