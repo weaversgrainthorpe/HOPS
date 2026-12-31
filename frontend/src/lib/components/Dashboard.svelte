@@ -1148,6 +1148,7 @@
   }
 
   .layout-refreshing {
+    background: var(--bg-secondary);
     color: var(--text-secondary);
   }
 
@@ -1454,7 +1455,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 400px;
+    /* On a panel, as "No tiles yet" is: over a background picture the words can't be read. */
+    align-self: center;
+    min-height: calc(400px - 4rem);
+    margin: 2rem 1rem;
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
     gap: 1rem;
     padding: 2rem;
     text-align: center;

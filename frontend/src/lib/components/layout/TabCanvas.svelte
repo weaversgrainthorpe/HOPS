@@ -188,6 +188,8 @@
   }
 .refreshing {
     padding: 1rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
     color: var(--text-secondary);
   }
 </style>

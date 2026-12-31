@@ -219,7 +219,10 @@ describe('marks on a dashboard, in all 16 presets', () => {
 
   // Words straight on the layer or on a background picture: on the panel look, whose text colours are right on it.
   it.each([
-    ['"No tiles yet" on an empty tab', 'lib/components/layout/TabCanvas.svelte', '.tab-canvas > :global(.empty-state)']
+    ['"No tiles yet" on an empty tab', 'lib/components/layout/TabCanvas.svelte', '.tab-canvas > :global(.empty-state)'],
+    ['"No tabs yet" on an empty dashboard', 'lib/components/Dashboard.svelte', '.empty-dashboard'],
+    ['"Refreshing layout…" on a tab', 'lib/components/layout/TabCanvas.svelte', '.refreshing'],
+    ['"Refreshing layout…" and "Starting the edit session…"', 'lib/components/Dashboard.svelte', '.layout-refreshing']
   ])('%s: its words are at least 4.5 to 1 on a panel of their own', (_what, path, selector) => {
     expect(block(path, selector)).toMatch(/background: var\(--bg-secondary\)/);
     for (const { name, t } of themes) expect(contrastRatio(t['--text-secondary'], t['--bg-secondary']), name).toBeGreaterThanOrEqual(4.5);
