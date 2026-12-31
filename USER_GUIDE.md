@@ -3886,14 +3886,9 @@ links between records, your saved data (your dashboards have to pass the same ch
 does), and, after **Check database**, your backups. A part that couldn't run, or wasn't run
 because the file is damaged, says so.
 
-The line for your saved data also mentions 3 things that need nothing from you:
-
-- files in HOPS's pictures folder that HOPS didn't make. It doesn't use them, and leaves
-  them where they are;
-- detectors you changed whose built-in one isn't in this release of HOPS. Your copy still
-  works. If you no longer want it, click **Delete** on its row on **Settings › Discovery ›
-  Detectors**;
-- built-in detectors you switched off that aren't in this release of HOPS. They do nothing.
+The line for your saved data also mentions files in HOPS's pictures folder that HOPS didn't
+make. HOPS doesn't use them, and leaves them where they are, so there is nothing for you to
+do.
 
 While a check runs, a bar shows which part it is on, for example *Checking your saved data
 (part 4 of 5)…*.

@@ -67,15 +67,6 @@ export interface DataCounts {
 	 */
 	notHopsFiles?: number;
 	notHopsNames?: string[];
-	/**
-	 * Detectors kept for a built-in this release of HOPS doesn't have (Task 4.1b; owner 2026-12-18, option b): your
-	 * changed copies that are on (they still apply to scans) and those switched off (they do nothing), each with the
-	 * first of their names. Worth knowing, never a problem. Absent: none.
-	 */
-	oldDetectorsOn?: number;
-	oldDetectorsOnNames?: string[];
-	oldDetectorsOff?: number;
-	oldDetectorsOffNames?: string[];
 }
 
 /**
@@ -184,16 +175,6 @@ function parseCounts(raw: unknown): DataCounts | undefined {
 	if (others) {
 		c.notHopsFiles = others;
 		c.notHopsNames = names(o.notHopsNames);
-	}
-	const on = num(o.oldDetectorsOn);
-	if (on) {
-		c.oldDetectorsOn = on;
-		c.oldDetectorsOnNames = names(o.oldDetectorsOnNames);
-	}
-	const off = num(o.oldDetectorsOff);
-	if (off) {
-		c.oldDetectorsOff = off;
-		c.oldDetectorsOffNames = names(o.oldDetectorsOffNames);
 	}
 	return c;
 }
@@ -467,7 +448,7 @@ function notHopsText(c: DataCounts): string {
 	const n = c.notHopsFiles ?? 0;
 	if (n === 0) return '';
 	const listed = namedList(n, c.notHopsNames);
-	// Worth knowing, never a problem: it says there is nothing to do (R29), as the detectors' line does.
+	// Worth knowing, never a problem: it says there is nothing to do (R29).
 	const it = n === 1 ? "HOPS doesn't use it and leaves it where it is. Nothing to do" : "HOPS doesn't use them and leaves them where they are. Nothing to do";
 	return `. HOPS's pictures folder also holds ${count(n, "file HOPS didn't make", "files HOPS didn't make")}${listed}; ${it}`;
 }
@@ -478,31 +459,6 @@ function namedList(n: number, given: string[] | undefined): string {
 	const more = n - quoted.length;
 	if (quoted.length === 0) return '';
 	return ` (${more > 0 ? `${quoted.join(', ')} and ${formatCount(more)} more` : andWords(quoted)})`;
-}
-
-/**
- * The detectors kept for a built-in this release of HOPS doesn't have (Task 4.1b; owner 2026-12-18, option b): worth
- * knowing, never a problem. Your copy that is on still applies to scans and is on the Detectors page, with Delete; one
- * switched off does nothing. '' for none.
- */
-function oldDetectorsText(c: DataCounts): string {
-	let out = '';
-	const on = c.oldDetectorsOn ?? 0;
-	if (on > 0) {
-		const one = on === 1;
-		out +=
-			`. Your ${one ? 'copy' : 'copies'} of ${count(on, 'built-in detector')} this release of HOPS doesn't have` +
-			`${namedList(on, c.oldDetectorsOnNames)} still ${one ? 'applies' : 'apply'} to scans: nothing to do if you still ` +
-			`want ${one ? 'it' : 'them'}; if not, click Delete on ${one ? 'its row' : 'their rows'} on Settings › Discovery › Detectors`;
-	}
-	const off = c.oldDetectorsOff ?? 0;
-	if (off > 0) {
-		const one = off === 1;
-		out +=
-			`. ${count(off, 'built-in detector')} you switched off${namedList(off, c.oldDetectorsOffNames)} ` +
-			`${one ? "isn't" : "aren't"} in this release of HOPS, so ${one ? 'it does' : 'they do'} nothing. Nothing to do`;
-	}
-	return out;
 }
 
 function andWords(w: string[]): string {
@@ -570,7 +526,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 				const extra = p.state === PART_STATE.ok ? '' : `, ${found}`;
 				return line(p.state, 'warning', `0 dashboards${extra}. ${ZERO_DASHBOARDS}`);
 			}
-			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}${notHopsText(c)}${oldDetectorsText(c)}`);
+			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}${notHopsText(c)}`);
 		}
 		case 'backups': {
 			const n = p.backupsChecked;

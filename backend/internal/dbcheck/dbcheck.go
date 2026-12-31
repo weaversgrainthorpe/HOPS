@@ -228,15 +228,6 @@ type DataCounts struct {
 	// never offered for Delete. HOPS leaves them where they are.
 	NotHOPSFiles int      `json:"notHopsFiles,omitempty"`
 	NotHOPSNames []string `json:"notHopsNames,omitempty"`
-	// OldDetectorsOn: how many of your changed copies of a built-in detector this release of HOPS doesn't have are on
-	// (they still apply to scans; the Detectors page shows them, with Delete), and the first of their names;
-	// OldDetectorsOff: how many detectors of built-ins it doesn't have are switched off (they do nothing), and the
-	// names of those that have one (a built-in switched off without being changed has none). Not a problem: said on
-	// the page as worth knowing (owner, 2026-12-18).
-	OldDetectorsOn       int      `json:"oldDetectorsOn,omitempty"`
-	OldDetectorsOnNames  []string `json:"oldDetectorsOnNames,omitempty"`
-	OldDetectorsOff      int      `json:"oldDetectorsOff,omitempty"`
-	OldDetectorsOffNames []string `json:"oldDetectorsOffNames,omitempty"`
 }
 
 // Sound reports whether the file was checked and found sound.

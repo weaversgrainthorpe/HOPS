@@ -47,8 +47,7 @@ const (
 // checkNotTried is a part's reason when an earlier part's failure stopped it.
 const checkNotTried = "not tried, because the database file couldn't be checked"
 
-// maxNotHOPSNames is how many of the files in the pictures folder HOPS didn't make, and of the detectors of built-ins
-// HOPS doesn't have, are named (the rest counted).
+// maxNotHOPSNames is how many of the files in the pictures folder HOPS didn't make are named (the rest counted).
 const maxNotHOPSNames = 10
 
 // maxCheckFindings bounds the findings a result keeps (the rest are counted): a big list is never held in memory.
@@ -618,10 +617,7 @@ func (dc DatabaseCheck) checkLayout(ctx context.Context, db *sql.DB, emit func(d
 		dc.dashboard(d, names, st, emit, counts, use)
 		counts.Dashboards++
 	}
-	if err := orphans(ctx, q, names, emit); err != nil {
-		return err
-	}
-	return oldDetectors(ctx, q, counts)
+	return orphans(ctx, q, names, emit)
 }
 
 // checkPictures is the saved-data part's pictures.
@@ -657,35 +653,6 @@ func (dc DatabaseCheck) checkPictures(ctx context.Context, db *sql.DB, emit func
 	counts.NotHOPSFiles = len(pc.NotOurs)
 	counts.NotHOPSNames = pc.NotOurs[:min(len(pc.NotOurs), maxNotHOPSNames)]
 	return nil
-}
-
-// oldDetectors counts the detectors kept for a built-in this release of HOPS doesn't have (owner, 2026-12-18, option
-// b: worth knowing, never a problem): your changed copies that are on (they still apply to scans; the Detectors page
-// shows each, with Delete) and those switched off, a changed copy or a built-in switched off unchanged (they do
-// nothing), each with the first of their names. A thin row that is on is only what a scan's result points at, never a
-// detector of yours: not counted. No released HOPS had a built-in this one lacks: such a row comes from a later
-// release that drops one (the upgrade keeps your rows), or an edit outside HOPS.
-func oldDetectors(ctx context.Context, q querier, counts *dbcheck.DataCounts) error {
-	return eachRow(ctx, q, `SELECT builtin_key, coalesce(name, ''), enabled FROM detectors
-WHERE builtin_key IS NOT NULL AND (changed = 1 OR enabled = 0) ORDER BY id`, func(s scanner) error {
-		var key, name string
-		var on bool
-		if err := s.Scan(&key, &name, &on); err != nil {
-			return err
-		}
-		if _, ok := builtInDetectorFingerprint(key); ok {
-			return nil
-		}
-		n, names := &counts.OldDetectorsOff, &counts.OldDetectorsOffNames
-		if on {
-			n, names = &counts.OldDetectorsOn, &counts.OldDetectorsOnNames
-		}
-		*n++
-		if name != "" && len(*names) < maxNotHOPSNames {
-			*names = append(*names, name)
-		}
-		return nil
-	})
 }
 
 // dashboard runs a save's checks on d as it is stored (what is stored may stay so while unchanged, as a save of it
