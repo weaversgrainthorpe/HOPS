@@ -23,7 +23,7 @@ func TestIconUploadOverCapRefusedBeforeDecode(t *testing.T) {
 	// The file holds only a 4×4 image's data, so a decode would fail with a
 	// different error: "too large" proves the header check refused it first.
 	w := uploadPart(t, c, "/api/icons/upload", "big.png", "image/png", pngClaiming(t, 3000, 3000))
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "too large") || !strings.Contains(w.Body.String(), "2048") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "too large") || !strings.Contains(w.Body.String(), "2,048") {
 		t.Fatalf("over-cap icon: %d %s", w.Code, w.Body.String())
 	}
 	if _, err := store.CheckImageHeader(pngClaiming(t, 3000, 3000)); err != nil {

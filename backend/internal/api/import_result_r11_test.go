@@ -8,6 +8,8 @@ import (
 	"path"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // R10-2: a HOPS 2 setting that needs nothing ("Search hotkey") is under Nothing to do: the box stays green.
@@ -127,7 +129,7 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	if got := stringsOf(res["notCarriedNothingToDo"]); !contains(got, `The picture "unused.png" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.`) {
 		t.Errorf("the picture nothing uses: %q", got)
 	}
-	if got := picturesAddedWords(2, 0); got != "The import also added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
+	if got := picturesAddedWords(store.ImportedNames{Added: []string{"a", "b"}}, store.ImportedNames{}); got != "The import also added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
 		t.Errorf("two icons: %q", got)
 	}
 	// Auto-match icons, said once in the lead (was iconTilesWords, the old import's; on the tables the sentence names

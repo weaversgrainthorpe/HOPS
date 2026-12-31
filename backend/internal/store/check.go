@@ -267,7 +267,7 @@ func dashWhere(d *Dashboard) string {
 	if strings.TrimSpace(d.Name) == "" {
 		return "the dashboard"
 	}
-	return fmt.Sprintf("the dashboard %q", trunc(d.Name))
+	return "the dashboard " + quotedText(d.Name)
 }
 
 func (c *checker) dashboard(d *Dashboard) {
@@ -580,8 +580,8 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 		c.col(w, "folders", "max_cols", &f.MaxTiles.Cols)
 		c.col(w, "folders", "max_rows", &f.MaxTiles.Rows)
 	}
-	// A folder's colour is its own Colour (3.2: the upgrade and every import turn an old colour background into it),
-	// so a folder's background is a picture or a slideshow, never a colour.
+	// A folder's colour is its own Colour (the upgrade and every import remove a colour background from
+	// it), so a folder's background is a picture or a slideshow, never a colour.
 	if f.Background != nil && f.Background.Kind == BackgroundColour {
 		c.add(w+"'s background", "a folder has no colour background: click the folder's pencil, set its colour under "+
 			"Colour, then click Background… and choose \"No background of its own — show what's behind\"",
@@ -689,7 +689,7 @@ func (c *checker) col(where, table, column string, value any) {
 // sees: "its place across the tab isn't one HOPS can use; reload the page and make the change again" (review 3.7b
 // re-check R3).
 func colRefusal(table, column string, value any) (rule, detail string) {
-	what, named := colWords(table, column)
+	what, named := columnWords[column]
 	if !named || innerColumns[column] {
 		what = "value"
 	}
@@ -862,7 +862,7 @@ func schemaCol(table, column string) (Col, bool) {
 
 // Where words: a thing named by its name, never its id.
 
-func tabWhere(t *Tab) string { return fmt.Sprintf("the %q tab", nameOr(t.Name)) }
+func tabWhere(t *Tab) string { return "the " + quotedText(nameOr(t.Name)) + " tab" }
 
 // itemWhere names a tile or folder with its folder, when it is inside one (b4w B4: a tile in a folder was named by its
 // tab alone), and its tab: `the tile "A" in the folder "Media" on the "Main" tab`. folder is the one it is directly
@@ -870,9 +870,9 @@ func tabWhere(t *Tab) string { return fmt.Sprintf("the %q tab", nameOr(t.Name)) 
 func itemWhere(t *Tab, folder, it *Item) string {
 	in := ""
 	if folder != nil {
-		in = fmt.Sprintf(" in the folder %q", nameOr(folder.Name))
+		in = " in the folder " + quotedText(nameOr(folder.Name))
 	}
-	return fmt.Sprintf("the %s %q%s on the %q tab", kindWord(it.Kind), nameOr(it.Name), in, nameOr(t.Name))
+	return "the " + kindWord(it.Kind) + " " + quotedText(nameOr(it.Name)) + in + " on " + tabWhere(t)
 }
 
 // innermost is the folder an item is directly inside, from Walk's chain of folders; nil on the tab.

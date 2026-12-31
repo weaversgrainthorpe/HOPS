@@ -33,9 +33,10 @@ import (
 // the older backups folder (backups/), in the names and records Upgrade reads there (DataFolder.readBackups,
 // holdsBackup; prepareBackups converts it):
 //
-//   - the newest copy for the same reason is used again when it holds the same dashboards (the config row) and the same
-//     settings (every app_settings key and value), so a start that stops after the copy never piles up copies; any
-//     trouble reading that copy means "not the same", and a new copy is taken, never skipped;
+//   - the newest copy for the same reason is used again when it holds the same dashboards (the config row), the same
+//     settings (every app_settings key and value), the same icons, icon categories and detectors, and the same
+//     backgrounds list, so a start that stops after the copy never piles up copies; any trouble reading that copy
+//     means "not the same", and a new copy is taken, never skipped;
 //   - the database is checked first: a damaged one is never backed up (*OldDataDamaged; nothing is deleted); one that
 //     couldn't be checked is backed up and the backup marked (<name>.unchecked); a mark that can't be written fails
 //     the backup, and nothing is kept;
@@ -106,7 +107,13 @@ type oldSafety struct {
 
 // ---- using the newest copy again --------------------------------------------------------------------------------
 
-// oldSafetySnapshot is what a copy must hold to stand in for a new one: the config row and the settings, key by key.
+// oldSafetyYoursTables are the tables that hold what the admin added or changed besides dashboards and settings; an
+// older release may lack one.
+var oldSafetyYoursTables = []string{"icon_categories", "icons", "user_detectors"}
+
+// oldSafetySnapshot is what a copy must hold to stand in for a new one: the config row, the settings, key by key, and
+// the admin's icons, icon categories and detectors (the backgrounds list, no table of an older HOPS, is its caller's:
+// withBackgrounds).
 func oldSafetySnapshot(db *sql.DB) (string, error) {
 	var config string
 	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&config); err != nil {
@@ -129,7 +136,29 @@ func oldSafetySnapshot(db *sql.DB) (string, error) {
 	if err := rows.Err(); err != nil {
 		return "", fmt.Errorf("reading the settings: %w", err)
 	}
-	return b.String(), nil
+	if err := rows.Close(); err != nil { // before the next reads: the data has one connection
+		return "", fmt.Errorf("reading the settings: %w", err)
+	}
+	var tables []string
+	for _, t := range oldSafetyYoursTables {
+		exists, err := oldSafetyTableExists(db, t)
+		if err != nil {
+			return "", err
+		}
+		if exists {
+			tables = append(tables, t)
+		}
+	}
+	yours, err := tablesPrint(context.Background(), db, tables)
+	if err != nil {
+		return "", fmt.Errorf("reading the icons and detectors: %w", err)
+	}
+	return b.String() + "\x00" + yours, nil
+}
+
+// withBackgrounds is the snapshot with the backgrounds list, and whether there is one.
+func withBackgrounds(snapshot string, present int, list string) string {
+	return fmt.Sprintf("%s\x00%d%s", snapshot, present, list)
 }
 
 // oldSafetyListed is a backup in the backups folder.
@@ -199,6 +228,12 @@ func (b oldSafety) newestHoldingCurrentData(db *sql.DB, reason string) string {
 		slog.Warn("cannot read the live data to compare with the protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
 		return ""
 	}
+	present, backgrounds, err := b.backgrounds()
+	if err != nil { // the new copy needs it too, and fails with this
+		slog.Warn("cannot read the live data to compare with the protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
+		return ""
+	}
+	live = withBackgrounds(live, present, backgrounds)
 	for _, l := range list { // newest first
 		if !strings.HasSuffix(oldSafetyStem(l.name), suffix) {
 			continue
@@ -216,7 +251,7 @@ func (b oldSafety) newestHoldingCurrentData(db *sql.DB, reason string) string {
 	return ""
 }
 
-// readSnapshot is oldSafetySnapshot of the backup at path, unpacked first when it is compressed, opened read-only. A
+// readSnapshot is oldSafetySnapshot, withBackgrounds, of the backup at path, unpacked first when it is compressed, opened read-only. A
 // copy that still holds sign-ins or server secrets (made before 3.2) never stands in for a new one: it is an error, so
 // a new, scrubbed copy is taken.
 func (b oldSafety) readSnapshot(path string) (string, error) {
@@ -256,7 +291,16 @@ func (b oldSafety) readSnapshot(path string) (string, error) {
 	} else if n > 0 {
 		return "", errors.New("it was made before backups left out the password")
 	}
-	return oldSafetySnapshot(bdb)
+	kept, err := oldSafetySnapshot(bdb)
+	if err != nil {
+		return "", err
+	}
+	var present int
+	var list string
+	if err := bdb.QueryRow("SELECT present, data FROM "+oldSafetyBackgroundsTable+" WHERE id = 1").Scan(&present, &list); err != nil {
+		return "", fmt.Errorf("reading its backgrounds list: %w", err)
+	}
+	return withBackgrounds(kept, present, list), nil
 }
 
 // oldSafetyOpenReadOnly opens a database file read-only and immutable (nothing is written, not even a journal).
@@ -555,18 +599,24 @@ func oldSafetyMeansDamage(ctx context.Context, err error) bool {
 
 // ---- the copy's backgrounds list, scrub and check ---------------------------------------------------------------
 
-// addBackgrounds writes the current backgrounds list into the database copy at path. A list that is there but can't
-// be read fails the backup.
-func (b oldSafety) addBackgrounds(path string) error {
-	present, data := 1, ""
+// backgrounds is the current backgrounds list, and whether there is one (0 or 1, as the copy keeps it).
+func (b oldSafety) backgrounds() (present int, list string, err error) {
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(b.dbPath), oldSafetyBackgroundsFile))
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		present = 0
+		return 0, "", nil
 	case err != nil:
-		return fmt.Errorf("couldn't read the backgrounds list: %w", err)
-	default:
-		data = string(raw)
+		return 0, "", fmt.Errorf("couldn't read the backgrounds list: %w", err)
+	}
+	return 1, string(raw), nil
+}
+
+// addBackgrounds writes the current backgrounds list into the database copy at path. A list that is there but can't
+// be read fails the backup.
+func (b oldSafety) addBackgrounds(path string) error {
+	present, data, err := b.backgrounds()
+	if err != nil {
+		return err
 	}
 	uri, err := sqlitefile.URI(path, "")
 	if err != nil {

@@ -89,7 +89,7 @@ func UnpackBackupFile(src string, check func(path string) error, root *UnpackAsR
 		return out, asOpen(err)
 	})
 	if out == nil {
-		return "", unpackFailed(err)
+		return "", asUnpacked(err)
 	}
 	if err == nil {
 		err = out.Sync()
@@ -110,13 +110,13 @@ func UnpackBackupFile(src string, check func(path string) error, root *UnpackAsR
 	}
 	if err != nil {
 		_ = folder.Remove(tmp) // best-effort cleanup on an error path; the error is returned
-		return "", unpackFailed(err)
+		return "", asUnpacked(err)
 	}
 	return at(name), nil
 }
 
-// unpackFailed is err as UnpackBackupFile answers it: the backup's own damage as an UnpackError.
-func unpackFailed(err error) error {
+// asUnpacked is err as UnpackBackupFile answers it: the backup's own damage as an UnpackError.
+func asUnpacked(err error) error {
 	var dmg *damagedFile
 	if errors.As(err, &dmg) {
 		return &UnpackError{Err: dmg.err}

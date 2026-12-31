@@ -212,8 +212,8 @@ func TestReaderLineBackupsByAge(t *testing.T) {
 
 // L13: "may look a little different" only for what shows; a length of time says no more than its new value.
 func TestReaderLineClampedSaysLookOnlyForLooks(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeClamped, Place: tilePlace, Field: "timeoutSeconds", Old: 900.0, New: 300.0},
-		`Dashboard "Home", tab "Apps": the tile "Media server" had its check's wait set to 15 minutes, outside what HOPS `+
+	wantLine(t, Change{Kind: ChangeClamped, Place: tilePlace, Field: "interval", Old: 900.0, New: 300.0},
+		`Dashboard "Home", tab "Apps": the tile "Media server" had its time per background set to 15 minutes, outside what HOPS `+
 			`allows, so it is now 5 minutes. To change it: `+editTile+`.`)
 	wantLine(t, Change{Kind: ChangeClamped, Place: tilePlace, Field: "opacity", Old: 1.5, New: 1.0},
 		`Dashboard "Home", tab "Apps": the tile "Media server" had its opacity set to 150%, outside what HOPS allows, so `+

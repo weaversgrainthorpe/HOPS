@@ -227,8 +227,13 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 	if !strings.Contains(stored, "nas.example.com/") {
 		t.Errorf("the rest of the address was lost: %s", stored)
 	}
-	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `tile "`+linkName+`" (on "`+linkDash+`") (its address: the login part and api_key; its away address: X-Plex-Token)`) {
-		t.Errorf("the result doesn't name the tile: %s", notes)
+	// The dashboard as it is called here now, never the file's name, which another one here has (A04-4).
+	now, _ := resp["dashboards"].([]any)[0].(string)
+	if now == linkDash {
+		t.Fatalf("the import kept the name %q, which is taken here", now)
+	}
+	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `tile "`+linkName+`" (on "`+now+`") (its address: the login part and api_key; its away address: X-Plex-Token)`) {
+		t.Errorf("the result doesn't name the tile and its dashboard here, %q: %s", now, notes)
 	}
 }
 

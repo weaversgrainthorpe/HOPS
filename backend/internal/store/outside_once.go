@@ -540,10 +540,9 @@ func cloneDoc(doc configdoc.Obj) (configdoc.Obj, error) {
 }
 
 // outsideInDocument walks the current (3.2) form as the converter reads its pictures: a picture icon
-// (iconUrl) unless nothing shows it (a tile's No icon; a folder's icon its closed picture and hidden title
-// don't show), and a background's picture or slideshow unless it uses what's behind: configdoc.IconHidden and
-// configdoc.BackgroundHidden, the one rule the import's picture lines read too. A tile leaveOut says isn't brought in
-// (nil: none) shows nothing.
+// (iconUrl) unless nothing shows it (a folder's icon its closed picture and hidden title don't show), and a
+// background's picture or slideshow unless it uses what's behind: configdoc.IconHidden and configdoc.BackgroundHidden,
+// the one rule the import's picture lines read too. A tile leaveOut says isn't brought in (nil: none) shows nothing.
 func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string), leaveOut func(configdoc.Obj) bool) {
 	background := func(o configdoc.Obj) {
 		b, _ := o["background"].(configdoc.Obj)
@@ -565,8 +564,8 @@ func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string), leaveOut 
 			}
 		}
 	}
-	icon := func(o configdoc.Obj, tile bool) {
-		if configdoc.IconHidden(o, tile) {
+	icon := func(o configdoc.Obj) {
+		if configdoc.IconHidden(o) {
 			return
 		}
 		s, _ := o["iconUrl"].(string)
@@ -582,7 +581,7 @@ func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string), leaveOut 
 		tabs, _ := dash["tabs"].([]any)
 		for _, t := range tabs {
 			if tab, _ := t.(configdoc.Obj); tab != nil {
-				icon(tab, false)
+				icon(tab)
 				background(tab)
 			}
 		}
@@ -591,7 +590,7 @@ func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string), leaveOut 
 		if leaveOut != nil && leaveOut(node) {
 			return true
 		}
-		icon(node, node["kind"] != "folder" && node["type"] != "note")
+		icon(node)
 		if node["kind"] == "folder" {
 			background(node)
 		}

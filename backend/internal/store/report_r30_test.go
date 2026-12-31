@@ -181,9 +181,10 @@ func TestAPictureHOPSCouldntLookForSaysHowToCheck(t *testing.T) {
 func TestAConvertedRestoresReportDoesntRepeatItsRemovedPictures(t *testing.T) {
 	f := stageOldBackup(t)
 	applied, err := ApplyRestore(context.Background(), f.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, f.dir)
 	db := openLiveDB(t, f.dir)
 	ns, err := ListNotices(context.Background(), db)
 	if err != nil {

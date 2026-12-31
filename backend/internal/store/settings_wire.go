@@ -13,8 +13,9 @@ import (
 type SettingRow struct {
 	Key string `json:"key"`
 	// Type says which control the row has: "int", "duration_seconds", "duration_minutes",
-	// "duration_hours", "bytes", "log_level", "enum", "bool", "host", "time_zone", or one of the three
-	// lists, "cidr_list" (trusted proxies), "host_list" (Other names for HOPS) and "pem" (syslog certificates).
+	// "duration_hours", "bytes", "log_level", "enum", "bool", "host", "time_zone", "domain" (Discovery's Your
+	// domain, which has no row there), or one of the three lists, "cidr_list" (trusted proxies), "host_list" (Other
+	// names for HOPS) and "pem" (syslog certificates).
 	Type string `json:"type"`
 	// Value is the value in effect, as text: what the admin chose, else the default ("" for a list:
 	// its entries are in List).

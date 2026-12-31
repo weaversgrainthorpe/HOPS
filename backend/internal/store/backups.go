@@ -392,7 +392,7 @@ func PlanRotation(ctx context.Context, db *sql.DB, keep int) (*RotationPlan, err
 // BackupFiles compares the backups folder with the rows (design §2.8): neither is hidden.
 type BackupFiles struct {
 	// FilesWithNoRow: backup files in the folder with no row (copied in by hand, or left by a crash
-	// between writing the file and the row): listed as "found in the backups folder", with Add and Delete.
+	// between writing the file and the row): listed below the backups, with Download (to add it back) and Delete.
 	FilesWithNoRow []string
 	// RowsWithNoFile: rows whose file is gone: listed as missing, with Delete.
 	RowsWithNoFile []Backup

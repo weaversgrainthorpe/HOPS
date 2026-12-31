@@ -47,8 +47,7 @@ const (
 // checkNotTried is a part's reason when an earlier part's failure stopped it.
 const checkNotTried = "not tried, because the database file couldn't be checked"
 
-// maxNotHOPSNames is how many of the files in the pictures folder HOPS didn't make, and of the detectors of built-ins
-// HOPS doesn't have, are named (the rest counted).
+// maxNotHOPSNames is how many of the files in the pictures folder HOPS didn't make are named (the rest counted).
 const maxNotHOPSNames = 10
 
 // maxCheckFindings bounds the findings a result keeps (the rest are counted): a big list is never held in memory.
@@ -552,7 +551,31 @@ func (dc DatabaseCheck) leftoverPicturesText(ctx context.Context, n int) string 
 // checkData is the saved-data part: every dashboard, the tiles and folders on none, and the pictures. counts is
 // filled in as it goes (Read once the list of dashboards is read). An error: it couldn't finish (never "no
 // problems").
-func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts) error {
+func (dc DatabaseCheck) checkData(ctx context.Context, db *sql.DB, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts) error {
+	inUse := map[string]bool{}
+	use := func(ref string) {
+		if ref != "" && ref != "none" && !inUse[ref] {
+			inUse[ref] = true
+			counts.Pictures++
+		}
+	}
+	if err := dc.checkLayout(ctx, db, emit, counts, use); err != nil {
+		return err
+	}
+	return dc.checkPictures(ctx, db, emit, counts)
+}
+
+// checkLayout is the saved-data part's dashboards, the tiles and folders on none, and the detectors kept. All are read
+// in one read-only transaction, so they are as they were at one moment: a save made while the check runs can't make
+// sound data read as faulty. In WAL it holds no save up; it ends before the pictures' files are looked at (the slow
+// part), so where SQLite can't use WAL (a network share) a save waits only for this read.
+func (dc DatabaseCheck) checkLayout(ctx context.Context, db *sql.DB, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts,
+	use func(string)) error {
+	q, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = q.Rollback() }() // a read: nothing to keep
 	var ids []string
 	if err := eachRow(ctx, q, `SELECT id FROM dashboards ORDER BY position`, func(s scanner) error {
 		var id string
@@ -568,13 +591,6 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 	counts.DashboardsTotal = len(ids)
 	if len(ids) == 0 {
 		slog.Warn("database check: HOPS's saved data has no dashboards", "component", "backup")
-	}
-	inUse := map[string]bool{}
-	use := func(ref string) {
-		if ref != "" && ref != "none" && !inUse[ref] {
-			inUse[ref] = true
-			counts.Pictures++
-		}
 	}
 	names, err := readLayoutNames(ctx, q)
 	if err != nil {
@@ -595,19 +611,21 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 			slog.Warn("database check: an item stored incomplete", "component", "backup", "detail",
 				fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind))
 			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: placeOf(names, it.ID, d), Text: "This " + kindWord(it.Kind) +
-				" is stored incomplete, so HOPS can't show the dashboard " + fmt.Sprintf("%q", nameOr(d.Name)) +
+				" is stored incomplete, so HOPS can't show the dashboard " + quotedText(nameOr(d.Name)) +
 				" or save a change to it. To put it right, " + restoreBefore + "."})
 		}
 		dc.dashboard(d, names, st, emit, counts, use)
 		counts.Dashboards++
 	}
-	if err := orphans(ctx, q, names, emit); err != nil {
-		return err
-	}
+	return orphans(ctx, q, names, emit)
+}
+
+// checkPictures is the saved-data part's pictures.
+func (dc DatabaseCheck) checkPictures(ctx context.Context, db *sql.DB, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts) error {
 	if dc.Pictures == nil {
 		return errors.New("no pictures folder to check")
 	}
-	pc, err := dc.Pictures.Check(ctx, q, dc.Full)
+	pc, err := dc.Pictures.Check(ctx, db, dc.Full)
 	if err != nil {
 		return err
 	}
@@ -634,36 +652,7 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 	}
 	counts.NotHOPSFiles = len(pc.NotOurs)
 	counts.NotHOPSNames = pc.NotOurs[:min(len(pc.NotOurs), maxNotHOPSNames)]
-	return oldDetectors(ctx, q, counts)
-}
-
-// oldDetectors counts the detectors kept for a built-in this release of HOPS doesn't have (owner, 2026-12-18, option
-// b: worth knowing, never a problem): your changed copies that are on (they still apply to scans; the Detectors page
-// shows each, with Delete) and those switched off, a changed copy or a built-in switched off unchanged (they do
-// nothing), each with the first of their names. A thin row that is on is only what a scan's result points at, never a
-// detector of yours: not counted. No released HOPS had a built-in this one lacks: such a row comes from a later
-// release that drops one (the upgrade keeps your rows), or an edit outside HOPS.
-func oldDetectors(ctx context.Context, q querier, counts *dbcheck.DataCounts) error {
-	return eachRow(ctx, q, `SELECT builtin_key, coalesce(name, ''), enabled FROM detectors
-WHERE builtin_key IS NOT NULL AND (changed = 1 OR enabled = 0) ORDER BY id`, func(s scanner) error {
-		var key, name string
-		var on bool
-		if err := s.Scan(&key, &name, &on); err != nil {
-			return err
-		}
-		if _, ok := builtInDetectorFingerprint(key); ok {
-			return nil
-		}
-		n, names := &counts.OldDetectorsOff, &counts.OldDetectorsOffNames
-		if on {
-			n, names = &counts.OldDetectorsOn, &counts.OldDetectorsOnNames
-		}
-		*n++
-		if name != "" && len(*names) < maxNotHOPSNames {
-			*names = append(*names, name)
-		}
-		return nil
-	})
+	return nil
 }
 
 // dashboard runs a save's checks on d as it is stored (what is stored may stay so while unchanged, as a save of it
@@ -725,9 +714,7 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, names *layoutNames, st *stored, 
 		default:
 			counts.Tiles++
 		}
-		if it.Kind != KindNote {
-			use(it.Icon)
-		}
+		use(it.Icon)
 		if it.Kind == KindLink && it.Link != nil && it.Link.URL == "" {
 			// Owner, 2026-11-29: "it should stay as a link with empty address, but should be identified by
 			// validation/dbcheck that it is an inconsistency".
@@ -802,7 +789,7 @@ func tabPlaceOf(names *layoutNames, id string, d *Dashboard) UsePlace {
 }
 
 // orphans finds the tiles and folders that are on no dashboard: each has a folder for its parent, so only a folder
-// inside itself (directly or through others) can leave them there. The database can't refuse that by itself (owner,
+// inside itself (directly or through others), or one that isn't there, can leave them there. The database can't refuse that by itself (owner,
 // 2026-12-01: "highlight issues if found during check/repair"). It is bounded: the reach from the tabs is a recursive
 // read over a finite list that adds each item once (UNION), and each walk up the parents stops after as many steps as
 // there are items, so a loop can't keep the check going.
@@ -877,7 +864,8 @@ func loopsWords(names *layoutNames, lost []string) string {
 		}
 	}
 	if len(loops) == 0 {
-		return "a folder is stored inside itself" // not seen again: the items changed while the check read them
+		// No loop: they are in a folder that isn't there (an edit outside HOPS; the links part counts it too).
+		return plural(len(lost), "the folder it was in isn't there", "the folders they were in aren't there")
 	}
 	var parts []string
 	for i, loop := range loops {
@@ -888,7 +876,7 @@ func loopsWords(names *layoutNames, lost []string) string {
 		}
 		var ns []string
 		for _, id := range loop {
-			ns = append(ns, fmt.Sprintf("%q", nameOr(names.items[id].name)))
+			ns = append(ns, quotedText(nameOr(names.items[id].name)))
 		}
 		sort.Strings(ns)
 		if len(ns) == 1 {

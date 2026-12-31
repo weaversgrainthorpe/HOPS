@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -109,5 +110,22 @@ INSERT INTO removed_pictures (removal_id, position, kind, address, reason) VALUE
 INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place) VALUES (1, 3, 0, 'One', 'lost');`)
 	if list, err := ListRemovals(ctx, db); err == nil {
 		t.Fatalf("a use with no picture was dropped quietly: %+v", list)
+	}
+}
+
+// Task 9.06 (A39-2): a picture of this HOPS's own whose file was gone was never at another site, so why it was removed
+// never says HOPS couldn't copy it; nor do the words name HOPS's files, as a website that answered "not there" has the
+// same reason.
+func TestAMissingPictureFileIsntSaidAsOneHOPSCouldntCopy(t *testing.T) {
+	const want = "no picture was found there"
+	if got := RemovalWhy(removalMissing); got != want {
+		t.Errorf("%q", got)
+	}
+	if got := removalWhyOf(removalMissing, some{2}); got != want {
+		t.Errorf("several: %q", got)
+	}
+	tile := Change{Kind: ChangeOutsideRemoved, Place: tilePlace, Field: "icon", Reason: removalMissing, ShowsNow: reasonGenericIcon}
+	if w := pageLine(tile); !strings.Contains(w, "HOPS couldn't copy it ("+want+"), so it was removed") {
+		t.Errorf("a website's: %q", w)
 	}
 }

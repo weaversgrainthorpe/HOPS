@@ -408,7 +408,7 @@ func backgroundChoicesTable() Table {
 			{"slide time and transition only on a slideshow",
 				"kind = 'slideshow' OR (slide_seconds IS NULL AND transition IS NULL AND transition_seconds IS NULL)"},
 			// A folder's colour is its own Colour (items.colour): the save refuses a colour background on a folder
-			// (check.go), and the upgrade and every import turn an old one into the folder's Colour (convert.go).
+			// (check.go), and the upgrade and every import remove one (convert.go).
 			{"a folder's background is never a colour", "folder_id IS NULL OR kind <> 'colour'"},
 		}}
 }

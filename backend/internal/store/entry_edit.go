@@ -27,7 +27,7 @@ func entryCategoryGone(name string) string {
 	if strings.TrimSpace(name) == "" {
 		return "the category you chose isn't there any more. Reload the page, choose another, then try again"
 	}
-	return fmt.Sprintf("the category %q isn't there any more. Reload the page, choose another, then try again", trunc(name))
+	return "the category " + quotedText(name) + " isn't there any more. Reload the page, choose another, then try again"
 }
 
 func entryUnknownBuiltIn(l pictureList) string {

@@ -239,8 +239,8 @@ v3_listing = {
                      tile("lst-capitals", "Capitals", "medium", 0, 0, color="#B91C1C"),
                  ]}},
                  {"id": "lst-t-removed", "name": "Removed", "order": 1, "iconUrl": OUTSIDE_ICON, "root": {"columns": 24, "children": [
-                     # 3.1's colour background on a folder: with no colour of its own it becomes the folder's colour;
-                     # with one, it is dropped.
+                     # A colour background on a folder, which only a file edited by hand holds: removed and listed, whether the
+                     # folder has a colour of its own or not.
                      folder("lst-f-behind", "Colour behind", "medium", "medium", "expanded", kids("lst-f-behind-k", 2), 0, 0, 6, 4,
                             background={"type": "color", "value": "#0f766e"}),
                      folder("lst-f-own", "Own colour", "medium", "medium", "expanded", kids("lst-f-own-k", 2), 6, 0, 6, 4,

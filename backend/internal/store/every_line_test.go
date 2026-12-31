@@ -31,18 +31,19 @@ var everyLine = []struct {
 	c    Change
 }{
 	// The document.
-	{"hidden", Change{Kind: ChangeHidden, Place: tilePlace, Field: "iconBgColor", Reason: reasonNoIconOn}},
+	{"hidden", Change{Kind: ChangeHidden, Place: tilePlace, Field: "icon", Reason: reasonPictureIconShown}},
 	{"hidden (no icon to show)", Change{Kind: ChangeHidden, Place: tabPlace, Field: "iconOpacity", Reason: reasonNoIconToShow}},
 	{"leftovers", Change{Kind: ChangeLeftovers, Count: 3}},
 	{"clamped", Change{Kind: ChangeClamped, Place: tilePlace, Field: "opacity", Old: 1.5, New: 1.0}},
-	{"clamped (a length of time)", Change{Kind: ChangeClamped, Place: tilePlace, Field: "timeoutSeconds", Old: 900.0, New: 300.0}},
+	{"clamped (a length of time)", Change{Kind: ChangeClamped, Place: tilePlace, Field: "interval", Old: 900.0, New: 300.0}},
 	{"clamped (a slideshow's backgrounds)", Change{Kind: ChangeClamped, Place: tabPlace, Field: "images", Old: 205.0, New: 200.0}},
 	{"rounded", Change{Kind: ChangeRounded, Place: folderPlace, Field: "cols", Old: 4.5, New: 5.0}},
 	{"colour-written (filled)", Change{Kind: ChangeColourWritten, Place: folderPlace, Field: "color", Reason: reasonColourFilled}},
+	{"colour-dropped (a background)", Change{Kind: ChangeColourDropped, Place: Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Apps",
+		Part: PartColourBackground}, Field: "value", Old: "blurple", ShowsNow: reasonBehind}},
+	{"colour-dropped (see-through)", Change{Kind: ChangeColourDropped, Place: tilePlace, Field: "color", Old: "#1e293b80", New: "#1e293b", Reason: reasonSeeThrough}},
 	{"colour-dropped", Change{Kind: ChangeColourDropped, Place: tilePlace, Field: "color", Old: "blurple"}},
-	{"folder-colour", Change{Kind: ChangeFolderColour, Place: folderPlace, Reason: reasonOpacityCarried, New: 0.6}},
-	{"folder-colour-dropped", Change{Kind: ChangeFolderColourDropped, Place: folderPlace, Reason: reasonHasOwnColour}},
-	{"folder-colour-dropped (unreadable)", Change{Kind: ChangeFolderColourDropped, Place: folderPlace, Reason: reasonUnreadable}},
+	{"folder-colour-dropped", Change{Kind: ChangeFolderColourDropped, Place: folderPlace, Field: "background", Old: "#aabb33"}},
 	{"picture-merged", Change{Kind: ChangePictureMerged, Place: tilePlace, Field: "icon", New: "media"}},
 	{"picture-missing", Change{Kind: ChangePictureMissing, Place: tilePlace, Field: "icon", ShowsNow: reasonGenericIcon}},
 	{"picture-unusable", Change{Kind: ChangePictureUnusable, Place: tabPlace, Field: "value", Reason: reasonTooBig, ShowsNow: reasonBehind}},
@@ -63,6 +64,7 @@ var everyLine = []struct {
 	{"name-too-long (a tab)", Change{Kind: ChangeNameTooLong, Place: tabPlace}},
 	{"old-name", Change{Kind: ChangeOldName, Place: tilePlace, Field: "transition"}},
 	{"unknown-field", Change{Kind: ChangeUnknownField, Place: tilePlace, Field: "sparkle"}},
+	{"address-given (a name)", Change{Kind: ChangeAddressGiven, Place: dashPlace, Field: "name", Reason: reasonNoName}},
 	{"address-given", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home", Reason: reasonNoAddress}},
 	{"address-given (taken)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTaken}},
 	{"address-given (taken again)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTakenAgain}},
@@ -271,7 +273,7 @@ func TestEveryLineAsTheReaderSeesIt(t *testing.T) {
 		t.Logf("LINE %s [%s]: %s", l.name, class, w)
 	}
 	for _, k := range ChangeKinds {
-		if !covered[k] {
+		if !covered[k] && k != "folder-colour" { // nothing writes it any more (ChangeKinds)
 			t.Errorf("kind %s has no fixture here", k)
 		}
 	}

@@ -53,9 +53,9 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 		if m, ok := countedWords(c, n); ok {
 			return m
 		}
-		if m := yourListNamedAlike.FindStringSubmatchIndex(w); m != nil {
-			what, quoted := w[m[2]:m[3]], w[m[4]:m[5]]
-			if m, ok := stepForSeveral(c, speakOfEach(c, w[:m[0]]+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+quoted+w[m[1]:])); ok {
+		if before, what, after, ok := yourListNamedAlike(c, w); ok {
+			if m, ok := stepForSeveral(c, speakOfEach(c, before+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+
+				quotedText(nameOr(textOf(c.Old)))+after)); ok {
 				return m
 			}
 		}
@@ -64,8 +64,16 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 }
 
 // yourListNamedAlike finds where a line names an entry of your lists ("your icon "router"", "your detector "Media
-// box"", "your background category "Trips""), so several named alike are named at once.
-var yourListNamedAlike = regexp.MustCompile(`your ((?:icon |background |Discovery )?category|icon|background|detector) ("[^"]*")`)
+// box"", "your background category "Trips""), so several named alike are named at once: what it is, and the words before
+// and after. The name is looked for as the line has it (c.Old), never by its quotes: a name can hold one.
+func yourListNamedAlike(c Change, w string) (before, what, after string, ok bool) {
+	m := regexp.MustCompile(`your ((?:icon |background |Discovery )?category|icon|background|detector) ` +
+		regexp.QuoteMeta(quotedText(nameOr(textOf(c.Old))))).FindStringSubmatchIndex(w)
+	if m == nil {
+		return "", "", "", false
+	}
+	return w[:m[0]], w[m[2]:m[3]], w[m[1]:], true
+}
 
 // lineSteps start the part of a line that says what to do, or that there is nothing to do.
 var lineSteps = []string{". Nothing", ". To ", ". If ", ". Once "}
@@ -88,8 +96,8 @@ func stepAt(w string) int {
 var severalSteps = map[string][]string{
 	ChangeClamped:             {"To change it: ", "To change them: "},
 	ChangeSizeSet:             {"To change it: ", "To change them: "},
-	ChangeColourDropped:       {"To choose a colour: ", "To choose their colours: "},
-	ChangeFolderColourDropped: {"To give it a colour: ", "To give each a colour: ", "If it looks different, to change its colour: ", "If they look different, to change their colours: "},
+	ChangeColourDropped:       {"To choose a colour: ", "To choose their colours: ", "To choose another: ", "To choose others: "},
+	ChangeFolderColourDropped: {"To choose its colour: ", "To choose their colours: "},
 	ChangePictureMissing:      {"To choose another: ", "To choose others: "},
 	ChangePictureUnusable:     {"To choose another: ", "To choose others: "},
 	ChangeOutsideRemoved:      {"To choose another: ", "To choose others: "},
@@ -103,8 +111,9 @@ var severalSteps = map[string][]string{
 	ChangeNoAddress:          {"To give it one: ", "To give each an address: "},
 	ChangeNameTooLong:        {"To shorten it: ", "To shorten them: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
-	ChangeAddressHasKey:   {"To take it out: ", "To take them out: "},
-	ChangeAddressGiven:    {"To choose another address: ", "To choose other addresses: "},
+	ChangeAddressHasKey: {"To take it out: ", "To take them out: "},
+	ChangeAddressGiven: {"To choose another address: ", "To choose other addresses: ",
+		"To choose another name: ", "To choose other names: "},
 	ChangeTextColourShown: {"To check or change it: ", "To check or change them: "},
 	// "look at the tab and tidy it": the one tab they are on, so it stays.
 	ChangeFolderGrown:         {},

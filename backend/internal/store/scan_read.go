@@ -135,8 +135,19 @@ type ShownResult struct {
 	CertNotValid bool `json:"certNotValid"`
 }
 
-// ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
-func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
+// ReadScan reads the latest scan, whole, in one read-only transaction, so what a running scan writes in between can't
+// give a mixed view; nil when there is none (never scanned, or cleared).
+func ReadScan(ctx context.Context, db *sql.DB) (*LatestScan, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, readScanFailed("starting the read", err)
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep, and a rollback can't lose anything
+	return readScan(ctx, tx)
+}
+
+// readScan is ReadScan in the caller's transaction.
+func readScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s := &LatestScan{}
 	var ranges, intensity, domain, failure sql.NullString
 	var finished, limit, token sql.NullInt64

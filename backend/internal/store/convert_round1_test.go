@@ -30,37 +30,17 @@ func wordsFor(t *testing.T, got *converted, id, field string) string {
 // I1 (R4): no colour code in any listing words.
 func TestRound1NoColourCodeInWords(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"color": "#ABC", "iconBgColor": "rgb(1,2,3)"`)+", "+
+		link("a", "0", `"color": "#ABC", "iconBgColor": "hsl(1,2%,3%)"`)+", "+
 			folder3("f", "4", `"background": {"type": "color", "value": "teal"}`, "")+", "+
 			folder3("g", "18", `"color": "#123456", "background": {"type": "color", "value": "#AbCdEf"}`, ""), ""), nil)
 	w := allWords(got)
-	for _, code := range []string{"#ABC", "#abc", "rgb(", "teal", "#123456", "#AbCdEf", "#abcdef"} {
+	for _, code := range []string{"#ABC", "#abc", "hsl(", "teal", "#123456", "#AbCdEf", "#abcdef"} {
 		if strings.Contains(w, code) {
 			t.Errorf("the words show the colour %q:\n%s", code, w)
 		}
 	}
 	if !strings.Contains(wordsFor(t, got, "a", "iconBgColor"), "set to a colour HOPS couldn't read, so it was removed and the default colour shows instead. To choose a colour:") {
 		t.Errorf("%q", wordsFor(t, got, "a", "iconBgColor"))
-	}
-}
-
-// I2: the folder's own opacity is kept; only with none of its own does the background's come; listed
-// either way, saying which.
-func TestRound1FolderColourOpacity(t *testing.T) {
-	got := mustConvert(t, doc3(t,
-		folder3("own", "0", `"opacity": 0.3, "background": {"type": "color", "value": "#ab3", "opacity": 0.5}`, "")+", "+
-			folder3("none", "14", `"background": {"type": "color", "value": "#ab3", "opacity": 0.5}`, ""), ""), nil)
-	if op := itemOf(t, got, "own").Opacity; op == nil || *op != 0.3 {
-		t.Fatalf("own opacity %v, want 0.3 kept", op)
-	}
-	if w := wordsFor(t, got, "own", "background"); !strings.Contains(w, "is now its own colour, at its own opacity (30%). The folder looks exactly as before. Nothing to do") {
-		t.Errorf("%q", w)
-	}
-	if op := itemOf(t, got, "none").Opacity; op == nil || *op != 0.5 {
-		t.Fatalf("carried opacity %v, want 0.5", op)
-	}
-	if w := wordsFor(t, got, "none", "background"); !strings.Contains(w, "at 50% opacity, as the background showed it") {
-		t.Errorf("%q", w)
 	}
 }
 
@@ -161,15 +141,11 @@ func TestRound1NoGoFormatting(t *testing.T) {
 	}
 }
 
-// M3: nothing goes quietly: what went with an unreadable folder colour background, and a key of HOPS
-// 2's theme or settings that HOPS doesn't read.
+// M3: nothing goes quietly: a key of HOPS 2's theme or settings that HOPS doesn't read.
 func TestRound1NoQuietDrops(t *testing.T) {
-	doc := doc3(t, folder3("f", "0", `"background": {"type": "color", "value": "teal", "fit": "cover", "interval": 5}`, ""), "")
+	doc := doc3(t, "", "")
 	doc["theme"] = configdoc.Obj{"mode": "dark", "accent": "red"}
 	got := mustConvert(t, doc, nil)
-	for _, field := range []string{"fit", "interval"} {
-		changeOf(t, got, "f", field)
-	}
 	if !strings.Contains(allWords(got), `Your dashboards: your old data had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept`) {
 		t.Fatalf("%s", allWords(got))
 	}

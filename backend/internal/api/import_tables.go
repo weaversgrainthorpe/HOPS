@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -299,27 +300,35 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	})
 }
 
-// lackingPicturesLine is the preview's line for the pictures an older file's dashboards show that it doesn't carry
-// (review 3.6c list r13, R13-7's words), counted, named by file name; none for none.
+// lackingPicturesLine is the preview's line for the pictures the file's dashboards show that it doesn't carry (review
+// 3.6c list r13, R13-7's words), counted, named; none for none.
 func lackingPicturesLine(names []string) []string {
 	n := len(names)
 	if n == 0 {
 		return nil
 	}
 	return []string{counted.Words(n, "picture the dashboards use isn't in the file", "pictures the dashboards use aren't in the file") +
-		": " + joinNames(quoted(names)) + store.ImportListsWhere(n, "what to do")}
+		namesAfter(names) + store.ImportListsWhere(n, "what to do")}
 }
 
-// builtInLackingLine is the preview's line for the built-in pictures an older file's dashboards use that this version
-// of HOPS doesn't include (review 3.6c list r13, R13-7's words), counted, named by file name; none for none.
+// builtInLackingLine is the preview's line for the built-in pictures the file's dashboards use that this version of
+// HOPS doesn't include (review 3.6c list r13, R13-7's words), counted, named; none for none.
 func builtInLackingLine(names []string) []string {
 	n := len(names)
 	if n == 0 {
 		return nil
 	}
 	return []string{counted.Words(n, "built-in picture the dashboards use isn't in this version of HOPS",
-		"built-in pictures the dashboards use aren't in this version of HOPS") + ": " + joinNames(quoted(names)) +
+		"built-in pictures the dashboards use aren't in this version of HOPS") + namesAfter(names) +
 		store.ImportListsWhere(n, "how to choose another")}
+}
+
+// namesAfter is ": " and the names in quotes, those that have one ("" for none: a file changed by hand).
+func namesAfter(names []string) string {
+	if names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "" }); len(names) == 0 {
+		return ""
+	}
+	return ": " + joinNames(quoted(names))
 }
 
 // wasWere is one for a count of 1, else several.
@@ -390,9 +399,6 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		nothing = append(nothing, fmt.Sprintf("The built-in %s %q kept the name and category you gave it here, "+
 			"instead of the file's. Nothing to do.", listThing(k.List), k.Name))
 	}
-	if im.IconColours > 0 {
-		nothing = append(nothing, iconColoursWords(im.IconColours))
-	}
 	if im.CopiesLeft != "" {
 		slog.Warn("import: HOPS's temporary copies of pictures were left in the data folder", "component", "import", "detail", im.CopiesLeft)
 		nothing = append(nothing, "HOPS couldn't remove some of its own temporary copies of the pictures it copied in; "+
@@ -411,9 +417,8 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		say("Auto-match icons gave " + counted.Words(im.IconsMatched, "tile an icon that matches its name",
 			"tiles an icon that matches their names"))
 	}
-	if added := len(im.Icons.Added) + len(im.Backgrounds.Added); added > 0 {
-		say(picturesAddedWords(len(im.Icons.Added), len(im.Backgrounds.Added)))
-	}
+	say(picturesAddedWords(im.Icons, im.Backgrounds))
+	say(categoriesAddedWords(im.IconCategories.Added, im.BackgroundCategories.Added))
 	if im.IconMatchFailed != "" {
 		slog.Warn("import: Auto-match icons couldn't run", "component", "import", "detail", im.IconMatchFailed)
 	}
@@ -608,30 +613,42 @@ func listPage(list string) string {
 func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 	for _, m := range missing {
 		thing := listThing(m.List)
+		if m.Name != "" { // none only in a file changed by hand
+			thing += fmt.Sprintf(" %q", m.Name)
+		}
 		if m.Refusal != "" && m.Uses == 0 {
 			unused = append(unused, refusedPictureLine(m, thing))
 			continue
 		}
 		if m.Refusal != "" {
-			out = append(out, refusedPictureLine(m, thing))
+			out = append(out, refusedPictureLine(m, thing)+lookLostWords(m))
 			continue
 		}
 		if m.Uses == 0 {
-			unused = append(unused, fmt.Sprintf("The %s %q wasn't in the file, and nothing you imported uses it. "+
-				"Nothing to do.", thing, m.Name))
+			unused = append(unused, fmt.Sprintf("The %s wasn't in the file, and nothing you imported uses it. "+
+				"Nothing to do.", thing))
 			continue
 		}
 		now := missingNow(m)
 		if m.Key != "" {
-			out = append(out, fmt.Sprintf("The built-in %s %q isn't in this HOPS (the file was made by a newer HOPS), so "+
+			out = append(out, fmt.Sprintf("The built-in %s isn't in this HOPS (the file was made by a newer HOPS), so "+
 				"%s. To put it back: update this HOPS, then import the file again; or upload a picture on %s and choose it where it was used.",
-				thing, m.Name, now, listPage(m.List)))
+				thing, now, listPage(m.List))+lookLostWords(m))
 			continue
 		}
-		out = append(out, fmt.Sprintf("The %s %q wasn't in the file, so %s. To put it back: upload it again on %s, "+
-			"then choose it where it was used.", thing, m.Name, now, listPage(m.List)))
+		out = append(out, fmt.Sprintf("The %s wasn't in the file, so %s. To put it back: upload it again on %s, "+
+			"then choose it where it was used.", thing, now, listPage(m.List))+lookLostWords(m))
 	}
 	return out, unused
+}
+
+// lookLostWords ends the line of an icon that a tab or note lost its icon background or icon opacity with; "" for none.
+func lookLostWords(m store.ImportMissing) string {
+	if !m.LookLost {
+		return ""
+	}
+	return " A tab or note that used it also lost any icon background or icon opacity it had: choose that again when you " +
+		"choose its icon."
 }
 
 // missingNow is what the places that used m now show: "the 2 places that used it now have no background".
@@ -649,7 +666,7 @@ func missingNow(m store.ImportMissing) string {
 // refusedPictureLine: an entry whose picture an upload's checks refused, why, and what now shows instead (or, when
 // nothing imported used it, that there is nothing to do).
 func refusedPictureLine(m store.ImportMissing, thing string) string {
-	head := fmt.Sprintf("The %s %q couldn't be added: %s.", thing, m.Name, strings.TrimSuffix(m.Refusal, "."))
+	head := fmt.Sprintf("The %s couldn't be added: %s.", thing, strings.TrimSuffix(m.Refusal, "."))
 	if m.Uses == 0 {
 		return head + " Nothing you imported uses it. Nothing to do."
 	}
@@ -692,14 +709,14 @@ func importRemovalLines(rm *store.Removal) []string {
 		return nil
 	}
 	n := len(rm.Pictures)
-	why := store.RemovalWhy(rm.Pictures[0].Reason)
+	why := store.RemovalWhyOf(rm.Pictures[0].Reason, n)
 	for _, p := range rm.Pictures[1:] {
-		if store.RemovalWhy(p.Reason) != why {
+		if store.RemovalWhyOf(p.Reason, n) != why {
 			why = ""
 		}
 	}
-	if why == store.RemovalWhy("other") {
-		why = "" // "HOPS couldn't copy it": nothing more to say
+	if why == store.RemovalWhyOf("other", n) {
+		why = "" // "HOPS couldn't copy them": nothing more to say
 	}
 	if why != "" {
 		why = " (" + why + ")"
@@ -739,15 +756,4 @@ func leftOutAddressLines(a store.ImportAddresses) []string {
 		away = append(away, addressLeftOut{l.Dashboard, l.Tile, why})
 	}
 	return addressLines(tiles, away, a.Dashboards)
-}
-
-// iconColoursWords is the one line for the file's icons that had a colour of their own, which isn't kept: HOPS showed
-// it only in its icon picker, never on a tile (Task 5.A3c, owner 2026-12-20).
-func iconColoursWords(n int) string {
-	the := "the colour wasn't kept"
-	if n != 1 {
-		the = "the colours weren't kept"
-	}
-	return "Icons: " + counted.Words(n, "icon in the file", "icons in the file") + " had a colour, which HOPS showed " +
-		"only in its icon picker, never on a tile, so " + the + ". Your tiles look the same. Nothing to do."
 }

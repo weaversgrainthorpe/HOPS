@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -1036,4 +1037,55 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		}
 		return setEdits(ctx, q, id, e)
 	})
+}
+
+// Task 9.06 (A06-1): a scan being written while the page reads it is read as it was at one moment. Read a query at a
+// time, a slow machine or a result written in between had its ports or its paths without itself, and the read failed.
+func TestAScanReadWhileItRunsIsReadAsItWasAtOneMoment(t *testing.T) {
+	ctx := context.Background()
+	const writes = 150
+	for name, write := range map[string]func(db *sql.DB, run Run, i int) error{
+		"slow machines": func(db *sql.DB, run Run, i int) error {
+			return SetSlowHost(ctx, db, run, SlowHost{Host: fmt.Sprintf("192.168.1.%d", i+1), Stopped: "ports", Ports: []int{80, 443}})
+		},
+		"results": func(db *sql.DB, run Run, i int) error {
+			_, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: 8000 + i, URL: fmt.Sprintf("http://192.168.1.10:%d/", 8000+i),
+				Detector: "core/plex", Confidence: "high", Name: "Plex", Paths: []ResultPath{{URL: "http://192.168.1.10/web"}},
+				Behind: []string{"192.168.1.11"}})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := created(t)
+			run := startNetwork(t, db)
+			wrote := make(chan error, 1)
+			go func() {
+				for i := range writes {
+					if err := write(db, run, i); err != nil {
+						wrote <- err
+						return
+					}
+				}
+				wrote <- nil
+			}()
+			for {
+				_, readErr := ReadScan(ctx, db)
+				select {
+				case err := <-wrote:
+					must(t, err)
+					got, err := ReadScan(ctx, db)
+					must(t, err)
+					if n := len(got.SlowHosts) + len(got.Results); n != writes {
+						t.Fatalf("read %d of the %d written", n, writes)
+					}
+					return
+				default:
+				}
+				if readErr != nil {
+					werr := <-wrote
+					t.Fatalf("a read while the scan was being written: %v (%s); the writes: %v", readErr, detailOf(readErr), werr)
+				}
+			}
+		})
+	}
 }

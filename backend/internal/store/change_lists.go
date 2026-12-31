@@ -1,15 +1,22 @@
 package store
 
+import "slices"
+
 // The listing's facts (phase 2.4; controller's ruling NC1, 2026-11-29): one typed row per line in
 // upgrade_changes, worded when shown. Its CHECKs come from these Go lists, the one source for each.
 
 // ChangeKinds is every kind of listing line, in one list (batch-2 review W13): the document's (2.1), the old
 // tables' (2.2), the data folder's (2.3) and the upgrade's own (2.4). upgrade_changes.kind's CHECK is made from it,
-// and every kind has words (the words test).
+// and every kind but "folder-colour", which nothing writes any more, has words (the words test).
+//
+// This list and ChangeReasons are fixed since 3.2.0-rc2: a computer that ran it keeps the table's text it made then, and
+// Restore refuses a backup whose text isn't the one HOPS makes (backup_shape.go), so no name is added, removed, moved or
+// respelled, not even one nothing writes any more: "folder-colour" here and reasonsNoLongerWritten
+// (TestTheTablesAreThoseOfRC2; owner, 2026-12-30).
 var ChangeKinds = []string{
 	// 2.1, the document
 	ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten,
-	ChangeColourDropped, ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
+	ChangeColourDropped, "folder-colour", ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
 	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
 	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
 	ChangeNoDashboards, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
@@ -36,16 +43,14 @@ var ChangeKinds = []string{
 // and the removed-pictures reasons a picture at another website can't be copied for. TestEveryReasonIsListed
 // fails for a reason constant missing here.
 var changeReasonKeys = []string{
-	reasonNoIconOn, reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing, reasonScriptRuns,
-	reasonNoteShowsIcon, reasonTileSquare, reasonInnerMaxTiles, reasonShapeNoTab, reasonFolderIconHidden, reasonItemsOwnSize,
-	reasonUseBehind, reasonColourNoPictures, reasonPictureOne, reasonSlideshowOwn, reasonUnknownKind, reasonColourNoFit, reasonColourFilled,
-	reasonNotSlideshow, reasonNoPictureChosen, reasonCheckOff, reasonPinnedOnly, reasonDroopCentre, reasonTapedOnly,
-	reasonBubbleOnly, reasonStickyOnly, reasonWentWithColour, reasonGenericIcon, reasonBehind, reasonSlideGone,
+	reasonNoIconToShow, reasonPictureIconShown, reasonLeftOff, reasonTitleOff, reasonNoteOpensNothing,
+	reasonTileSquare, reasonShapeNoTab, reasonFolderIconHidden,
+	reasonUseBehind, reasonColourNoPictures, reasonPictureOne, reasonSlideshowOwn, reasonUnknownKind, reasonColourNoFit, reasonColourFilled, reasonSeeThrough,
+	reasonNotSlideshow, reasonNoPictureChosen, reasonGenericIcon, reasonBehind, reasonSlideGone,
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,
-	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig, reasonOpacityCarried,
-	reasonOwnOpacityKept, reasonHasOwnColour, reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable,
-	reasonAddressOnePart,
-	reasonUnknownSetting, reasonNoLongerUsed, reasonSameNetwork, reasonSecondAdmin, reasonNoName,
+	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig,
+	reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart,
+	reasonUnknownSetting, reasonSameNetwork, reasonSecondAdmin, reasonNoName,
 	reasonNameShortened, reasonIconUnknown, reasonBuiltInGone, reasonBuiltInNowYours, reasonIconColourGone, reasonTooMany,
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,
 	reasonDateUnreadable, reasonNotAFile, reasonNothingUsed, reasonNoRecord,
@@ -55,9 +60,16 @@ var changeReasonKeys = []string{
 	reasonNameTwiceCase,
 }
 
-// ChangeReasons is changeReasonKeys and RemovalReasons, sorted and once each (upgrade_changes.reason).
+// reasonsNoLongerWritten are the reasons 3.2.0-rc2 had that nothing writes any more, kept for the table's text alone
+// (ChangeKinds).
+var reasonsNoLongerWritten = []string{"bubble-only", "check-off", "droop-centre", "has-own-colour", "inner-folder-only",
+	"items-own-size", "no-icon-on", "no-longer-used", "note-shows-icon", "opacity-carried", "pinned-only", "script-runs",
+	"sticky-only", "taped-only", "went-with-colour"}
+
+// ChangeReasons is changeReasonKeys, reasonsNoLongerWritten and RemovalReasons, sorted and once each
+// (upgrade_changes.reason).
 func ChangeReasons() []string {
-	return uniqueSorted(append(append([]string(nil), changeReasonKeys...), RemovalReasons...))
+	return uniqueSorted(slices.Concat(changeReasonKeys, reasonsNoLongerWritten, RemovalReasons))
 }
 
 // PlaceKinds are where a listing line can be: the whole data (empty), a dashboard, a tab, or an item kind.

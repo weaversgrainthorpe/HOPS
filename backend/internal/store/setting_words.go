@@ -42,6 +42,7 @@ var settingLabels = map[string]string{
 	"discovery.max_parallel_probes":      "Devices scanned at once",
 	"discovery.per_host_timeout_seconds": "Time per port",
 	"discovery.max_scan_minutes":         "Longest scan",
+	"discovery.domain":                   "Your domain", // Settings › Discovery › New scan's box
 	"syslog.server":                      "Server",
 	"syslog.port":                        "Port",
 	"syslog.protocol":                    "Protocol",
@@ -70,8 +71,13 @@ func SettingLabel(key string) string {
 }
 
 // PageSettingLabels is the label of every setting that has a row on Settings › Global settings (a
-// setting with a column, or one of the three lists), by key.
-func PageSettingLabels() map[string]string { return maps.Clone(settingLabels) }
+// setting with a column, or one of the three lists), by key. Your domain has none: it is typed on Settings › Discovery ›
+// New scan.
+func PageSettingLabels() map[string]string {
+	out := maps.Clone(settingLabels)
+	delete(out, settings.KeyDiscoveryDomain)
+	return out
+}
 
 // PageChoiceWords is the words of each choice of every setting with a list of choices, by key then
 // stored value. The date style has none here: the page shows each as the time now in that style.

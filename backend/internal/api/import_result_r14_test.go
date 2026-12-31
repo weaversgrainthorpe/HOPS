@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,8 +144,8 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 // import's importCleanup line: TestImportTablesIconNameFromAnotherSet (a tile: "the tile's pencil, and pick an icon")
 // and store TestReaderLineBuiltInMissing's folder case ("the folder's pencil, and pick an icon") cover it.
 
-// R13-8: a picture held only where it doesn't show (a tile with No icon on, a folder whose title is hidden, a background
-// set to what's behind) is under Nothing to do; one held where it shows (a folder that shows its own icon) is under
+// R13-8: a picture held only where it doesn't show (a folder whose title is hidden, a background set to what's behind)
+// is under Nothing to do; one held where it shows (a folder that shows its own icon) is under
 // Check these.
 //
 // Phase 3.9 b12n: on the tables. A held picture that never shows isn't read at all: the conversion removes it as the
@@ -156,9 +157,9 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 // Task 5.B1b, W1: no HOPS 2 tidy-up line, for the file is a HOPS 3 export and holds nothing only HOPS 2 wrote.
 func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	damaged := map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
-	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
-		tile["iconUrl"] = "/icons/hidden-r14.png"
-		tile["noIcon"] = true
+	file := tablesV3FileOf(t, func(cfg, _ map[string]interface{}) {
+		folder := rootOf(cfg["dashboards"].([]interface{})[0].(map[string]interface{}))["children"].([]interface{})[0].(map[string]interface{})
+		folder["iconUrl"], folder["showTitle"] = "/icons/hidden-r14.png", false
 		cfg["assets"] = map[string]interface{}{"/icons/hidden-r14.png": damaged}
 	})
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
@@ -166,11 +167,11 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	want := []string{`Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" had its icon saved, though it never showed ` +
-		`("No icon" was on), so it was removed. The tile looks exactly as before. Nothing to do.`}
+	want := []string{`Dashboard "First", tab "Tab": the folder "Group" had its icon saved, though it never showed ` +
+		`(its title is hidden, and closed it shows what's inside), so it was removed. The folder looks exactly as before. Nothing to do.`}
 	nothing := stringsOf(res["changesNothingToDo"])
 	for _, l := range nothing {
-		t.Logf("IMPORT line (a picture only a No icon tile holds, under Nothing to do): %s", l)
+		t.Logf("IMPORT line (a picture only a folder with its title hidden holds, under Nothing to do): %s", l)
 	}
 	if strings.Join(nothing, "\n") != strings.Join(want, "\n") {
 		t.Errorf("Nothing to do:\n got %q\nwant %q", nothing, want)
@@ -179,7 +180,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 		t.Errorf("a picture that never shows is under Check these: %q", got)
 	}
 	msg := res["message"].(string)
-	t.Logf("IMPORT result (a picture only a No icon tile holds): %s", msg)
+	t.Logf("IMPORT result (a picture only a folder with its title hidden holds): %s", msg)
 	if msg != `From a HOPS 3.0.0, 3.0.1 or 3.1.0 export: added 1 dashboard, "First". 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.` {
 		t.Errorf("message: %q", msg)
 	}
@@ -234,7 +235,7 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 // Phase 3.9 b12n: on the tables there is one walk an import takes: the conversion (store.ConvertAny), which brings in or
 // lists each picture where it is used, and the export reads the pictures from the rows it saved. Ported: a 3.x file
 // whose every picture field holds a picture of the file, each damaged, so each must come back by name in exactly one
-// line (Check these, or Nothing to do for the remote script tile left out with its computer not paired here). Retired:
+// line (Check these, or Nothing to do). Retired:
 // the old document walks it compared (collectLocalAssetRefs, forEachPictureRef: the old export and import, gone with
 // b12d); the Settings usage walks of the old document (iconUsageByURL, backgroundUsageWith) are the old Settings
 // code's, judged with it.
@@ -255,10 +256,9 @@ func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 			"root": configdoc.Obj{"columns": 24, "children": []any{
 				configdoc.Obj{"kind": "tile", "id": "a", "name": "Router", "url": "https://r.example", "iconUrl": "/icons/tile.png", "size": "medium", "placement": at(0, 0, 2, 2)},
 				configdoc.Obj{"kind": "tile", "id": "n", "type": "note", "name": "Read me", "iconUrl": "/icons/note.png", "size": "medium", "placement": at(2, 0, 2, 2)},
-				configdoc.Obj{"kind": "tile", "id": "s", "type": "sshScript", "name": "Reboot", "iconUrl": "/icons/script.png", "size": "medium", "placement": at(4, 0, 2, 2)},
 				outer,
 			}}}}}
-	names := []string{"dash.jpg", "tab.png", "tab.jpg", "tile.png", "note.png", "script.png", "outer.png", "outer.jpg", "inner.png", "s1.jpg", "s2.jpg", "deep.png"}
+	names := []string{"dash.jpg", "tab.png", "tab.jpg", "tile.png", "note.png", "outer.png", "outer.jpg", "inner.png", "s1.jpg", "s2.jpg", "deep.png"}
 	assets := map[string]interface{}{}
 	var all []string
 	var walk func(v any)
@@ -307,23 +307,31 @@ func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 	}
 }
 
-// R13-10: an index entry with no name is refused without naming it "Untitled". On the tables a dashboard marked
-// partial is brought in as the upgrade brings it (decision b4; TestImportTablesOldExportPutRightAsTheUpgradeDoes), so
-// one with no name is refused as any nameless dashboard is, in one wording (b12k).
-func TestANamelessIndexEntryIsRefusedPlainly(t *testing.T) {
-	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
-	for name, d := range map[string]map[string]interface{}{
-		"saved only in part": {"id": "dash-inner-77", "partial": true},
-		"blank name":         {"id": "dash-inner-78", "name": "  ", "path": "/blank", "tabs": []interface{}{}},
+// R13-10: a dashboard with no name (every release let Rename save one) is brought in under a name HOPS gives it, listed
+// in the result, never refused and never called "Untitled" (Task 9.02, A02-1); one marked partial is brought in as the
+// upgrade brings it (decision b4; TestImportTablesOldExportPutRightAsTheUpgradeDoes).
+func TestANamelessDashboardIsImportedWithAName(t *testing.T) {
+	for name, c := range map[string]struct {
+		d    map[string]interface{}
+		want string
+	}{
+		"saved only in part": {map[string]interface{}{"id": "dash-inner-77", "partial": true}, "Dashboard 1"},
+		"blank name":         {map[string]interface{}{"id": "dash-inner-78", "name": "  ", "path": "/blank", "tabs": []interface{}{}}, "blank"},
 	} {
-		file, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+		file, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{c.d}})
 		code, res := newClient(t, router).importFile(file)
-		const want = "Couldn't import the file, nothing was changed: a dashboard has no name. Choose another file, or " +
-			"export the dashboards again from the HOPS they came from, then import that file. Settings › Logs has the " +
-			"technical reason, until HOPS next restarts."
-		t.Logf("IMPORT refusal (a dashboard with no name, %s): %v", name, res["error"])
-		if code != 400 || res["error"] != want {
-			t.Errorf("%s: %d:\n got %q\nwant %q", name, code, res["error"], want)
+		if code != 200 {
+			t.Fatalf("%s: %d %v", name, code, res)
+		}
+		want := `Dashboard "` + c.want + `": it had no name, so it is now called "` + c.want + `". To choose another name: open the ` +
+			"dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, and change Dashboard name."
+		if lines := stringsOf(res["changes"]); !slices.Contains(lines, want) {
+			t.Errorf("%s: %q lacks %q", name, lines, want)
+		}
+		all, _ := json.Marshal(res)
+		if strings.Contains(string(all), "Untitled") {
+			t.Errorf("%s: a dashboard is called Untitled: %s", name, all)
 		}
 	}
 }

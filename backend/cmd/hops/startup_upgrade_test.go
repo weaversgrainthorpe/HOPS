@@ -34,11 +34,16 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 		out.Notices[1].Detail != "database is locked" || strings.Contains(w.Words, "database is locked") {
 		t.Fatalf("%+v", w)
 	}
-	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped", BackupHolds: true,
+	// Where the safety backup is stands in the store's What, so the log's words and the can't-start page both say it (Task 9.07).
+	const copyHeld = "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder"
+	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped. " + copyHeld, BackupHolds: true,
 		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
-	if out := outcomeOf(&store.UpgradeResult{}, f); !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report ||
-		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
+	out = outcomeOf(&store.UpgradeResult{}, f)
+	if !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report || !strings.Contains(out.Plain, copyHeld) {
 		t.Fatalf("failure: %+v", out)
+	}
+	if page := refusedStart("/data", "/data/hops.db", out); !strings.Contains(page.Lead, copyHeld) {
+		t.Fatalf("the can't-start page: %q", page.Lead)
 	}
 	// A rejected upgrade (the HOPS the admin had before still opens the data) asks for a report: the page gives the
 	// address (owner, 2026-12-08).

@@ -100,7 +100,7 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 			`Each of the 2 dashboards named "Home": each dashboard's slideshow used a background that HOPS couldn't find`},
 		{Change{Kind: ChangePictureMissing, Place: tabPlace, Field: "images", ShowsNow: reasonSlideshowEmpty},
 			`with no backgrounds left in it, each tab now shows what's behind it.`},
-		{Change{Kind: ChangeHidden, Place: tilePlace, Field: "iconBgColor", Reason: reasonNoIconOn}, `. Each looks exactly as before. Nothing to do.`},
+		{Change{Kind: ChangeHidden, Place: tilePlace, Field: "icon", Reason: reasonPictureIconShown}, `. Each looks exactly as before. Nothing to do.`},
 		{Change{Kind: ChangeColourWritten, Place: folderPlace, Field: "color", Reason: reasonColourFilled}, `so each looks exactly as before.`},
 		{Change{Kind: ChangePictureFromData, Place: tilePlace, Field: "icon", New: "Uploaded Image 1"}, `, and each still uses it.`},
 		{Change{Kind: ChangeOutsideCopied, Place: tilePlace, Field: "icon"}, `so each looks the same and keeps its icon`},
@@ -150,7 +150,7 @@ var alikeOnlyLines = []struct {
 // line for it; the line made in its place is one real data can give.
 func TestNoMergedLineForAnAddressGiven(t *testing.T) {
 	for _, l := range everyLine {
-		if l.c.Kind != ChangeAddressGiven {
+		if l.c.Kind != ChangeAddressGiven || l.c.Reason == reasonNoName {
 			continue
 		}
 		a, b := l.c, l.c

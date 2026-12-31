@@ -20,7 +20,7 @@ func groupKey(c Change) string {
 	}
 	at := c.Kind + "\x00" + strconv.FormatInt(c.At, 10)
 	switch c.Kind {
-	case ChangeHidden, ChangeColourWritten, ChangeFolderColour, ChangeOutsideCopied, ChangeOutsideBuiltIn,
+	case ChangeHidden, ChangeColourWritten, ChangeOutsideCopied, ChangeOutsideBuiltIn,
 		ChangeUnknownField, ChangeOldName:
 		return at
 	case ChangePictureMerged:
@@ -46,9 +46,6 @@ func groupWords(cs []Change, facts int) string {
 	case ChangeColourWritten:
 		w = "Your dashboards: " + things + " backgrounds had no colour chosen, so HOPS showed dark slate. That colour is now " +
 			"chosen. " + same + "They are on: "
-	case ChangeFolderColour:
-		w = "Your dashboards: " + things + " folders had an old colour background, which is now each folder's own colour. " +
-			same + "They are: "
 	case ChangeOutsideCopied:
 		w = "Your dashboards: pictures from websites were used in " + inPlaces + ". HOPS now keeps its own copy of each, so " +
 			"everything looks the same, even when a website is down. They are on: "

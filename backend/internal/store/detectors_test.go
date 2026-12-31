@@ -137,7 +137,7 @@ func TestAChangedBuiltInIsStoredWholeAndMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := got[0]
-	if g.ID != id || g.BuiltinKey != key || !g.Changed || g.BasedOn != fp || g.OutOfDate || g.Unknown {
+	if g.ID != id || g.BuiltinKey != key || !g.Changed || g.BasedOn != fp || g.OutOfDate {
 		t.Fatalf("read %+v; want built-in %s, changed, based on %s, not out of date", g, key, fp)
 	}
 	if g.Name != d.Name || !reflect.DeepEqual(g.Ports, []int{443, 8080, 9000}) || !reflect.DeepEqual(g.Rules, d.Rules) {
@@ -221,23 +221,13 @@ INSERT INTO detector_ports (detector_id, port) VALUES (5, 80);`)
 	}
 }
 
-func TestABuiltInHOPSDoesntHaveIsRefusedAndAStoredOneIsShown(t *testing.T) {
+func TestABuiltInHOPSDoesntHaveIsRefused(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	_, err := SaveChangedBuiltIn(ctx, db, "core/no-such-app", fullDetector(), 1)
 	var r *Refused
 	if !errors.As(err, &r) {
 		t.Fatalf("got %v, want a refusal", err)
-	}
-	// One stored by another HOPS (a later release): read, marked unknown, never dropped.
-	mustExec(t, db, `INSERT INTO detectors (builtin_key, name, confidence, changed, based_on_fingerprint, created_at, updated_at)
-VALUES ('core/from-the-future', 'Future', 'high', 1, '0123456789abcdef', 1, 1)`)
-	got, err := ReadDetectors(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || !got[0].Unknown || !got[0].OutOfDate {
-		t.Fatalf("read %+v; want the unknown built-in, marked unknown and out of date", got)
 	}
 }
 
@@ -399,7 +389,7 @@ func TestABuiltInIsSwitchedOffAndOn(t *testing.T) {
 		t.Fatalf("%d read for %d built-ins switched off, %v", len(got), len(keys), err)
 	}
 	for _, d := range got {
-		if d.Enabled || d.Changed || d.OutOfDate || d.Unknown || d.BuiltinKey == "" {
+		if d.Enabled || d.Changed || d.OutOfDate || d.BuiltinKey == "" {
 			t.Fatalf("%s switched off reads %+v", d.BuiltinKey, d)
 		}
 	}

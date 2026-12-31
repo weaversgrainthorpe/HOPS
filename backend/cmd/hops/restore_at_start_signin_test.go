@@ -116,8 +116,11 @@ func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
 		t.Fatal("couldn't sign in before the restore")
 	}
 	stageIn(t, dir, func(*store.BackupService) string { return filepath.Base(safetyBackups(t, dir)[0]) })
+	if formOf(t, store.LiveDBPath(dir)+restoreswap.PendingRestoreSuffix) == store.FormNew {
+		t.Fatal("the staged backup isn't in an older form")
+	}
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
-	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted == nil {
+	if unsafe != nil || r.Err != nil || !r.applied() {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
 	if formOf(t, store.LiveDBPath(dir)) != store.FormNew {
@@ -160,7 +163,7 @@ func TestARestoreOfANewBackupSignsInWithTheRestoredPassword(t *testing.T) {
 		return m.Backup.FileName
 	})
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
-	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted != nil {
+	if unsafe != nil || r.Err != nil || !r.applied() {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
 	if _, ok := signInAt(t, dir, restoredPassword); !ok {

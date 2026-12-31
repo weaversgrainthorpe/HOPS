@@ -10,12 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,6 +27,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -303,6 +307,81 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 	}
 }
 
+// Task 9.01's review, finding 1 and note 2: Download is a link, so the page never sees HOPS's answer to it. The question
+// the page asks after it answers how that download ended: why it failed, once (a later download that worked leaves
+// nothing to say), or which pictures it is without, as the download itself found them, without reading them again.
+func TestTheQuestionAfterADownloadSaysHowItEnded(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewGray(image.Rect(0, 0, 7, 3))); err != nil {
+		t.Fatal(err)
+	}
+	pictures := store.NewPictures(filepath.Join(filepath.Dir(r.backups.Dir()), "pictures"))
+	if _, err := pictures.AddIcon(t.Context(), db, store.NewPicture{AddedBy: store.AddedByUpload, Bytes: pic.Bytes(), Name: "Mine"}); err != nil {
+		t.Fatal(err)
+	}
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	file := filepath.Join(r.backups.Dir(), name)
+	download := func() (int, string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
+		return w.Code, w.Body.String()
+	}
+	ask := func() (int, map[string]any) {
+		code, got, _ := getJSON(t, h, "/api/backups/"+name+"?images=1", session)
+		return code, got
+	}
+	fails := func() string {
+		t.Helper()
+		if err := os.Rename(file, file+".away"); err != nil {
+			t.Fatal(err)
+		}
+		code, body := download()
+		if err := os.Rename(file+".away", file); err != nil {
+			t.Fatal(err)
+		}
+		if code == http.StatusOK {
+			t.Fatal("the download worked without its file")
+		}
+		return body
+	}
+	body := fails()
+	code, got := ask()
+	if why := fmt_(got["error"]); code != http.StatusUnprocessableEntity || !strings.Contains(why, "file isn't in HOPS's backups folder any more, so nothing was downloaded") ||
+		!strings.Contains(body, why) {
+		t.Errorf("after the failed download: %d %v; the download's own answer: %s", code, got, body)
+	}
+	if code, got := ask(); code != http.StatusOK {
+		t.Errorf("said twice: %d %v", code, got)
+	}
+	fails()
+	if code, _ := download(); code != http.StatusOK {
+		t.Fatalf("the download with its file back: %d", code)
+	}
+	if code, got := ask(); code != http.StatusOK || len(got["missing"].([]any)) != 0 {
+		t.Errorf("after a download that worked: %d %v", code, got)
+	}
+	// The picture is away only while the download is made: the answer is the download's, not a second look.
+	files, err := filepath.Glob(filepath.Join(pictures.Dir(), "*.png"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the picture's file: %v, %v", files, err)
+	}
+	if err := os.Rename(files[0], files[0]+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := download(); code != http.StatusOK {
+		t.Fatalf("the download without its picture: %d", code)
+	}
+	if err := os.Rename(files[0]+".away", files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if code, got := ask(); code != http.StatusOK || !slices.Equal(got["missing"].([]any), []any{filepath.Base(files[0])}) {
+		t.Errorf("after a download without 1 picture: %d %v", code, got)
+	}
+}
+
 // Download gives one file holding the database with no password or secret in it; adding that file back lists it
 // with its own made-at time, pinned. A file that isn't a HOPS backup is refused, saying so, and nothing is stored.
 func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
@@ -442,6 +521,29 @@ func TestBackupsTablesRestoreIsRefusedWhenTheSafetyBackupFails(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db.restore-pending")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a refused restore was staged: %v", err)
+	}
+}
+
+// Task 9.06 (R06-1): a damaged database is copied aside instead of the safety backup; when that copy can't be kept
+// either, the restore is refused and says so, as the factory reset does.
+func TestBackupsTablesRestoreSaysTheDamagedCopyCouldntBeKept(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	live := store.LiveDBPath(r.config.DataDir)
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error {
+		if err := os.Rename(live, live+".gone"); err != nil {
+			t.Error(err)
+		}
+		return &store.DatabaseDamaged{Detail: "the test's damage"}
+	}})
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+made["name"].(string), map[string]any{"password": "a-new-password-1"}, session, csrf)
+	if want := "Couldn't take a safety backup first, so nothing was restored. HOPS's database is damaged, and a copy of it couldn't " +
+		"be kept aside either. Run Check database on Settings › Database."; code != http.StatusInternalServerError || b["error"] != want {
+		t.Fatalf("restore: %d %v\nwant %q", code, b, want)
+	}
+	if r.backups.PendingRestore() {
+		t.Fatal("a refused restore was staged")
 	}
 }
 
@@ -604,6 +706,33 @@ func TestBackupsTablesDamagedCopyIsListedDownloadedAndDeleted(t *testing.T) {
 	}
 	if code, _ := send(t, h, http.MethodDelete, "/api/backups/damaged-copy?name="+name, nil, session, csrf); code != http.StatusNotFound {
 		t.Fatalf("delete again: %d", code)
+	}
+}
+
+// Task 9.02 (A02-3): a cleaned copy HOPS couldn't make is never answered as the damage (409, which offers the copy with
+// its secrets), and a data folder it can't look in never as a copy that has gone (404).
+func TestADamagedCopyHOPSCouldntMakeOrLookForIsSaidSo(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	const name = "hops.db.damaged-2026-11-25_05-00-00"
+	dir := t.TempDir()
+	for _, f := range []string{name, "backups"} { // a file where the backups folder should be
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("not a database"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const check = " Check that HOPS can use its data folder " + plainerr.DataFolderWhere
+	for _, c := range []struct{ what, dataDir, method, want string }{
+		{"no folder to make it in", dir, http.MethodGet, "HOPS couldn't make its download file." + check +
+			", then click the down-arrow button (Download) on its row again."},
+		{"can't look", filepath.Join(dir, name), http.MethodGet, "HOPS couldn't look for it in its data folder." + check + ", then reload the page."},
+		{"can't look, Delete", filepath.Join(dir, name), http.MethodDelete, "HOPS couldn't look for it in its data folder." + check + ", then reload the page."},
+	} {
+		r.backups = store.NewBackupService(nil, c.dataDir, nil, nil)
+		code, b := send(t, h, c.method, "/api/backups/damaged-copy?name="+name, nil, session, csrf)
+		if code != http.StatusInternalServerError || b["error"] != c.want {
+			t.Errorf("%s: %d %q, want 500 %q", c.what, code, b["error"], c.want)
+		}
 	}
 }
 

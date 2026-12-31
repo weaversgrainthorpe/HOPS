@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,32 +119,36 @@ func dash(t *testing.T, got *converted) *Dashboard {
 	return tr.Dashboard
 }
 
-// Ruling "folder colour": an old colour background becomes the folder's colour only when it has none;
-// otherwise it is dropped; either way it is listed.
-func TestConvertFolderColour(t *testing.T) {
-	got := mustConvert(t, doc3(t, folder3("a", "0", `"background": {"type": "color", "value": "#AB3", "opacity": 0.5}`, "")+", "+
-		folder3("b", "14", `"color": "#123456", "background": {"type": "color", "value": "#ab3"}`, "")+", "+
-		folder3("c", "28", `"background": {"type": "color", "value": "teal"}`, ""), ""), nil)
-	a := itemOf(t, got, "a")
-	if a.Color != "#ab3" || a.Opacity == nil || *a.Opacity != 0.5 || a.Folder.Background != nil {
-		t.Fatalf("a: colour %q opacity %v background %+v, want #ab3 at 0.5 and no background", a.Color, a.Opacity, a.Folder.Background)
-	}
-	if c := changeOf(t, got, "a", "background"); c.Kind != ChangeFolderColour || !strings.Contains(c.Words(), "had an old colour background, which is now its own colour") {
-		t.Fatalf("a: %+v %s", c, c.Words())
-	}
-	b := itemOf(t, got, "b")
-	if b.Color != "#123456" || b.Folder.Background != nil {
-		t.Fatalf("b: colour %q background %+v, want its own colour kept and the background gone", b.Color, b.Folder.Background)
-	}
-	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own colour") {
-		t.Fatalf("b: %+v %s", c, c.Words())
-	}
-	cc := itemOf(t, got, "c")
-	if cc.Color != "" || cc.Folder.Background != nil {
-		t.Fatalf("c: colour %q background %+v", cc.Color, cc.Folder.Background)
-	}
-	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had an old colour background whose colour HOPS couldn't read, so it was removed. To give it a colour:") || strings.Contains(c.Words(), "teal") {
-		t.Fatalf("c: %+v %s", c, c.Words())
+// A folder has no colour background. No released HOPS made one (3.0.0 to 3.1.0 offered a folder's background pictures
+// only, HOPS 2's groups had no background), so only a file edited by hand holds one: it is removed and listed in one
+// line, whatever was set on it, and the folder keeps its own colour and opacity (Task 9.02, A02-9; owner 2026-12-30).
+func TestConvertRemovesAFoldersColourBackground(t *testing.T) {
+	for _, layout := range []float64{2, 3} { // HOPS 3.1.0's, and the one it is upgraded to
+		doc := doc3(t, folder3("a", "0", `"background": {"type": "color", "value": "#AB3", "opacity": 0.5, "overlayOpacity": 0.4, "fit": "cover"}`, "")+", "+
+			folder3("b", "0,20", `"color": "#123456", "opacity": 0.3, "background": {"type": "color", "value": "blurple"}`, ""), "")
+		doc["layoutVersion"] = layout
+		if layout == 2 {
+			doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["columns"] = 24.0
+		}
+		got := mustConvert(t, doc, nil)
+		for id, colour := range map[string]string{"a": "", "b": "#123456"} {
+			it := itemOf(t, got, id)
+			if it.Folder.Background != nil || it.Color != colour || (it.Opacity != nil) != (id == "b") {
+				t.Errorf("layout %v, %s: background %+v, colour %q, opacity %v", layout, id, it.Folder.Background, it.Color, it.Opacity)
+			}
+			lines := 0
+			for _, c := range got.conv.Changes {
+				if c.ID == id && c.Kind != ChangeFolderGrown {
+					lines++
+				}
+			}
+			want := `Dashboard "Home", tab "Main": the folder "` + strings.ToUpper(id) + `" had a colour background, which folders don't have in ` +
+				`HOPS 3.2.0, so it was removed. To choose its colour: open the dashboard, click the pencil in the top bar, then ` +
+				`the folder's pencil, and choose Colour`
+			if c := changeOf(t, got, id, "background"); lines != 1 || c.Kind != ChangeFolderColourDropped || c.Words() != want {
+				t.Errorf("layout %v, %s: %d lines, %q\nwant 1, %q", layout, id, lines, c.Words(), want)
+			}
+		}
 	}
 }
 
@@ -153,7 +156,7 @@ func TestConvertFolderColour(t *testing.T) {
 // each is listed.
 func TestConvertColoursAndLimits(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"color": " #AABBCC ", "iconBgColor": "red", "opacity": 1.5, "textOpacity": -0.2`)+", "+
+		link("a", "0", `"color": " #AABBCC ", "iconBgColor": "blurple", "opacity": 1.5, "textOpacity": -0.2`)+", "+
 			link("b", "4", `"color": "#abc", "opacity": 0.5`),
 		`"background": {"type": "slideshow", "images": ["/presets/network-grid.jpg"], "interval": 0.4, "overlayBlur": 30,
 		  "transitionDuration": 9, "transition": "sparkle"}`), nil)
@@ -214,35 +217,32 @@ func TestConvertFadeIsCrossfade(t *testing.T) {
 // Decision 4: values another choice hides are dropped, each listed with where and why.
 func TestConvertHiddenValues(t *testing.T) {
 	got := mustConvert(t, doc3(t,
-		link("a", "0", `"statusCheck": {"enabled": false, "timeoutSeconds": 5, "upCodes": "200"}`)+", "+
+		link("a", "0", "")+", "+
 			link("b", "40", `"noIcon": true, "iconBgColor": "#112233", "iconOpacity": 0.5`)+", "+
-			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
-			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech", "pin": "round", "noteTail": "left",
-			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
+			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home"`, "")+", "+
+			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech",
+			  "icon": "mdi:home", "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
 		`"header": {"leftText": "Hi", "showLeft": false, "centerTitle": "Mine", "showCenter": false}`), nil)
 	d := dash(t, got)
 	if d.Header.Left != "none" || d.Header.LeftText != "" || d.Header.Title != "none" || d.Header.TitleText != "" {
 		t.Fatalf("header %+v", d.Header)
 	}
 	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},
-		{"a", "timeoutSeconds", "status check was off"}, {"a", "upCodes", "status check was off"},
 		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
-		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
-		{"n", "noIcon", "a note shows its icon"},
 		// No icon keeps no icon look (Task 5.A3c, owner 2026-12-20).
-		{"b", "iconBgColor", `"No icon" was on`}, {"b", "iconOpacity", `"No icon" was on`}} {
+		{"b", "iconBgColor", "it has no icon"}, {"b", "iconOpacity", "it has no icon"}} {
 		c := changeOf(t, got, w[0], w[1])
 		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "though it never showed") {
 			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
 		}
 	}
-	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" || n.Note.Pin != "" || n.Note.Tail != "left" {
+	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" {
 		t.Fatalf("note: icon %q %+v", n.Icon, n.Note)
 	}
 	if b := itemOf(t, got, "b"); b.Icon != "none" || b.IconBgColor != "" || b.IconOpacity != nil {
 		t.Fatalf("No icon's look: %+v", b.Look)
 	}
-	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" || f.Folder.MaxTiles != nil {
+	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" {
 		t.Fatalf("folder: icon %q %+v", f.Icon, f.Folder)
 	}
 }
@@ -537,56 +537,6 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	}
 	// The repeated ids of v2_dup_ids.json are no line of the list (review 3.6c list r5, R5-2):
 	// TestTheUpgradeListSaysNothingOfRepeatedIDs.
-}
-
-// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's remote script tile whose
-// computer this HOPS hasn't paired, or that names none, is left out and listed, never refused; one whose computer is
-// paired is kept. The preview says the same. (No released HOPS had remote script tiles, so the start-up upgrade has
-// none, and this 3.1 file is made up: b9b, it was a 3.2 development build's file, which the import now refuses.)
-func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
-	script := func(id, computer, x string) string {
-		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
-			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
-	}
-	file := envelope(t, doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8")+", "+script("s3", "", "12"), ""))
-	db := created(t)
-	mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)
-	said := func(changes []Change) string {
-		var lines []string
-		for _, c := range changes {
-			if c.Kind == ChangeScriptNoComputer {
-				lines = append(lines, c.Words())
-			}
-		}
-		all := strings.Join(lines, " | ")
-		if len(lines) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) {
-			t.Fatalf("%q", lines)
-		}
-		return all
-	}
-	pv, err := ImportFilePreview(context.Background(), db, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pv.Counts.Tiles != 2 { // the link and the paired remote script tile: the preview leaves out what the import leaves out
-		t.Fatalf("the preview counts %+v", pv.Counts)
-	}
-	im, err := ImportFile(context.Background(), db, newPictures(t), file, ImportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantRows(t, db, `SELECT i.name FROM script_tiles s JOIN items i ON i.id = s.item_id`, "Backup s2")
-	all := said(im.Changes)
-	if strings.Count(all, "To add it: on Settings › HOPS helpers, click Add a computer") != 2 ||
-		!strings.Contains(all, `the remote script tile "Backup s1" wasn't brought in, because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer (its script is "x").`) ||
-		!strings.Contains(all, `the remote script tile "Backup s3" wasn't brought in, because the file doesn't say which computer it runs its script on (its script is "x").`) {
-		t.Fatalf("%q", all)
-	}
-	// The preview names the same 2 tiles, worded for before the import (wording round W1).
-	if got := strings.Join(ImportPreviewLines(pv.ScriptsLeftOut), " | "); strings.Count(got, "won't be brought in") != 2 ||
-		!strings.Contains(got, `"Backup s1"`) || !strings.Contains(got, `"Backup s3"`) {
-		t.Fatalf("the preview's lines: %q", got)
-	}
 }
 
 // The two old values the e2e can't seed any more (a save refuses both): a tab colour HOPS can't read, and a

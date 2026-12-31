@@ -111,9 +111,10 @@ func TestARestoreOfAnOldBackupKeepsThePortAndListenOnHOPSUsesNow(t *testing.T) {
 				t.Errorf("%s: the staged restore listens at %d %s, want %+v", version, p, l, now)
 			}
 			applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-			if err != nil || !applied.Applied() || applied.Converted == nil {
+			if err != nil || !applied.Applied() {
 				t.Fatalf("%s: ApplyRestore: %+v, %v", version, applied, err)
 			}
+			wantConverted(t, f.dir)
 			if p, l := savedListenAt(t, LiveDBPath(f.dir)); p != now.Port || l != now.Listen {
 				t.Errorf("%s: the restored HOPS listens at %d %s, want %+v", version, p, l, now)
 			}

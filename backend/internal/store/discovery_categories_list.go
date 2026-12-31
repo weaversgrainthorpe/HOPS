@@ -105,7 +105,7 @@ func discoveryCategoryUses(ctx context.Context, q querier, cats *listCats) (map[
 		if !d.Changed {
 			continue // a built-in only switched off: counted below, in its own category
 		}
-		if d.BuiltinKey != "" && !d.Unknown {
+		if d.BuiltinKey != "" {
 			copies[d.BuiltinKey] = true
 		}
 		u := out[in(d.Category)]

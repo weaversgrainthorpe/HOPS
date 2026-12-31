@@ -123,7 +123,7 @@ func TestACleanedBackupStillRestores(t *testing.T) {
 	in.mustUpgrade()
 	ctx := context.Background()
 	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
-	path, done, err := s.BuildArchive(ctx, oldStartup)
+	path, _, done, err := s.BuildArchive(ctx, oldStartup)
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}

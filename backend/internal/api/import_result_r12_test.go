@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Review 3.6c list r11 (R11-1, R11-2, R11-3, R11-4, R11-7, R11-8, R11-12): a picture of the file that couldn't be added
@@ -379,7 +380,7 @@ func TestImportAlsoBroughtInHasASubject(t *testing.T) {
 	if got := broughtInWords(7); got != "The import also brought in 7 Font Awesome icons (built into HOPS: they show with no internet)" {
 		t.Errorf("broughtInWords(7): %q", got)
 	}
-	if got := picturesAddedWords(2, 1); got != "The import also added 3 pictures from the file: 2 icons, to Uploads in Settings › Icons, "+
+	if got := picturesAddedWords(store.ImportedNames{Added: []string{"a", "b"}}, store.ImportedNames{Added: []string{"c"}}); got != "The import also added 3 pictures from the file: 2 icons, to Uploads in Settings › Icons, "+
 		"and 1 background, to Uploads in Settings › Backgrounds" {
 		t.Errorf("picturesAddedWords(2, 1): %q", got)
 	}

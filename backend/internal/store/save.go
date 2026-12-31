@@ -201,8 +201,8 @@ func (s *saver) run(base int64) error {
 	var clash, clashID string
 	err = s.q.QueryRowContext(ctx, `SELECT name, id FROM dashboards WHERE path = ? AND id <> ?`, d.Path, d.ID).Scan(&clash, &clashID)
 	if err == nil {
-		return refused(dashWhere(d), fmt.Sprintf("the address %s is already used by the dashboard %q; choose another",
-			trunc(d.Path), nameOr(clash)), ruleDetail("dashboards.path: one dashboard each", d.Path+", used by "+clashID))
+		return refused(dashWhere(d), fmt.Sprintf("the address %s is already used by the dashboard %s; choose another",
+			trunc(d.Path), quotedText(nameOr(clash))), ruleDetail("dashboards.path: one dashboard each", d.Path+", used by "+clashID))
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return failure(saveFailed, "checking the address", err)
 	}
@@ -914,8 +914,8 @@ func dbRule(err error) (rule, detail string, ok bool) {
 func ruleFromMessage(msg string) string {
 	if m := checkFailed.FindStringSubmatch(msg); m != nil {
 		if target, rule, found := strings.Cut(m[1], ": "); found {
-			if table, col, isCol := strings.Cut(target, "."); isCol {
-				if w, ok := colWords(table, col); ok {
+			if _, col, isCol := strings.Cut(target, "."); isCol {
+				if w, ok := columnWords[col]; ok {
 					return "its " + w + " isn't allowed; " + reloadAndRetry
 				}
 				return "one of its values isn't allowed; " + reloadAndRetry
@@ -937,7 +937,7 @@ func ruleFromMessage(msg string) string {
 		return "2 of its parts were given the same place; " + reloadAndRetry
 	}
 	if m := notNullFailed.FindStringSubmatch(msg); m != nil {
-		if w, ok := colWords(m[1], m[2]); ok {
+		if w, ok := columnWords[m[2]]; ok {
 			return "its " + w + " is missing; " + reloadAndRetry
 		}
 		return "one of its values is missing; " + reloadAndRetry

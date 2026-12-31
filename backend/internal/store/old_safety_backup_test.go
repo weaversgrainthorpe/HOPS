@@ -442,6 +442,44 @@ func TestOldSafetyBackupSettingsChangeTakesNewCopy(t *testing.T) {
 	}
 }
 
+// A05-2: after an upgrade that stopped, what the admin then adds or changes in the older HOPS besides dashboards and
+// settings (icons, icon categories, detectors, backgrounds) is in the next try's copy: the earlier one, without it, is
+// never used again. Nothing changed: it is.
+func TestOldSafetyBackupIconsBackgroundsAndDetectorsTakeANewCopy(t *testing.T) {
+	dir, dbPath, db := oldSafetyFolder(t)
+	putBackgrounds := func(list string) {
+		if err := os.WriteFile(filepath.Join(dir, oldSafetyBackgroundsFile), []byte(list), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last, _ := mustSafety(t, db, dbPath, testUpgradeReason)
+	for _, c := range []struct {
+		what   string
+		change func()
+	}{
+		{"an icon added", func() {
+			mustExec(t, db, `INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'Mine', '', 'containers', '/icons/a.png', 0)`)
+		}},
+		{"an icon renamed", func() { mustExec(t, db, `UPDATE icons SET name = 'Ours' WHERE id = 'upload-1'`) }},
+		{"an icon category added", func() {
+			mustExec(t, db, `INSERT INTO icon_categories (id, name, icon, order_num) VALUES ('mine', 'Mine', 'mdi:star', 99)`)
+		}},
+		{"a detector added", func() { mustExec(t, db, `INSERT INTO user_detectors (id, name) VALUES ('nas', 'NAS')`) }},
+		{"the first background added", func() { putBackgrounds(`{"images":[{"id":"b"}]}`) }},
+		{"another background added", func() { putBackgrounds(`{"images":[{"id":"b"},{"id":"c"}]}`) }},
+	} {
+		c.change()
+		p, existing := mustSafety(t, db, dbPath, testUpgradeReason)
+		if existing || p == last {
+			t.Errorf("%s: the earlier copy, without it, was used again", c.what)
+		}
+		if again, existing := mustSafety(t, db, dbPath, testUpgradeReason); !existing || again != p {
+			t.Errorf("%s: nothing changed since, yet another copy was made", c.what)
+		}
+		last = p
+	}
+}
+
 // Ported from TestCreateBackupUnlessCurrent_UnreadableCopyTakesNewCopyAndWarns: a copy that can't be read is never
 // trusted: a new copy is taken and the read failure is logged at WARN.
 func TestOldSafetyBackupUnreadableCopyTakesNewCopyAndWarns(t *testing.T) {

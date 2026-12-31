@@ -145,6 +145,7 @@ func uncheckedBackup(b *Backup, why string) dbcheck.UncheckedBackup {
 func backupCheckWhy(err error) string {
 	var unchecked *BackupUnchecked
 	var nu *NotUsableBackup
+	cause := plainerr.Cause(err)
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "the check was stopped"
@@ -154,12 +155,10 @@ func backupCheckWhy(err error) string {
 		return nu.Why
 	case errors.As(err, &unchecked):
 		return "HOPS couldn't check it (" + plainerr.LogsHaveReason + ")"
-	}
-	s := strings.ToLower(err.Error())
-	if strings.Contains(s, "no space left") {
+	case cause == "the disk is full", cause == "the disk quota is used up": // on Windows too
 		return "there wasn't room on the disk to unpack it"
 	}
-	return "HOPS couldn't read its file (" + plainerr.LogsHaveReason + ")"
+	return "HOPS couldn't read or unpack its file (" + plainerr.LogsHaveReason + ")"
 }
 
 // checkOneBackup reports whether b's file is damaged, with what was found (for the log and its mark). An error

@@ -329,7 +329,7 @@ func unknownKindWords(kind, when string) string {
 		"release of HOPS, which can say what it means. Nothing to do here: dismiss it once you have read this"
 }
 
-func quoted(s string) string { return `"` + s + `"` }
+func quoted(s string) string { return plainerr.Quoted(s) }
 
 // The pieces that name a subject, each empty when there is none, so words never read `""` (R4).
 func quotedOrNone(s string) string {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
@@ -671,18 +672,58 @@ const (
 	maxLeftoverBodyBytes = 8 << 20
 )
 
+// noDownloadFile leads why a backup's download failed.
+const noDownloadFile = "Couldn't make the backup file to download"
+
+// backupDownload is the last download of a backup: ended is closed once its file is built (built: missing are the
+// pictures it is without), or couldn't be (failed: why, as the download itself answered). Kept in memory only, until the
+// page's question after it is answered.
+type backupDownload struct {
+	ended   chan struct{}
+	built   bool
+	missing []string
+	failed  string
+}
+
+// downloadEnded is how the last download of the backup name ended, once (none: there was none): it waits for one still
+// being built.
+func (r *Router) downloadEnded(ctx context.Context, name string) (none backupDownload) {
+	v, ok := r.backupDownloads.Load(name)
+	if !ok {
+		return none
+	}
+	d := v.(*backupDownload)
+	select {
+	case <-d.ended:
+		r.backupDownloads.CompareAndDelete(name, d)
+		return *d
+	case <-ctx.Done(): // the page has gone
+		return none
+	}
+}
+
 func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Request, name string) {
 	damagedText := "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there."
 	if req.URL.Query().Get("images") == "1" {
-		// The page asks this beside the download itself (a link): a damaged backup is said here, in words.
+		// The page asks this once it has started the download itself, a link, whose own answer it never sees: how that
+		// download ended is said here, in words. The pictures are read again only when HOPS knows of no download.
 		if b, berr := r.backups.ByName(req.Context(), name); berr == nil && b.DamagedAt != 0 {
 			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
 			return
 		}
-		missing, err := r.backups.MissingPictures(req.Context(), name)
-		if err != nil {
-			writeBackupStoreError(w, err, "Couldn't check the backup's pictures: ")
+		d := r.downloadEnded(req.Context(), name)
+		allowLongTransfer(w, 0) // a big backup may have taken longer to build than an answer is given
+		if d.failed != "" {
+			writeJSONError(w, d.failed, http.StatusUnprocessableEntity)
 			return
+		}
+		missing := d.missing
+		if !d.built {
+			var err error
+			if missing, err = r.backups.MissingPictures(req.Context(), name); err != nil {
+				writeBackupStoreError(w, err, "Couldn't check the backup's pictures: ")
+				return
+			}
 		}
 		if missing == nil {
 			missing = []string{}
@@ -695,41 +736,56 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 	// its row (owner 2026-12-05); the page's link names it the same way (backupDownloadName).
 	b, err := r.backups.ByName(req.Context(), name)
 	if err != nil {
-		writeBackupStoreError(w, err, "Couldn't make the backup file to download: ")
+		writeBackupStoreError(w, err, noDownloadFile+": ")
 		return
 	}
+	d := &backupDownload{ended: make(chan struct{})}
+	r.backupDownloads.Store(name, d)
+	ended := sync.OnceFunc(func() { close(d.ended) })
+	defer ended()
+	fail := func(words string, status int) {
+		if req.Context().Err() == nil { // stopped by the reader: nothing failed
+			d.failed = words
+		}
+		writeJSONError(w, words, status)
+	}
 	archive := hopstime.DownloadName("backup", "zip", time.UnixMilli(b.MadeAt), true, "")
-	path, done, err := r.backups.BuildArchive(req.Context(), name)
+	path, missing, done, err := r.backups.BuildArchive(req.Context(), name)
 	if err != nil {
 		var dmg *store.DamagedBackup
 		if errors.As(err, &dmg) {
 			slog.Error("backup download failed: the backup is damaged", "component", "backup", "name", name, "error", err)
-			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
+			fail(damagedText, http.StatusUnprocessableEntity)
 			return
 		}
-		if msg := storePlain(err); strings.HasPrefix(msg, "Couldn't ") && !errors.Is(err, store.ErrNoBackup) &&
-			!errors.Is(err, store.ErrNotABackupName) {
-			// The store's words already lead with what failed (review 3.6e-h: "Couldn't download the backup: …"):
-			// one lead, never two stacked.
-			logRaw("Couldn't make the backup file to download", err)
-			writeJSONError(w, msg, http.StatusInternalServerError)
+		if errors.Is(err, store.ErrNoBackup) { // deleted this moment: the page's question says so itself
+			writeBackupStoreError(w, err, noDownloadFile+": ")
 			return
 		}
-		writeBackupStoreError(w, err, "Couldn't make the backup file to download: ")
+		logRaw(noDownloadFile, err)
+		msg := storePlain(err)
+		if !strings.HasPrefix(msg, "Couldn't ") { // the store's words may already lead with what failed: one lead, never two
+			msg = noDownloadFile + ": " + msg
+		}
+		fail(msg, http.StatusInternalServerError)
 		return
 	}
 	defer done()
 	f, err := os.Open(path)
 	if err != nil {
-		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
+		logRaw(noDownloadFile, err)
+		fail(plainFailure(noDownloadFile, err), http.StatusInternalServerError)
 		return
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
+		logRaw(noDownloadFile, err)
+		fail(plainFailure(noDownloadFile, err), http.StatusInternalServerError)
 		return
 	}
+	d.built, d.missing = true, missing
+	ended()
 	allowLongTransfer(w, fi.Size()) // a big backup over a slow link must not be cut off by the write timeout
 	slog.Info("backup downloaded", "component", "backup", "name", name, "as", archive)
 	w.Header().Set("Content-Type", "application/zip")
@@ -975,14 +1031,19 @@ func (r *Router) handlePendingRestoreTables(w http.ResponseWriter, req *http.Req
 // with raw=1, as it is, after the page has said what it holds), DELETE deletes it.
 func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Request) {
 	name := req.URL.Query().Get("name")
-	gone := func() {
-		writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+	refuse := func(err error) { // the page says which download or delete it was
+		if errors.Is(err, store.ErrNoDamagedCopy) {
+			writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+			return
+		}
+		slog.Error("backups: a damaged copy's download or delete failed", "component", "api", "name", name, "error", err, "detail", storeDetail(err))
+		writeJSONError(w, storePlain(err), http.StatusInternalServerError)
 	}
 	switch req.Method {
 	case http.MethodGet:
 		files, err := r.backups.DamagedCopyFiles(name)
 		if err != nil {
-			gone()
+			refuse(err)
 			return
 		}
 		if req.URL.Query().Get("raw") == "1" {
@@ -992,8 +1053,9 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		}
 		// One scrub per download: its 409 is the page's "can't scrub" answer, which then asks before ?raw=1.
 		scrubbed, drop, err := r.backups.ScrubbedDamagedCopy(req.Context(), name)
-		if errors.Is(err, store.ErrNoDamagedCopy) {
-			gone()
+		var damage *store.DamageStopsScrub
+		if err != nil && !errors.As(err, &damage) {
+			refuse(err)
 			return
 		}
 		if err != nil {
@@ -1005,8 +1067,9 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		sendZip(w, damagedCopyDownloadName(files[0], false), []string{scrubbed}, name)
 	case http.MethodDelete:
 		if err := r.backups.DeleteDamagedCopy(name); err != nil {
-			if errors.Is(err, store.ErrNoDamagedCopy) {
-				gone()
+			var fl *store.Failure
+			if errors.Is(err, store.ErrNoDamagedCopy) || errors.As(err, &fl) {
+				refuse(err)
 				return
 			}
 			writePlainError(w, http.StatusInternalServerError, "Couldn't delete the damaged copy", err)

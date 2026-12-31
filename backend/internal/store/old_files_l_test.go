@@ -106,21 +106,3 @@ func TestABackupDownloadThatCantBeMadeHasOneLead(t *testing.T) {
 		t.Errorf("got %q\nwant %q", archiveFailed, want)
 	}
 }
-
-// Review 3.6e-j L7: the Download's other failure while making the file says the same lead, never a picture's file name.
-func TestABackupDownloadWithAChangedPictureHasOneLead(t *testing.T) {
-	f := newBackupFixture(t)
-	b := f.make(t, backupByYou)
-	if err := os.WriteFile(filepath.Join(f.dir, "pictures", f.sha+".png"), pngBytes("changed"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, done, err := f.s.BuildArchive(context.Background(), b.FileName)
-	if done != nil {
-		done()
-	}
-	if w := plainOf(err); w != "couldn't download the backup: one of its pictures isn't the picture HOPS recorded (its "+
-		"file was changed). Run Check database on Settings › Database, then click the down-arrow button (Download) on its "+
-		"row again" {
-		t.Errorf("got %q", w)
-	}
-}

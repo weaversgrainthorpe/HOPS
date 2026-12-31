@@ -35,7 +35,11 @@ func TestAnSVGCanNeverRunScriptOrLoadFromOutside(t *testing.T) {
 		"outside style":    `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://styles.example.com/x.css);</style><rect width="1" height="1"/></svg>`,
 		"foreignObject":    `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://example.com/"></iframe></foreignObject></svg>`,
 		"named as a PNG":   `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>`,
-		"set animate href": `<svg xmlns="http://www.w3.org/2000/svg"><a><set attributeName="href" to="javascript:alert(1)"/><rect width="1" height="1"/></a></svg>`,
+		// The same behind a name the SVG declares for itself (Task 9.05b).
+		"script by its own name":  `<!DOCTYPE svg [<!ENTITY s "<script>alert(1)</script>">]><svg xmlns="http://www.w3.org/2000/svg">&s;</svg>`,
+		"onload by its own name":  `<!DOCTYPE svg [<!ENTITY s "alert(1)">]><svg xmlns="http://www.w3.org/2000/svg" onload="&s;"></svg>`,
+		"outside by its own name": `<!DOCTYPE svg [<!ENTITY s "https://pictures.example.com/x.png">]><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="&s;"/></svg>`,
+		"set animate href":        `<svg xmlns="http://www.w3.org/2000/svg"><a><set attributeName="href" to="javascript:alert(1)"/><rect width="1" height="1"/></a></svg>`,
 	}
 	for name, svg := range svgs {
 		file, ctype := "x.svg", "image/svg+xml"

@@ -861,8 +861,13 @@ describe('BackupsPanel', () => {
     expect(discardPendingRestore).toHaveBeenCalled();
   });
 
-  it('downloads an archive and warns how many pictures it is missing', async () => {
-    vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a'.repeat(64) + '.png'] });
+  // What a restore does without them is said in HOPS's own words for it (Add a backup from a file's warning), and only
+  // where HOPS doesn't have them: here a changed picture is still used as it is (Task 9.01's review, finding 3).
+  it.each([
+    [1, "1 picture it uses: its file is missing or was changed. If you restore this download where HOPS doesn't have that picture, what used it goes without it, and the restore's report says where. To try to put it right first: on Settings › Database, click Check database, which says what you can do about it, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."],
+    [2, "2 pictures it uses: their files are missing or were changed. If you restore this download where HOPS doesn't have those pictures, what used them goes without them, and the restore's report says where. To try to put them right first: on Settings › Database, click Check database, which says what you can do about them, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."]
+  ])('downloads an archive and warns how many pictures it is missing (%i)', async (n, lacks) => {
+    vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a', 'b'].slice(0, n).map((c) => c.repeat(64) + '.png') });
     render(BackupsPanel);
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
     // Named by the one namer with its made time to the second, as its row shows it (owner 2026-12-05).
@@ -870,7 +875,7 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('.backup-when')?.textContent).toBe(backupTime(backup.createdAt));
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
+    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks ${lacks}`, undefined, { timeout: 4000 });
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
@@ -887,7 +892,7 @@ describe('BackupsPanel', () => {
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(/^Couldn't check which pictures the download of /);
+    const warn = await screen.findByText(/^Couldn't check which pictures the download of /, undefined, { timeout: 4000 }); // HOPS is asked 1.5 seconds after the click
     expect(warn.textContent).toBe(`Couldn't check which pictures the download of the backup from ${backupTime(backup.createdAt)} includes: ${reason} If your browser saved a file, it may not be the backup: if it doesn't open as a .zip file, delete it.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
   });

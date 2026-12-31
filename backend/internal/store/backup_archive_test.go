@@ -24,7 +24,7 @@ var testLimits = UploadLimits{Total: 64 << 20}
 
 func buildArchive(t *testing.T, f *backupFixture, name string) []byte {
 	t.Helper()
-	path, done, err := f.s.BuildArchive(context.Background(), name)
+	path, _, done, err := f.s.BuildArchive(context.Background(), name)
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestABackupWhoseFileIsDamagedIsMarkedWhenDownloaded(t *testing.T) {
 	if err := os.WriteFile(path, gz[:len(gz)/2], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := f.s.BuildArchive(ctx, b.FileName)
+	_, _, _, err := f.s.BuildArchive(ctx, b.FileName)
 	var dmg *DamagedBackup
 	if !errors.As(err, &dmg) {
 		t.Fatalf("BuildArchive = %v; want DamagedBackup", err)
@@ -397,7 +397,7 @@ func TestADownloadOfABackupWhoseFileIsGoneSaysSo(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.s.Dir(), b.FileName)); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := f.s.BuildArchive(context.Background(), b.FileName)
+	_, _, _, err := f.s.BuildArchive(context.Background(), b.FileName)
 	var fl *Failure
 	if !errors.As(err, &fl) || !strings.Contains(fl.What, "isn't in HOPS's backups folder any more") || strings.Contains(fl.What, "room") {
 		t.Fatalf("got %v; want the file-gone words", err)
@@ -645,4 +645,54 @@ func TestIsBackupArchive(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
+}
+
+// Task 9.01 (A01-7): a pictures folder HOPS can't look in isn't a backup with no pictures: HOPS says it couldn't look.
+func TestADownloadsPicturesHOPSCantLookForArentSaidAsMissing(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	if err := os.Rename(f.p.Dir(), f.p.Dir()+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.p.Dir(), []byte("a file where the folder was"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := f.s.MissingPictures(context.Background(), b.FileName)
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.What != picturesNotLookedAt || len(missing) != 0 {
+		t.Fatalf("missing %v, %v; want it said that HOPS couldn't look", missing, err)
+	}
+	fl = nil
+	if _, _, _, err := f.s.BuildArchive(context.Background(), b.FileName); !errors.As(err, &fl) || fl.What != picturesNotLookedAt {
+		t.Fatalf("the download itself: %v; want it said that HOPS couldn't look", err)
+	}
+}
+
+// Task 9.01 (A01-4): a picture whose file was changed since HOPS stored it is left out of the download, as a missing one
+// is, and said the same way before it: 1 such picture never keeps the whole backup from being downloaded.
+func TestADownloadLeavesOutAPictureThatWasChangedAndSaysSo(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	changed := pngBytes("router")
+	changed[len(changed)-1] ^= 1 // the same size: only its fingerprint tells
+	if err := os.WriteFile(filepath.Join(f.p.Dir(), f.sha+".png"), changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if missing, err := f.s.MissingPictures(ctx, b.FileName); err != nil || !slices.Equal(missing, []string{f.sha + ".png"}) {
+		t.Errorf("said before the download: %v, %v; want the changed picture", missing, err)
+	}
+	raw := buildArchive(t, f, b.FileName)
+	e := zipEntries(t, raw)
+	var man ArchiveManifest
+	if err := json.Unmarshal(e[archiveManifest], &man); err != nil {
+		t.Fatal(err)
+	}
+	pic := archivePictures + f.sha + ".png"
+	if len(e) != 2 || e[archiveDBName] == nil || !slices.Equal(man.Missing, []string{pic}) {
+		t.Fatalf("the download holds %v, listed as left out %v; want the database, and the picture listed", keysOf(e), man.Missing)
+	}
+	other := newBackupFixtureWithout(t)
+	added, err := other.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	wantAddedWithout(t, other, added, err, 1, f.sha)
 }

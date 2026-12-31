@@ -410,7 +410,7 @@ func TestCheckRefusals(t *testing.T) {
 		},
 			`the "Two" tab's background`, "a colour background has no fit"},
 		// 3.2 (CHANGELOG: "Use as folder colour" gone): a folder's colour is its Colour; the upgrade and every import
-		// turn an old colour background into it, and the save refuses one, so no folder holds one.
+		// remove a colour background from it, and the save refuses one, so no folder holds one.
 		{"folder colour background", func(d *Dashboard) { folder(d).Background = &Background{Kind: BackgroundColour, Color: "#000"} },
 			`the folder "F" on the "One" tab's background`, `a folder has no colour background: click the folder's pencil, set its colour under Colour, then click Background… and choose "No background of its own — show what's behind"`},
 		{"picture with slides", func(d *Dashboard) {

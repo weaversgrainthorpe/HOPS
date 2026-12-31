@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // Made-up pictures, each a real one-pixel picture that carries s as a text note, so each s is a picture of its own: HOPS
@@ -217,14 +218,6 @@ func TestDoorRefusals(t *testing.T) {
 		{"video icon", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: webmBytes(), Name: "N"})
 		}, "isn't a picture HOPS can use"},
-		// N2 (R3.4 review): an SVG that declares its own entities is refused, saying why and what to do; one that uses
-		// them too.
-		{"svg declaring entities", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"></svg>`)})
-		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
-		{"svg using its entities", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"><title>&a;</title></svg>`)})
-		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
 		{"blank name", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "  "})
 		}, "needs a name"},
@@ -396,6 +389,55 @@ func TestDoorWritesAMissingFileAgain(t *testing.T) {
 	}
 }
 
+// Replace picture with the file an entry already shows puts that file back when it is missing or damaged (A05-3), with a
+// new name saved in the same Edit…; it is refused only when the file is really there.
+func TestReplacePictureWithItsOwnFilePutsAMissingOneBack(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	b := pngBytes("own")
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Router"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Sea"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Dir(), fingerprint(b)+".png")
+	for _, c := range []struct {
+		what    string
+		harm    func() error
+		replace func() (*Replaced, error)
+		name    string
+	}{
+		{"an icon's missing file", func() error { return os.Remove(path) }, func() (*Replaced, error) {
+			return p.ReplaceIconPicture(ctx, db, icon.ID, b, &EntryEdit{Name: "Main router", Category: "uploads"})
+		}, "Main router"},
+		{"a background's missing file", func() error { return os.Remove(path) }, func() (*Replaced, error) {
+			return p.ReplaceBackgroundPicture(ctx, db, bg.ID, b, nil)
+		}, "Sea"},
+		{"a damaged file", func() error { return os.WriteFile(path, []byte("damaged"), 0o600) }, func() (*Replaced, error) {
+			return p.ReplaceIconPicture(ctx, db, icon.ID, b, nil)
+		}, "Main router"},
+	} {
+		if err := c.harm(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.replace()
+		if err != nil || got.Name != c.name || got.Address != icon.Address {
+			t.Errorf("%s: %+v, %v", c.what, got, err)
+			continue
+		}
+		if now, err := os.ReadFile(path); err != nil || string(now) != string(b) {
+			t.Errorf("%s: it wasn't put back: %v", c.what, err)
+		}
+	}
+	var r *Refused
+	if _, err := p.ReplaceIconPicture(ctx, db, icon.ID, b, nil); !errors.As(err, &r) || !strings.Contains(r.Plain(), "already what") {
+		t.Errorf("the file is there: %v, want the refusal", err)
+	}
+}
+
 // An SVG whose text can't be read (not well-formed, or no <svg> picture inside) is refused in one plain
 // sentence, nothing stored: the browser couldn't draw it, so it is never kept as a broken picture.
 func TestDoorRefusesUnreadableSVG(t *testing.T) {
@@ -427,6 +469,59 @@ func TestDoorRefusesUnreadableSVG(t *testing.T) {
 	ok := `<?xml version="1.0"?><!-- a comment --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>`
 	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(ok), Name: "Fine"}); err != nil {
 		t.Fatalf("a readable SVG: %v", err)
+	}
+}
+
+// An SVG names its encoding once, at its start: one that names it again further in is refused at once, as a browser refuses
+// it. (Go's reader would read the rest again each time, doubling its letters: 700 bytes made 26 MB, 2,000 all memory.)
+func TestDoorRefusesAnSVGThatNamesItsEncodingAgain(t *testing.T) {
+	const names = `<?xml version="1.0" encoding="iso-8859-1"?>`
+	for what, svg := range map[string]string{
+		"in the picture":             names + `<svg>` + strings.Repeat(names, 16) + strings.Repeat("\xff", 100) + `</svg>`,
+		"in the picture, first time": `<svg>` + names + `</svg>`,
+		"before the picture":         names + names + `<svg></svg>`,
+		"after its DOCTYPE":          `<!DOCTYPE svg>` + names + `<svg></svg>`,
+	} {
+		refusedAsUnreadable(t, what, svg)
+	}
+}
+
+// svgsBrowsersDraw are good SVGs whose first line isn't the usual one: older drawing programs wrote them, and a browser
+// draws each.
+var svgsBrowsersDraw = map[string]string{
+	"iso-8859-1": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!-- Generator: Adobe Illustrator 16.0.0 -->\n" +
+		`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">` +
+		"<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Caf\xe9</title></svg>",
+	"windows-1252": "<?xml version=\"1.0\" encoding=\"windows-1252\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>\x93Plex\x94</title></svg>",
+	"utf8":         "<?xml version=\"1.0\" encoding=\"utf8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>Café</title></svg>",
+	"version 1.1":  `<?xml version="1.1" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+	"byte mark":    "\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"utf-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+	"utf-16":       svgAsUTF16(binary.LittleEndian),
+	"utf-16 big":   svgAsUTF16(binary.BigEndian),
+}
+
+// svgAsUTF16 is an SVG saved as UTF-16 (a choice in Illustrator's Save as SVG), its byte order mark first (R05-3).
+func svgAsUTF16(order binary.AppendByteOrder) string {
+	var b []byte
+	for _, u := range utf16.Encode([]rune("\ufeff<?xml version=\"1.0\" encoding=\"utf-16\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><title>Café 中</title></svg>")) {
+		b = order.AppendUint16(b, u)
+	}
+	return string(b)
+}
+
+// Each is taken as an icon, its own bytes kept (A05-1); one cut short is still refused, whatever its first line says.
+func TestDoorTakesSVGsWithAnOlderFirstLine(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	for name, svg := range svgsBrowsersDraw {
+		if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(svg), Name: name}); err != nil {
+			t.Errorf("%s: %v (%s)", name, err, detailOf(err))
+		} else if got, err := os.ReadFile(filepath.Join(p.Dir(), fingerprint([]byte(svg))+".svg")); err != nil || string(got) != svg {
+			t.Errorf("%s: its own bytes aren't kept: %v", name, err)
+		}
+		if err := TakesIcon([]byte(svg[:len(svg)-len("</svg>")])); err == nil {
+			t.Errorf("%s: cut short, it was taken", name)
+		}
 	}
 }
 

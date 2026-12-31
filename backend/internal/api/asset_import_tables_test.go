@@ -162,10 +162,10 @@ func uploadChecksFile(t *testing.T) []byte {
 var uploadChecksRefused = map[string]string{
 	`The icon "phish.html"`:        "it isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)",
 	`The icon "evil.js"`:           "it isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)",
-	`The icon "garbage.png"`:       "is too large: at most 2048 pixels per side", // its GIF header claims a huge picture
+	`The icon "garbage.png"`:       "is too large: at most 2,048 pixels per side", // its GIF header claims a huge picture
 	`The icon "huge.png"`:          "it is bigger than the 10 MB HOPS takes for an icon in an import",
-	`The icon "bomb.png"`:          "its size (65535×65535) is too large: at most 2048 pixels per side",
+	`The icon "bomb.png"`:          "its size (65535×65535) is too large: at most 2,048 pixels per side",
 	`The background "bg.svg"`:      "it is of a type a background can't be (SVG); a background can be a JPEG, PNG, GIF or WebP picture",
 	`The background "gif-bg.png"`:  "it's really a GIF but says it is a PNG",
-	`The background "bomb-bg.png"`: "its size (65535×65535) is too large: at most 16384 pixels per side",
+	`The background "bomb-bg.png"`: "its size (65535×65535) is too large: at most 16,384 pixels per side",
 }

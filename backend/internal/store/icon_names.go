@@ -19,7 +19,7 @@ func iconNamesOf(doc configdoc.Obj) map[string]string {
 		u, _ := o["iconUrl"].(string)
 		name, _ := o["name"].(string)
 		u, name = strings.TrimSpace(u), strings.TrimSpace(name)
-		if u == "" || name == "" || o["noIcon"] == true {
+		if u == "" || name == "" {
 			return
 		}
 		if _, ok := into[u]; !ok {

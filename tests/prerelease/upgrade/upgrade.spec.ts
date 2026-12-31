@@ -2869,13 +2869,13 @@ const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
 		none('Dashboard "V2 listing", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
 		none('Icons: Your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
 		none('Icons: HOPS\'s built-in icon "Media" was one you had changed, so HOPS keeps your changed copy (you named it "My Media")', 'the built-in icon renamed'),
-		none('Icons: HOPS\'s built-in icon category "Media & streaming" was one you had changed, so HOPS keeps your changed copy (you named it "Films and TV")', 'the built-in category renamed')],
+		none('Icons: HOPS\'s built-in icon category "Media & streaming" was one you had changed (you named it "Films and TV"). HOPS 3.2.0 shows every built-in category with its own name and icon, so this one is "Media & streaming" again. Everything in it stays in it. Nothing to do.', 'the built-in category renamed')],
 	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 5),
 		look('Discovery: The results of your earlier scan were cleared', 'the Discovery scan'),
 		look('Dashboard "Listing groups", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
-		look('Dashboard "Listing groups", tab "Removed": the folder "Own colour" had both a colour of its own and an old colour background', 'the folder with a colour and a colour background'),
+		look('Dashboard "Listing groups", tab "Removed": the folder "Own colour" had a colour background, which folders don\'t have in HOPS 3.2.0, so it was removed. To choose its colour: ', 'the folder with a colour and a colour background'),
+		look('Dashboard "Listing groups", tab "Removed": the folder "Colour behind" had a colour background, which folders don\'t have in HOPS 3.2.0, so it was removed. To choose its colour: ', 'the folder with only a colour background'),
 		none('Dashboard "Listing groups", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
-		none('Dashboard "Listing groups", tab "Removed": the folder "Colour behind" had an old colour background, which is now its own colour', 'the folder with only a colour background'),
 		none('Icons: Your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice')]]))
 } as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;
 /** What the main fixtures' in-place upgrade must list (fixtures/v3-layouts.json, v2-layouts.json, in each release's own fresh install). */

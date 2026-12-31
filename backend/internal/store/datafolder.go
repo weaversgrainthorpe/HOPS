@@ -150,14 +150,10 @@ type DataFolder struct {
 	// seen is every file in the old folders the upgrade removes (icons/, backgrounds/, attic/, backups/.images/)
 	// as it was read: its fingerprint, or "" for a file 2.3 didn't fingerprint (listed, and removed with its
 	// folder). After the commit, a file not seen, or changed since, is kept and listed (review 1, #12).
-	seen map[string]string
-	// earlierCopies are the files in pictures/ an earlier try of the upgrade made: named by a fingerprint with an
-	// ending HOPS uses, so HOPS's own, never the admin's (batch-2 review r2, N1, N2). The door writes one again when
-	// its bytes don't match; after the commit, one that nothing uses is removed (removeEarlierCopies).
-	earlierCopies []string
-	backups       []*oldBackup
-	notices       *oldNotices
-	changes       []Change
+	seen    map[string]string
+	backups []*oldBackup
+	notices *oldNotices
+	changes []Change
 	// restored: the folder stands for an older backup being restored (restore_convert.go), its pictures named by
 	// the copy's own names table and found in HOPS's pictures folder.
 	restored bool
@@ -539,17 +535,16 @@ var releasedTopNames = map[string]bool{
 	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
 }
 
-// newPicturesDir is the new form's pictures folder. No released HOPS wrote it, so in old data it holds only what
-// an earlier try of the upgrade copied there (each file named by its fingerprint, which its bytes match: safely
-// used again) or files of the admin's own, which are never removed: listed by name and left where they are.
+// newPicturesDir is the new form's pictures folder. No HOPS before 3.2 wrote it, so in old data it holds what an
+// earlier try of the upgrade, or a 3.2 the admin went back from, copied there (each file named by its fingerprint,
+// which its bytes match: safely used again) or files of the admin's own, listed by name. None is ever removed.
 const newPicturesDir = "pictures"
 
 // pictureFileName is a picture file's name in pictures/: its fingerprint and an ending HOPS uses.
 var pictureFileName = regexp.MustCompile(`^([0-9a-f]{64})\.(png|jpg|gif|webp|svg|ico|avif|bmp|mp4|webm)$`)
 
-// readNewPictures lists every entry of an old data folder's pictures/ that isn't a copy an earlier try made, and
-// keeps the names of those that are (earlierCopies): never listed, since the door writes a damaged one again and
-// one nothing uses is removed after the commit.
+// readNewPictures lists every entry of an old data folder's pictures/ that isn't one of HOPS's own picture files. Those
+// are never listed: the door writes a damaged one again, and one nothing uses is a leftover picture on Settings › Backups.
 func (df *DataFolder) readNewPictures() error {
 	entries, _, err := df.list(newPicturesDir)
 	if err != nil {
@@ -557,11 +552,9 @@ func (df *DataFolder) readNewPictures() error {
 	}
 	var odd []string
 	for _, e := range entries {
-		if isEarlierCopy(e) {
-			df.earlierCopies = append(df.earlierCopies, e.Name())
-			continue
+		if !isPictureFile(e) {
+			odd = append(odd, e.Name())
 		}
-		odd = append(odd, e.Name())
 	}
 	if len(odd) > notCarriedMany {
 		df.note(Change{Kind: ChangeFileNotCarried, Field: newPicturesDir, Old: strings.Join(odd[:3], ", "), Count: len(odd)})
@@ -573,8 +566,8 @@ func (df *DataFolder) readNewPictures() error {
 	return nil
 }
 
-// isEarlierCopy: e is a file in pictures/ named as HOPS names its copies (a fingerprint and an ending HOPS uses).
-func isEarlierCopy(e os.DirEntry) bool {
+// isPictureFile: e is a file in pictures/ named as HOPS names its pictures (a fingerprint and an ending HOPS uses).
+func isPictureFile(e os.DirEntry) bool {
 	m := pictureFileName.FindStringSubmatch(e.Name())
 	return m != nil && e.Type().IsRegular() && mediaExt[pictureKindByExt(m[2])] == m[2]
 }

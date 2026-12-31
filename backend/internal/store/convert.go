@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -32,8 +33,8 @@ import (
 //     wrote, is refused by the import: import_old.go).
 //   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
-//     choices; decision 4's hidden values dropped; the 2.x leftovers removed; an old folder colour
-//     background turned into the folder's colour (ruling "folder colour"); colours to #rgb/#rrggbb or
+//     choices; decision 4's hidden values dropped; the 2.x leftovers removed; a folder's
+//     colour background removed (no released HOPS made one); colours to #rgb/#rrggbb or
 //     dropped; values clamped. Every one is a Change, a fact (convert_words.go): nothing is dropped
 //     quietly (R2). Every key of the document is taken as it is read, and a key nobody read is listed
 //     as a setting HOPS doesn't know.
@@ -128,22 +129,23 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 // middle step (CurrentForm), then convertDocument. It doesn't change doc. With add nil it is a dry run (an import's
 // preview): no picture is brought in, and each one pics has is taken as there (dryRunRef).
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
-	return convertAny(doc, add, pics, false)
+	return convertAny(doc, add, pics, false, nil)
 }
 
 // convertForImport is ConvertAny for an import's file: an address of one of HOPS's own pages is kept as the file has
 // it, for the import's clash rule, which moves it to the next free one with its name ("Settings (2)" at /settings-2)
 // and says so; the import refused an address with spaces or a character that can't be used before (importAddressFits).
-func convertForImport(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
-	return convertAny(doc, add, pics, true)
+// names: the file's dashboards' names (dashboardNames), worked out over the whole file, so one skipped changes no other's.
+func convertForImport(doc configdoc.Obj, names []string, add *Adder, pics OldPictures) (*Converted, error) {
+	return convertAny(doc, add, pics, true, names)
 }
 
-func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool) (*Converted, error) {
+func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool, names []string) (*Converted, error) {
 	current, middle, err := CurrentForm(doc)
 	if err != nil {
 		return nil, err
 	}
-	out, err := convertDocument(current, add, pics, importing, !configdoc.IsV3(doc))
+	out, err := convertDocument(current, add, pics, importing, !configdoc.IsV3(doc), names)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +180,7 @@ type ConvertRefusal struct {
 	// edited by hand can: a setting of the wrong type): said as HOPS's fault, never the file's or the data's (Plain and
 	// convertImportRefused say so, ask for a report and point to Settings › Logs).
 	HOPSFault bool
-	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
+	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0.0, 3.0.1 or 3.1.0"; couldntConvert), so an import
 	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
 	from string
 	// atImport: what to do at an import, in place of choosing another file (importOtherFile); "" for that.
@@ -225,7 +227,7 @@ func (r *ConvertRefusal) Detail() string { return (&Refusal{Problems: r.Problems
 
 func (r *ConvertRefusal) Error() string { return r.Plain() }
 
-// couldntConvert: HOPS couldn't bring the data of an older release (from: "HOPS 2", "HOPS 3.0 or 3.1") to the form it
+// couldntConvert: HOPS couldn't bring the data of an older release (from: "HOPS 2", "HOPS 3.0.0, 3.0.1 or 3.1.0") to the form it
 // uses now; detail is the technical side. At start-up it is said of your data, at an import of the file
 // (convertImportRefused).
 func couldntConvert(from, detail string) *ConvertRefusal {
@@ -335,8 +337,8 @@ func unknownTextColour(v3 configdoc.Obj) *ConvertRefusal {
 		if node["kind"] == "folder" {
 			kind = "folder"
 		}
-		where := fmt.Sprintf("the %s %q on the %q tab of the dashboard %q", kind, nameOr(rawString(node, "name")),
-			nameOr(rawString(tab, "name")), nameOr(rawString(dash, "name")))
+		where := "the " + kind + " " + quotedText(nameOr(rawString(node, "name"))) + " on the " +
+			quotedText(nameOr(rawString(tab, "name"))) + " tab of " + rawDashWhere(dash)
 		r = convertRefusal(where, "its text colour isn't one HOPS 2 offered (Auto, Light or Dark), so HOPS can't tell "+
 			"how to show it", fmt.Sprintf("%q: textColor is %s", rawString(node, "id"), trunc(fmt.Sprintf("%q", fmt.Sprint(raw)))))
 		r.atImport = "To import it: in the HOPS the file came from, choose Auto, Light or Dark as that " + kind + "'s text " +
@@ -380,7 +382,7 @@ func layoutUpgradeRefusal(doc configdoc.Obj, le *configdoc.LayoutUpgradeError) *
 
 // rawDashWhere names a dashboard of the data, "Untitled" when it has no name.
 func rawDashWhere(d configdoc.Obj) string {
-	return fmt.Sprintf("the dashboard %q", nameOr(rawString(d, "name")))
+	return "the dashboard " + quotedText(nameOr(rawString(d, "name")))
 }
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2LayoutForTest replaces the HOPS
@@ -435,7 +437,8 @@ var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": 
 
 // importing: an import's (convertForImport): an address of one of HOPS's own pages is left for the import's clash rule.
 // fromV2: doc is HOPS 2 data the middle step brought to this form (the converter counts what HOPS 2 alone wrote: leftover).
-func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool) (*conversion, error) {
+// names: each dashboard's name (dashboardNames); nil to work them out from doc.
+func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing, fromV2 bool, names []string) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
 		return nil, convertRefusal("", "it isn't in HOPS 3.2.0's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
@@ -482,9 +485,12 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing,
 	var all []ranked
 	paths := map[string]bool{}
 	var pathless []*Dashboard
+	if names == nil {
+		names = dashboardNames(list)
+	}
 	for at, x := range list {
 		o, _ := x.(configdoc.Obj)
-		d, order, err := c.dashboard(o, paths)
+		d, order, err := c.dashboard(o, names[at], paths)
 		if err == nil {
 			err = c.failed
 		}
@@ -815,39 +821,86 @@ func (x *rd) int(k, table, column string) *int {
 // BackgroundLayer.svelte), chosen for it at the upgrade so it looks the same.
 const colourShownForNone = "#1e293b"
 
-// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
-// rewritten (it looks the same, so it isn't listed: Task 5.B1b, S1); one HOPS can't read is removed (listed).
+// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way (cssColour) it is
+// rewritten (it looks the same, so it isn't listed: Task 5.B1b, S1); one that was partly see-through is kept solid, and
+// one HOPS can't read is removed (both listed).
 func (x *rd) colour(k string) string { return x.colourOf(k, x.text(k)) }
 
 func (x *rd) colourOf(k, s string) string {
 	if s == "" {
 		return ""
 	}
-	n := strings.ToLower(strings.TrimSpace(s))
-	if !IsColour(n) {
+	n, seeThrough := cssColour(s)
+	if n == "" || seeThrough {
 		ch := x.change(ChangeColourDropped, k)
 		ch.Old = s
+		switch {
+		case seeThrough:
+			ch.Reason, ch.New = reasonSeeThrough, n
+		case x.place.Part == PartColourBackground:
+			ch.ShowsNow = reasonBehind
+		}
 		x.c.note(ch)
-		return ""
 	}
 	return n
 }
 
 // ---- dashboards -------------------------------------------------------------------------------
 
-func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboard, float64, error) {
+// dashboardNames is the name of each dashboard of an older document's list, by its place there: its own, or for one with
+// none (every release let Rename save an empty box, or only spaces) one HOPS gives it, listed (ChangeAddressGiven with
+// reasonNoName): its address's ("home" for /home), or "Dashboard 2", its place in the order, when that is empty too,
+// numbered by the one clash rule (sampleplace) when another dashboard has it. Never "Untitled": no dashboard is called
+// that (review 3.6c list r13, R13-10).
+func dashboardNames(list []any) []string {
+	names, order := make([]string, len(list)), make([]int, len(list))
+	rank := make([]float64, len(list))
+	taken := sampleplace.NewSampleTaken()
+	for i, x := range list {
+		o, _ := x.(configdoc.Obj)
+		names[i], order[i], rank[i] = rawString(o, "name"), i, orderOf(o["order"])
+		if strings.TrimSpace(names[i]) != "" {
+			taken.AddDashboard(names[i], "")
+		}
+	}
+	sort.SliceStable(order, func(a, b int) bool { return rank[order[a]] < rank[order[b]] })
+	for place, i := range order {
+		if strings.TrimSpace(names[i]) != "" {
+			continue
+		}
+		o, _ := list[i].(configdoc.Obj)
+		name := TidyName(strings.Trim(configdoc.OnePartAddress(rawString(o, "path")), "/"), fmt.Sprintf("Dashboard %d", place+1))
+		// Only the name is asked: "/-" is an address none was recorded at. Past 50 alike, the name as it is: 2 may share one.
+		if free, _, err := taken.Free(name, "/-"); err == nil {
+			name = free
+		}
+		taken.AddDashboard(name, "")
+		names[i] = name
+	}
+	return names
+}
+
+// orderOf is a dashboard's place in the list (today's sort key), after every other when it isn't a number.
+func orderOf(v any) float64 {
+	if f, ok := configdoc.Number(v); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		return f
+	}
+	return math.Inf(1)
+}
+
+// name: the dashboard's name (dashboardNames).
+func (c *converter) dashboard(o configdoc.Obj, name string, paths map[string]bool) (*Dashboard, float64, error) {
 	id, _ := o["id"].(string)
-	name, _ := o["name"].(string)
 	d := &Dashboard{ID: id, Name: name, Revision: 1, Tabs: []*Tab{}}
 	c.dash = name
 	p := Place{Kind: PlaceDashboard, Dashboard: name}
 	c.placeOf[id] = p
 	x := c.open(p, id, o)
 	x.take("id")
-	d.Name = x.text("name")
-	if strings.TrimSpace(d.Name) == "" {
-		// Never named "Untitled": no dashboard is called that (review 3.6c list r13, R13-10).
-		return nil, 0, convertRefusal("", "a dashboard has no name", "dashboard "+trunc(id))
+	if old := x.text("name"); strings.TrimSpace(old) == "" {
+		ch := x.change(ChangeAddressGiven, "name")
+		ch.Reason, ch.Old, ch.New = reasonNoName, old, name
+		c.note(ch)
 	}
 	c.nameFits(x, d.Name)
 	// What a revision is (phase 3.2): how many times the dashboard was saved. The conversion is one more save,
@@ -857,10 +910,7 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	if f, ok := configdoc.Number(x.take("revision")); ok && f >= 1 && f < 1<<53 && f == math.Trunc(f) {
 		d.Revision = int64(f) + 1
 	}
-	order := math.Inf(1)
-	if f, ok := configdoc.Number(x.take("order")); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
-		order = f // its place in the list (today's sort key), now its position
-	}
+	order := orderOf(x.take("order")) // now its position
 	sent := x.text("path")
 	if strings.Trim(sent, "/") != "" {
 		pth := configdoc.OneAddressForm(sent) // its one form, as the routes compare it
@@ -884,7 +934,6 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 		c.pathWhy[id] = reasonNoAddress
 	}
 	d.AdminOnly = x.flag("adminOnly", false)
-	d.NewItemSize = x.choice("newItemSize", "dashboards", "new_item_size")
 	x.leftover("theme") // HOPS 2's dashboard colour, never used by HOPS 3
 	if h := x.sub("header", p); h != nil {
 		c.header(d, h)
@@ -1027,12 +1076,6 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 		if err != nil {
 			return nil, err
 		}
-		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
-			// A remote script tile that names no computer (no release had remote script tiles, so no released file has one):
-			// removed and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
-			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID, New: it.Script.Action})
-			continue
-		}
 		out = append(out, it)
 	}
 	return out, nil
@@ -1103,7 +1146,6 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		return it, nil
 	case KindNote:
 		it.Look = c.look(x, "items", KindNote, false, false)
-		c.noteNoIcon(x, it)
 		it.Note = c.noteTile(x)
 		if tabLevel && configdoc.IsWideNote(raw) && w0 != nil && h0 != nil {
 			it.Placement.W, it.Placement.H = *w0, *h0
@@ -1112,18 +1154,6 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		}
 		for _, k := range []string{"url", configdoc.AwayURLKey, "openMode", "statusCheck"} {
 			c.notFor(x, k, reasonNoteOpensNothing)
-		}
-		x.take("type")
-	case KindScript:
-		it.Look = c.look(x, "items", KindScript, true, false)
-		s, err := c.script(x, where)
-		if err != nil {
-			return nil, err
-		}
-		it.Script = s
-		c.ownBox(x, it, w0, h0)
-		for _, k := range []string{"url", configdoc.AwayURLKey, "openMode", "statusCheck"} {
-			c.notFor(x, k, reasonScriptRuns)
 		}
 		x.take("type")
 	default:
@@ -1173,8 +1203,8 @@ func (c *converter) notFor(x *rd, k, reason string) {
 	}
 }
 
-// look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link or
-// remote script tile, which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
+// look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link tile,
+// which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
 // before any picture is brought in, so nothing is added to Your icons for it.
 func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look {
 	l := Look{Icon: c.icon(x, tile, iconHidden)}
@@ -1185,16 +1215,12 @@ func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look 
 	l.IconOpacity = x.float("iconOpacity", table, "icon_opacity")
 	// With no icon drawn there is no icon look (Task 5.A3c, owner 2026-12-20): dropped as a save drops it, and listed.
 	if NoIconDrawn(kind, l.Icon) {
-		why := reasonNoIconToShow
-		if l.Icon == "none" && tile {
-			why = reasonNoIconOn
-		}
 		if l.IconBgColor != "" {
-			x.hidden("iconBgColor", why, l.IconBgColor)
+			x.hidden("iconBgColor", reasonNoIconToShow, l.IconBgColor)
 			l.IconBgColor = ""
 		}
 		if l.IconOpacity != nil {
-			x.hidden("iconOpacity", why, *l.IconOpacity)
+			x.hidden("iconOpacity", reasonNoIconToShow, *l.IconOpacity)
 			l.IconOpacity = nil
 		}
 	}
@@ -1207,35 +1233,16 @@ func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look 
 	return l
 }
 
-// noteNoIcon: a note has no No icon switch (it shows its icon when it has one): a switch that was on
-// beside an icon had no effect, so it is listed; on its own it held nothing.
-func (c *converter) noteNoIcon(x *rd, it *Item) {
-	if v := x.take("noIcon"); v == true && it.Icon != "" {
-		x.hidden("noIcon", reasonNoteShowsIcon, v)
-	} else if v != nil && v != true && v != false {
-		x.unknown("noIcon", "", v)
-	}
-}
-
-// icon reads a level's icon into one pointer. The picture (iconUrl) wins over the name (icon), and
-// No icon over both, as HOPS draws them. A picture that can't be kept is nothing chosen: HOPS's generic
+// icon reads a level's icon into one pointer. The picture (iconUrl) wins over the name (icon), as HOPS draws them. No
+// icon, which no released HOPS had, is read as the built-in Sample writes it: alone. A picture that can't be kept is nothing chosen: HOPS's generic
 // icon, never No icon (controller, 2026-11-29, per the owner's ruling for removed pictures).
 func (c *converter) icon(x *rd, tile, hidden bool) string {
-	none := false
-	if tile {
-		none = x.flag("noIcon", false)
+	if tile && x.flag("noIcon", false) {
+		return "none"
 	}
 	u := strings.TrimSpace(x.text("iconUrl"))
 	s := strings.TrimSpace(x.text("icon"))
 	switch {
-	case none:
-		if u != "" {
-			x.hidden("iconUrl", reasonNoIconOn, u)
-		}
-		if s != "" {
-			x.hidden("icon", reasonNoIconOn, s)
-		}
-		return "none"
 	case hidden:
 		if u != "" {
 			x.hidden("iconUrl", reasonFolderIconHidden, u)
@@ -1475,22 +1482,15 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		f.Open = true
 	}
 	f.ContentSize = x.choice("contentSize", "folders", "content_size")
-	f.ItemSizing = x.choice("itemSizing", "folders", "item_sizing")
 	f.Shape = x.choice("shape", "folders", "shape")
 	f.TabPosition = x.choice("tabPosition", "folders", "tab_position")
 	f.MinimisedIcon = x.choice("minimisedIcon", "folders", "minimised_icon")
 	f.ShowTitle = x.flag("showTitle", true)
 	f.StopsStatusChecks = c.stops(x)
-	if mt := x.sub("maxTiles", x.place); mt != nil {
-		cols, rows := mt.int("cols", "folders", "max_cols"), mt.int("rows", "folders", "max_rows")
-		mt.done()
-		switch {
-		case parent == nil:
-			x.hidden("maxTiles", reasonInnerMaxTiles, map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
-		case cols == nil || rows == nil:
-			x.unknown("maxTiles", "", map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
-		default:
-			f.MaxTiles = &MaxTiles{Cols: *cols, Rows: *rows}
+	if parent != nil { // the built-in Sample's (no released HOPS had it); both numbers are checked before this
+		if mt := x.sub("maxTiles", x.place); mt != nil {
+			f.MaxTiles = &MaxTiles{Cols: *mt.int("cols", "folders", "max_cols"), Rows: *mt.int("rows", "folders", "max_rows")}
+			mt.done()
 		}
 	}
 	if f.TabPosition != "" && !slices.Contains(FolderShapesWithTab, f.Shape) {
@@ -1503,32 +1503,7 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		}
 		it.Placement.W, it.Placement.H = *w0, *h0
 	}
-	// Ruling "folder colour" (owner: "Upgrade converts it (Recommended)"): an old colour background
-	// becomes the folder's own colour only when it has none yet; otherwise it is dropped. Either way
-	// it is listed. Its opacity (controller, 2026-11-29): the folder's own, when it has one, is kept;
-	// only when it has none does the background's (below full) come with it, as "Use as folder
-	// colour" did. The listing says which.
-	bg := c.background(x, true)
-	if bg != nil && bg.Kind == BackgroundColour {
-		ch := x.change(ChangeFolderColour, "background")
-		switch {
-		case it.Color != "":
-			ch.Kind, ch.Reason, ch.Old = ChangeFolderColourDropped, reasonHasOwnColour, bg.Color
-		default:
-			it.Color, ch.Old = bg.Color, bg.Color
-			switch {
-			case it.Opacity != nil:
-				ch.Reason, ch.New = reasonOwnOpacityKept, *it.Opacity
-			case bg.Opacity != nil && *bg.Opacity < 1:
-				op := *bg.Opacity
-				it.Opacity = &op
-				ch.Reason, ch.New = reasonOpacityCarried, op
-			}
-		}
-		c.note(ch)
-		bg = nil
-	}
-	f.Background = bg
+	f.Background = c.background(x, true)
 	if content := x.sub("content", x.place); content != nil {
 		content.take("columns")
 		items, err := c.items(content, tab, it)
@@ -1537,12 +1512,6 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		}
 		f.Items = items
 		content.done()
-	}
-	// Owner, 2026-11-28, "Kept while empty": a folder whose items each keep their own size keeps its one
-	// size only while it is empty.
-	if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
-		x.hidden("contentSize", reasonItemsOwnSize, f.ContentSize)
-		f.ContentSize = ""
 	}
 	it.Folder = f
 	return nil
@@ -1554,8 +1523,8 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 var bgFields = []string{"type", "value", "images", "opacity", "fit", "interval", "transition", "transitionDuration",
 	"overlayOpacity", "overlayBlur"}
 
-// background reads x's background. folder: a colour background is handed back for the folder-colour
-// ruling (its colour still read and checked).
+// background reads x's background. folder: it has no colour background. No released HOPS made one, so only a file edited
+// by hand holds one: it is removed, whatever was set on it, and listed in one line (owner, 2026-12-30).
 func (c *converter) background(x *rd, folder bool) *Background {
 	bp := x.place
 	bp.Part = PartBackground
@@ -1577,6 +1546,13 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	}
 	kind := b.text("type")
 	value := b.text("value")
+	if folder && kind == "color" {
+		ch := x.change(ChangeFolderColourDropped, "background")
+		ch.Old = value
+		c.note(ch)
+		clear(b.o)
+		return nil
+	}
 	var imgs []any
 	if v := b.take("images"); v != nil {
 		if l, ok := v.([]any); ok {
@@ -1589,18 +1565,6 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		if !empty(v) {
 			b.hidden(k, reason, v)
 		}
-	}
-	if kind == "color" && folder && !IsColour(strings.ToLower(strings.TrimSpace(value))) {
-		// Ruling "folder colour": one that can't be read can't become the folder's colour; what went with
-		// it is listed too.
-		ch := x.change(ChangeFolderColourDropped, "background")
-		ch.Reason, ch.Old = reasonUnreadable, value
-		c.note(ch)
-		for _, k := range bgFields[3:] {
-			hide(k, reasonWentWithColour, b.take(k))
-		}
-		hide("images", reasonWentWithColour, imgs)
-		return nil
 	}
 	out := &Background{Opacity: b.float("opacity", "background_choices", "opacity")}
 	switch kind {
@@ -1689,7 +1653,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		out.Interval = b.int("interval", "background_choices", "slide_seconds")
 		switch t := b.text("transition"); {
 		case t == "":
-		case t == "fade": // HOPS 3.0.0's own Sample's old name for crossfade (backgroundTransitions.ts)
+		case t == "fade": // what HOPS 3.0.0's own Sample stored for crossfade
 			out.Transition = "crossfade"
 			ch := b.change(ChangeOldName, "transition")
 			ch.Old, ch.New = t, "crossfade"
@@ -1717,7 +1681,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	return out
 }
 
-// ---- link, note and remote script tiles --------------------------------------------------------------
+// ---- link and note tiles --------------------------------------------------------------
 
 func (c *converter) link(x *rd) *Link {
 	l := &Link{URL: x.text("url"), AwayURL: x.text(configdoc.AwayURLKey), OpenMode: x.choice("openMode", "link_tiles", "open_mode")}
@@ -1750,106 +1714,24 @@ func (c *converter) link(x *rd) *Link {
 	}
 	sc.unused("type")             // always "http", HOPS's only kind; 3.0 and 3.1 wrote it too
 	sc.fromV2Leftover("interval") // never read: the dashboard's "Check every" decides; 3.0 and 3.1 wrote it too
-	rules := map[string]any{}
-	for _, k := range []string{"timeoutSeconds", "mustContain", "upCodes"} {
-		if v := sc.take(k); v != nil {
-			rules[k] = v
-		}
-	}
-	if !l.StatusCheck {
-		for _, k := range []string{"timeoutSeconds", "mustContain", "upCodes"} {
-			if v, has := rules[k]; has && !empty(v) {
-				sc.hidden(k, reasonCheckOff, v)
-			}
-		}
-		return l
-	}
-	// A rule HOPS couldn't use was ignored by the checker (configdoc.TileRules), so it is removed, never
-	// clamped.
-	if v, has := rules["timeoutSeconds"]; has {
-		f, ok := configdoc.Number(v)
-		if !ok || f != math.Trunc(f) || f < 1 || f > float64(configdoc.MaxTileTimeoutSeconds) {
-			sc.unknown("timeoutSeconds", reasonReadGlobal, v)
-		} else {
-			n := int(f)
-			l.TimeoutSeconds = &n
-		}
-	}
-	if v, has := rules["mustContain"]; has {
-		s, ok := v.(string)
-		if !ok || (s != "" && (strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > MaxMustContain)) {
-			sc.unknown("mustContain", "", v)
-		} else {
-			l.MustContain = s
-		}
-	}
-	if v, has := rules["upCodes"]; has {
-		s, ok := v.(string)
-		parsed, err := configdoc.ParseUpCodes(s)
-		if !ok || err != nil {
-			sc.unknown("upCodes", "", v)
-		}
-		for _, r := range parsed {
-			l.UpCodes = append(l.UpCodes, CodeRange{r.Lo, r.Hi})
-		}
-	}
 	return l
 }
 
+// noteTile reads a note's look, which no released HOPS had, as the built-in Sample writes it: a pinned note's pin and a
+// taped note's tape. No file HOPS made holds any other setting of a note's look: x.done lists it.
 func (c *converter) noteTile(x *rd) *Note {
-	n := &Note{Shape: x.choice("shape", "note_tiles", "shape"), Pin: x.choice("pin", "note_tiles", "pin"),
-		PinColor: x.colour("pinColor"), PinMetal: x.choice("pinMetal", "note_tiles", "pin_metal"),
-		PinAt: x.choice("notePinAt", "note_tiles", "pin_place"), Droop: x.flag("noteDroop", false),
-		Tape: x.choice("tape", "note_tiles", "tape"), Tail: x.choice("noteTail", "note_tiles", "tail"),
-		Fold: x.choice("noteFold", "note_tiles", "fold")}
-	// The note's shape goes with each hidden value (New), so the words can say what the note is.
-	hide := func(field, reason string, v any) {
-		ch := x.change(ChangeHidden, field)
-		ch.Reason, ch.Old, ch.New = reason, fact(v), n.Shape
-		x.c.note(ch)
-	}
-	drop := func(field, reason string, v *string) {
-		if *v != "" {
-			hide(field, reason, *v)
-			*v = ""
+	n := &Note{Shape: x.choice("shape", "note_tiles", "shape")}
+	switch n.Shape {
+	case "pinned":
+		n.Pin, n.PinColor = x.choice("pin", "note_tiles", "pin"), x.colour("pinColor")
+		n.PinAt = x.choice("notePinAt", "note_tiles", "pin_place")
+		if n.PinAt == "left" || n.PinAt == "right" {
+			n.Droop = x.flag("noteDroop", false)
 		}
-	}
-	if n.Shape != "pinned" {
-		drop("pin", reasonPinnedOnly, &n.Pin)
-		drop("pinColor", reasonPinnedOnly, &n.PinColor)
-		drop("pinMetal", reasonPinnedOnly, &n.PinMetal)
-		drop("notePinAt", reasonPinnedOnly, &n.PinAt)
-		if n.Droop {
-			hide("noteDroop", reasonPinnedOnly, true)
-			n.Droop = false
-		}
-	} else if n.Droop && n.PinAt != "left" && n.PinAt != "right" {
-		x.hidden("noteDroop", reasonDroopCentre, true)
-		n.Droop = false
-	}
-	if n.Shape != "taped" {
-		drop("tape", reasonTapedOnly, &n.Tape)
-	}
-	if n.Shape != "speech" && n.Shape != "thought" {
-		drop("noteTail", reasonBubbleOnly, &n.Tail)
-	}
-	if n.Shape != "sticky" {
-		drop("noteFold", reasonStickyOnly, &n.Fold)
+	case "taped":
+		n.Tape = x.choice("tape", "note_tiles", "tape")
 	}
 	return n
-}
-
-func (c *converter) script(x *rd, where string) (*Script, error) {
-	s := &Script{Computer: x.text("computer"), Action: x.text("action"), ShowOutput: x.flag("showOutput", true),
-		WhenClicked:      x.choice("whenClicked", "script_tiles", "when_clicked"),
-		StopAfterMinutes: x.int("stopAfterMinutes", "script_tiles", "stop_after_minutes"),
-		SignedInOnly:     x.flag("signedInOnly", true)}
-	if s.WhenClicked == "" {
-		s.WhenClicked = "run" // today's default when absent; a behaviour, so always stored (decision 5)
-	}
-	// One with no computer is removed and listed by items, as an import removes one whose computer isn't paired here
-	// (dropUnpairedScripts; owner, 2026-11-29, F6).
-	return s, nil
 }
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2CheckForTest replaces the check of HOPS's own

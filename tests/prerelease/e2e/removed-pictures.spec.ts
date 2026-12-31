@@ -55,7 +55,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 	expect((body.notCarried ?? []).join('\n')).toContain("HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed.");
 	const changes = (body.changes ?? []).join('\n');
 	expect(changes).toContain("used a picture from a website as its background, and HOPS couldn't copy it (HOPS couldn't reach the website), so it was removed");
-	expect(changes).toContain('the tile "Old logo" used a picture from a website as its icon, and HOPS couldn\'t copy it, so it was removed');
+	expect(changes).toContain('the tile "Old logo" used a picture from a website as its icon, and HOPS couldn\'t copy it (no picture was found there), so it was removed');
 
 	// Signed in on a dashboard (not Settings): a short message with a button straight to the list.
 	await page.goto('/');
@@ -79,7 +79,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 		const rec = page.locator('section.record', { hasText: `When "${file}" was imported` });
 		await expect(rec).toBeVisible();
 		await expect(rec.locator('[data-removed-row]')).toHaveCount(2);
-		await expect(rec).toContainText("Icon removed: HOPS couldn't copy it. Tiles that used it got HOPS's plain icon, and anything else that did was left with no icon.");
+		await expect(rec).toContainText("Icon removed: no picture was found there. Tiles that used it got HOPS's plain icon, and anything else that did was left with no icon.");
 		await expect(rec).toContainText("Background removed: HOPS couldn't reach the website. What's behind it showed instead; a slideshow went on with its other backgrounds.");
 		await expect(rec.getByRole('button', { name: /^Locate / }).first()).toBeVisible();
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `task-195-list-${theme}.png`), fullPage: true });

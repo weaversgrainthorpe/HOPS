@@ -262,7 +262,7 @@ func TestDetectorsOwnPictureIsKept(t *testing.T) {
 // Phase 3.9 b13b (9): a picture an upload's checks refused gives the reason after a colon, never a bracket holding
 // the reason's own brackets.
 func TestReaderLinePictureRefusedGivesItsReasonAfterAColon(t *testing.T) {
-	const refusal = "its size (5000×5000) is too large: at most 2048 pixels per side and 4.2 megapixels"
+	const refusal = "its size (5000×5000) is too large: at most 2,048 pixels per side and 4.2 megapixels"
 	tile := Place{Kind: KindLink, Name: "Plex", Dashboard: "Home", Tab: "Apps"}
 	for _, c := range []Change{
 		{Kind: ChangePictureUnusable, Place: tile, Field: "iconUrl", Old: "/icons/plex.png", Reason: reasonNotAPicture, refusal: refusal},

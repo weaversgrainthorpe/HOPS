@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -135,17 +136,13 @@ func plural(n int, one, many string) string {
 }
 
 // Check is the pictures part of Check database. full also reads every file and checks its
-// fingerprint (slow on a big folder: the full check only).
+// fingerprint (slow on a big folder: the full check only). No read of the database is open while the files are looked
+// at, so a long look holds no save up; what looks wrong is then looked up once more, in one read, and only what is
+// still so is reported: a picture added or deleted while the check ran is no problem.
 func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCheck, error) {
 	out := &PictureCheck{}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, failure(picturesCheckFailed, "starting the check", err)
-	}
-	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
-
 	// Every row: its file there, and (full) with its fingerprint.
-	rows, err := tx.QueryContext(ctx, `SELECT sha256, media_type FROM picture_files ORDER BY sha256`)
+	rows, err := db.QueryContext(ctx, `SELECT sha256, media_type FROM picture_files ORDER BY sha256`)
 	if err != nil {
 		return nil, failure(picturesCheckFailed, "reading the pictures", err)
 	}
@@ -165,33 +162,23 @@ func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCh
 	if err := rows.Err(); err != nil {
 		return nil, failure(picturesCheckFailed, "reading the pictures", err)
 	}
+	var missing, changed []pic
 	for _, x := range pics {
 		out.CheckedRows++
 		path := p.path(x.sha, x.media)
 		_, err := p.ops.stat(path)
+		step, same := "looking for a picture's file", true
+		if err == nil && full {
+			step = "reading a picture's file"
+			same, err = hasFingerprint(path, x.sha)
+		}
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-			pr, err := problemOf(ctx, tx, x.sha, fileName(x.sha, x.media))
-			if err != nil {
-				return nil, failure(picturesCheckFailed, "finding who needs a missing picture", err)
-			}
-			out.Missing = append(out.Missing, pr)
-			continue
+			missing = append(missing, x)
 		case err != nil:
-			return nil, failure(picturesCheckFailed, "looking for a picture's file", err)
-		}
-		if full {
-			same, err := hasFingerprint(path, x.sha)
-			if err != nil {
-				return nil, failure(picturesCheckFailed, "reading a picture's file", err)
-			}
-			if !same {
-				pr, err := problemOf(ctx, tx, x.sha, fileName(x.sha, x.media))
-				if err != nil {
-					return nil, failure(picturesCheckFailed, "finding who needs a changed picture", err)
-				}
-				out.WrongContent = append(out.WrongContent, pr)
-			}
+			return nil, failure(picturesCheckFailed, step, err)
+		case !same:
+			changed = append(changed, x)
 		}
 	}
 
@@ -226,9 +213,44 @@ func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCh
 			out.NotOurs = append(out.NotOurs, name)
 		}
 	}
-	sort.Strings(out.NoRow)
 	sort.Strings(out.Temps)
 	sort.Strings(out.NotOurs)
+
+	// What looked wrong, once more, as the database is now.
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, failure(picturesCheckFailed, "starting the check's last read", err)
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
+	now := map[string]bool{}
+	if err := eachRow(ctx, tx, `SELECT sha256, media_type FROM picture_files`, func(s scanner) error {
+		var x pic
+		if err := s.Scan(&x.sha, &x.media); err != nil {
+			return err
+		}
+		now[fileName(x.sha, x.media)] = true
+		return nil
+	}); err != nil {
+		return nil, failure(picturesCheckFailed, "reading the pictures once more", err)
+	}
+	out.NoRow = slices.DeleteFunc(out.NoRow, func(name string) bool { return now[name] })
+	sort.Strings(out.NoRow)
+	for _, l := range []struct {
+		pics []pic
+		into *[]PictureProblem
+	}{{missing, &out.Missing}, {changed, &out.WrongContent}} {
+		for _, x := range l.pics {
+			file := fileName(x.sha, x.media)
+			if !now[file] {
+				continue
+			}
+			pr, err := problemOf(ctx, tx, x.sha, file)
+			if err != nil {
+				return nil, failure(picturesCheckFailed, "finding who needs a missing or changed picture", err)
+			}
+			*l.into = append(*l.into, pr)
+		}
+	}
 
 	// Every built-in key: one this HOPS has.
 	if err := unknownKeys(ctx, tx, out); err != nil {

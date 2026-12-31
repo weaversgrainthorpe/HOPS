@@ -41,7 +41,7 @@ func EntryNameOf(ctx context.Context, db *sql.DB, table, ref string) (string, bo
 
 // CategoryNameOf is the name of the category ref points at in list (IconCategories, BackgroundCategories or
 // DiscoveryCategories): one of yours, or a built-in (the name you gave it, else HOPS's own).
-func CategoryNameOf(ctx context.Context, db *sql.DB, list, ref string) (string, bool) {
+func CategoryNameOf(ctx context.Context, db querier, list, ref string) (string, bool) {
 	if !isCategoryList(list) {
 		return "", false
 	}
@@ -71,7 +71,7 @@ func DetectorNameOf(ctx context.Context, db *sql.DB, ref string) (string, bool) 
 	return "", false
 }
 
-func oneName(ctx context.Context, db *sql.DB, query string, arg any) (string, bool) {
+func oneName(ctx context.Context, db querier, query string, arg any) (string, bool) {
 	var n sql.NullString
 	if err := db.QueryRowContext(ctx, query, arg).Scan(&n); err != nil || !n.Valid || strings.TrimSpace(n.String) == "" {
 		return "", false

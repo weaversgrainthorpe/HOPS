@@ -41,8 +41,9 @@ func refusedAdd(what, detail string) *Refused {
 const (
 	pictureEmpty         = "the file is empty. Choose another file"
 	pictureSVGUnreadable = "the SVG picture's text can't be read (it may be damaged or cut short). Choose another file"
-	pictureSVGEntities   = "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"
-	pictureNoCategory    = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
+	pictureSVGWritten    = "HOPS can't use the way this SVG picture is written. Open it in your drawing program, save it " +
+		"again as a plain SVG, then upload that"
+	pictureNoCategory = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
 )
 
 func pictureUnknownKind(l pictureList) string {
@@ -52,15 +53,13 @@ func pictureUnknownKind(l pictureList) string {
 	return "the file isn't a picture HOPS can use as a background. Choose a PNG, JPEG, GIF, WebP or SVG picture, or an MP4 or WebM video"
 }
 
-// alreadyThere tells the admin which entry HOPS used for a picture that was already there (owner:
-// "if at point of loading new logos we can identify an existing logo we should - and inform admin").
 // sameNameWords: a new entry called name, which same other entries of yours already have (Task 5.A8b, owner
 // 2026-12-22: "replace picture"): said, with how to give the one you had this picture instead.
 func sameNameWords(l pictureList, name string, same int) string {
 	what := singular(l)
-	had := fmt.Sprintf("You already had %s called %q", aOrAnWord(what), trunc(name))
+	had := "You already had " + aOrAnWord(what) + " called " + quotedText(name)
 	if same > 1 {
-		had = fmt.Sprintf("You already had %s called %q", counted.Words(same, what, what+"s"), trunc(name))
+		had = "You already had " + counted.Words(same, what, what+"s") + " called " + quotedText(name)
 	}
 	word := "picture" // a background is never a "picture" in its words (owner 2026-11-21, Task 112)
 	if l.table == "backgrounds" {
@@ -77,13 +76,15 @@ func aOrAnWord(what string) string {
 	return "a " + what
 }
 
-// alreadyThere names the one of yours that has the same picture. It names no page: it is shown on Settings › Icons
-// itself as well as in the pickers (Task 5.A8c, U12), and a background is never a "picture" (owner 2026-11-21).
+// alreadyThere tells the admin which one of yours HOPS used for a picture that was already there (owner: "if at point
+// of loading new logos we can identify an existing logo we should - and inform admin"). It names no page: it is shown
+// on Settings › Icons itself as well as in the pickers (Task 5.A8c, U12), and a background is never a "picture" (owner
+// 2026-11-21).
 func alreadyThere(l pictureList, name string) string {
 	if l.table == "backgrounds" {
-		return fmt.Sprintf("This background is already one of your backgrounds, %q; HOPS used that one", trunc(name))
+		return "This background is already one of your backgrounds, " + quotedText(name) + "; HOPS used that one"
 	}
-	return fmt.Sprintf("This picture is already one of your icons, %q; HOPS used that one", trunc(name))
+	return "This picture is already one of your icons, " + quotedText(name) + "; HOPS used that one"
 }
 
 // The door's failures (something went wrong that isn't what was asked).
@@ -109,7 +110,7 @@ func (u Use) String() string {
 	if u.Dashboard == "" {
 		return u.Place
 	}
-	return u.Place + " on the dashboard " + fmt.Sprintf("%q", nameOr(u.Dashboard))
+	return u.Place + " on the dashboard " + quotedText(nameOr(u.Dashboard))
 }
 
 // maxUsesListed is the most uses a refusal names; the rest are counted.
@@ -131,9 +132,9 @@ func usesPhrase(uses []Use, more int) string {
 // What an entry is, in words: "the icon "Plex"".
 func entryWords(table, name string) string {
 	if table == "backgrounds" {
-		return fmt.Sprintf("the background %q", nameOr(name))
+		return "the background " + quotedText(nameOr(name))
 	}
-	return fmt.Sprintf("the icon %q", nameOr(name))
+	return "the icon " + quotedText(nameOr(name))
 }
 
 // categoryListWords names a category list's kind: "icon", "background", "Discovery".
@@ -142,17 +143,17 @@ var categoryListWords = map[string]string{IconCategories: "icon", BackgroundCate
 
 // categoryWords names a category: `the icon category "Media"`.
 func categoryWords(list, name string) string {
-	return fmt.Sprintf("the %s category %q", categoryListWords[list], nameOr(name))
+	return "the " + categoryListWords[list] + " category " + quotedText(nameOr(name))
 }
 
 // detectorWords names a detector where it is used, and where to find it.
 func detectorWords(name string) string {
-	return fmt.Sprintf("the detector %q on Settings › Discovery › Detectors", nameOr(name))
+	return "the detector " + quotedText(nameOr(name)) + " on Settings › Discovery › Detectors"
 }
 
 // resultWords names a result of the latest scan, and where to find it.
 func resultWords(name string) string {
-	return fmt.Sprintf("the result %q of the latest scan on Settings › Discovery", nameOr(name))
+	return "the result " + quotedText(nameOr(name)) + " of the latest scan on Settings › Discovery"
 }
 
 // The category refusals.
@@ -165,7 +166,7 @@ const (
 )
 
 func categoryNameTaken(name string) string {
-	return fmt.Sprintf("there is already a category called %q. Choose another name", trunc(name))
+	return "there is already a category called " + quotedText(name) + ". Choose another name"
 }
 
 func categoryFull(max int) string {

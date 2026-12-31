@@ -1,11 +1,15 @@
 package store
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 4.1, items 6 and 7: Check database's backups part also finds what Settings › Backups lists for the admin to
@@ -48,5 +52,26 @@ func TestCheckDatabaseBackupsPartOnAHealthyHOPSFindsNoFilesToDelete(t *testing.T
 	p := partOf(t, runCheck(f, false), dbcheck.PartBackups)
 	if p.State != dbcheck.PartOK || p.Files == nil || *p.Files != (dbcheck.BackupFolderFiles{}) {
 		t.Fatalf("backups part %+v files %+v", p, p.Files)
+	}
+}
+
+// Task 9.01 (A01-1): a backup there was no room to unpack is said so, on Windows too (whose own words differ), and for
+// a used-up quota; any other error while unpacking may be of the reading or the writing, and is said so (its review,
+// finding 2).
+func TestABackupWithNoRoomToUnpackItSaysSo(t *testing.T) {
+	const noRoom = "there wasn't room on the disk to unpack it"
+	for _, c := range []struct {
+		why  error
+		want string
+	}{
+		{syscall.ENOSPC, noRoom},
+		{errors.New("There is not enough space on the disk."), noRoom},
+		{syscall.EDQUOT, noRoom},
+		{syscall.EIO, "HOPS couldn't read or unpack its file (" + plainerr.LogsHaveReason + ")"},
+	} {
+		err := unpackFailed(&fs.PathError{Op: "write", Path: "backup.db", Err: c.why})
+		if got := backupCheckWhy(err); got != c.want {
+			t.Errorf("%v: %q", c.why, got)
+		}
 	}
 }

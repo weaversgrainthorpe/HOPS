@@ -5,50 +5,6 @@ import (
 	"testing"
 )
 
-// itemSizingDash is a tab-level folder (or, nested, a folder inside it) with
-// itemSizing v; nil leaves the field absent.
-func itemSizingDash(v any, nested bool) Obj {
-	f := currentFolder("f1", 0, 0, 14, 14, inner(currentTile("t1", "medium", 0, 0)))
-	target := f
-	if nested {
-		sub := inner(currentFolder("f2", 0, 0, 0, 0))
-		f["content"].(Obj)["children"] = append(f["content"].(Obj)["children"].([]any), sub)
-		target = sub
-	}
-	if v != nil {
-		target["itemSizing"] = v
-	}
-	return currentDash(f)
-}
-
-func TestFolderItemSizing_OwnOneAndAbsentAccepted(t *testing.T) {
-	for _, nested := range []bool{false, true} {
-		for _, v := range []any{nil, "one", "own"} {
-			d := itemSizingDash(v, nested)
-			if err := verifyOne(d); err != nil {
-				t.Errorf("nested=%v itemSizing %s refused: %v", nested, describeMinimisedIcon(v), err)
-			}
-		}
-	}
-}
-
-func TestFolderItemSizing_OtherValuesRefused(t *testing.T) {
-	for _, nested := range []bool{false, true} {
-		for _, bad := range []any{"each", "", 1.0, true, "<b>"} {
-			err := verifyOne(itemSizingDash(bad, nested))
-			if err == nil {
-				t.Errorf("nested=%v itemSizing %#v accepted", nested, bad)
-				continue
-			}
-			for _, part := range []string{"itemSizing", `"one" or "own"`} {
-				if !strings.Contains(err.Error(), part) {
-					t.Errorf("%v does not mention %q", err, part)
-				}
-			}
-		}
-	}
-}
-
 func TestFolderMinimisedIcon_Contents9Accepted(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		if err := verifyOne(minimisedIconDash("contents9", nested)); err != nil {

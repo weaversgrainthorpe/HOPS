@@ -39,7 +39,7 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
 function det(over: Record<string, unknown> = {}) {
   return {
-    ref: 'yours:1', id: 1, builtIn: false, changed: false, outOfDate: false, unknown: false,
+    ref: 'yours:1', id: 1, builtIn: false, changed: false, outOfDate: false,
     name: 'Lab app', description: '', icon: '', category: 'yours:1', urlPath: '', confidence: 'high', enabled: true,
     ports: [80], rules: { 'body-contains': ['lab app'] }, nothingToMatch: false, anyPort: false, ...over,
   };

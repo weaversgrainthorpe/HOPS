@@ -336,16 +336,19 @@ func TestImportUnknownBuiltInIsListedNotRefused(t *testing.T) {
 // Phase 3.9 b7: the preview counts the tiles Auto-match icons gives an icon as the import does: a remote script tile
 // whose computer isn't paired here is left out by the import, so the preview doesn't count it either.
 func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
-	// No release had remote script tiles, so this 3.1 file is made up: its remote script tiles name computers this HOPS
-	// hasn't paired (b9b: it was a 3.2 development build's file, which the import now refuses). Each is named so
-	// auto-match finds an icon, with the plain icon.
-	script := func(id, computer, x string) string {
-		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Plex", "icon": "", "computer": "` + computer +
-			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
+	// This HOPS's own export (no release had remote script tiles): each tile is named so auto-match finds an icon, with
+	// the plain icon.
+	from, p := created(t), newPictures(t)
+	mustExec(t, from, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('gone', 'Old box', x'00', 1, 1)`)
+	mustSave(t, from, &Dashboard{ID: "d", Name: "Home", Path: "/home", Tabs: []*Tab{{ID: "t", Name: "Main", Items: []*Item{
+		{ID: "a", Kind: KindLink, Name: "Plex", Placement: &Placement{}, Link: &Link{URL: "https://plex.example.com"}},
+		{ID: "s1", Kind: KindScript, Name: "Plex", Placement: &Placement{X: 4}, Script: &Script{Computer: "gone", Action: "x",
+			WhenClicked: "run", ShowOutput: true, SignedInOnly: true}}}}}}, 0)
+	e, err := ExportFile(context.Background(), from, p, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
 	}
-	doc := doc3(t, link("a", "0", `"name": "Plex", "icon": ""`)+", "+script("s1", "gone", "4")+", "+script("s2", "", "8"), "")
-	b := envelope(t, doc)
-	db, p := created(t), newPictures(t)
+	b, db := fileBytes(t, e.File), created(t)
 	pv, err := ImportFilePreview(context.Background(), db, b)
 	if err != nil {
 		t.Fatal(err)

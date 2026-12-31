@@ -995,7 +995,6 @@ export interface ListedDetector {
   builtIn: boolean;
   changed: boolean;
   outOfDate: boolean;
-  unknown: boolean;
   name: string;
   description: string;
   icon: string;

@@ -598,9 +598,8 @@ WHERE d.changed = 1 OR d.enabled = 0 ORDER BY d.created_at, d.id`, func(s scanne
 			d.Category = pointerOf("icon", catKey, catID)
 		}
 		if d.BuiltinKey != "" {
-			fp, ok := builtInDetectorFingerprint(d.BuiltinKey)
-			d.Unknown = !ok
-			d.OutOfDate = !ok || fp != d.BasedOn
+			fp, _ := builtInDetectorFingerprint(d.BuiltinKey) // always one HOPS has: no release had one this HOPS lacks
+			d.OutOfDate = fp != d.BasedOn
 		}
 		at[d.ID] = len(out)
 		out = append(out, d)

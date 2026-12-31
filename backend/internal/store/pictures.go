@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -14,8 +15,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -339,7 +343,6 @@ func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what s
 	return nil
 }
 
-// add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
 // takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers.
 func takes(list pictureList, b []byte) (string, error) {
 	if len(b) == 0 {
@@ -350,8 +353,8 @@ func takes(list pictureList, b []byte) (string, error) {
 		return "", refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
 	}
 	if media == "image/svg+xml" {
-		if err := svgReadable(b); errors.Is(err, errSVGEntities) {
-			return "", refusedAdd(pictureSVGEntities, "svg: "+err.Error())
+		if err := svgReadable(b); errors.Is(err, errSVGWritten) {
+			return "", refusedAdd(pictureSVGWritten, "svg: "+err.Error())
 		} else if err != nil {
 			return "", refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
 		}
@@ -366,6 +369,7 @@ func TakesIcon(b []byte) error {
 	return err
 }
 
+// add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
 func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
 	var pend *pending
 	// How it came in is the caller's to say, never guessed (an "upload" default would put a wrong tag on a
@@ -604,11 +608,11 @@ func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error
 	return nil
 }
 
-// pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.
 // PictureKind is what a picture's bytes are (its media type), told from its first bytes as the door tells it; ""
 // for anything the door doesn't take.
 func PictureKind(b []byte) string { return pictureKind(b) }
 
+// pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.
 func pictureKind(b []byte) string {
 	switch t := http.DetectContentType(b); t {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm":
@@ -620,9 +624,28 @@ func pictureKind(b []byte) string {
 	return ""
 }
 
+// svgText is b without its byte order mark, and as UTF-8 when that mark says it is UTF-16 (R05-3): what isSVG and
+// svgReadable read. A picture's own bytes are always the ones kept.
+func svgText(b []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte("\xff\xfe")):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte("\xfe\xff")):
+		order = binary.BigEndian
+	default:
+		return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	}
+	units := make([]uint16, 0, len(b)/2)
+	for b = b[2:]; len(b) > 1; b = b[2:] {
+		units = append(units, order.Uint16(b))
+	}
+	return []byte(string(utf16.Decode(units)))
+}
+
 // isSVG: an SVG picture's text starts (after an XML declaration, comments and white space) with <svg.
 func isSVG(b []byte) bool {
-	s := bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	s := svgText(b)
 	for {
 		s = bytes.TrimLeft(s, " \t\r\n")
 		switch {
@@ -631,7 +654,7 @@ func isSVG(b []byte) bool {
 			if bytes.HasPrefix(s, []byte("<!--")) {
 				end = []byte("-->")
 			} else if open, close := bytes.IndexByte(s, '['), bytes.IndexByte(s, '>'); bytes.HasPrefix(s, []byte("<!DOCTYPE")) && open >= 0 && open < close {
-				// A DOCTYPE with declarations of its own ([…]): still an SVG, so svgReadable can say why it is refused.
+				// A DOCTYPE with declarations of its own ([…]): still an SVG, and svgReadable checks them.
 				end = []byte("]")
 			}
 			i := bytes.Index(s, end)
@@ -651,21 +674,37 @@ func isSVG(b []byte) bool {
 	}
 }
 
-// errSVGEntities: the SVG declares entities of its own (HOPS doesn't accept them; the words say what to do).
-var errSVGEntities = errors.New("the SVG declares its own entities")
+// xmlVersion11 is the start of an SVG that says it is XML 1.1, up to the 1 that makes it so.
+var xmlVersion11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["']1\.)1`)
 
-// svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no entity HOPS doesn't know, nothing
-// but comments and white space after it), so a browser can draw it. isSVG only looked at its start.
+// svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no name (entity) but XML's and those it
+// declares itself, nothing but comments and white space after it), so a browser can draw it. isSVG only looked at its
+// start. Its start may be one an older drawing program wrote, which browsers take and Go's reader doesn't (A05-1): a byte
+// order mark, XML 1.1, or an encoding other than UTF-8.
 func svgReadable(b []byte) error {
-	d := xml.NewDecoder(bytes.NewReader(b))
+	return svgPicture(xmlVersion11.ReplaceAll(svgText(b), []byte("${1}0")), nil)
+}
+
+// svgPicture is svgReadable's check of text; shown is what the reader puts in place of each name declared so far (none
+// for a file; for the text of one of its names, those checked before it).
+func svgPicture(text []byte, shown map[string]string) error {
+	d := xml.NewDecoder(bytes.NewReader(text))
 	d.Strict = true
+	d.Entity = shown
+	encoded, begun := false, false // the encoding was named; the DOCTYPE or the picture has begun
+	d.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) {
+		// Only once, at its start: Go's reader would read the rest again each time, its letters doubled each time.
+		if encoded || begun {
+			return nil, errors.New("the encoding named again, or after the start")
+		}
+		encoded = true
+		var err error
+		text, err = eachByteACharacter(in)
+		return bytes.NewReader(text), err
+	}
 	depth, roots := 0, 0
 	for {
 		tok, err := d.Token()
-		// Its own entity declarations (in its DOCTYPE): refused, saying so (R3.4 review N2), before any use of one.
-		if dir, ok := tok.(xml.Directive); ok && bytes.Contains(dir, []byte("<!ENTITY")) {
-			return errSVGEntities
-		}
 		if errors.Is(err, io.EOF) {
 			if depth != 0 || roots != 1 {
 				return errors.New("the picture's text ends before it is complete")
@@ -676,13 +715,34 @@ func svgReadable(b []byte) error {
 			return err
 		}
 		switch t := tok.(type) {
+		case xml.Directive:
+			if bytes.Contains(t, []byte("<!ENTITY")) {
+				if begun {
+					return errors.New("names declared after the start")
+				}
+				names, err := svgNamesOf(t)
+				if err != nil {
+					return err
+				}
+				if _, err := names.writtenOut(text, nil); err != nil {
+					return err
+				}
+				d.Entity = names.shown
+			}
+			begun = true
 		case xml.StartElement:
+			begun = true
 			if depth == 0 {
 				if roots++; roots > 1 || t.Name.Local != "svg" {
 					return fmt.Errorf("a second or non-svg top element <%s>", t.Name.Local)
 				}
 			}
 			depth++
+			for _, a := range t.Attr {
+				if d.Entity != nil && strings.Contains(a.Value, svgNamePart) {
+					return fmt.Errorf("a part of a picture in the setting %s", a.Name.Local)
+				}
+			}
 		case xml.EndElement:
 			depth--
 		case xml.CharData:
@@ -691,6 +751,20 @@ func svgReadable(b []byte) error {
 			}
 		}
 	}
+}
+
+// eachByteACharacter reads the text of an SVG that names an encoding, whichever it is, as one character for each byte:
+// enough to check how the SVG is built, all svgReadable does (its letters are never used, and its own bytes are kept).
+func eachByteACharacter(in io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, len(b)+len(b)/8)
+	for _, c := range b {
+		out = utf8.AppendRune(out, rune(c))
+	}
+	return out, nil
 }
 
 func contains(list []string, v string) bool {

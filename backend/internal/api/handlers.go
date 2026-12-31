@@ -825,19 +825,63 @@ func readWhole(file multipart.File, header *multipart.FileHeader) ([]byte, error
 
 // picturesAddedWords is the import result's one sentence for the pictures it added from the file, and where each kind
 // is now (the UI's place words, iconManage UPLOADS_PLACE and BACKGROUND_UPLOADS_PLACE; review 3.6c list r10, R10-6),
-// with its own subject (r11, R11-8). "" for none. Kept here, beside the commit callback that says it: the wording guard (W1) reads this file.
-func picturesAddedWords(icons, backgrounds int) string {
+// with its own subject (r11, R11-8): Uploads when every one of that kind went there, else the categories they went to
+// (whole-code check, A04-3). "" for none. Kept here, beside the commit callback that says it: the wording guard (W1)
+// reads this file.
+func picturesAddedWords(addedIcons, addedBackgrounds store.ImportedNames) string {
+	icons, backgrounds := len(addedIcons.Added), len(addedBackgrounds.Added)
 	if icons+backgrounds == 0 {
 		return ""
 	}
+	iconsTo, backgroundsTo := ", to Uploads in Settings › Icons", ", to Uploads in Settings › Backgrounds"
+	if to := addedIcons.AddedTo; len(to) > 0 {
+		iconsTo = ", to the " + categoriesNamed(to) + " in Settings › Icons"
+	}
+	if to := addedBackgrounds.AddedTo; len(to) > 0 {
+		backgroundsTo = ", to the " + categoriesNamed(to) + " in Settings › Backgrounds"
+	}
 	var parts []string
 	if icons > 0 {
-		parts = append(parts, counted.Words(icons, "icon", "icons")+", to Uploads in Settings › Icons")
+		parts = append(parts, counted.Words(icons, "icon", "icons")+iconsTo)
 	}
 	if backgrounds > 0 {
-		parts = append(parts, counted.Words(backgrounds, "background", "backgrounds")+", to Uploads in Settings › Backgrounds")
+		parts = append(parts, counted.Words(backgrounds, "background", "backgrounds")+backgroundsTo)
 	}
 	return "The import also added " + counted.Words(icons+backgrounds, "picture", "pictures") + " from the file: " + strings.Join(parts, ", and ")
+}
+
+// categoriesAddedWords is the import result's one sentence for the categories of yours it made, and where they are; ""
+// for none.
+func categoriesAddedWords(icons, backgrounds []string) string {
+	n := len(icons) + len(backgrounds)
+	if n == 0 {
+		return ""
+	}
+	var parts []string
+	if len(icons) > 0 {
+		parts = append(parts, quotedNames(icons)+" in Settings › Icons")
+	}
+	if len(backgrounds) > 0 {
+		parts = append(parts, quotedNames(backgrounds)+" in Settings › Backgrounds")
+	}
+	return "The import also added " + counted.Words(n, "new category", "new categories") + ": " + strings.Join(parts, ", and ")
+}
+
+// categoriesNamed is `category "Mine"`, `categories "Mine" and "Uploads"`.
+func categoriesNamed(names []string) string {
+	if len(names) == 1 {
+		return "category " + quotedNames(names)
+	}
+	return "categories " + quotedNames(names)
+}
+
+// quotedNames is names in quotes, joined: `"Mine"`, `"Mine" and "Uploads"`.
+func quotedNames(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = plainerr.Quoted(n)
+	}
+	return joinNames(quoted)
 }
 
 // writeJSONSuccess writes a standard {"success": true} response for mutations

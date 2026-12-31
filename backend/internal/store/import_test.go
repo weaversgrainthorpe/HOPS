@@ -174,6 +174,46 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 }
 
+// A dashboard whose only chosen picture is a background, in a category of yours whose icon is one you uploaded, and
+// where no tab, folder or tile has an icon: the category's icon is in the file too, so the file can be imported
+// (whole-code check, A03-2: it was named but never written, and the import refused the file as damaged).
+func TestImportRoundTripOfABackgroundCategorysIconAlone(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("snowflake"), Name: "Snowflake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := AddCategory(ctx, db, BackgroundCategories, "Holidays", icon.Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: jpegBytes("beach"), Name: "Beach", Category: cat.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, db, &Dashboard{ID: "d", Name: "Home", Path: "/home", Background: &Background{Kind: BackgroundPicture, Picture: pic.Ref},
+		Tabs: []*Tab{{ID: "t", Name: "Main", Items: []*Item{}}}}, 0)
+	out, err := ExportFile(ctx, db, p, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Missing) != 0 {
+		t.Fatalf("missing from the file: %+v", out.Missing)
+	}
+
+	db2, p2 := created(t), newPictures(t)
+	got := importFile(t, db2, p2, fileBytes(t, out.File))
+	if !slices.Equal(got.BackgroundCategories.Added, []string{"Holidays"}) || !slices.Equal(got.Icons.Added, []string{"Snowflake"}) {
+		t.Fatalf("categories added %v, icons added %v, want Holidays with its icon Snowflake", got.BackgroundCategories.Added, got.Icons.Added)
+	}
+	var name, sha string
+	if err := db2.QueryRow(`SELECT ic.name, ic.picture_sha256 FROM background_categories c JOIN icons ic ON ic.id = c.icon_id
+WHERE c.name = 'Holidays'`).Scan(&name, &sha); err != nil || name != "Snowflake" || sha != entryNamed(t, out.File.Icons, icon.Ref).Picture {
+		t.Fatalf("Holidays has the icon %q (%s, %v), want Snowflake with its own picture", name, sha, err)
+	}
+}
+
 func sorted(s []string) []string {
 	out := slices.Clone(s)
 	slices.Sort(out)
@@ -418,8 +458,7 @@ JOIN icons ic ON ic.id = c.icon_id WHERE i.name = 'Plex'`).Scan(&cat, &icon); er
 
 // Phase 3.9 b13b (3): a built-in's name from the file gets a save's checks: a name a save would refuse (too long,
 // control characters) makes the file damaged, and nothing is changed. A name with spaces round it is kept as a save
-// keeps it. A colour the file gives a built-in icon isn't kept, whatever it is (HOPS no longer has one: Task 5.A3c,
-// owner 2026-12-20), and is counted once for the result's one line.
+// keeps it.
 func TestImportChecksABuiltInsName(t *testing.T) {
 	f := newExportFixture(t)
 	file := f.export(t, ExportScope{DashboardID: "d"}).File
@@ -442,12 +481,9 @@ func TestImportChecksABuiltInsName(t *testing.T) {
 		refusedImport(t, db, p, fileBytes(t, &changed), "damaged")
 	}
 	e := file.Icons[home]
-	e.Name, e.Colour = "  House  ", "red"
+	e.Name = "  House  "
 	file.Icons[home] = e
-	out := importFile(t, db, p, fileBytes(t, file))
-	if out.IconColours != 1 {
-		t.Fatalf("%d icon colours said, want 1", out.IconColours)
-	}
+	importFile(t, db, p, fileBytes(t, file))
 	var name string
 	if err := db.QueryRow(`SELECT name FROM icons WHERE builtin_key = 'mdi:home'`).Scan(&name); err != nil || name != "House" {
 		t.Fatalf("mdi:home is %q (%v), want House", name, err)

@@ -51,10 +51,11 @@ func itemUses(ctx context.Context, q querier, pick string, id any, place func(it
 			return nil, err
 		}
 		// Dashboard › tab › folder › tile (round 29): an item in a folder names the folder it is in.
-		item := fmt.Sprintf("the %s %q in the %q tab", kindWord(kind), nameOr(name), nameOr(tab))
+		item := "the " + kindWord(kind) + " " + quotedText(nameOr(name))
 		if inFolder {
-			item = fmt.Sprintf("the %s %q in the folder %q in the %q tab", kindWord(kind), nameOr(name), nameOr(folder), nameOr(tab))
+			item += " in the folder " + quotedText(nameOr(folder))
 		}
+		item += " in the " + quotedText(nameOr(tab)) + " tab"
 		out = append(out, use{Use{Dashboard: dash, Place: place(item, extra)}, dashID, showsPlainIcon(kind)})
 	}
 	return out, rows.Err()
@@ -167,7 +168,8 @@ WHERE t.icon_id = ?1 ORDER BY d.position, t.position`, id, func(tab string) stri
 		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE icon_id = ?1 ORDER BY id`, id, resultWords)
 	},
 	"scan_results.edit_icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
-		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id = ?1 ORDER BY id`, id, resultWords)
+		// A result that names it in both columns is one use, already given above.
+		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id = ?1 AND icon_id IS NOT ?1 ORDER BY id`, id, resultWords)
 	},
 	"background_choices.picture_id": func(ctx context.Context, q querier, id any) ([]use, error) {
 		return backgroundUses(ctx, q, `SELECT id FROM background_choices WHERE picture_id = ?1`, "background", id)
@@ -202,8 +204,8 @@ func usesOf(ctx context.Context, q querier, table string, id int64) ([]use, erro
 // to nothing chosen (HOPS's plain icon), a background to what's behind (the choice goes), a slideshow
 // picture out of its slideshow (and a slideshow left with none goes).
 var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
-	"tabs.icon_id":                  clearIcon("tabs"),
-	"items.icon_id":                 clearIcon("items"),
+	"tabs.icon_id":                  clearIcon("tabs", "icon_backing = NULL", "icon_opacity = NULL"),
+	"items.icon_id":                 clearIcon("items", noteLosesIts("icon_backing"), noteLosesIts("icon_opacity")),
 	"icon_categories.icon_id":       clearIcon(IconCategories),
 	"background_categories.icon_id": clearIcon(BackgroundCategories),
 	"discovery_categories.icon_id":  clearIcon(DiscoveryCategories),
@@ -220,11 +222,19 @@ var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
 	"slideshow_pictures.picture_id": clearSlides,
 }
 
-func clearIcon(table string) func(ctx context.Context, q querier, id int64) error {
+// clearIcon sets the icon of table's rows back to nothing chosen, and also what goes with it: a tab or a note then
+// draws no icon, so it keeps no icon background or icon opacity (NoIconDrawn; the layout's noIconLookRule).
+func clearIcon(table string, also ...string) func(ctx context.Context, q querier, id int64) error {
+	set := strings.Join(append([]string{"icon_choice = NULL", "icon_id = NULL"}, also...), ", ")
 	return func(ctx context.Context, q querier, id int64) error {
-		_, err := q.ExecContext(ctx, `UPDATE `+table+` SET icon_choice = NULL, icon_id = NULL WHERE icon_id = ?`, id)
+		_, err := q.ExecContext(ctx, `UPDATE `+table+` SET `+set+` WHERE icon_id = ?`, id)
 		return err
 	}
+}
+
+// noteLosesIts empties an item's column when the item is a note; a tile (it shows the plain icon) and a folder keep it.
+func noteLosesIts(column string) string {
+	return column + ` = CASE WHEN kind = '` + KindNote + `' THEN NULL ELSE ` + column + ` END`
 }
 
 // clearSlides takes picture id out of every slideshow, closing up the others' places; a slideshow left

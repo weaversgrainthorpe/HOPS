@@ -302,7 +302,6 @@ var brandAliases = map[string]string{
 	"deco":   "tp-link",
 	"tapo":   "tp-link",
 	"kasa":   "tp-link",
-	"omada":  "tp-link",
 	"archer": "tp-link",
 	"tplink": "tp-link",
 
@@ -338,14 +337,11 @@ var brandAliases = map[string]string{
 	"ulanzi": "esphome",
 	"awtrix": "esphome",
 
-	// Pi-hole / AdGuard
-	"pihole":  "pi-hole",
-	"adguard": "adguard-home",
+	// Pi-hole
+	"pihole": "pi-hole",
 
 	// NAS brands
-	"dsm":       "synology",
-	"freenas":   "truenas-core",
-	"truenas":   "truenas-scale",
+	"dsm":       "synology-dsm",
 	"xpenology": "synology",
 
 	// Virtualization

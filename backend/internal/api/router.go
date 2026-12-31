@@ -71,6 +71,8 @@ type Router struct {
 	// without a reader.
 	wholeReads chan struct{}
 	backups    *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
+	// backupDownloads: the last download of each backup (its name → *backupDownload), for the page's question after it.
+	backupDownloads sync.Map
 	// reportedCheckAt is when the check at start that this start's report says ended (zero: none reported); its
 	// result is the report's, not the notices' (reportOrWaitStartCheck).
 	reportedCheckAt time.Time

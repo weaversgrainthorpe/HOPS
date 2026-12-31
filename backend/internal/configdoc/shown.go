@@ -4,12 +4,9 @@ package configdoc
 // sites) and the import (a picture it couldn't add that nothing shows is under Nothing to do; review 3.6c list r13,
 // R13-8).
 
-// IconHidden reports that o holds an icon picture nothing shows: a tile (tile true: not a folder, a note or a tab) with
-// No icon on, or a folder whose title is hidden and whose closed picture isn't its own icon.
-func IconHidden(o Obj, tile bool) bool {
-	if tile && o["noIcon"] == true {
-		return true
-	}
+// IconHidden reports that o holds an icon picture nothing shows: a folder whose title is hidden and whose closed
+// picture isn't its own icon.
+func IconHidden(o Obj) bool {
 	return o["kind"] == "folder" && o["showTitle"] == false && o["minimisedIcon"] != "own"
 }
 

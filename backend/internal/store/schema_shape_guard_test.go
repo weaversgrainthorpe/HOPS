@@ -160,7 +160,7 @@ func shapeFindings(db *sql.DB, model []Table) (findings []string, tables, cols i
 			named := "CONSTRAINT " + quoteName(c.CheckName(t.Name)) + " CHECK (" + c.Expr + ")"
 			if !strings.Contains(lt.sql, named) {
 				if c.Choices != nil {
-					add("%s's CHECK isn't the Go list (%s): rebuild the table (store.Rebuild)", c.Name, strings.Join(c.Choices, ", "))
+					add("%s's CHECK isn't the Go list (%s): rebuild the table", c.Name, strings.Join(c.Choices, ", "))
 				} else {
 					add("%s's rule %q isn't the one the Go schema makes: rebuild the table", c.Name, c.Rule)
 				}

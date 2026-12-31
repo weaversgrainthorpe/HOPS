@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -32,8 +33,8 @@ import (
 //  2. The safety backup (Task 199, injected). If it fails, nothing is converted (tenet 9: "if that backup
 //     fails, the conversion is refused rather than attempted").
 //  3. Read the old tables, the data folder and the dashboards document into memory.
-//  4. Pictures: a pictures/ folder an earlier stopped try left is removed first (R3); the outside pictures are
-//     copied in once (tenet 10), the try recorded in the old database before anything is fetched.
+//  4. Pictures: nothing in pictures/ is ever removed (a copy an earlier stopped try left is used again); the outside
+//     pictures are copied in once (tenet 10), the try recorded in the old database before anything is fetched.
 //  5–6. ONE transaction: the old tables go, the new ones are made, everything is written (phases 2.1–2.3),
 //     the fresh-install admin when none was kept (F7d), the conversion's own check, data_facts, the
 //     upgrade-changes notice with every listing line, the keys checked; commit. SQLite makes it all or
@@ -103,9 +104,10 @@ type UpgradeResult struct {
 // whether the safety backup holds a copy, and what to do.
 type UpgradeFailure struct {
 	Kind string // one of the UpgradeFail kinds
-	// What is what failed, in plain words.
+	// What is what failed, in plain words, and where the safety backup is when it holds a copy (copyPlace): the
+	// can't-start page shows What and ToDo.
 	What string
-	// BackupHolds: the safety backup was made, so it holds a copy of the data as it was.
+	// BackupHolds: the safety backup was made, so it holds a copy of the data as it was (What says so).
 	BackupHolds bool
 	// ToDo is what to do, in plain words.
 	ToDo string
@@ -118,9 +120,6 @@ type UpgradeFailure struct {
 // Plain is the failure for the admin: what failed, the safety backup, what to do.
 func (f *UpgradeFailure) Plain() string {
 	s := strings.TrimSuffix(f.What, ".")
-	if f.BackupHolds {
-		s += ". A copy of your data from before the upgrade is in the backup named " + backupPlace(f.Release)
-	}
 	if f.ToDo != "" {
 		s += ". " + f.ToDo
 	}
@@ -135,6 +134,13 @@ func (f *UpgradeFailure) Unwrap() error  { return f.Err }
 // report it at and where HOPS's log is (review R26-7: the step itself never asks too).
 func (f *UpgradeFailure) AsksForReport() bool {
 	return f.ToDo == UpgradeRejectedToDo
+}
+
+// copyPlace says where the safety backup is when the upgrade failed: by its file, as Settings isn't open then, and the
+// HOPS before (2.x to 3.1.0) lists only files ending in .db.
+func (f *UpgradeFailure) copyPlace() string {
+	return "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder: the file whose name ends in _" +
+		backupname.UpgradeReason(f.Release) + backupname.CompressedSuffix
 }
 
 // backupPlace names the safety backup as Settings › Backups shows it (one name, owner 2026-11-28).
@@ -213,6 +219,11 @@ const (
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
 		"save the converted data (" + plainerr.DataFolderCheckAtStart + ")"
+	// upgradeBackupNotReadWhat: one of the backups an older HOPS made (its file) couldn't be read (*backupNotRead).
+	upgradeBackupNotReadWhat = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
+		"read the backup \"%s\" in its backups folder"
+	upgradeBackupNotReadToDo = "Check that the account HOPS runs as is allowed to read that backup, or move it out of the " +
+		"backups folder, " + plainerr.ThenStartAgain
 	upgradeBackupGone = "HOPS made the backup before the upgrade, but it isn't in its backups folder (or it is " +
 		"empty), so HOPS didn't change your data"
 	upgradeCheckFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: the converted " +
@@ -337,11 +348,18 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
 		f.ToDo = UpgradeRejectedToDo
+		var unread *backupNotRead
+		if errors.As(err, &unread) {
+			f.What, f.ToDo = fmt.Sprintf(upgradeBackupNotReadWhat, unread.file), upgradeBackupNotReadToDo
+		}
 	case UpgradeFailUnreadable:
 		f.ToDo = upgradeOldUnreadableToDo
 		if dbcheck.MeansDamage(err) {
 			f.What, f.ToDo = upgradeDamagedReadWhat, u.damagedToDo()
 		}
+	}
+	if f.BackupHolds {
+		f.What = strings.TrimSuffix(f.What, ".") + ". " + f.copyPlace()
 	}
 	return f
 }
@@ -411,6 +429,8 @@ func technicalOf(err error) string {
 	return err.Error()
 }
 
+// run is the upgrade at a start, from its safety backup to its tidy. A restore's conversion never comes here: it calls
+// write itself (ConvertRestored).
 func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) error {
 	// 2. The safety backup: no conversion without it.
 	if backup == nil {
@@ -441,9 +461,11 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		return u.fail(UpgradeFailConvert, err)
 	}
 
-	// 4. Pictures. pictures/ is never removed (review 1, #1, controller): each file the door writes is named by
-	// its fingerprint, so a copy an earlier try left whose bytes match its name is used again (it can't be
-	// stale), the door writes a damaged one again, and any other file there is the admin's, listed (2.3) and left.
+	// 4. Pictures. pictures/ and the files in it are never removed (review 1, #1, controller): each file the door
+	// writes is named by its fingerprint, so a copy an earlier try left whose bytes match its name is used again (it
+	// can't be stale), and the door writes a damaged one again. One nothing uses may be needed by a backup HOPS has no
+	// details of, so it stays: Settings › Backups lists it as a leftover picture, with Delete (Task 9.07). Any other
+	// file there is the admin's, listed (2.3) and left.
 	pictures := filepath.Join(u.dir, newPicturesDir)
 	oc, err := u.dryRunOld()
 	if err != nil {
@@ -491,10 +513,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	}
 	res.Converted, res.Listed = true, len(changes)
 	logListed("upgrade", upgradeListName, changes) // committed: the change is made
-	if !u.restore {                                // a restore's conversion has no older notices to carry (only a data folder holds them)
-		for _, n := range u.carried {
-			LogNoticeDetail("upgrade", n)
-		}
+	for _, n := range u.carried {
+		LogNoticeDetail("upgrade", n)
 	}
 	if stoppedAt(stepCommit) {
 		return nil // a test's stop after the commit: the data is converted (the test sees what is left)
@@ -506,7 +526,6 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 			u.after = append(u.after, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonThisStart, Cause: cerr.Error()})
 		}
 	}
-	u.after = append(u.after, removeEarlierCopies(u.ctx, u.db, u.dir, u.df.earlierCopies)...)
 	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
 	u.after = append(u.after, tidied...)
 	if errors.Is(err, errStopped) {
@@ -515,10 +534,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err != nil {
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
 	}
-	if !u.restore { // a restore's backup brings no backups folder of its own
-		cleaned, sizes := cleanOlderBackups(u.ctx, u.dir, olderBackupsOf(u.df))
-		u.after, u.sizes = append(u.after, cleaned...), sizes
-	}
+	cleaned, sizes := cleanOlderBackups(u.ctx, u.dir, olderBackupsOf(u.df))
+	u.after, u.sizes = append(u.after, cleaned...), sizes
 	res.SpaceGivenBack = u.vacuum()
 	// The record that the tidy is done. If it can't be written, the next start tidies again (nothing more to
 	// remove) and gives the space back again: nothing is lost, so nothing to tell the admin (review 1, #9).
@@ -947,49 +964,6 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj) error {
 
 // ---- 7. after the commit -------------------------------------------------------------------------------
 
-// removeEarlierCopies removes, after the commit, each copy an earlier try left in pictures/ (names, as 2.3 read
-// them) that no picture HOPS keeps is stored as: HOPS's own leftover, never the admin's (batch-2 review r2, N2;
-// R3). One HOPS keeps (the door wrote it again if it was damaged) stays. Each it can't check or remove is listed.
-func removeEarlierCopies(ctx context.Context, q querier, dir string, names []string) []Change {
-	var out []Change
-	for _, name := range names {
-		rel := newPicturesDir + "/" + name
-		sha, _, _ := strings.Cut(name, ".")
-		var media string
-		err := q.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
-		switch {
-		case err == nil && fileName(sha, media) == name:
-			continue // a picture HOPS keeps, under its own name
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: "checking whether HOPS keeps it: " + err.Error()})
-			continue
-		}
-		if err := removeOne(filepath.Join(dir, newPicturesDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: err.Error()})
-		}
-	}
-	return out
-}
-
-// earlierCopiesIn names the files in dir's pictures/ named as HOPS names its copies, for a later start resuming
-// the tidy (2.3's read is gone by then); none when there is no pictures/ folder.
-func earlierCopiesIn(dir string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(dir, newPicturesDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, failure(dataFolderUnreadable, "reading "+newPicturesDir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if isEarlierCopy(e) {
-			names = append(names, e.Name())
-		}
-	}
-	return names, nil
-}
-
 // errStopped: a test stopped the tidy partway (upgradeStepForTest).
 var errStopped = errors.New("stopped by a test")
 
@@ -1344,12 +1318,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 		return err
 	}
 	if !tidied {
-		// In the first start's order (review r2, N2): an earlier try's unused copies, the old files, the space.
-		names, err := earlierCopiesIn(dir)
-		if err != nil {
-			changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Old: newPicturesDir, Cause: technicalOf(err)})
-		}
-		changes = append(changes, removeEarlierCopies(ctx, db, dir, names)...)
+		// In the first start's order (review r2, N2): the old files, then the space.
 		if oldFilesThere(dir) {
 			got, err := tidyOldFiles(ctx, db, dir, nil, nil, nil)
 			changes = append(changes, got...)

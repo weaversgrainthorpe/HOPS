@@ -326,9 +326,9 @@ func (s *BackupService) makeLabelled(ctx context.Context, reason, upgradeTo, cha
 			_ = os.Remove(p) // a leftover temp is swept and said at the next start (SweepBackupTemps)
 		}
 	}
-	// A stopped earlier try's files (a start stopped while its backup was being made, in the same second), so VACUUM
-	// INTO never finds its target there. One that can't be removed fails the backup with its own cause (HOPS may not
-	// write to the folder): left there, VACUUM INTO's words for it name no cause (backups-safety, R3.6c round 2).
+	// A stopped earlier try's files (a start stopped while its backup was being made, in the same second), so the copy,
+	// which is never made over a file (makeEmptyCopy), finds none there. One that can't be removed fails the backup with
+	// its own cause (HOPS may not write to the folder; backups-safety, R3.6c round 2).
 	for _, p := range []string{tmp, tmp + "-journal", tmpGz} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, makeFailed("removing an earlier try's leftover "+filepath.Base(p), err)
@@ -809,7 +809,7 @@ const newFileOnly = os.O_WRONLY | os.O_CREATE | os.O_EXCL | noFollow
 func gunzip(in io.Reader, limit int64, create func() (*os.File, error)) (*os.File, error) {
 	zr, err := gzip.NewReader(in)
 	if err != nil {
-		return nil, &damagedFile{err}
+		return nil, unpackFailed(err)
 	}
 	out, err := create()
 	if err != nil {
@@ -821,13 +821,13 @@ func gunzip(in io.Reader, limit int64, create func() (*os.File, error)) (*os.Fil
 	}
 	n, err := io.Copy(out, r)
 	if err != nil {
-		return out, &damagedFile{err}
+		return out, unpackFailed(err)
 	}
 	if limit > 0 && n > limit {
 		return out, errTooLarge
 	}
 	if err := zr.Close(); err != nil {
-		return out, &damagedFile{err}
+		return out, unpackFailed(err)
 	}
 	return out, nil
 }
@@ -837,6 +837,21 @@ type damagedFile struct{ err error }
 
 func (e *damagedFile) Error() string { return "the compressed file is damaged: " + e.err.Error() }
 func (e *damagedFile) Unwrap() error { return e.err }
+
+// unpackFailed is err, met while unpacking a compressed file, as what it is: a file HOPS couldn't read or write (the
+// disk is full, say), as it is; anything else is the compressed bytes' own damage.
+func unpackFailed(err error) error {
+	if isFileFailure(err) {
+		return err
+	}
+	return &damagedFile{err}
+}
+
+// isFileFailure: err is a failed read or write of a file on disk, never the fault of what is being unpacked.
+func isFileFailure(err error) bool {
+	var pe *fs.PathError
+	return errors.As(err, &pe)
+}
 
 var errTooLarge = errors.New("larger than the limit")
 

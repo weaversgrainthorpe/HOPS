@@ -35,7 +35,7 @@ func namesABackupRow(w string) bool {
 }
 
 // linePlaceCases are everyLine's lines, plus the forms of a line about an old file that its producers make and
-// everyLine's one fixture per kind doesn't show (an earlier copy in pictures/, a temporary copy, a whole folder).
+// everyLine's one fixture per kind doesn't show (a temporary copy, a whole folder).
 func linePlaceCases() []struct {
 	name string
 	c    Change
@@ -49,7 +49,6 @@ func linePlaceCases() []struct {
 		name string
 		c    Change
 	}{
-		{"old-file-not-removed (an earlier copy)", Change{Kind: ChangeOldFileNotRemoved, Old: newPicturesDir + "/" + sha + ".png"}},
 		{"old-file-not-removed (the attic)", Change{Kind: ChangeOldFileNotRemoved, Old: "attic/icons/" + sha}},
 		{"old-file-not-removed (an added backup's picture)", Change{Kind: ChangeOldFileNotRemoved, Old: "backups/.images/b/icons/a.png"}},
 		{"old-file-not-removed (the notices)", Change{Kind: ChangeOldFileNotRemoved, Old: "backups/.notices.json"}},

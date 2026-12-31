@@ -19,7 +19,8 @@ import (
 //     the pictures a 3.x export carries are found by their address without the key, as the dashboards now use it.
 // An export of this HOPS carries its pictures inside it, so only its tiles' addresses can hold one. The result and the
 // preview list each place by name, and what was taken out by name (the login part, a parameter's name), never its value
-// (ImportSecrets; worded for the reader by the caller).
+// (ImportSecrets; worded for the reader by the caller). A tile or an away address the import then leaves out
+// (import_addresses.go) loses its password or key too but isn't listed here: nothing is there to put one back in.
 
 // ImportSecrets is every place an import took a password or key out of, in the file's order.
 type ImportSecrets struct {
@@ -31,9 +32,9 @@ type ImportSecrets struct {
 // SecretPlace is one dashboard, tab, folder or tile whose address or picture address lost a password or key. Each list
 // names what was taken out (configdoc.StripURLSecretsNamed: configdoc.LoginPart, a parameter's name), never a value.
 type SecretPlace struct {
-	Dashboard string // its dashboard's name in the file
+	Dashboard string // its dashboard's name: in the file, and in an import's result as it is called here now (nameAsHere)
 	Kind      string // "dashboard", "tab", "folder" or "tile"
-	Name      string // its name in the file
+	Name      string // its name in the file; a dashboard's as Dashboard
 	// Address and Away: what a tile's address and away address lost. Icon and Background: what its icon's and
 	// background's picture address lost.
 	Address, Away, Icon, Background []string
@@ -70,14 +71,14 @@ func stripImportSecrets(file *Export, old *oldImport) ImportSecrets {
 		var items func([]*Item)
 		items = func(list []*Item) {
 			for _, it := range list {
-				if it == nil {
-					continue
-				}
 				if it.Link != nil {
 					p := SecretPlace{Dashboard: d.Name, Kind: "tile", Name: it.Name, index: i}
 					it.Link.URL, p.Address = stripNamed(it.Link.URL)
 					it.Link.AwayURL, p.Away = stripNamed(it.Link.AwayURL)
-					if len(p.Address)+len(p.Away) > 0 {
+					if tileAddressRefused(it.Link.AwayURL) {
+						p.Away = nil
+					}
+					if !tileAddressRefused(it.Link.URL) && len(p.Address)+len(p.Away) > 0 {
 						s.Places = append(s.Places, p)
 					}
 				}
@@ -87,9 +88,7 @@ func stripImportSecrets(file *Export, old *oldImport) ImportSecrets {
 			}
 		}
 		for _, t := range d.Tabs {
-			if t != nil {
-				items(t.Items)
-			}
+			items(t.Items)
 		}
 	}
 	return s
@@ -158,7 +157,14 @@ func (st docStripper) nodes(children any) {
 		p := SecretPlace{}
 		p.Address = stripField(n, "url")
 		p.Away = stripField(n, configdoc.AwayURLKey)
-		st.pictures("tile", n, &p)
+		if tileAddressRefused(stringOf(n[configdoc.AwayURLKey])) {
+			p.Away = nil
+		}
+		into := st
+		if tileLeftOutForAddress(n) {
+			into.out = &ImportSecrets{}
+		}
+		into.pictures("tile", n, &p)
 	}
 }
 

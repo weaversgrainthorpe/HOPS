@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
@@ -101,11 +102,12 @@ type ImportPreview struct {
 	// (import_addresses.go).
 	Addresses ImportAddresses
 	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
-	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
+	// removes each and lists where it was used), each once, in the order first met; for an export of this HOPS, the
+	// names (nameInFile) of the pictures neither in it nor here.
 	Lacking []string
 	// BuiltInLacking: the file names of the built-in pictures an older file's dashboards use that this version of HOPS
 	// doesn't include (the import removes each and lists where it was used and how to choose another), each once, in
-	// the order first met.
+	// the order first met; for an export of this HOPS, their names (nameInFile).
 	BuiltInLacking []string
 	// TooBig: the pictures an older file carries that are over the most HOPS takes for their kind in an import (the
 	// import leaves each out and lists where it was used: TooBigPreviewLines words them).
@@ -236,7 +238,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 		if old.hops2 {
 			out.Kind = "hops2"
 		}
-		conv, err := previewConversion(ctx, db, out, old)
+		conv, err := previewConversion(out, old)
 		if err != nil {
 			var cr *ConvertRefusal
 			if errors.As(err, &cr) { // the import's words, as the import refuses it; never the start-up upgrade's
@@ -278,11 +280,11 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 				c.beforeImport = true
 				out.NamesTooLong = append(out.NamesTooLong, c)
 			}
-			if err := checkAsImported(d); err != nil {
+			if err := checkAsImported(d, file); err != nil {
 				return nil, err
 			}
 		}
-		if out.Refused, err = refusedEntries(ctx, db, file); err != nil {
+		if err := leftOutEntries(ctx, db, file, out); err != nil {
 			return nil, err
 		}
 	}
@@ -310,13 +312,13 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	return out, nil
 }
 
-// dropUnpairedScripts removes from d, a dashboard of a file being imported (this HOPS's own export or an older file),
+// dropUnpairedScripts removes from d, a dashboard of this HOPS's own export being imported,
 // each remote script tile whose computer isn't paired with this HOPS, and lists it (the import's preview counts as the
 // import leaves out). Owner, 2026-11-29 (F6): "helpers are new in 3.2 so will not need conversion as no previous
 // release had such a concept": a file's remote script tiles come without their computers, so one this HOPS hasn't
 // paired can't be kept, and the rest of the file is imported (Task 3.12 b9c: this HOPS's own export too, never refused
-// whole in a save's words). Only this HOPS's own export can have remote script tiles; no release had them, so neither
-// an older file nor the start-up upgrade's released data has any. Each remote script tile kept arrives for Only people
+// whole in a save's words). No release had them, so neither an older file nor the start-up upgrade's
+// released data has any (the converter reads none). Each remote script tile kept arrives for Only people
 // signed in to HOPS, and one the file let anyone run is listed (ChangeScriptSignedInOnly): a file, even this HOPS's own
 // export, never makes a tile that lets signed-out viewers run a script on a computer paired here (Task 5.A5b, pen test
 // B7).
@@ -340,7 +342,7 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 					var one int
 					err := q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
 					if err != nil && !errors.Is(err, sql.ErrNoRows) {
-						return nil, failure(convertFailed, "looking for the computer of the remote script tile "+trunc(it.Name), err)
+						return nil, failure(importFailed, "looking for the computer of the remote script tile "+trunc(it.Name), err)
 					}
 					ok = err == nil
 					paired[it.Script.Computer] = ok
@@ -379,21 +381,14 @@ func beforeTheImport(changes []Change) []Change {
 }
 
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
-// Adder): nothing is brought in or written. It counts what the import brings in, the remote script tiles whose computer
-// isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
-func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) (*Converted, error) {
-	conv, err := convertForImport(old.doc, nil, previewPics{file: old.pics})
+// Adder): nothing is brought in or written. It counts what the import brings in and keeps the settings the import
+// won't keep.
+func previewConversion(out *ImportPreview, old *oldImport) (*Converted, error) {
+	conv, err := convertForImport(old.doc, old.names, nil, previewPics{file: old.pics})
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range conv.Dashboards {
-		gone, err := dropUnpairedScripts(ctx, db, d)
-		if err != nil {
-			return nil, err
-		}
-		out.ScriptsLeftOut = append(out.ScriptsLeftOut, beforeTheImport(gone)...)
-	}
-	// As the import leaves them out (runOld), before the count and before any line is made.
+	// The tiles the import leaves out (runOld), before the count and before any line is made.
 	conv.Changes = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards { // a name longer than a save allows is kept and listed (NamesTooLong), as runOld keeps it
 		if err := importDescriptionsFit(d); err != nil {
@@ -423,9 +418,6 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeNameTooLong:
 			c.beforeImport = true
 			out.NamesTooLong = append(out.NamesTooLong, c)
-		case ChangeScriptNoComputer: // one that names no computer, left out as the file is converted
-			c.beforeImport = true
-			out.ScriptsLeftOut = append(out.ScriptsLeftOut, c)
 		case ChangePictureUnusable:
 			if _, inside := c.Old.(DataPictureMark); inside { // a picture kept inside an address (data:), by its mark
 				c.beforeImport = true
@@ -464,11 +456,12 @@ func matchHere(index []IndexEntry, name string) *IndexEntry {
 	return nil
 }
 
-// pathTakenBy is the name of the dashboard here at the address path, "" when none.
+// pathTakenBy is the name of the dashboard here at the address path (exactly, capitals counting, as the clash rule
+// compares it), "" when none.
 func pathTakenBy(index []IndexEntry, path string) string {
-	p := strings.ToLower(configdoc.OneAddressForm(strings.TrimSpace(path)))
+	p := configdoc.OneAddressForm(strings.TrimSpace(path))
 	for _, e := range index {
-		if strings.ToLower(configdoc.OneAddressForm(e.Path)) == p {
+		if configdoc.OneAddressForm(e.Path) == p {
 			return e.Name
 		}
 	}
@@ -517,30 +510,30 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 		switch c.Do {
 		case ImportAdd:
 			if m != nil {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("a dashboard called %q is already here. Choose "+
-					"Replace, Keep both or Skip for it, then import again", m.Name), "add with a match").conflict()
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("a dashboard called %s is already here. Choose "+
+					"Replace, Keep both or Skip for it, then import again", plainerr.Quoted(m.Name)), "add with a match").conflict()
 			}
 		case ImportReplace, ImportKeepBoth:
 			if m == nil {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("no dashboard here is called %q any more, so "+
-					"it can't be replaced or kept beside.", d.Name)+importCheckAgain, "no match").conflict()
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("no dashboard here is called %s any more, so "+
+					"it can't be replaced or kept beside.", plainerr.Quoted(d.Name))+importCheckAgain, "no match").conflict()
 			}
 			if m.ID != c.Target {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard called %q here isn't the one "+
-					"it was when the file was checked (it was changed or replaced since).", m.Name)+importCheckAgain,
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard called %s here isn't the one "+
+					"it was when the file was checked (it was changed or replaced since).", plainerr.Quoted(m.Name))+importCheckAgain,
 					"matched "+trunc(m.ID)+", not "+trunc(c.Target)).conflict()
 			}
 			if c.Do == ImportKeepBoth {
 				continue
 			}
 			if other, dup := replacing[m.ID]; dup {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("%q and %q in the file would both replace %q. "+
-					"Choose Replace for one only, then import again", other, d.Name, m.Name), "a dashboard replaced twice")
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("%s and %s in the file would both replace %s. "+
+					"Choose Replace for one only, then import again", plainerr.Quoted(other), plainerr.Quoted(d.Name), plainerr.Quoted(m.Name)), "a dashboard replaced twice")
 			}
 			replacing[m.ID] = d.Name
 			if m.Revision != c.Revision {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard %q was changed since the file "+
-					"was checked, so it wasn't replaced.", m.Name)+importCheckAgain,
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard %s was changed since the file "+
+					"was checked, so it wasn't replaced.", plainerr.Quoted(m.Name))+importCheckAgain,
 					fmt.Sprintf("checked at revision %d; the stored revision is %d", c.Revision, m.Revision)).conflict()
 			}
 			if im.opts.BeingEdited != nil {
@@ -552,8 +545,8 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 			// Its name is the file's from now on: a Keep both never takes it.
 			taken.AddDashboard(d.Name, m.Path)
 		default:
-			return nil, importRefused(importRefusedStart+fmt.Sprintf("%q isn't a choice HOPS knows for %q.", trunc(string(c.Do)),
-				d.Name)+importCheckAgain, "choice "+trunc(string(c.Do)))
+			return nil, importRefused(importRefusedStart+quotedText(string(c.Do))+" isn't a choice HOPS knows for "+
+				plainerr.Quoted(d.Name)+"."+importCheckAgain, "choice "+trunc(string(c.Do)))
 		}
 	}
 	// Add first, then Keep both, each in the file's order.
@@ -687,9 +680,6 @@ func pictureRefs(d *Dashboard) []string {
 	}
 	bg(d.Background)
 	for _, t := range d.Tabs {
-		if t == nil {
-			continue
-		}
 		icon(t.Icon)
 		bg(t.Background)
 	}
@@ -716,16 +706,15 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 		doc[k] = v
 	}
 	var kept []any
+	var names []string
 	var at []int
 	var cs []ImportChoice
 	for i, x := range list {
 		if !keep[i] {
-			d, _ := x.(configdoc.Obj)
-			name, _ := d["name"].(string)
-			im.out.Skipped = append(im.out.Skipped, name)
+			im.out.Skipped = append(im.out.Skipped, o.names[i])
 			continue
 		}
-		kept = append(kept, x)
+		kept, names = append(kept, x), append(names, o.names[i])
 		at = append(at, i)
 		if im.opts.Choices != nil {
 			cs = append(cs, im.opts.Choices[i])
@@ -735,21 +724,25 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 		im.opts.Choices = cs
 	}
 	doc["dashboards"] = kept
-	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
+	return &oldImport{doc: doc, names: names, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
 }
 
 // checkAsImported refuses at the preview, in the import's words, a dashboard of this HOPS's own file that the import's
 // save would refuse (a file edited by hand, or damaged), so the preview never offers what the import then refuses
-// (Task 5.A6): the import's own steps before its save (place), on the preview's own copy of the file's dashboard.
-func checkAsImported(d *Dashboard) error {
+// (Task 5.A6): the import's own steps before its save (place), on the preview's own copy of the file's dashboard. A
+// built-in the file lists and this HOPS doesn't have (a later HOPS's) is no reason: the import leaves it out and says so.
+func checkAsImported(d *Dashboard, file *Export) error {
 	growUndersizedFolders(d, func(t *Tab, f *Item) Place {
 		return Place{Kind: KindFolder, Name: f.Name, Dashboard: d.Name, Tab: t.Name}
 	})
 	if err := (&importer{}).freshIDs(d); err != nil {
 		return err
 	}
-	keep := keptChoices{links: map[string]Link{}}
+	keep := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
 	keepNoAddress(d, keep)
+	for _, e := range slices.Concat(file.Icons, file.Backgrounds) {
+		keep.pictures[e.Ref] = true
+	}
 	if err := checkDashboardWith(d, TabFolderBoxes(d), keep); err != nil {
 		var r *Refusal
 		if errors.As(err, &r) {

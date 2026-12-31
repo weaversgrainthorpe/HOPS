@@ -1049,8 +1049,11 @@ func useCounts(ctx context.Context, q querier, table string) (map[int64]int, err
 	out := map[int64]int{}
 	for _, r := range refs {
 		query := `SELECT ` + r.column + `, count(*) FROM ` + r.table + ` WHERE ` + r.column + ` IS NOT NULL GROUP BY ` + r.column
-		if r.table == "slideshow_pictures" { // one slideshow is one place, however often it shows the picture
+		switch r.table + "." + r.column {
+		case "slideshow_pictures.picture_id": // one slideshow is one place, however often it shows the picture
 			query = `SELECT picture_id, count(DISTINCT choice_id) FROM slideshow_pictures GROUP BY picture_id`
+		case "scan_results.edit_icon_id": // a result that names one icon in both its columns is one place
+			query = `SELECT edit_icon_id, count(*) FROM scan_results WHERE edit_icon_id IS NOT NULL AND edit_icon_id IS NOT icon_id GROUP BY edit_icon_id`
 		}
 		rows, err := q.QueryContext(ctx, query)
 		if err != nil {

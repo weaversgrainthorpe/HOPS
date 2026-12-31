@@ -36,11 +36,6 @@ func (e *RestoreStepFailed) Unwrap() error { return e.Err }
 // RestoreApplied is what ApplyRestore did, for the admin.
 type RestoreApplied struct {
 	restoreswap.RestoreResult
-	// Converted: the backup was in an older form, converted (Form) with Listed lines of changes.
-	Converted *RestoreConversion
-	// Carry is what the carry couldn't bring or found missing (nil when this start ran no carry: none staged, or one
-	// completed after a stop during its swap).
-	Carry *CarryResult
 	// At is when it was applied (HOPS's clock, ms).
 	At int64
 	// BackupMadeAt is when the backup restored was made (ms), 0 when not known: a failure's words name it by it.
@@ -61,18 +56,12 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	out := &RestoreApplied{At: hopstime.NowMillis()}
 	prepare := func(pending string) error {
 		out.BackupMadeAt = StagedBackupMadeAt(ctx, live)
-		conv, err := ConvertRestored(ctx, pending, dataDir, release, fetch, out.At)
-		if err != nil {
+		if err := ConvertRestored(ctx, pending, dataDir, release, fetch, out.At); err != nil {
 			return &RestoreStepFailed{Step: RestoreStepConvert, Err: err}
 		}
-		if conv.Form != "" || conv.Earlier {
-			out.Converted = conv
-		}
-		res, err := Carry(ctx, pending, live, filepath.Join(dataDir, newPicturesDir))
-		if err != nil {
+		if _, err := Carry(ctx, pending, live, filepath.Join(dataDir, newPicturesDir)); err != nil {
 			return &RestoreStepFailed{Step: RestoreStepCarry, Err: err}
 		}
-		out.Carry = res
 		return nil
 	}
 	// An earlier start put the restore in place and stopped while it tidied up, before it logged anything.
@@ -167,6 +156,7 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind NOT IN (?, ?) O
 // nothing more is known.
 const (
 	causeConvertNoAdmin = "convert-no-admin" // the backup's admin account couldn't be kept by its conversion
+	causePicturesUnseen = "pictures-unseen"  // HOPS couldn't look in its pictures folder for an older backup's pictures
 	causeFileGone       = "file-gone"        // the staged file isn't there any more
 	causeFileUnopenable = "file-unopenable"  // the staged file can't be opened
 	causeRecordsRefused = "records-refused"  // the staged file couldn't take HOPS's own records
@@ -195,9 +185,12 @@ func restoreCauseWords(cause string) (why, todo string) {
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin,
 			restoreAgainAsks
 	case RestoreStepCarry:
-		return "HOPS couldn't bring today's backups, notices and settings into it", again
+		return "HOPS couldn't bring today's list of backups and notices into it", again
 	case RestoreStepSwap:
 		return "HOPS couldn't put it in place of today's data", again
+	case causePicturesUnseen:
+		return "HOPS couldn't look in its pictures folder", plainerr.DataFolderCheckSentence + ", then restart HOPS from " +
+			"Settings › Global settings, and on Settings › Backups click " + dbcheck.RestoreButton + " on the backup's row again"
 	case causeFileGone:
 		return "the backup's file to restore isn't there any more", restoreAgain
 	case causeFileUnopenable:

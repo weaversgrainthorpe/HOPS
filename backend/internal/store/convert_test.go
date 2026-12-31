@@ -118,31 +118,6 @@ func oldPictureRefs(doc configdoc.Obj) []string {
 	return out
 }
 
-// computers is every remote script tile's computer in doc.
-func computers(doc configdoc.Obj) []string {
-	seen := map[string]bool{}
-	var out []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch t := v.(type) {
-		case configdoc.Obj:
-			if c, ok := t["computer"].(string); ok && t["type"] == "sshScript" && c != "" && !seen[c] {
-				seen[c] = true
-				out = append(out, c)
-			}
-			for _, e := range t {
-				walk(e)
-			}
-		case []any:
-			for _, e := range t {
-				walk(e)
-			}
-		}
-	}
-	walk(doc)
-	return out
-}
-
 // converted is one fixture converted and saved into a fresh database (on ONE connection).
 type converted struct {
 	db    *sql.DB
@@ -195,9 +170,6 @@ func convertInto(t *testing.T, db *sql.DB, doc configdoc.Obj, prepare func(*dirP
 	}
 	if prepare != nil {
 		prepare(old)
-	}
-	for _, c := range computers(doc) {
-		mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES (?, 'Test', x'00', 1, 1)`, c)
 	}
 	pics := NewPictures(filepath.Join(t.TempDir(), "pictures"))
 	var conv *Converted
@@ -289,16 +261,11 @@ func (m *meaning) same(id, what string, old, now any, fields ...string) {
 		return
 	}
 	// A difference is excused only by a change that names that value: listed under the value's own
-	// field, or, written "background@<kind>" or "background:<reason>", the folder colour ruling's change
-	// of that kind or reason (review 1, M8: never any change under the same id).
+	// field (review 1, M8: never any change under the same id).
 	for _, f := range fields {
-		field, kind, _ := strings.Cut(f, "@")
-		field, reason, _ := strings.Cut(field, ":")
-		for _, c := range m.listed[id][field] {
-			if (kind == "" || c.Kind == kind) && (reason == "" || c.Reason == reason) {
-				m.used[id+" "+f] = true
-				return
-			}
+		if len(m.listed[id][f]) > 0 {
+			m.used[id+" "+f] = true
+			return
 		}
 	}
 	m.bad = append(m.bad, fmt.Sprintf("%s %s: was %s, now %s, and the listing doesn't say so (fields %v)", id, what,
@@ -388,8 +355,8 @@ func (m *meaning) icon(id string, o configdoc.Obj, now string, tile bool) {
 func (m *meaning) look(id string, o configdoc.Obj, l Look, tile bool) {
 	m.icon(id, o, l.Icon, tile)
 	m.same(id, "icon backing", o["iconBgColor"], l.IconBgColor, "iconBgColor")
-	m.same(id, "colour", o["color"], l.Color, "color", "background@"+ChangeFolderColour)
-	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity", "background:"+reasonOpacityCarried)
+	m.same(id, "colour", o["color"], l.Color, "color")
+	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity")
 	m.same(id, "text opacity", o["textOpacity"], l.TextOpacity, "textOpacity")
 	m.same(id, "icon opacity", o["iconOpacity"], l.IconOpacity, "iconOpacity")
 	// Auto is the default, stored absent (decision 5): an old "auto" means the same as none.
@@ -400,8 +367,7 @@ func (m *meaning) look(id string, o configdoc.Obj, l Look, tile bool) {
 	m.same(id, "text colour", oldText, l.TextColor, "textColor")
 }
 
-// background checks owner id's background. folder: an old colour background may have become the
-// folder's colour (ruling "folder colour", listed under "background").
+// background checks owner id's background.
 func (m *meaning) background(id string, raw any, now *Background) {
 	o, _ := raw.(configdoc.Obj)
 	if o == nil || boolOr(o, "inherit", false) {
@@ -546,14 +512,12 @@ func (m *meaning) item(o configdoc.Obj, it *Item, tabLevel bool) {
 		kind = KindFolder
 	case o["type"] == "note":
 		kind = KindNote
-	case o["type"] == "sshScript":
-		kind = KindScript
 	}
 	m.exact(id, "kind", kind, it.Kind)
 	m.same(id, "name", o["name"], it.Name, "name")
 	m.same(id, "description", o["description"], it.Description, "description")
 	m.same(id, "size", o["size"], it.Size, "size")
-	m.look(id, o, it.Look, kind == KindLink || kind == KindScript)
+	m.look(id, o, it.Look, kind == KindLink)
 	p, _ := o["placement"].(configdoc.Obj)
 	if tabLevel {
 		m.same(id, "x", p["x"], it.Placement.X, "placement")
@@ -607,18 +571,6 @@ func (m *meaning) item(o configdoc.Obj, it *Item, tabLevel bool) {
 			m.same(id, k, o[k], v, k)
 		}
 		m.same(id, "droop", boolOr(o, "noteDroop", false), n.Droop, "noteDroop")
-	case KindScript:
-		s := it.Script
-		m.same(id, "computer", o["computer"], s.Computer, "computer")
-		m.same(id, "script", o["action"], s.Action, "action")
-		m.same(id, "show output", boolOr(o, "showOutput", true), s.ShowOutput, "showOutput")
-		when := str(o, "whenClicked")
-		if when == "" {
-			when = "run"
-		}
-		m.same(id, "when clicked", when, s.WhenClicked, "whenClicked")
-		m.same(id, "stop after", o["stopAfterMinutes"], s.StopAfterMinutes, "stopAfterMinutes")
-		m.same(id, "signed in only", boolOr(o, "signedInOnly", true), s.SignedInOnly, "signedInOnly")
 	}
 }
 
@@ -714,10 +666,6 @@ var mapperDrops = [][3]string{
 	{"v2_messy.v31", "t1", "tabExtra"},
 	{"v2_messy.v31", "t2", "value"},
 	{"v3_full_fields", "full", "centerTitle"},
-	{"v3_full_fields", "full-a", "awayUrl"},
-	{"v3_full_fields", "full-a", "openMode"},
-	{"v3_full_fields", "full-a", "statusCheck"},
-	{"v3_full_fields", "full-a", "url"},
 	{"v3_full_fields", "full-b", "noteTail"},
 	{"v3_full_fields", "full-b", "openMode"},
 	{"v3_full_fields", "full-b", "pin"},
@@ -725,7 +673,6 @@ var mapperDrops = [][3]string{
 	{"v3_full_fields", "full-b", "url"},
 	{"v3_full_fields", "full-f", "fit"},
 	{"v3_full_fields", "full-f", "value"},
-	{"v3_full_fields", "full-g", "contentSize"},
 	{"v3_showcase_export", "sc-dash", "interval"},
 	{"v3_showcase_export", "sc-f-see", "interval"},
 	{"v3_showcase_export", "sc-f-slide", "transition"},

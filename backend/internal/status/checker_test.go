@@ -77,6 +77,7 @@ func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, tabl
 		}); err != nil {
 			t.Fatalf("ConvertAndSave: %v", err)
 		}
+		putTodaysSettings(t, db, doc)
 	}
 	svc, err := store.OpenSettings(ctx, db)
 	if err != nil {

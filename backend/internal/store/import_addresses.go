@@ -59,10 +59,6 @@ func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) (gone map[stri
 	walk = func(items []*Item) []*Item {
 		kept := items[:0:0]
 		for _, it := range items {
-			if it == nil {
-				kept = append(kept, it) // the save refuses it, in its own words
-				continue
-			}
 			if it.Folder != nil {
 				it.Folder.Items = walk(it.Folder.Items)
 			}
@@ -82,9 +78,7 @@ func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) (gone map[stri
 		return kept
 	}
 	for _, t := range d.Tabs {
-		if t != nil {
-			t.Items = walk(t.Items)
-		}
+		t.Items = walk(t.Items)
 	}
 	return gone
 }
@@ -140,7 +134,7 @@ func leftOutTilePictures(doc configdoc.Obj) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	configdoc.Walk(current, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
-		if tileLeftOutForAddress(node) && !configdoc.IconHidden(node, true) {
+		if tileLeftOutForAddress(node) && !configdoc.IconHidden(node) {
 			if s, _ := node["iconUrl"].(string); strings.TrimSpace(s) != "" {
 				out[strings.TrimSpace(s)] = true
 			}

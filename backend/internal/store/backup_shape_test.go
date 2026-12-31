@@ -189,7 +189,7 @@ func TestAnOlderBackupWithATriggerOrViewIsRefusedAndItsConversionNeverCarriesOne
 		`UPDATE users SET password_hash = '`+newHash+`'; CREATE TRIGGER stays AFTER INSERT ON app_settings BEGIN DELETE FROM app_settings; END; CREATE VIEW peek AS SELECT * FROM users`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ConvertRestored(ctx, staged, f.dir, "3.2.0", unreached, f.now); err != nil {
+	if err := ConvertRestored(ctx, staged, f.dir, "3.2.0", unreached, f.now); err != nil {
 		t.Fatalf("ConvertRestored: %v", err)
 	}
 	db, err := sql.Open("sqlite", "file:"+staged+"?mode=ro")

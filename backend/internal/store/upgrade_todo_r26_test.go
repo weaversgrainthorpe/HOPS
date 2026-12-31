@@ -136,8 +136,8 @@ func TestAStoreFailureInsideTheUpgradeIsSaidForTheCantStartPage(t *testing.T) {
 			"couldn't write its own records (check that HOPS is allowed to use its data folder and that the disk it is on is working)"},
 	} {
 		f := u.fail(UpgradeFailConvert, failure(c.what, "a step", c.err))
-		if f.What != c.want {
-			t.Errorf("%q:\n got %q\nwant %q", c.what, f.What, c.want)
+		if want := c.want + ". " + copyInBackups; f.What != want {
+			t.Errorf("%q:\n got %q\nwant %q", c.what, f.What, want)
 		}
 		for _, bad := range []string{"Settings", "About HOPS", "top bar", "Restart HOPS"} {
 			if strings.Contains(f.What, bad) {
@@ -147,7 +147,7 @@ func TestAStoreFailureInsideTheUpgradeIsSaidForTheCantStartPage(t *testing.T) {
 	}
 	// A failure worded as a whole sentence of its own keeps its words.
 	whole := "HOPS couldn't read its old table of icons, so it changed nothing and keeps your data as it was"
-	if f := u.fail(UpgradeFailConvert, failure(whole, "reading icons", errors.New("x"))); f.What != whole {
+	if f := u.fail(UpgradeFailConvert, failure(whole, "reading icons", errors.New("x"))); f.What != whole+". "+copyInBackups {
 		t.Errorf("a whole sentence: %q", f.What)
 	}
 }

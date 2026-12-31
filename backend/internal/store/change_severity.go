@@ -16,7 +16,7 @@ import (
 
 // infoKinds are the kinds whose every line needs nothing from the reader.
 var infoKinds = map[string]bool{
-	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true, ChangeFolderColour: true,
+	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true,
 	ChangePictureMerged: true, ChangePictureFromData: true, ChangeOutsideCopied: true, ChangeOutsideBuiltIn: true,
 	ChangeOldName: true, ChangeUnknownField: true, ChangeInnerClosed: true, ChangeScriptSignedInOnly: true,
 	ChangeSettingsAtDefault: true, ChangeBuiltInKept: true, ChangeEntryMerged: true,
@@ -46,7 +46,8 @@ func (c Change) LookAt() bool {
 	case ChangeFolderColourDropped:
 		return true
 	case ChangeAddressGiven:
-		return c.Reason == reasonAddressTakenAgain || c.Reason == reasonAddressUnusable || c.Reason == reasonAddressOnePart
+		return c.Reason == reasonAddressTakenAgain || c.Reason == reasonAddressUnusable ||
+			c.Reason == reasonAddressOnePart || c.Reason == reasonNoName
 	case ChangeBackupNumber:
 		return c.Count > 0 // keeping by age has gone: "To keep a backup"; the same number asks nothing
 	case ChangeV2Setting:

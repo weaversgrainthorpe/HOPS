@@ -551,27 +551,23 @@
     await loadBackups();
   }
 
-  // The download itself is the link (the browser saves the .zip); alongside it, the images the
-  // archive can't include are checked and said, so a download never silently lacks images.
+  // The download itself is the link (the browser saves the .zip), so the page never sees HOPS's answer to it: HOPS is
+  // asked how it ended, and why it failed, or the pictures it is without, are said.
   async function handleDownload(backup: BackupRow) {
     clearSaid();
     const label = backupLabel(backup);
-    const missing = new Set<string>();
-    const check = async () => {
-      const r = await checkBackupImages(backup.name);
-      r.missing.forEach((m) => missing.add(m));
-      actionWarning = missing.size > 0
-        ? `The download of ${label} lacks ${countWords(missing.size, 'picture')} it uses: HOPS couldn't find ${missing.size === 1 ? 'its file' : 'their files'}, so after a restore HOPS shows its placeholder there.`
-        : '';
-    };
     try {
-      await check();
-      // Checked again once the download has been built: an image deleted meanwhile is said too.
+      // HOPS must have the link's request before it is asked; it then answers when the download's file is made.
       await new Promise((r) => setTimeout(r, 1500));
-      await check();
+      const missing = (await checkBackupImages(backup.name)).missing.length;
+      // Nothing missing leaves the line alone: the answer after a big backup's download can come late.
+      if (missing > 0) actionWarning = `The download of ${label} lacks ${countWords(missing, 'picture')} it uses: ` + (missing === 1
+        ? "its file is missing or was changed. If you restore this download where HOPS doesn't have that picture, what used it goes without it, and the restore's report says where. To try to put it right first: on Settings › Database, click Check database, which says what you can do about it, then on Settings › Backups click the down-arrow button (Download) on the backup's row again."
+        : "their files are missing or were changed. If you restore this download where HOPS doesn't have those pictures, what used them goes without them, and the restore's report says where. To try to put them right first: on Settings › Database, click Check database, which says what you can do about them, then on Settings › Backups click the down-arrow button (Download) on the backup's row again.");
     } catch (err) {
       if (httpStatusOf(err) === 422) {
-        // Refused as damaged (review 2, R2-2): HOPS's own words, and the list read again so the row shows it.
+        // The download failed, or was refused as damaged (review 2, R2-2): HOPS's own words, and the list read again
+        // so the row shows it.
         actionError = errorReason(err);
         toast.error(actionError);
         await loadBackups({ quiet: true });

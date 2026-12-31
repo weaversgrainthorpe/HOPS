@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Task 111: a note may have a pin (push, round, flat or tack), a pin colour (#rgb or #rrggbb), a thumbtack
-// metal (brass or silver) and a tape position (top, top-corners or corners). Each is validated like shape:
+// Task 111: a note may have a pin (push, round, flat or tack), a pin colour (#rgb or #rrggbb)
+// and a tape position (top, top-corners or corners). Each is validated like shape:
 // an unknown value is refused, naming the field and what it wants, and only a note may have them. They are
 // accepted on a note of any shape (a note keeps its last pin or tape when its shape changes).
 
@@ -14,32 +14,23 @@ func TestVerify_NotePinAndTape(t *testing.T) {
 	good := map[string][]any{
 		"pin":      {"push", "round", "flat", "tack"},
 		"pinColor": {"#ef4444", "#FFF", "#000000", "#3B82F6"},
-		"pinMetal": {"brass", "silver"},
 		"tape":     {"top", "top-corners", "corners"},
-		// Task 139: where the tail, pin and fold go, and a pinned note's droop.
-		"noteTail":  {"left", "centre", "right"},
+		// Task 139: where the pin goes, and a pinned note's droop.
 		"notePinAt": {"centre", "left", "right"},
-		"noteFold":  {"right", "left"},
 		"noteDroop": {true, false},
 	}
 	bad := map[string][]any{
 		"pin":       {"Push", "thumbtack", "", 1.0, true, Obj{"svg": "<path/>"}, "sticky"},
 		"pinColor":  {"red", "#ef444", "#ef44444", "ef4444", "", "url(#x)", "rgb(0,0,0)", 3.0, "#ggg"},
-		"pinMetal":  {"gold", "Brass", "", false},
 		"tape":      {"bottom", "Top", "all-corners", "", 0.0},
-		"noteTail":  {"center", "Left", "bottom", "", 1.0, true},
 		"notePinAt": {"center", "Right", "top", "", false},
-		"noteFold":  {"centre", "top", "Right", "", 0.0},
 		"noteDroop": {"true", "yes", 1.0, 0.0, "", Obj{}},
 	}
 	wants := map[string][]string{
 		"pin":       {`"push"`, `"tack"`},
 		"pinColor":  {"colour"},
-		"pinMetal":  {`"brass"`, `"silver"`},
 		"tape":      {`"top"`, `"top-corners"`, `"corners"`},
-		"noteTail":  {`"left"`, `"centre"`, `"right"`},
 		"notePinAt": {`"centre"`, `"left"`, `"right"`},
-		"noteFold":  {`"right"`, `"left"`},
 		"noteDroop": {"true or false"},
 	}
 	for name, verify := range noteVerifiers {

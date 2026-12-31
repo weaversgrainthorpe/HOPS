@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -903,6 +904,50 @@ func TestUpgradeNeverAThirdFetch(t *testing.T) {
 	}
 }
 
+// copyInBackups is what a failed upgrade to 3.2.0 says of its safety backup.
+const copyInBackups = "A copy of your data from before the upgrade is in the backups folder in HOPS's data folder: the file whose name " +
+	"ends in _pre-upgrade-to-3.2.0.db.gz"
+
+// Task 9.07: an old backup HOPS isn't allowed to read stops the upgrade in its own words, naming the file and what to do
+// about it, never as data that couldn't be saved; and it asks for no report.
+func TestAnOldBackupThatCantBeReadIsNamed(t *testing.T) {
+	testClock(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	db := dumpDB(t, in.db)
+	upgradeStepForTest = func(s string, _ querier) error {
+		if s != stepCopied {
+			return nil
+		}
+		// Opening it fails whoever runs the test (a file's permissions don't stop root).
+		if err := os.Remove(in.path("backups/" + oldAdded)); err != nil {
+			return err
+		}
+		return os.Symlink(in.path("nowhere"), in.path("backups/"+oldAdded))
+	}
+	_, err := in.upgrade()
+	upgradeStepForTest = nil
+	var f *UpgradeFailure
+	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert {
+		t.Fatalf("%v", err)
+	}
+	const what = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't read the backup \"" +
+		oldAdded + "\" in its backups folder. " + copyInBackups
+	const todo = "Check that the account HOPS runs as is allowed to read that backup, or move it out of the backups folder, then start HOPS again"
+	if f.What != what || f.ToDo != todo || f.AsksForReport() || !strings.Contains(f.Detail(), oldAdded) {
+		t.Errorf("\n got %q\n     %q (%s)\nwant %q\n     %q", f.What, f.ToDo, f.Detail(), what, todo)
+	}
+	if dumpDB(t, in.db) != db {
+		t.Fatal("not wholly old")
+	}
+	// Moved out of the folder, as it says: the next start upgrades.
+	if err := os.Remove(in.path("backups/" + oldAdded)); err != nil {
+		t.Fatal(err)
+	}
+	if res := in.mustUpgrade(); !res.Converted {
+		t.Fatalf("%+v", res)
+	}
+}
+
 // A failure seen only at the outer commit says what it is: the converted data couldn't be saved, never
 // "couldn't add the picture" (phase 2.1 review).
 func TestUpgradeCommitFailureWords(t *testing.T) {
@@ -923,9 +968,16 @@ func TestUpgradeCommitFailureWords(t *testing.T) {
 	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert || !f.BackupHolds {
 		t.Fatalf("%v", err)
 	}
-	if p := f.Plain(); strings.Contains(p, "picture") || !strings.Contains(p, "couldn't save the converted data") ||
-		!strings.Contains(p, `A copy of your data from before the upgrade is in the backup named "Before the upgrade to 3.2.0" on Settings › Backups`) {
+	if p := f.Plain(); strings.Contains(p, "picture") || !strings.Contains(p, "couldn't save the converted data") {
 		t.Fatalf("%q", p)
+	}
+	// Where the copy is, by its file (Settings isn't open, and the HOPS before lists only .db files): in What, which the
+	// can't-start page shows, and once in the log's words (Task 9.07).
+	if !strings.HasSuffix(f.What, ". "+copyInBackups) || strings.Count(f.Plain(), copyInBackups) != 1 || strings.Contains(f.Plain(), "Settings ›") {
+		t.Fatalf("what the page says: %q\nthe log: %q", f.What, f.Plain())
+	}
+	if found, _ := filepath.Glob(in.path("backups/*_pre-upgrade-to-3.2.0.db.gz")); len(found) != 1 {
+		t.Fatalf("the files named so: %q", found)
 	}
 	if dumpDB(t, in.db) != db {
 		t.Fatal("not wholly old")
@@ -1433,5 +1485,79 @@ VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
 	wantRows(t, in.db, `SELECT kind || ' ' || reason FROM removed_pictures WHERE address = '`+damaged+`'`, "icon not-picture")
 	if !listed(t, in.db, `your icon "Broken" wasn't a picture HOPS can use, so it was removed. Nothing used it. Its old address is on Settings › Database › Removed pictures.`) {
 		t.Fatalf("no line for the damaged picture in %q", listing(t, in.db))
+	}
+}
+
+// A05-1: an SVG icon an older HOPS drew is still there after the upgrade, whatever its first line says, and one that
+// declares its own names (entities) too (older drawing programs wrote both; no older HOPS looked at an SVG's text): from the
+// icons list, from a file only a tile names, from a picture kept inside the data, and from a file nothing names. An
+// export of it can be brought in to another HOPS.
+func TestUpgradeKeepsTheSVGIconsAnOlderHOPSDrew(t *testing.T) {
+	entities := func(name string) string {
+		return `<?xml version="1.0" encoding="iso-8859-1"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+]><svg xmlns="&ns_svg;"><title>` + name + `</title></svg>`
+	}
+	svgs := map[string]string{"entities": entities("listed")}
+	for name, svg := range svgsBrowsersDraw {
+		svgs[name] = svg
+	}
+	var rows []string
+	for _, name := range sortedKeys(svgs) {
+		rows = append(rows, `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('svg-`+name+`', '`+name+`', '', 'containers', '', '/icons/`+strings.ReplaceAll(name, " ", "-")+`.svg', 0)`)
+	}
+	in := oldInstall(t, "v3.1.0", "", rows...)
+	tile := func(id, icon string) string {
+		return `{"id": "` + id + `", "kind": "tile", "type": "link", "name": "` + id + `", "size": "medium", "url": "https://` + id +
+			`.example.com/", "iconUrl": "` + icon + `", "openMode": "newtab"}`
+	}
+	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": [
+		{"id": "d", "name": "Home", "path": "/home", "tabs": [{"id": "t", "name": "Main", "root": {"columns": 24, "children": [
+		{"id": "f", "kind": "folder", "name": "Media", "display": "expanded", "shape": "rounded", "showTitle": true, "size": "medium",
+		"contentSize": "medium", "placement": {"x": 0, "y": 0, "w": 6, "h": 6}, "content": {"children": [`+
+		tile("listed", "/icons/entities.svg")+`, `+tile("alone", "/icons/tile-only.svg")+`, `+
+		tile("inside", "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(entities("inside"))))+`]}}]}}]}]}`)
+	for name, svg := range svgs {
+		in.put("icons/"+strings.ReplaceAll(name, " ", "-")+".svg", []byte(svg))
+	}
+	in.put("icons/tile-only.svg", []byte(entities("tile only")))
+	in.put("icons/nothing-names-it.svg", []byte(entities("nothing")))
+	in.mustUpgrade()
+	kept := func(svg string) int {
+		return count(t, in.db, `SELECT count(*) FROM icons WHERE picture_sha256 = '`+fingerprint([]byte(svg))+`'`)
+	}
+	for name, svg := range svgs {
+		if kept(svg) != 1 {
+			t.Errorf("%s: the icon is gone", name)
+		}
+	}
+	for _, name := range []string{"tile only", "inside", "nothing"} {
+		if kept(entities(name)) != 1 {
+			t.Errorf("%s: the icon is gone", name)
+		}
+	}
+	if n := count(t, in.db, `SELECT count(*) FROM items WHERE kind = 'link' AND icon_id IS NULL`); n != 0 {
+		t.Errorf("%d tiles lost their icon", n)
+	}
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, "wasn't a picture") || strings.Contains(l, "isn't a picture") {
+			t.Errorf("listed: %q", l)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	var dash string
+	if err := in.db.QueryRow(`SELECT id FROM dashboards`).Scan(&dash); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExportFile(context.Background(), in.db, NewPictures(in.path("pictures")), ExportScope{DashboardID: dash}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := created(t)
+	if got := importFile(t, other, newPictures(t), fileBytes(t, out.File)); len(got.Icons.Added) != 3 || len(got.Missing) != 0 {
+		t.Fatalf("the import added %q, left out %+v; want the 3 icons", got.Icons.Added, got.Missing)
 	}
 }

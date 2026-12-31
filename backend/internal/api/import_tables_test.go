@@ -292,8 +292,30 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	if code != http.StatusOK || len(asked) != 1 || asked[0] != "http://192.0.2.1/sky.png" {
 		t.Fatalf("import: %d %v, fetched %v", code, out, asked)
 	}
-	if !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS, so it was removed. Where it was used is listed below, under You may want to look at") {
+	if !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS (no picture was found there), so it was removed. Where it was used is listed below, under You may want to look at") {
 		t.Fatalf("the result doesn't list the removed picture: %v", out)
+	}
+}
+
+// Task 9.06 (R06-3): why the pictures were removed is said of as many as there were.
+func TestImportRemovalLineAgreesInNumber(t *testing.T) {
+	line := func(reasons ...string) string {
+		rm := &store.Removal{}
+		for _, r := range reasons {
+			rm.Pictures = append(rm.Pictures, store.RemovedPicture{Kind: "icon", Reason: r})
+		}
+		return strings.Join(importRemovalLines(rm), "\n")
+	}
+	for _, c := range []struct{ got, want string }{
+		{line("too-big"), "HOPS couldn't copy 1 picture the file uses into HOPS (it is bigger than HOPS takes), so it was removed. "},
+		{line("too-big", "too-big"), "HOPS couldn't copy 2 pictures the file uses into HOPS (they are bigger than HOPS takes), so they were removed. "},
+		{line("unreached", "unreached"), "(HOPS couldn't reach the websites), so they were removed. "},
+		{line("other", "other"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
+		{line("too-big", "unreached"), "HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed. "},
+	} {
+		if !strings.Contains(c.got, c.want) {
+			t.Errorf("got %q\nwant %q", c.got, c.want)
+		}
 	}
 }
 

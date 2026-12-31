@@ -77,7 +77,7 @@ func loadBuiltInNames() {
 	})
 }
 
-// ReadDiagnostics reads the latest scan once (ReadScan, in one read transaction with the detectors' names) and
+// ReadDiagnostics reads the latest scan once (readScan, in one read transaction with the detectors' names) and
 // works out Diagnostics from it. A part that can't be read fails the whole answer, never an empty list in its place.
 func ReadDiagnostics(ctx context.Context, db *sql.DB) (*DiagnosticsAnswer, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -87,7 +87,7 @@ func ReadDiagnostics(ctx context.Context, db *sql.DB) (*DiagnosticsAnswer, error
 	defer func() { _ = tx.Rollback() }() // a read: nothing to keep, and a rollback can't lose anything
 	d := &DiagnosticsAnswer{Unidentified: []ShownResult{}, Summary: []DetectorCount{}, GatewayLines: []string{},
 		SlowHostLines: []SlowHostLines{}}
-	scan, err := ReadScan(ctx, tx)
+	scan, err := readScan(ctx, tx)
 	if err != nil {
 		return nil, err
 	}

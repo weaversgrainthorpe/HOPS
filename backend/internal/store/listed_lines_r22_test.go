@@ -111,13 +111,10 @@ func TestAMissingPicturesLinesFileIsLogged(t *testing.T) {
 	dir := t.TempDir()
 	newCarryFilesIn(t, dir)
 	applied, err := ApplyRestore(t.Context(), dir, "3.2.0", unreached) // logged once the restore is in place (r23)
-	if err != nil || applied.Carry == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
-	res := applied.Carry
-	if len(res.MissingPictures) != 1 {
-		t.Fatalf("missing %v: the check would pass on anything", res.MissingPictures)
-	}
+	const missing = sha3 + ".png" // "Gone icon"'s picture, which newCarryFilesIn leaves out of the pictures folder
 	n := 0
 	for _, r := range records() {
 		// Round 30: the icon nothing used is removed with its missing picture, a line of the restore's listing in the
@@ -125,8 +122,8 @@ func TestAMissingPicturesLinesFileIsLogged(t *testing.T) {
 		line, _ := r["line"].(string)
 		if r["msg"] == listedLineLog && strings.HasPrefix(line, `Icons: your icon "Gone icon" had lost its picture`) {
 			n++
-			if d, _ := r["detail"].(string); !strings.Contains(d, res.MissingPictures[0]) {
-				t.Errorf("logged %v, want the file %s", r["detail"], res.MissingPictures[0])
+			if d, _ := r["detail"].(string); !strings.Contains(d, missing) {
+				t.Errorf("logged %v, want the file %s", r["detail"], missing)
 			}
 		}
 	}

@@ -256,7 +256,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 // Phase 3.6c (owner's ruling): a restore the start couldn't apply is kept by its cause, one of a fixed list worded
 // from code; a cause this HOPS doesn't know is said plainly, with how to try again.
 func TestEveryRestoreCauseHasWords(t *testing.T) {
-	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causeFileGone,
+	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causePicturesUnseen, causeFileGone,
 		causeFileUnopenable, causeRecordsRefused, causeNotHOPS, causeDamaged, causeUnreadable, causeWrongForm, causeNoAdmin,
 		causeBrokenLinks, causeOlderHOPS} {
 		if why, _ := restoreCauseWords(c); why == "" {
@@ -458,6 +458,17 @@ func TestNoNoticeWritesATimeInItsWords(t *testing.T) {
 			if strings.Contains(plain, MomentMark) || strings.Contains(plain, BackupMomentMark) || strings.Contains(plain, "()") {
 				t.Errorf("%s (%q): words for a page that gives the moment itself: %q", kind, s, plain)
 			}
+		}
+	}
+}
+
+// Task 9.06 (A06-2): a restore puts the backup's settings back and brings none of today's, so a restore that failed at
+// that step never says today's settings were to be kept.
+func TestAFailedRestoreNeverSaysTodaysSettingsAreBroughtIn(t *testing.T) {
+	why, _ := restoreCauseWords(RestoreStepCarry)
+	for _, w := range []string{why, carryFailed} {
+		if strings.Contains(w, "setting") || !strings.Contains(w, "today's list of backups and notices") {
+			t.Errorf("%q", w)
 		}
 	}
 }

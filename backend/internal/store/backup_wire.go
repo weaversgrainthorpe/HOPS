@@ -186,7 +186,8 @@ type BackupAdded struct {
 	MadeAtUnknown bool `json:"madeAtUnknown,omitempty"`
 }
 
-// BackupPicturesPlan is GET /api/backups/{name}?images=1: the pictures the download would be without.
+// BackupPicturesPlan is GET /api/backups/{name}?images=1, asked once its download was started: the pictures the download is
+// without (an error when it failed, saying why).
 type BackupPicturesPlan struct {
 	Missing []string `json:"missing"`
 }

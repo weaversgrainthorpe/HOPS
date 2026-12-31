@@ -30,7 +30,7 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 // A detector as the list answer carries it (ListedDetector): a built-in one by default.
 function det(over: Record<string, unknown> = {}) {
   return {
-    ref: 'core/pihole', id: 1, builtIn: true, changed: false, outOfDate: false, unknown: false,
+    ref: 'core/pihole', id: 1, builtIn: true, changed: false, outOfDate: false,
     name: 'Pi-hole', description: '', icon: '', category: 'dns', urlPath: '', confidence: 'high', enabled: true,
     ports: [80], rules: {}, nothingToMatch: false, anyPort: false, ...over,
   };

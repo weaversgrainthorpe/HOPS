@@ -57,7 +57,8 @@ var errCarryCrash = errors.New("simulated crash in the carry")
 type CarryResult struct {
 	// Lost: carried facts that couldn't be read from the live database; they are as the backup had them.
 	Lost []LostFact
-	// MissingPictures: files the restored data needs that aren't in the pictures folder (shown as missing).
+	// MissingPictures: files the restored data needs that aren't in the pictures folder: what used each is made plain,
+	// and its icon or background removed (makeMissingPlain).
 	MissingPictures []string
 	// UncheckedPictures: files that couldn't be looked for (couldn't check, not "missing").
 	UncheckedPictures []LostFact
@@ -117,7 +118,7 @@ func restoreRefused(cause, detail string) *Refused {
 }
 
 // carryFailed: the carry failed for a cause that isn't the staged file's.
-const carryFailed = "HOPS couldn't carry today's backups and settings into the restored data"
+const carryFailed = "HOPS couldn't carry today's list of backups and notices into the restored data"
 
 // Carry carries today's facts into the staged file (see above). It never writes to livePath. picturesDir is
 // the data folder's pictures/ folder, where restored pictures are looked for.
@@ -384,8 +385,8 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 // stopped after the first carry's commit, before the swap) still keeps that list.
 const onceRestoreConverted = "restore-converted"
 
-// onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup made before backups held the
-// backgrounds list (RestoreConversion.NoBackgroundsList). The carry raises restore-backgrounds-kept while it is
+// onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup with no backgrounds list (every
+// backup a released HOPS made; restore_convert.go). The carry raises restore-backgrounds-kept while it is
 // there (each carry: a second carry replaces the install notices the first raised it among), and ApplyRestore
 // removes it with the marks below once the restore is in place.
 const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
@@ -401,7 +402,7 @@ const (
 )
 
 // markNotYetLogged, in the carry's transaction: the conversion's mark becomes "not yet logged, converted" (its time
-// kept), the restore is marked "not yet logged", and a backup made before the backgrounds list says so in its notice.
+// kept), the restore is marked "not yet logged", and a backup with no backgrounds list says so in its notice.
 // A mark already there (an earlier carry of this staged file) is kept as it was.
 func markNotYetLogged(ctx context.Context, q querier, now int64) error {
 	at, converted, err := DoneOnce(ctx, q, onceRestoreConverted)
@@ -477,9 +478,9 @@ func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error
 }
 
 // writeBackups: the backups list and its pictures. picture_files becomes every live row plus any staged row
-// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; ruling "Missing picture
-// files": such a row whose file is gone is listed as missing, and Check database offers Remove). A live row
-// nothing needs is carried too: the picture sweep decides what goes, not the carry.
+// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; one whose file is gone is made
+// plain and listed afterwards, makeMissingPlain). A live row nothing needs is carried too: the picture sweep decides
+// what goes, not the carry.
 func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	for _, s := range []string{
 		`DELETE FROM backup_picture_names`,

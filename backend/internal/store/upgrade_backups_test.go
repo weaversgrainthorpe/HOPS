@@ -74,7 +74,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	// Its size is its file's; its print is the one its download, added back, has.
 	ctx := context.Background()
 	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
-	path, done, err := s.BuildArchive(ctx, oldStartup)
+	path, _, done, err := s.BuildArchive(ctx, oldStartup)
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}
@@ -111,9 +111,10 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 		t.Fatalf("StageRestore: %v", err)
 	}
 	applied, err := ApplyRestore(ctx, in.dir, "3.2.0", unreached)
-	if err != nil || !applied.Applied() || applied.Converted == nil {
+	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	wantConverted(t, in.dir)
 	live := openLiveDB(t, in.dir)
 	if n := count(t, live, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(oldVer)); n != 1 {
 		t.Fatal("the restored icon isn't the version the backup used")
@@ -183,5 +184,38 @@ func TestABackupHOPSCouldntCheckIsNeverMarkedDamaged(t *testing.T) {
 	wantRows(t, in.db, `SELECT damaged_at IS NULL FROM backups WHERE file_name = '`+oldStartup+`'`, "1")
 	if s.PendingRestore() {
 		t.Fatal("a restore was staged")
+	}
+}
+
+// Task 9.01 (A01-3): a backup file copied into the backups folder by hand, its name with a space and brackets, is listed
+// by the upgrade like the others, and every button on its row works on it.
+func TestABackupWithASpaceInItsNameWorksLikeTheOthersAfterTheUpgrade(t *testing.T) {
+	ctx := context.Background()
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
+	const name = "hops-backup-2026-01-02_03-04-05_startup (1), été.db"
+	in.put("backups/"+name, anOldBackup(t, "v3.1.0", "startup", false, oldIconRow))
+	in.mustUpgrade()
+	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
+	if n := count(t, in.db, `SELECT count(*) FROM backups WHERE file_name = ?`, name); n != 1 {
+		t.Fatal("the upgrade didn't list the backup")
+	}
+	if err := s.SetPinned(ctx, name, false); err != nil {
+		t.Errorf("the pin: %v", err)
+	}
+	if _, _, done, err := s.BuildArchive(ctx, name); err != nil {
+		t.Errorf("Download: %v", err)
+	} else {
+		done()
+	}
+	if _, err := s.StageRestore(ctx, name, "$2a$10$x"); err != nil {
+		t.Errorf("Restore: %v", err)
+	}
+	if _, err := s.Delete(ctx, name); err != nil {
+		t.Errorf("Delete: %v", err)
+	}
+	for _, bad := range []string{"../" + oldStartup, `..\hops-backup-x.db`, "hops.db", ""} {
+		if _, err := s.ByName(ctx, bad); !errors.Is(err, ErrNotABackupName) {
+			t.Errorf("ByName(%q) = %v, want it refused", bad, err)
+		}
 	}
 }

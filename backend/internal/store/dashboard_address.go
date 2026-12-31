@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // DashboardAddressProblem is why a dashboard can't have the address p, checked as it was sent, before it is stored
@@ -42,7 +43,7 @@ func DashboardAddressParts(p string) string {
 // addressRefused is the save's refusal of the dashboard d whose address, as it was sent, the rule refuses (why).
 func addressRefused(d *Dashboard, sent, why string) *Refusal {
 	return &Refusal{Problems: []Problem{{Where: dashWhere(d), Rule: why, Detail: ruleDetail("dashboards.path: the address rule", sent)}},
-		whole: fmt.Sprintf("Not saved: the address of the dashboard %q can't be used. %s.", configdoc.Untitled(d.Name), why)}
+		whole: "Not saved: the address of the dashboard " + plainerr.Quoted(configdoc.Untitled(d.Name)) + " can't be used. " + why + "."}
 }
 
 // DashboardAddressSpaces is why a dashboard's address p with spaces at its start or end can't be used, or "".

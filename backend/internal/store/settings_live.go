@@ -47,8 +47,9 @@ type FreshSettings struct {
 
 const (
 	// settingReadBackWords: after the name of what was saved. The save is in the database; the running HOPS
-	// may not be using it yet. Said only on Settings › Global settings (the one page that saves a setting), whose
-	// Restart HOPS is at its top (Task 5.A8c, U12: a page never sends you to itself).
+	// may not be using it yet. Said only on Settings › Global settings, whose Restart HOPS is at its top (Task
+	// 5.A8c, U12: a page never sends you to itself). Discovery's New scan saves a setting too, Your domain, and
+	// leaves these words out (its scan runs with the domain typed, whatever was saved).
 	settingReadBackWords = "%s was saved, but HOPS couldn't read its settings again, so it may still be using the " +
 		"old value. To be sure it is in use, click Restart HOPS at the top of this page."
 	// settingNotToldWords: after the names of the settings whose subscriber failed.

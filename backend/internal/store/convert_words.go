@@ -48,13 +48,9 @@ const (
 	// ChangeColourWritten (reason colour-filled): a colour background's empty colour, filled with the colour it showed.
 	// A colour only written another way (capitals, spaces) looks the same, so it isn't listed (Task 5.B1b, S1).
 	ChangeColourWritten = "colour-written"
-	// ChangeColourDropped: a colour HOPS can't read, removed.
+	// ChangeColourDropped: a colour HOPS can't read, removed; or (reasonSeeThrough) the see-through part of one it keeps.
 	ChangeColourDropped = "colour-dropped"
-	// ChangeFolderColour: an old colour background turned into the folder's own colour. Reason says
-	// what happened to its opacity (reasonOpacityCarried, reasonOwnOpacityKept, or none).
-	ChangeFolderColour = "folder-colour"
-	// ChangeFolderColourDropped: an old colour background dropped (reasonHasOwnColour,
-	// reasonUnreadable).
+	// ChangeFolderColourDropped: a folder's colour background, which no released HOPS made, removed (Old is its colour).
 	ChangeFolderColourDropped = "folder-colour-dropped"
 	// ChangePictureMerged: a picture identical to one already in the list; that entry (New) is used.
 	ChangePictureMerged = "picture-merged"
@@ -83,7 +79,9 @@ const (
 	// ChangeUnknownField: a setting HOPS doesn't know, not kept.
 	ChangeUnknownField = "unknown-field"
 	// ChangeAddressGiven: a dashboard given an address (reasonNoAddress, reasonAddressTaken,
-	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart).
+	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart); or (reasonNoName) one with no name, which
+	// every release let Rename save, given a name (dashboardNames; its name now is the place's). The name has no kind
+	// of its own, as the kinds are fixed (ChangeKinds).
 	ChangeAddressGiven = "address-given"
 	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
 	ChangeNoDashboards = "no-dashboards"
@@ -310,7 +308,6 @@ func plainValue(v any) string {
 // The reasons.
 const (
 	// What hid a value (ChangeHidden).
-	reasonNoIconOn = "no-icon-on"
 	// reasonNoIconToShow: a tab or a note with no icon chosen draws none, so its icon background and icon opacity
 	// showed on nothing (Task 5.A3c, owner 2026-12-20).
 	reasonNoIconToShow     = "no-icon-to-show"
@@ -318,13 +315,9 @@ const (
 	reasonLeftOff          = "left-text-off"
 	reasonTitleOff         = "title-off"
 	reasonNoteOpensNothing = "note-opens-nothing"
-	reasonScriptRuns       = "script-runs"
-	reasonNoteShowsIcon    = "note-shows-icon"
 	reasonTileSquare       = "tile-square"
-	reasonInnerMaxTiles    = "inner-folder-only"
 	reasonShapeNoTab       = "shape-no-tab"
 	reasonFolderIconHidden = "folder-icon-hidden"
-	reasonItemsOwnSize     = "items-own-size"
 	reasonUseBehind        = "use-behind"
 	reasonColourNoPictures = "colour-no-pictures"
 	reasonPictureOne       = "picture-one"
@@ -334,13 +327,9 @@ const (
 	reasonColourFilled     = "colour-filled"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
-	reasonCheckOff         = "check-off"
-	reasonPinnedOnly       = "pinned-only"
-	reasonDroopCentre      = "droop-centre"
-	reasonTapedOnly        = "taped-only"
-	reasonBubbleOnly       = "bubble-only"
-	reasonStickyOnly       = "sticky-only"
-	reasonWentWithColour   = "went-with-colour"
+	// reasonSeeThrough: a colour kept without how see-through it was, so the thing's own opacity is what's left. Its
+	// stored name is one the fixed list has (ChangeReasons).
+	reasonSeeThrough = "own-opacity-kept"
 	// What shows now (pictures removed).
 	reasonGenericIcon    = "generic-icon"
 	reasonBehind         = "behind"
@@ -358,10 +347,6 @@ const (
 	reasonNotAPicture = "not-picture" // one spelling with the removed-pictures reason (batch-2 review, W4)
 	reasonUnreadable  = "unreadable"
 	reasonTooBig      = "too-big"
-	// The folder colour ruling.
-	reasonOpacityCarried = "opacity-carried"
-	reasonOwnOpacityKept = "own-opacity-kept"
-	reasonHasOwnColour   = "has-own-colour"
 	// A dashboard's address.
 	reasonNoAddress         = "no-address"
 	reasonAddressTaken      = "address-taken"
@@ -376,19 +361,14 @@ const (
 )
 
 var changeReasonWords = map[string]string{
-	reasonNoIconOn:         `"No icon" was on`,
 	reasonNoIconToShow:     "it has no icon",
 	reasonPictureIconShown: "its picture icon was shown instead",
 	reasonLeftOff:          "the left text was switched off",
 	reasonTitleOff:         "the title was switched off",
 	reasonNoteOpensNothing: "a note doesn't open anything",
-	reasonScriptRuns:       "a remote script tile runs its script",
-	reasonNoteShowsIcon:    "a note shows its icon when it has one",
 	reasonTileSquare:       "a tile is always its size's square",
-	reasonInnerMaxTiles:    "only a folder inside a folder has one",
 	reasonShapeNoTab:       "its shape has no tab",
 	reasonFolderIconHidden: "its title is hidden, and closed it shows what's inside",
-	reasonItemsOwnSize:     "when open, its tiles are each at their own size",
 	reasonUseBehind:        `it was set to "Use what's behind"`,
 	reasonColourNoPictures: "a colour background shows only its colour",
 	reasonPictureOne:       "an image background shows just one",
@@ -398,13 +378,6 @@ var changeReasonWords = map[string]string{
 	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
 	reasonNotSlideshow:     "only a slideshow moves from background to background",
 	reasonNoPictureChosen:  "it had no background chosen",
-	reasonCheckOff:         "its status check was off",
-	reasonPinnedOnly:       "only a pinned note has a pin",
-	reasonDroopCentre:      "a note droops only when its pin is at the left or the right",
-	reasonTapedOnly:        "only a taped note has tape",
-	reasonBubbleOnly:       "only a speech or thought bubble has a tail",
-	reasonStickyOnly:       "only a sticky note has a fold",
-	reasonWentWithColour:   "it went with the old colour background, which couldn't be used",
 	reasonGenericIcon:      "HOPS now shows its plain icon",
 	reasonBehind:           "it now shows what's behind it",
 	reasonSlideGone:        "its slideshow goes on without it",
@@ -424,18 +397,16 @@ var fieldWords = map[string]string{
 	"iconBgColor": "its icon's backing colour", "opacity": "its opacity", "textOpacity": "its text opacity",
 	"iconOpacity": "its icon opacity", "textColor": "its text colour", "icon": "its icon", "iconUrl": "its icon",
 	"noIcon": `its "No icon" switch`, "url": "its address", "awayUrl": "its away address", "openMode": "its way of opening",
-	"statusCheck": "its status check", "enabled": "its status check switch", "timeoutSeconds": "its check's wait",
-	"mustContain": `its "must contain" text`, "upCodes": "its status codes", "shape": "its shape", "pin": "its pin",
-	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
-	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "computer": "its computer", "action": "its script",
-	"showOutput": `its "Show the output" switch`, "whenClicked": "its click choice", "stopAfterMinutes": "its stop-after time",
-	"signedInOnly": `its "Signed-in only" switch`, "display": "its open or closed setting",
-	"contentSize": "its contents size", "itemSizing": `its "When open, its tiles are" choice`, "tabPosition": "its tab position",
+	"statusCheck": "its status check", "enabled": "its status check switch",
+	"shape": "its shape", "pin": "its pin",
+	"pinColor": "its pin's colour", "notePinAt": "its pin's place", "noteDroop": "its droop",
+	"tape": "its tape", "display": "its open or closed setting",
+	"contentSize": "its contents size", "tabPosition": "its tab position",
 	"minimisedIcon": "its closed look", "showTitle": `its "Show title" switch`, "statusChecksEnabled": `its "Status checks" setting`,
 	"maxTiles": "its most tiles per page", "cols": "its most tiles across a page", "rows": "its most tiles down a page",
 	"placement": "its own width and height", "x": "its place across the tab", "y": "its place down the tab",
 	"w": "its open width", "h": "its open height", "path": "its address", "adminOnly": `its "Admin only" switch`,
-	"newItemSize": "its size for new tiles", "leftText": "its header's left text", "centerTitle": "its header's title text",
+	"leftText": "its header's left text", "centerTitle": "its header's title text",
 	"showLeft": "its header's left text switch", "showCenter": "its header's title switch",
 	"type": "its kind", "value": "its image or colour", "images": "its slideshow backgrounds", "fit": "its fit",
 	"interval": "its time per background", "transition": "its transition", "transitionDuration": "its transition time",
@@ -463,7 +434,7 @@ func whatField(field string) string {
 	if key, ok := dashboardOverrideKeys[field]; ok {
 		return "its " + quotedText(settingLabels[key]) + " setting"
 	}
-	return fmt.Sprintf("its setting %q", trunc(field))
+	return "its setting " + quotedText(field)
 }
 
 // pictureWhat names what a picture was to the thing: a background is a "background" (owner, 2026-11-21, Task 112).
@@ -492,7 +463,7 @@ func usedWhat(field string) string {
 // placeWords names a place: "the tile "Plex" in the folder "Media" on the "Home" tab of the dashboard
 // "Main"", "the background of …".
 func placeWords(p Place) string {
-	dash := fmt.Sprintf("the dashboard %q", nameOr(p.Dashboard))
+	dash := "the dashboard " + quotedText(nameOr(p.Dashboard))
 	var w string
 	switch p.Kind {
 	case "":
@@ -500,13 +471,13 @@ func placeWords(p Place) string {
 	case PlaceDashboard:
 		w = dash
 	case PlaceTab:
-		w = fmt.Sprintf("the %q tab of %s", nameOr(p.Tab), dash)
+		w = "the " + quotedText(nameOr(p.Tab)) + " tab of " + dash
 	default:
-		w = fmt.Sprintf("the %s %q", kindWord(p.Kind), nameOr(p.Name))
+		w = "the " + kindWord(p.Kind) + " " + quotedText(nameOr(p.Name))
 		if p.Folder != "" {
-			w += fmt.Sprintf(" in the folder %q", nameOr(p.Folder))
+			w += " in the folder " + quotedText(nameOr(p.Folder))
 		}
-		w += fmt.Sprintf(" on the %q tab of %s", nameOr(p.Tab), dash)
+		w += " on the " + quotedText(nameOr(p.Tab)) + " tab of " + dash
 	}
 	if p.Part == PartBackground || p.Part == PartColourBackground {
 		w = "the background of " + w
@@ -685,9 +656,6 @@ func WordsFor(c Change) string {
 		what = "its colour"
 	}
 	reason := changeReasonWords[c.Reason]
-	if s, isShape := c.New.(string); c.Kind == ChangeHidden && isShape && c.Place.Kind == KindNote && noteHides[c.Reason] {
-		reason += ", and this note is " + noteWords[s]
-	}
 	switch c.Kind {
 	case ChangeHidden:
 		if reason != "" {
@@ -712,25 +680,23 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, thing+" had no colour chosen, so HOPS showed dark slate. That colour is now chosen, so "+
 			thingAlone(c.Place)+" looks exactly as before. "+nothingToDo)
 	case ChangeColourDropped:
+		background := c.Place.Part == PartColourBackground
+		if c.Reason == reasonSeeThrough {
+			had, step := "had "+what+" set to a see-through colour", "To choose a colour: "+editWords(c.Place)
+			if background {
+				had, step = "had a see-through colour", chooseAnother(c)
+			}
+			return lineAt(c.Place, thing+" "+had+". HOPS 3.2.0 keeps the colour, but not how see-through it was, so "+
+				thingAlone(c.Place)+" may look a little different. "+step)
+		}
+		if background {
+			return lineAt(c.Place, thing+" was a colour HOPS couldn't read, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+		}
 		return lineAt(c.Place, thing+" had "+what+" set to a colour HOPS couldn't read, so it was removed and the default "+
 			"colour shows instead. To choose a colour: "+editWords(c.Place))
-	case ChangeFolderColour:
-		w := thing + " had an old colour background, which is now its own colour"
-		switch c.Reason {
-		case reasonOpacityCarried:
-			w += ", at " + valueWords("opacity", c.New) + " opacity, as the background showed it"
-		case reasonOwnOpacityKept:
-			w += ", at its own opacity (" + valueWords("opacity", c.New) + ")"
-		}
-		return lineAt(c.Place, w+". "+looksTheSame(c)+". "+nothingToDo)
 	case ChangeFolderColourDropped:
-		if c.Reason == reasonUnreadable {
-			return lineAt(c.Place, thing+" had an old colour background whose colour HOPS couldn't read, so it was removed. "+
-				"To give it a colour: "+editWords(c.Place)+", and choose Colour")
-		}
-		return lineAt(c.Place, thing+" had both a colour of its own and an old colour background. HOPS 3.2.0 keeps its own "+
-			"colour, so the old background was removed. If it looks different, to change its colour: "+editWords(c.Place)+
-			", and choose Colour")
+		return lineAt(c.Place, thing+" had a colour background, which folders don't have in HOPS 3.2.0, so it was removed. "+
+			"To choose its colour: "+editWords(c.Place)+", and choose Colour")
 	case ChangePictureMerged:
 		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
 			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)
@@ -902,6 +868,9 @@ func WordsFor(c Change) string {
 			"works the same. "+nothingToDo)
 	case ChangeAddressGiven:
 		switch c.Reason {
+		case reasonNoName:
+			return lineAt(c.Place, "it had no name, so it is now called "+quotedText(nameOr(c.Place.Dashboard))+
+				". To choose another name: "+editWords(c.Place)+", and change Dashboard name")
 		case reasonAddressTaken:
 			return lineAt(c.Place, "another dashboard had the same address, so this one now has the address it already "+
 				"opened at, "+textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
@@ -1272,9 +1241,6 @@ func iconNow(c Change) string {
 	return thingAlone(c.Place) + " " + lostIconNow(c.Place.Kind, false)
 }
 
-// noteHides are the reasons a note's own shape hides a value.
-var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, reasonBubbleOnly: true, reasonStickyOnly: true}
-
 // refShort is a picture reference as the words can show it: a picture's own data never (only "a
 // picture kept inside the data"), anything else shortened.
 func refShort(s string) string {
@@ -1289,8 +1255,8 @@ var opacityFields = map[string]bool{"opacity": true, "textOpacity": true, "iconO
 
 // secondsFields and minutesFields are lengths of time (one shared wording, hopstime.DurationWords).
 var (
-	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "timeoutSeconds": true, "statusCheckTimeoutSeconds": true}
-	minutesFields = map[string]bool{"stopAfterMinutes": true, "statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
+	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "statusCheckTimeoutSeconds": true}
+	minutesFields = map[string]bool{"statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
 )
 
 // valueWords is a number as the screen shows it: an opacity as a percent, a length of time in the one
@@ -1378,7 +1344,8 @@ func upperFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-func quotedText(s string) string { return fmt.Sprintf("%q", trunc(s)) }
+// quotedText is a name or value in quotes in a message (plainerr.Quoted: as it was typed), cut short when it is long.
+func quotedText(s string) string { return plainerr.Quoted(trunc(s)) }
 
 func countOf(n int, what string) string { return counted.Words(n, what, what+"s") }
 

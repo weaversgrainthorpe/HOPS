@@ -4,40 +4,35 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // Batch-2 review r2, N1 and N2: pictures/ is a name HOPS writes, so it isn't listed as unknown; an earlier try's
-// copy whose bytes don't match its name is written again by the door and never listed as "left"; and after the
-// commit an earlier try's copy that nothing uses (no row) is removed, never left for Check database to find. The
-// admin's own file stays, listed.
+// copy whose bytes don't match its name is written again by the door and never listed as "left". Task 9.07: a file named
+// as HOPS names its pictures that nothing uses is never removed by the upgrade: a backup HOPS doesn't list may need it
+// (TestAnUpgradeKeepsThePicturesOnlyAnEarlierRunsBackupUses). The admin's own file stays, listed.
 func TestUpgradePicturesFolderEarlierCopies(t *testing.T) {
 	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
-	unused := pngBytes("an earlier try's copy nothing uses now")
-	damagedUnused := fingerprint(pngBytes("never used")) + ".png"
+	unused := pngBytes("a picture nothing uses now")
 	in.put("pictures/holiday.jpg", jpegBytes("the admin's own holiday"))
-	in.put("pictures/"+fingerprint(unused)+".png", unused)                 // an earlier try's copy, no longer needed
+	in.put("pictures/"+fingerprint(unused)+".png", unused)
 	in.put("pictures/"+fingerprint(mineIcon)+".png", pngBytes("not mine")) // damaged, still needed
-	in.put("pictures/"+damagedUnused, pngBytes("not that one"))            // damaged, and nothing uses it
 	in.mustUpgrade()
 	if listed(t, in.db, `The file "pictures"`) {
 		t.Fatalf("the pictures folder listed as unknown: %q", listing(t, in.db))
 	}
 	for _, l := range listing(t, in.db) {
-		if strings.Contains(l, fingerprint(mineIcon)) || strings.Contains(l, damagedUnused) || strings.Contains(l, fingerprint(unused)) {
-			t.Errorf("an earlier try's copy listed: %q", l)
+		if strings.Contains(l, fingerprint(mineIcon)) || strings.Contains(l, fingerprint(unused)) {
+			t.Errorf("one of HOPS's own picture files listed: %q", l)
 		}
 	}
 	if got := mustRead(t, in.dir, "pictures/"+fingerprint(mineIcon)+".png"); string(got) != string(mineIcon) {
 		t.Fatal("the damaged copy wasn't written again")
 	}
-	for _, gone := range []string{fingerprint(unused) + ".png", damagedUnused} {
-		if in.exists("pictures/" + gone) {
-			t.Errorf("an earlier try's unused copy %s left with no row", gone)
-		}
+	if err := os.Remove(in.path("pictures/" + fingerprint(unused) + ".png")); err != nil { // the one file with no row (checkUpgraded)
+		t.Errorf("the upgrade removed a picture file nothing uses, which may be a backup's: %v", err)
 	}
 	if !in.exists("pictures/holiday.jpg") ||
 		!listedWith(t, in.db, `HOPS's data folder: a file in the pictures folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is`, "holiday.jpg") {
@@ -46,28 +41,23 @@ func TestUpgradePicturesFolderEarlierCopies(t *testing.T) {
 	checkUpgraded(t, in)
 }
 
-// N2: an earlier try's copy that can't be removed is listed, never left quietly.
-func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
+// Task 9.07: 3.2 ran on this folder, HOPS went back to 3.1.0 (the guide's steps move only hops.db), and is upgraded again.
+// The first run's backups aren't in the list, and a picture only they use stays: the backup added again has its picture.
+func TestAnUpgradeKeepsThePicturesOnlyAnEarlierRunsBackupUses(t *testing.T) {
 	testClock(t)
+	first := newBackupFixture(t) // the first run of 3.2
+	made := first.make(t, BackupByYou)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
-	unused := pngBytes("an earlier try's copy nothing uses now")
-	name := fingerprint(unused) + ".png"
-	in.put("pictures/"+name, unused)
-	removeForTest = func(p string) error {
-		if filepath.Base(p) == name {
-			return errors.New("permission denied")
-		}
-		return os.Remove(p)
-	}
-	t.Cleanup(func() { removeForTest = nil })
+	in.put("backups/"+made.FileName, mustRead(t, first.dir, "backups/"+made.FileName))
+	in.put("pictures/"+first.sha+".png", mustRead(t, first.dir, "pictures/"+first.sha+".png"))
 	in.mustUpgrade()
-	if !in.exists("pictures/" + name) {
-		t.Fatal("removed anyway")
+	if !in.exists("pictures/" + first.sha + ".png") {
+		t.Error("the upgrade deleted the picture only the first run's backup uses")
 	}
-	want := "HOPS's data folder: HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after " +
-		"the upgrade. HOPS never uses it again. To delete it: on Settings › Backups, click Delete leftover pictures" // phase 3.6e: the place that lists it
-	if !listedWith(t, in.db, want, name) {
-		t.Fatalf("not listed: %q", listing(t, in.db))
+	pics := NewPictures(in.path("pictures"))
+	f := &backupFixture{db: in.db, dir: in.dir, p: pics, s: NewBackupService(in.db, in.dir, pics, func() BackupKeep { return BackupKeep{Count: 100} })}
+	if added := addStray(t, f, made.FileName); added.PicturesLeftOut != 0 {
+		t.Errorf("the first run's backup came back without %d of its pictures", added.PicturesLeftOut)
 	}
 }
 
@@ -163,15 +153,14 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 	}
 }
 
-// N2 on the resume path: a start stopped after the commit; the next start (the new form, the tidy not yet
-// recorded) removes the earlier try's copy nothing uses, as the first start would have, before giving the space
-// back; a copy HOPS keeps stays.
-func TestResumedTidyRemovesUnusedEarlierCopies(t *testing.T) {
+// N2 on the resume path: a start stopped after the commit; the next start (the new form, the tidy not yet recorded)
+// finishes the tidy, and removes no file of the pictures folder (Task 9.07: one nothing uses may be a backup's that HOPS
+// doesn't list).
+func TestResumedTidyKeepsEveryPictureFile(t *testing.T) {
 	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
-	unused := pngBytes("an earlier try's copy nothing uses now")
-	name := fingerprint(unused) + ".png"
-	in.put("pictures/"+name, unused)
+	unused := pngBytes("a picture nothing uses now")
+	in.put("pictures/"+fingerprint(unused)+".png", unused)
 	upgradeStepForTest = func(s string, _ querier) error {
 		if s == stepCommit {
 			return errors.New("stopped")
@@ -180,29 +169,16 @@ func TestResumedTidyRemovesUnusedEarlierCopies(t *testing.T) {
 	}
 	t.Cleanup(func() { upgradeStepForTest = nil })
 	in.mustUpgrade()
-	if !in.exists("pictures/" + name) {
-		t.Fatal("removed before the stop: the test proves nothing")
-	}
 	upgradeStepForTest = nil
-	var order []string
-	vacuumForTest = func() error {
-		if in.exists("pictures/" + name) {
-			order = append(order, "vacuum before the copy was removed")
+	if !oldFilesThere(in.dir) {
+		t.Fatal("tidied before the stop: the test proves nothing")
+	}
+	if res := in.mustUpgrade(); res.Form != FormNew || oldFilesThere(in.dir) {
+		t.Fatalf("not tidied: %+v", res)
+	}
+	for _, kept := range [][]byte{unused, mineIcon} {
+		if !in.exists("pictures/" + fingerprint(kept) + ".png") {
+			t.Errorf("the resumed tidy removed %s", fingerprint(kept))
 		}
-		return nil
-	}
-	t.Cleanup(func() { vacuumForTest = nil })
-	res := in.mustUpgrade()
-	if res.Form != FormNew {
-		t.Fatalf("%+v", res)
-	}
-	if in.exists("pictures/" + name) {
-		t.Fatal("the resumed tidy left the unused earlier copy")
-	}
-	if len(order) != 0 {
-		t.Fatal(order)
-	}
-	if !in.exists("pictures/" + fingerprint(mineIcon) + ".png") {
-		t.Fatal("a copy HOPS keeps was removed")
 	}
 }

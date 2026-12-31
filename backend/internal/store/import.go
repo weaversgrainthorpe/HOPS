@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -36,8 +37,7 @@ import (
 //     own icon; else it is added, last in the list, with the file's name and icon. Only the categories a new entry
 //     (or a built-in's change, below) needs are added or used.
 //   - A built-in comes by its key, never its picture. Its name and category from the file are given to it when this
-//     HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so. A colour the
-//     file gives a built-in icon isn't kept (HOPS no longer has one): the result says so once (IconColours).
+//     HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so.
 //   - An entry whose picture's bytes aren't in the file (an export lists those as missing) and isn't here either is
 //     never imported quietly: what used it shows the plain icon or loses that background, and the result names it.
 //   - The file's "yours:<id>" pointers are local to the file; each points at the row the import made or used.
@@ -58,9 +58,6 @@ type Imported struct {
 	Missing []ImportMissing
 	// KeptHere: built-ins the admin changed here differently from the file: kept as they are here.
 	KeptHere []ImportKept
-	// IconColours: how many of the file's icons that came in had a colour of their own, which isn't kept: an icon
-	// was only ever shown in its own colours on a tile (Task 5.A3c, owner 2026-12-20). Said once.
-	IconColours int
 	// Changes: what the conversion of an older file changed (as the upgrade lists it), in its order; none for an
 	// export of this HOPS.
 	Changes []Change
@@ -68,7 +65,7 @@ type Imported struct {
 	// from the whole file, skipped dashboards' too), in its order; the import words them itself (V2SettingWords with
 	// V2SettingsFrom.Imported), never in Changes. None for other files.
 	V2Settings []configdoc.V2Global
-	// Skipped: the names (as the file has them) of the dashboards skipped, in the file's order.
+	// Skipped: the names (as the file has them, or as the import would name one with none) of the dashboards skipped, in the file's order.
 	Skipped []string
 	// UnknownCategories: categories the file uses that this HOPS doesn't have (a newer HOPS's built-ins): the entries
 	// in them came in without that category (a new entry of yours is in Uploads).
@@ -144,18 +141,22 @@ type DashboardImported struct {
 // ImportedNames is the names of what an import added and of what it used that was already here.
 type ImportedNames struct {
 	Added, Reused []string
+	// AddedTo: for pictures, the names of the categories those added went to, each once; none when all went to Uploads.
+	AddedTo []string
 }
 
 // ImportMissing is an entry the import left out because its picture wasn't in the file.
 type ImportMissing struct {
 	List string // "icons" or "backgrounds"
-	Name string // its name in the file
+	Name string // its name in the file (nameInFile)
 	// Key: a built-in this HOPS doesn't have (a newer HOPS's): its key; "" for a picture of yours not in the file.
 	Key string
 	// Refusal: the picture was in the file, but an upload's checks refused it: why, in the upload's words.
 	Refusal string
 	Uses    int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
 	Tiles   int // how many of them were a tile's icon (LostIconPlaces)
+	// LookLost: a tab or note that used it had an icon background or icon opacity, removed with the icon (NoIconDrawn).
+	LookLost bool
 }
 
 // ImportKept is a built-in whose name or category here (the admin's) differs from the file's: kept.
@@ -217,7 +218,8 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	}
 	var out *Imported
 	err = pics.withPicturesAs(ctx, db, importFailed, "the import", func(tx *sql.Tx, add *Adder) error {
-		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}, opts: opts,
+		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), opts: opts,
+			out:     &Imported{Secrets: onlyChosenSecrets(secrets, opts.Choices)}, // before nameAsHere, which renames them
 			outside: outside, offered: map[string]*outsideCopy{}, made: map[string]madeID{}}
 		im.startMatching() // before the file's own icons are added: the library as it is here
 		run := im.run
@@ -228,7 +230,6 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 			return err
 		}
 		out = im.out
-		out.Secrets = onlyChosenSecrets(secrets, opts.Choices)
 		return nil
 	})
 	if err != nil {
@@ -523,8 +524,8 @@ func readExport(b []byte) (*Export, error) {
 		return nil, importRefused(importEmpty, "no dashboards")
 	}
 	for _, d := range file.Dashboards {
-		if d == nil {
-			return nil, importRefused(importDamaged, "an empty dashboard")
+		if d == nil || slices.ContainsFunc(d.Tabs, func(t *Tab) bool { return t == nil || holdsEmpty(t.Items) }) {
+			return nil, importRefused(importDamaged, "an empty dashboard, tab or item")
 		}
 		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
@@ -541,6 +542,11 @@ func readExport(b []byte) (*Export, error) {
 		}
 	}
 	return &file, nil
+}
+
+// holdsEmpty is whether one of items, at any depth, is empty (null in the file, which HOPS never writes).
+func holdsEmpty(items []*Item) bool {
+	return slices.ContainsFunc(items, func(it *Item) bool { return it == nil || it.Folder != nil && holdsEmpty(it.Folder.Items) })
 }
 
 // builtInFits gives a built-in's name from the file a save's checks (EditEntry's CleanName), cleaned as a save keeps
@@ -598,7 +604,7 @@ func namesTooLong(d *Dashboard) []Change {
 		out = append(out, Change{Kind: ChangeNameTooLong, Field: "name", Place: Place{Kind: PlaceDashboard, Dashboard: d.Name}})
 	}
 	for _, t := range d.Tabs {
-		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
+		if utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
 			out = append(out, Change{Kind: ChangeNameTooLong, Field: "name",
 				Place: Place{Kind: PlaceTab, Dashboard: d.Name, Tab: t.Name}})
 		}
@@ -766,13 +772,10 @@ func (im *importer) entries(l *fileList) error {
 			// A built-in this HOPS doesn't have (a newer HOPS's): left out as a missing picture is, never the whole
 			// import refused; what used it shows the plain icon (or loses that background), and the result names it.
 			l.refs[e.Ref] = ""
-			im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.Name, Key: e.Ref}
+			im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.nameInFile(), Key: e.Ref}
 			continue
 		}
 		l.refs[e.Ref] = e.Ref
-		if e.Colour != "" && l.list.table == "icons" {
-			im.out.IconColours++
-		}
 		if ch != nil {
 			changes = append(changes, *ch)
 			if e.Category != "" {
@@ -808,6 +811,7 @@ func (im *importer) entries(l *fileList) error {
 			im.out.UnknownCategories = append(im.out.UnknownCategories, *unknown[ref])
 		}
 	}()
+	var to []string // the categories the pictures added went to
 	for _, a := range adds {
 		var added *Added
 		without(a.e.Category) // in a category this HOPS doesn't have: in Uploads (the door's rule for none)
@@ -821,7 +825,27 @@ func (im *importer) entries(l *fileList) error {
 			return err
 		}
 		l.refs[a.e.Ref] = added.Ref
+		if added.Reused { // as an upload keeps it, it is an icon already here
+			l.out.Reused = append(l.out.Reused, added.Name)
+			continue
+		}
 		l.out.Added = append(l.out.Added, added.Name)
+		c := cats[a.e.Category]
+		if c == "" {
+			c = l.list.uploads
+		}
+		if !slices.Contains(to, c) {
+			to = append(to, c)
+		}
+	}
+	if len(to) > 0 && !slices.Equal(to, []string{l.list.uploads}) {
+		for _, c := range to {
+			name, ok := CategoryNameOf(im.ctx, im.q, l.list.categories, c)
+			if !ok {
+				return failure(importFailed, "reading the name of the category "+trunc(c), nil)
+			}
+			l.out.AddedTo = append(l.out.AddedTo, name)
+		}
 	}
 	for _, c := range changes {
 		var cat any
@@ -867,21 +891,35 @@ func filePictureBytes(file *Export, e ExportEntry) ([]byte, error) {
 // builtIn is whether the built-in e is one this HOPS has (known), and the change to give it (nil: none, or the
 // admin's kept).
 func (im *importer) builtIn(l *fileList, e ExportEntry) (*builtInChange, bool, error) {
-	var known bool
-	if l.list.table == "icons" {
-		_, ok, err := BuiltInIcon(e.Ref)
-		if err != nil {
-			return nil, false, failure(importFailed, "reading the built-in icons", err)
-		}
-		known = ok
-	} else {
-		_, known = BuiltInBackground(e.Ref)
-	}
-	if !known {
-		return nil, false, nil
+	known, err := builtInHere(l.list, e.Ref)
+	if err != nil || !known {
+		return nil, false, err
 	}
 	ch, err := im.builtInChange(l, e)
 	return ch, true, err
+}
+
+// builtInHere is whether this HOPS has the built-in ref of list.
+func builtInHere(list pictureList, ref string) (bool, error) {
+	if list.table != "icons" {
+		_, known := BuiltInBackground(ref)
+		return known, nil
+	}
+	_, known, err := BuiltInIcon(ref)
+	if err != nil {
+		return false, failure(importFailed, "reading the built-in icons", err)
+	}
+	return known, nil
+}
+
+// nameInFile is what to call the entry e of a file: its name there, else a built-in's key without its set
+// ("mdi:server" is "server"), as an export names a built-in only when the admin did; "" for a reference changed by hand
+// into neither.
+func (e ExportEntry) nameInFile() string {
+	if _, name, _ := strings.Cut(e.Ref, ":"); e.Name == "" && isIconKey(e.Ref) {
+		return name
+	}
+	return e.Name
 }
 
 // builtInChange is the change to give the built-in e here (nil: none, or the admin's kept).
@@ -1189,6 +1227,13 @@ func (im *importer) nameAsHere() {
 			rename(&im.out.FilePictures[i].Uses[j].Place.Dashboard)
 		}
 	}
+	for i := range im.out.Secrets.Places {
+		p := &im.out.Secrets.Places[i]
+		if p.Kind == "dashboard" {
+			rename(&p.Name)
+		}
+		rename(&p.Dashboard)
+	}
 	for i := range im.out.Addresses.Tiles {
 		rename(&im.out.Addresses.Tiles[i].Dashboard)
 	}
@@ -1204,9 +1249,6 @@ func (im *importer) freshIDs(d *Dashboard) error {
 		return err
 	}
 	for _, t := range d.Tabs {
-		if t == nil {
-			return importRefused(importDamaged, "an empty tab")
-		}
 		if t.ID, err = newNodeID("tab"); err != nil {
 			return err
 		}
@@ -1325,13 +1367,20 @@ func (im *importer) pointHere(d *Dashboard) error {
 		}
 		return b
 	}
+	// A tab or note whose icon was left out keeps no icon background or icon opacity, as the save asks (A04-1).
+	look := func(l *Look, kind string) {
+		ref := l.Icon
+		if l.Icon = icon(ref, kind); l.Icon == "" && ref != "" {
+			dropIconLook("", kind, l, func(_, _ string) { im.missing["icons\x00"+ref].LookLost = true })
+		}
+	}
 	d.Background = bg(d.Background)
 	for _, t := range d.Tabs {
-		t.Icon = icon(t.Icon, PlaceTab)
+		look(&t.Look, PlaceTab)
 		t.Background = bg(t.Background)
 	}
 	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-		it.Icon = icon(it.Icon, it.Kind)
+		look(&it.Look, it.Kind)
 		if it.Folder != nil {
 			it.Folder.Background = bg(it.Folder.Background)
 		}

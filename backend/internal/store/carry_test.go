@@ -616,6 +616,27 @@ func TestTheCarryNeverWritesToTheLiveFile(t *testing.T) {
 	}
 }
 
+// Task 9.07: a tab and a note whose icon has an icon background and icon opacity, and whose picture's file is missing:
+// the restore goes ahead, with both left with no icon and no icon background or opacity, and each said.
+func TestAMissingIconWithABackgroundNeverStopsARestore(t *testing.T) {
+	f := newCarryFiles(t)
+	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	mustExec(t, staged, `UPDATE tabs SET icon_choice = 'icon', icon_id = 2, icon_backing = '#112233', icon_opacity = 0.5 WHERE id = 't1'`)
+	mustExec(t, staged, `INSERT INTO items (id, kind, tab_id, position, x, y, name, icon_choice, icon_id, icon_backing, icon_opacity)
+  VALUES ('n1', 'note', 't1', 1, 4, 0, 'Remember', 'icon', 2, '#112233', 0.5)`)
+	mustExec(t, staged, `INSERT INTO note_tiles (item_id, shape) VALUES ('n1', 'plain')`)
+	closeDB(t, staged)
+	res := mustCarry(t, f)
+	if !slices.Equal(res.MissingPictures, []string{sha3 + ".png"}) {
+		t.Fatalf("missing: %q", res.MissingPictures)
+	}
+	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	const look = `coalesce(icon_choice, '-'), coalesce(icon_id, '-'), coalesce(icon_backing, '-'), coalesce(icon_opacity, '-')`
+	wantRows(t, db, `SELECT `+look+` FROM tabs WHERE id = 't1'`, "-|-|-|-")
+	wantRows(t, db, `SELECT `+look+` FROM items WHERE id = 'n1'`, "-|-|-|-")
+	wantRows(t, db, `SELECT count(*) FROM upgrade_changes WHERE kind = '`+ChangePictureMissing+`'`, "2")
+}
+
 func TestAnEarlierMissingPicturesNoticeNeverSurvivesARestore(t *testing.T) {
 	f := newCarryFiles(t)
 	// The restored data has nothing missing now; today's database said pictures were missing (another subject).
