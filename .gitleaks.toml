@@ -9,7 +9,7 @@ description = "Paths that are never scanned"
 paths = [
   '''(^|/)tests/prerelease/hopsexport/''',  # local private folder (never committed): never scanned or printed
   '''(^|/)node_modules/''',
-  '''(^|/)data/''',                          # runtime data dirs
+  '''^(\./)?(backend/)?data/''',              # HOPS's own data folders, never committed (not discovery's data/, which ships)
   '''(^|/)\.git/''',
   '''(^|/)(dist|build|\.svelte-kit)/''',
   '''package-lock\.json$''',
@@ -72,3 +72,19 @@ regexTarget = "match"
 # The match must start with the dummy and hold no run of key characters longer than 24, so a real key
 # that a match runs into is still found.
 regexes = ['''^-----BEGIN (EC )?PRIVATE KEY-----\\nAAAA\\n-----END(?:[^A-Za-z0-9+/]|[A-Za-z0-9+/]{1,24}(?:[^A-Za-z0-9+/]|$))*$''']
+
+[[allowlists]]
+description = "discovery fileaddrs_attack_test.go: curl lines with the made-up name usr and made-up passwords, for the test of which passwords HOPS leaves out of a file; not credentials"
+targetRules = ["curl-auth-user", "curl-auth-header"]
+condition = "AND"
+paths = ['''^backend/internal/discovery/fileaddrs_attack_test\.go$''']
+regexTarget = "line"
+regexes = ['''"curl (-u|--user) usr(\.usr)?:(pwd4711|4711|pwd\.pwd) http://nas\.lan/\\n"''']
+
+[[allowlists]]
+description = "selfinstall plan_test.go: a service file's curl line with the made-up sign-in sam:pw at a documentation address, for the test that the installer never shows a password; not a credential"
+targetRules = ["curl-auth-user"]
+condition = "AND"
+paths = ['''^backend/internal/selfinstall/plan_test\.go$''']
+regexTarget = "line"
+regexes = ['''/usr/bin/curl http://sam:pw@192\.0\.2\.1/x''']

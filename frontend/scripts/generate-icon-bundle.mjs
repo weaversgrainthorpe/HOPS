@@ -2,10 +2,10 @@
 // ever fetched from the internet (TENETS.md tenets 3 and 10, Ruling R1; Task 171).
 //
 // What it writes:
-//   - the page's offline bundle (src/lib/icons/offline-bundle.ts): every mdi: / simple-icons: name the
+//   - the page's own bundle (src/lib/icons/offline-bundle.ts): every mdi: / simple-icons: name the
 //     source actually references, plus icons referenced only by DATA (see "Data sources" below),
 //     registered with addCollection() so HOPS's own screens draw at once. Only the used icons go in,
-//     so the page stays small (~100 KB);
+//     so the page stays small (about 250 KB);
 //   - every built-in set WHOLE for the server (backend/internal/iconsets/sets/<prefix>.pack, HOPS's
 //     icon pack, scripts/iconPack.mjs: looked up in place, a small block unpacked per icon; embedded): Material Design Icons, Simple Icons, Font Awesome Free's three styles and Iconoir. The page
 //     asks HOPS for any other icon of them it shows (GET /api/icons/iconify/<prefix>.json?icons=…,
@@ -201,8 +201,8 @@ for (const collection of collections) {
 // 3b. The names-only list, per prefix, as newline-joined strings (far smaller than a JSON
 //     array of "prefix:name"):
 //       suggest — every visible icon: what the type-ahead offers;
-//       other   — aliases and hidden (deprecated) icons: not offered, but still real names the
-//                 Iconify API serves, so a typed or stored one is "known" and may be previewed.
+//       other   — aliases and hidden (deprecated) icons: not offered, but still names HOPS can
+//                 draw, so a typed or stored one is "known" and may be previewed.
 const nameLists = {};
 let nameTotal = 0;
 for (const prefix of NAME_PREFIXES) {

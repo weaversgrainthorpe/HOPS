@@ -1,5 +1,5 @@
 {
-  "//": "HALo CSS guardrail. Lean, problem-focused — NOT stylistic. Targets the recurring real bugs: duplicate selectors (silent overrides), duplicate/overridden properties, invalid props, // comments (invalid in CSS), malformed hex. The hardcoded-hex -> var migration is tracked separately; once done, enable color-no-hex (scoped) to forbid NEW raw colours.",
+  "//": "CSS checks. Lean, problem-focused — NOT stylistic. Targets the recurring real bugs: duplicate selectors (silent overrides), duplicate/overridden properties, invalid props, // comments (invalid in CSS), malformed hex. The hardcoded-hex -> var migration is tracked separately; once done, enable color-no-hex (scoped) to forbid NEW raw colours.",
   "rules": {
     "no-duplicate-selectors": [true, { "severity": "warning" }],
     "no-duplicate-at-import-rules": true,

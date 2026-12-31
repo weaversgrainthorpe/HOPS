@@ -57,7 +57,8 @@ need() { # tool, install hint, check name
 }
 
 # Paths that must never be scanned (grep -E on paths, and git pathspec excludes).
-EXCL_RE='(^|/)(node_modules|\.git|hopsexport|data|dist|build|\.svelte-kit)/'
+# (data/ only where HOPS's own data folders are, as in .gitignore: discovery's data/ ships.)
+EXCL_RE='(^|/)(node_modules|\.git|hopsexport|dist|build|\.svelte-kit)/|^(\./)?(backend/)?data/'
 PATHSPEC=(':(exclude)tests/prerelease/hopsexport' ':(exclude)**/node_modules' ':(exclude)*package-lock.json')
 
 # HOPS is 2 Go modules: HOPS itself (backend/) and the HOPS helper (helper/). Each Go step checks both, with a line

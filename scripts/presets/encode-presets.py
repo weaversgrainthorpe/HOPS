@@ -5,10 +5,10 @@ server uses (backend/internal/assets/preset_names_gen.go).
 
     python3 scripts/presets/encode-presets.py
 
-- The photo originals are the JPEGs as they shipped up to HOPS 3.1, one per
-  picture, kept in scripts/presets/jpeg-originals/ (outside the Go module, so
-  never embedded; the same blobs git already held, so they cost no repo size),
+- The photo originals are JPEGs, one per picture, kept in
+  scripts/presets/jpeg-originals/ (outside the Go module, so never embedded),
   so the output is the same every time and needs no git history.
+  THIRD_PARTY_NOTICES.md says where each one comes from.
 - Every preset has a picture of its own (Task 58): the ones that were copies
   of another preset's picture, or whose photo didn't show their name, are
   drawn by scripts/presets/originals.py. ALIASES (a name sent to another

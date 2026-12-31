@@ -69,5 +69,5 @@ ok "playwright"
 
 elapsed=$(( $(date +%s) - start ))
 echo
-echo "✓ All pre-release stages passed in ${elapsed}s."
-echo "  You are clear to tag + push."
+echo "✓ The main tests passed in ${elapsed}s."
+echo "  CONTRIBUTING.md › Running Tests says what this leaves out."

@@ -70,6 +70,6 @@ G703	backend/internal/api/db_check.go	func damagedCopyDownloadName	if fi, err :=
 G703	backend/internal/api/tables_read.go	func Router.servePictures	http.ServeFile(w, req, file)	x1	the file name is a checked sha256 fingerprint and a known extension, in the pictures folder
 G703	backend/internal/api/tables_read.go	func Router.servePictures	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() {	x1	the file name is a checked sha256 fingerprint and a known extension, in the pictures folder
 G703	backend/internal/discovery/gateway.go	func DetectContainerIn	if _, err := os.Stat(filepath.Join(root, marker)); err == nil {	x1	fixed marker names (.dockerenv, run/.containerenv) under the given root
-G703	backend/tools/iconminify/main.go	func decide	return v, os.WriteFile(out, b, 0o644)	x1	a path HOPS makes itself (the backups folder, its temporary work folder or a checked name), never a raw user path
+G703	backend/tools/iconminify/main.go	func decide	return v, os.WriteFile(out, b, 0o644)	x1	a developer tool run by hand, not part of HOPS: it writes where the developer tells it
 G705	backend/internal/api/helper_install.go	func plainText	_, _ = io.WriteString(w, text)	x1	sent as text/plain with nosniff: a browser never runs it as a page
 G710	backend/internal/api/host_add_name.go	func Router.backWithProblem	http.Redirect(w, req, ownPageAddress(req.URL.Query().Get(addNameFrom)), http.StatusSeeOther)	x1	ownPageAddress lets through only a page of this HOPS (a path starting with one /, no \ or spaces), else /
