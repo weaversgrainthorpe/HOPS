@@ -229,6 +229,9 @@ func (c Config) dial(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.Protocol == ProtoUDP {
+		hearRefusals(conn)
+	}
 	if c.Protocol != ProtoTLS {
 		return conn, nil
 	}
