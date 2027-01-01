@@ -255,6 +255,8 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	if err != nil {
 		t.Fatalf("AddFromFile: %v", err)
 	}
+	// HOPS 3.1 had no helpers, so a computer paired now isn't in its backup (Task 9.64).
+	mustExec(t, f.db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('a', 'Media', x'01', 1, 1)`)
 	st, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash)
 	if err != nil || st.OldForm != string(OldHOPS3) {
 		t.Fatalf("StageRestore: %+v, %v", st, err)
@@ -265,6 +267,9 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	}
 	wantConverted(t, f.dir)
 	live := openLiveDB(t, f.dir)
+	if got := reportLineWords(t, live, ItemComputerDropped); got != `"Media"`+goneWords {
+		t.Errorf("the computer the backup doesn't have: %q", got)
+	}
 	if n := count(t, live, `SELECT count(*) FROM admin WHERE username = 'admin' AND password_hash = ? AND must_change_password = 0`, newHash); n != 1 {
 		t.Fatal("the restored admin isn't the Restore dialog's password")
 	}

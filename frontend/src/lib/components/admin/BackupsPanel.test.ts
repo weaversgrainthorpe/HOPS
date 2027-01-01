@@ -24,6 +24,7 @@ vi.mock('#lib/utils/api.ts', async (orig) => ({
   deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
+  getHelperComputers: vi.fn(async () => []),
   // Check database is on Settings › Database (Task 172): the Backups page never asks for it.
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null })),
   startDatabaseCheck: vi.fn(),
@@ -47,11 +48,12 @@ vi.mock('#lib/stores/confirmModal.ts', async () => {
 });
 vi.mock('#lib/stores/config.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/config.ts')>()), refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('#lib/stores/editSession.ts', async (orig) => ({ ...(await orig<typeof import('#lib/stores/editSession.ts')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
+import { tick } from 'svelte';
 import { get } from 'svelte/store';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '#lib/settings/restartHops.ts';
 import BackupsPanel from './BackupsPanel.svelte';
-import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
+import { downloadBackupLeftover, getAlsoAffected, getHelperComputers, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '#lib/utils/api.ts';
 import { confirm, confirmModalState } from '#lib/stores/confirmModal.ts';
 import { toast } from '#lib/stores/toast.ts';
 import { SIGNED_OUT_TEXT } from '#lib/utils/errors.ts';
@@ -60,6 +62,7 @@ import { downloadDamagedCopy, withHttpStatus } from '#lib/utils/api.ts';
 import { downloadBlob } from '#lib/utils/download.ts';
 import { formatDate, backupTime } from '#lib/utils/dateTime.ts';
 import { BackupAlreadyHadError } from '#lib/utils/backupRetention.ts';
+import type { Computer } from '#lib/helper/computers.ts';
 
 const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', reason: 'by-you', pinned: false };
 
@@ -133,6 +136,32 @@ describe('BackupsPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
     expect(await screen.findByTestId('restore-also-affected')).toHaveTextContent('Checking who else is affected…');
     expect(getAlsoAffected).toHaveBeenCalled();
+  });
+
+  // Task 9.64 (owner, 2027-01-01): said when it can matter: computers are paired, or HOPS couldn't tell.
+  it('the Restore dialog says what happens to the computers, unless none is paired', async () => {
+    const words = 'The computers in Settings › HOPS helpers go back to how they were in this backup too. One you added since has to be added again.';
+    const open = async () => {
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
+      return screen.findByRole('dialog');
+    };
+    // None paired: gone once HOPS has said so.
+    let dialog = await open();
+    await vi.waitFor(() => expect(dialog).not.toHaveTextContent('HOPS helpers'));
+    cleanup();
+    vi.mocked(getHelperComputers).mockResolvedValueOnce([{ id: 'a', name: 'Media' } as Computer]);
+    dialog = await open();
+    await tick();
+    expect(dialog).toHaveTextContent(`the list of backups and their pins stays as it is. ${words} HOPS first makes a safety backup`);
+    cleanup();
+    vi.mocked(getHelperComputers).mockRejectedValueOnce(new Error("HOPS couldn't read its list of computers."));
+    dialog = await open();
+    await tick();
+    expect(dialog).toHaveTextContent(words);
+    cleanup();
+    vi.mocked(getHelperComputers).mockImplementationOnce(() => new Promise(() => {}));
+    expect(await open()).toHaveTextContent(words);
   });
 
   // Task 187 (owner, 2026-11-27): a backup never holds the password; the Restore dialog asks for a new one.

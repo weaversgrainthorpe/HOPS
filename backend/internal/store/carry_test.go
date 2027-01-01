@@ -229,14 +229,14 @@ JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.co
 	// Notices: live's install and unknown kinds (live wins on the same kind and subject); the backup's data
 	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't; live's
 	// pictures-missing goes: this restore's one report (round 29) says what it did: the damage the database before it
-	// had, and (a line of its listing, in the upgrade's words: fix round 30) the icon it removed, which nothing used.
+	// had, and (a line of its listing, in the upgrade's words: fix round 30) the icon it removed, which nothing used, and the computers it dropped and brought back (Task 9.64).
 	wantRows(t, db, `SELECT n.kind, n.subject, coalesce(group_concat(i.subject), '') FROM notices n
 LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-restore' GROUP BY n.id ORDER BY n.kind, n.subject`,
 		"from-the-future|x|future item", "older-unknown|same|", "older-unknown|staged only|",
-		"restore-failed|hops-backup-live-1.db.gz|live item", "restore-report||full-check",
+		"restore-failed|hops-backup-live-1.db.gz|live item", "restore-report||Paired after the backup,Paired before the backup,full-check",
 		"sample-added|Old dashboard|")
 	wantRows(t, db, `SELECT i.kind, i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
-WHERE n.kind = 'restore-report' ORDER BY i.position`, "damaged-before-restore|full-check")
+WHERE n.kind = 'restore-report' ORDER BY i.position`, ItemComputerDropped+"|Paired after the backup", ItemComputerBack+"|Paired before the backup", "damaged-before-restore|full-check")
 	wantRows(t, db, `SELECT c.kind, c.old_value FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id
 WHERE n.kind = 'restore-report' ORDER BY c.seq`, ChangeListPictureMissing+"|Gone icon")
 	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the

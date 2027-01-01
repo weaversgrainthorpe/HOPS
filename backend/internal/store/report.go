@@ -52,7 +52,8 @@ var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "res
 // nothing from them.
 var reportItemLookAt = map[string]bool{
 	"restore-facts-lost": true, "pictures-removed": true, "upgrade-not-recorded": true, "upgrade-tidy-not-recorded": true,
-	ItemIconUnchecked: true, ItemBackgroundUnchecked: true,
+	ItemIconUnchecked: true, ItemBackgroundUnchecked: true, ItemComputerDropped: true, ItemComputerAgain: true,
+	ItemComputerBack: true, ItemComputersUnread: true,
 }
 
 func init() {
@@ -90,6 +91,10 @@ func reportItemWords() map[string]func(NoticeItem) string {
 	out := map[string]func(NoticeItem) string{
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
+		ItemComputerDropped:     computerDroppedWords,
+		ItemComputerAgain:       computerAgainWords,
+		ItemComputerBack:        computerBackWords,
+		ItemComputersUnread:     computersUnreadWords,
 	}
 	for k, w := range checkItemWords() {
 		out[k] = w
@@ -243,10 +248,11 @@ func setReportFact(ctx context.Context, q querier, id int64, kind, subject strin
 // if it converted the backup, is its report's listing; the lines an earlier carry of this staged file added to the
 // listing (the pictures it made plain: the data already shows them) stay; the notices this carry raised are folded in,
 // and no other (R29-6); then made, the icons and backgrounds it removed and the places it made plain now, as lines of
-// the listing in the upgrade's words (R29-1, R29-2), and unchecked, the pictures it couldn't look for. A converted
+// the listing in the upgrade's words (R29-1, R29-2), and items, the pictures it couldn't look for and the paired
+// computers that changed (Task 9.64). A converted
 // backup's "Some pictures couldn't be kept" goes: the conversion's own lines name each picture and place (R29-10).
 // Raised at the restore's mark, so a second carry finds the same report.
-func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked []NoticeItem, backupAt int64) error {
+func writeRestoreReport(ctx context.Context, q querier, made []Change, items []NoticeItem, backupAt int64) error {
 	at, _, err := DoneOnce(ctx, q, onceRestoreNotYetLogged)
 	if err != nil {
 		return err
@@ -310,7 +316,7 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 	if err := writeChanges(ctx, q, id, seq, made); err != nil {
 		return err
 	}
-	if err := appendReportItems(ctx, q, id, unchecked); err != nil {
+	if err := appendReportItems(ctx, q, id, items); err != nil {
 		return err
 	}
 	if removed {
