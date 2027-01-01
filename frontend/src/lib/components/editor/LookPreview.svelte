@@ -50,7 +50,7 @@
 
 <span class="look-card" data-preview-card style:background-color={PREVIEW_CARD} aria-hidden="true">
   <span class="look-shape" class:rounded={parts.shape === 'rounded'} class:edged={edge && parts.shape === 'rounded'} style:--edge={PREVIEW_EDGE}>
-    <FolderShapeView look={{ shape, tabPosition, color, textColor, opacity: 1 }} variant="minimised" dashboardId="" widthPx={W} heightPx={H} />
+    <FolderShapeView look={{ shape, tabPosition, color, textColor, opacity: 1 }} variant="minimised" dashboardId="" widthPx={W} heightPx={H} line={PREVIEW_EDGE} />
     {#if edge && parts.shape !== 'rounded'}
       <svg class="look-edge" data-preview-edge width={W} height={H} viewBox="0 0 {W} {H}" focusable="false">
         <path d={parts.silhouette} fill="none" stroke={PREVIEW_EDGE} stroke-width="1.5" stroke-linejoin="round" />

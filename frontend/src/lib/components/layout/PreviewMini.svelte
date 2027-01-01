@@ -8,6 +8,7 @@
    * against the folder it sits on in every preset.
    */
   import type { TreeItem } from '#lib/types/layout.ts';
+  import { FOLDER_GROUND, dashboardGround, type FolderGround } from '#lib/layout/folderColours.ts';
   import { MINI_DOT_MIN_PX, miniItem, statusWords, type MiniFolder } from '#lib/layout/previewMini.ts';
   import { isStatusStale, now, statusStore } from '#lib/stores/status.ts';
   import { computerDots, dotFor } from '#lib/helper/computerDots.ts';
@@ -33,7 +34,9 @@
   }
   let { node, dashboardId }: Props = $props();
   const ownIconEntries = iconEntriesGetter();
-  const m = $derived(miniItem(node, entryLists(ownIconEntries(), $config)));
+  /** What the closed folder it is drawn in lies on or is filled with. */
+  const groundHere = getContext<(() => FolderGround) | undefined>(FOLDER_GROUND);
+  const m = $derived(miniItem(node, entryLists(ownIconEntries(), $config), groundHere?.() ?? dashboardGround($themeBackdrop)));
   /** The shape's nominal box: the SVG scales to the cell (it is square), so only the proportions count. */
   const BOX = 100;
 
@@ -52,8 +55,8 @@
   }
   const dotShown = $derived(widthPx >= MINI_DOT_MIN_PX);
 
-  /** What a mini folder draws behind its icons (Task 115): its colour (an outline is see-through), as the full folder. */
-  const folderSurface = (f: MiniFolder) => ({ color: f.look.shape === 'folder-outline' ? null : f.look.color, opacity: f.look.opacity ?? 0.95 });
+  /** What a mini folder draws behind its icons (Task 115): its colour (what shows through an outline), as the full folder. */
+  const folderSurface = (f: MiniFolder) => ({ color: f.behind, opacity: f.look.shape === 'folder-outline' ? 1 : (f.look.opacity ?? 0.95) });
 
   /**
    * Its label: the name, and the drawn dot's state in words (fix round 1, M-2), read from the stores the
@@ -125,7 +128,7 @@
     style:--mini-text={m.text}
   >
     {#if m.inside.kind !== 'glyph'}
-      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge /></span>
+      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge line={m.text} /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
           <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}</span>

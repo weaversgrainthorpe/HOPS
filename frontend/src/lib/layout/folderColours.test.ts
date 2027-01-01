@@ -2,7 +2,7 @@
 // lighter, a gradient and an outline — with contrast-safe text, and a visible warning when an
 // explicit light/dark text choice fails 4.5:1 on the panels it sits on.
 import { describe, it, expect } from 'vitest';
-import { deriveFolderColours, contrastRatio, MIN_TEXT_CONTRAST } from './folderColours';
+import { DASHBOARD_LAYER_LIGHT, dashboardGround, deriveFolderColours, contrastRatio, MIN_TEXT_CONTRAST, outlineLook } from './folderColours';
 import { textColourOn } from '#lib/utils/colorContrast.ts';
 import { THEME_PRESET_IDS, TEXT_PRIMARY, themeTokens } from '#lib/stores/theme.ts';
 
@@ -244,3 +244,17 @@ describe('deriveFolderColours', () => {
   });
 });
 
+describe('outlineLook: what an outlined folder draws straight on what is behind it', () => {
+  const light = dashboardGround('light'), dark = dashboardGround('dark');
+  const purple = { dashboard: false, text: '#ffffff', behind: '#8b5cf6' };
+  it.each([
+    ['Auto on the dashboard, light theme', 'auto', light, '#ffffff', DASHBOARD_LAYER_LIGHT],
+    ["Auto on the dashboard, dark theme: icons as the theme's", undefined, dark, '#ffffff', null],
+    ['Light on the dashboard', 'light', light, '#ffffff', DASHBOARD_LAYER_LIGHT],
+    ['Dark on the dashboard says it is bright there', 'dark', dark, '#000000', '#ffffff'],
+    ['Auto in a purple folder', 'auto', purple, '#ffffff', '#8b5cf6'],
+    ['Dark in a purple folder: its icons still lie on purple', 'dark', purple, '#000000', '#8b5cf6']
+  ] as const)('%s', (_what, textColor, ground, text, behind) => {
+    expect(outlineLook(textColor, ground)).toEqual({ text, behind });
+  });
+});

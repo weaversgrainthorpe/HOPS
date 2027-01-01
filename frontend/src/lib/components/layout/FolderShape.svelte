@@ -43,8 +43,10 @@
      * blends into the folder it sits on.
      */
     edge?: boolean;
+    /** An outlined folder with no colour: its line, in the colour of its name (folderColours.outlineLook). */
+    line?: string;
   }
-  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, widthPx, heightPx, onSize, miniTab = null, edge = false }: Props = $props();
+  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, widthPx, heightPx, onSize, miniTab = null, edge = false, line = 'currentColor' }: Props = $props();
 
   const uid = $props.id();
   /** The background's mode: a minimised tile's is still. */
@@ -91,7 +93,7 @@
   const paintOpacity = $derived(look.shape === 'folder-outline' ? 1 : opacity * colours.alpha);
   const ownBackground = $derived(!!look.background?.kind);
   const pos = $derived(look.tabPosition === 'centre' || look.tabPosition === 'right' ? look.tabPosition : 'left');
-  const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (colours.themed ? 'var(--text-secondary)' : colours.base) : 'none');
+  const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (colours.themed ? line : colours.base) : 'none');
   /** A themed look with no line of its own can match the box around it: a nested box always shows its edge. */
   const nestedEdge = $derived(variant === 'nested' && colours.themed && parts.stroke === 'none');
   const frontFill = $derived(parts.gradient ? `url(#${uid}-g)` : parts.shape === 'simple-tab' ? colours.base : colours.front);

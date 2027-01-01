@@ -176,11 +176,34 @@ export function deriveFolderColours(
   };
 }
 
+/** What an outlined (see-through) folder lies on: the dashboard itself, or the surface of the filled folder around it. */
+export interface FolderGround {
+  /** The dashboard's own layer, with nothing filled between. */
+  dashboard: boolean;
+  /** The text that is readable there. */
+  text: string;
+  /** The colour behind an icon there; null: the theme's surface. */
+  behind: string | null;
+}
+
+/** The key a folder gives its ground under to what is drawn in it (Svelte context: () => FolderGround). */
+export const FOLDER_GROUND = Symbol('folder ground');
+
+/** The dashboard's dark layer over a light page, at its lightest in the presets, so an icon that stands out on it does on each. */
+export const DASHBOARD_LAYER_LIGHT = '#575d6a';
+
+/** The dashboard's own layer: dark in every theme, so its text is white. In dark themes its icons are the theme's. */
+export function dashboardGround(theme: 'light' | 'dark'): FolderGround {
+  return { dashboard: true, text: WHITE, behind: theme === 'light' ? DASHBOARD_LAYER_LIGHT : null };
+}
+
 /**
- * The text on an outlined folder: it is see-through, so Light and Dark are used as chosen and Auto (or
- * missing) is the theme's text (undefined: what shows through; there is no fill to contrast with, so no
- * contrast is measured or warned about).
+ * THE rule for what an outlined folder draws straight on what is behind it (its name, page numbers and buttons, and its
+ * line when it has no colour of its own): Light and Dark as chosen, Auto (or missing) the text of its ground, whether or
+ * not it has a colour. There is no fill to measure, so nothing is warned about.
  */
-export function outlineText(textColor?: string | null): string | undefined {
-  return textColor === 'light' ? WHITE : textColor === 'dark' ? BLACK : undefined;
+export function outlineLook(textColor: string | null | undefined, ground: FolderGround): { text: string; behind: string | null } {
+  const chosen = textColor === 'light' ? WHITE : textColor === 'dark' ? BLACK : undefined;
+  // Dark chosen on the dashboard says that what shows through is bright.
+  return { text: chosen ?? ground.text, behind: ground.dashboard && chosen === BLACK ? WHITE : ground.behind };
 }

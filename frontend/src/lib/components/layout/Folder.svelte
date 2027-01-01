@@ -69,7 +69,7 @@
    * ("prev" / "next": held, it flips the page). A folder open in place is an item of its parent's
    * page (data-node-id) with its own bar and body.
    */
-  import { getContext, tick, untrack } from 'svelte';
+  import { getContext, setContext, tick, untrack } from 'svelte';
   import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '#lib/types/layout.ts';
   import type { CanvasPlan, ContainerMetrics } from '#lib/layout/geometry.ts';
   import {
@@ -78,7 +78,7 @@
   } from '#lib/layout/geometry.ts';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '#lib/layout/inPlace.ts';
   import { setInnerLimits, type InnerResize } from '#lib/editor/resize.ts';
-  import { deriveFolderColours, outlineText } from '#lib/layout/folderColours.ts';
+  import { FOLDER_GROUND, dashboardGround, deriveFolderColours, outlineLook, type FolderGround } from '#lib/layout/folderColours.ts';
   import { miniTabLabel, shapeParts, tabIconPx, tabWantPx, type TabWantOptions } from '#lib/layout/folderShapePaths.ts';
   import { inPlaceTab } from '#lib/layout/inPlaceTab.ts';
   import TileContent from './TileContent.svelte';
@@ -361,24 +361,30 @@
   /**
    * The text colour on a look: the one rule (deriveFolderColours, the same Auto choice as tiles) for every
    * look with a fill; Light and Dark are used as chosen, with a colour or without. An outline is
-   * see-through, so Auto is the theme's text (what shows through; there is no fill to contrast with).
-   * With no colour of its own the theme surface is drawn, so Auto is the theme's text token, set on the
-   * folder (never inherited from a coloured folder around it).
+   * see-through, so its text is readable on what it lies on (outlineLook): the dashboard, or the filled folder
+   * around it. With no colour of its own the theme surface is drawn, so Auto is the theme's text token, set on
+   * the folder (never inherited from a coloured folder around it).
    */
-  /** The text on its look: the panel's (an outline's own rule; else its colour's, or the theme's). */
-  function tabText(f: FolderItem): string | undefined {
-    if (shapeOf(f.folder.shape) === 'folder-outline') return outlineText(f.textColor);
-    return deriveFolderColours(f.color, f.textColor).text;
-  }
-  const textColor = $derived(tabText(folder) ?? 'inherit');
+  const filled = $derived(deriveFolderColours(folder.color, folder.textColor));
+  const outlined = $derived(shapeOf(folder.folder.shape) === 'folder-outline');
+  /** What this folder lies on: what the folder around it gives, or the dashboard itself. */
+  const groundAround = getContext<(() => FolderGround) | undefined>(FOLDER_GROUND);
+  const ground = $derived(groundAround?.() ?? dashboardGround($themeBackdrop));
+  const outline = $derived(outlineLook(folder.textColor, ground));
+  /** The text on its tab (an outline's line too): the panel's, or an outline's own rule. */
+  const tabText = $derived(outlined ? outline.text : filled.text);
+  /** An outlined folder whose background fills its front: what is on it is on a surface, as in a filled folder. */
+  const outlineFilled = $derived(outlined && !!folder.folder.background?.kind);
+  /** The text on its front panel. */
+  const bodyText = $derived(outlineFilled ? filled.text : tabText);
   /**
    * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
    * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
    * inherited onto the theme surface.
    */
-  const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
+  const inPlaceText = $derived(filled.text);
   /** Never silent: a stored colour that can't be read says so in edit mode. */
-  const unreadableColour = $derived(deriveFolderColours(folder.color, folder.textColor).invalid);
+  const unreadableColour = $derived(filled.invalid);
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
@@ -454,15 +460,16 @@
   const iconOpacityOf = (f: FolderItem) => String(clamp01(f.iconOpacity, 1));
   /**
    * What is behind a folder's icon (Task 115): its icon background (when drawn), else its colour as drawn
-   * (the Outlined look is see-through: only a line), else the theme's. Picks a built-in icon's light or dark version.
+   * (what shows through the Outlined look), else the theme's. Picks a built-in icon's light or dark version.
+   * `own`: its large own icon, on its front panel.
    */
-  const iconSurfaceOf = (f: FolderItem, backing: boolean): IconSurface => ({
-    color: shapeOf(f.folder.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
-    opacity: f.opacity ?? 0.95,
+  const iconSurfaceOf = (f: FolderItem, backing: boolean, own = false): IconSurface => ({
+    color: seeThrough && !(own && outlineFilled) ? outline.behind : filled.fill,
+    opacity: seeThrough ? 1 : (f.opacity ?? 0.95),
     iconBgColor: backing ? f.iconBgColor : null,
     iconBgOpacity: Number(iconOpacityOf(f))
   });
-  const iconOnOf = (f: FolderItem, backing: boolean) => iconBackdrop(iconSurfaceOf(f, backing), $themeBackdrop);
+  const iconOnOf = (f: FolderItem, backing: boolean, own = false) => iconBackdrop(iconSurfaceOf(f, backing, own), $themeBackdrop);
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
@@ -669,11 +676,19 @@
    * (after the last, the first), so every page stays reachable. Never a silent gap.
    */
   const arrowsCantFit = $derived(barLayout.arrowsCantFit);
-  /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's.
-   *  The same on a tab drawn open in place… */
-  const ownTabText = $derived(tabText(folder) || 'var(--text-primary)');
-  /** …and on its tab at tab level and when minimised (as its textColor: an outline's Auto inherits). */
-  const topTabText = $derived(tabText(folder) ?? 'inherit');
+  /** See-through as it is drawn here: open in place with no room for its tab it is a filled box. */
+  const seeThrough = $derived(outlined && !(inPlace && !inTab));
+  /** What its items lie on: its own surface, or what shows through it. */
+  const groundInside = $derived<FolderGround>(
+    seeThrough && !outlineFilled
+      ? ground
+      : { dashboard: false, text: filled.text, behind: filled.themed ? null : colourBehind({ color: filled.fill, opacity: folder.opacity ?? 0.95 }) }
+  );
+  setContext(FOLDER_GROUND, () => groundInside);
+  /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */
+  const barOnDashboard = $derived(ground.dashboard && (inPlace ? !!inTab : outlined));
+  /** "Empty folder" in an outlined folder takes its text's colour. */
+  const noteText = $derived(seeThrough ? bodyText : undefined);
   /**
    * Edit mode: what this folder open in place's handles set: its maximum in its own tiles,
    * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
@@ -973,9 +988,9 @@
     {#if failed || (o.own && !d.address && !d.name)}
       <ColoredIcon icon={FOLDER_ICON} width="100%" />
     {:else if d.address}
-      <img src={iconSrc(d.address, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, d.address)) return; if (o.own) ownIconFailed = d.address ?? null; }} />
+      <img src={iconSrc(d.address, iconOnOf(f, true, o.own))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, d.address)) return; if (o.own) ownIconFailed = d.address ?? null; }} />
     {:else if d.name}
-      {#if o.own}<ColoredIcon icon={d.name} width={o.width} behind={colourBehind(iconSurfaceOf(f, true))} plain={tabText(f) ?? 'var(--text-primary)'} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
+      {#if o.own}<ColoredIcon icon={d.name} width={o.width} behind={colourBehind(iconSurfaceOf(f, true, true))} plain={bodyText} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
     {/if}
   </span>
 {/snippet}
@@ -1029,7 +1044,7 @@
 
 {#snippet pageArea()}
   {#if kids.length === 0}
-    <span class="empty-note open-empty">Empty folder</span>
+    <span class="empty-note open-empty" style:color={noteText}>Empty folder</span>
   {:else}
     <div class="page" data-folder-page-content={folder.id}>
       <ContainerView
@@ -1082,6 +1097,7 @@
     class:editable={editing}
     class:dragging
     class:at-max={editing && !!block?.atMax}
+    class:bar-on-dashboard={barOnDashboard}
     class:tabbed={!!inTab}
     data-node-id={folder.id}
     data-cut={cut ? '' : undefined}
@@ -1101,7 +1117,7 @@
     style:--nest-cell={`${parent.unitPx}px`}
     style:color={inTab ? undefined : inPlaceText}
   >
-    <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
+    <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} line={tabText} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <div
@@ -1120,7 +1136,7 @@
           data-tab-position={tabPos}
           style:left="{inTab.tab.leftPx}px"
           style:width="{inTab.tab.widthPx}px"
-          style:color={ownTabText}
+          style:color={tabText}
           style:--tab-icon-px="{tabIconPx(inTab.fontPx)}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
@@ -1208,10 +1224,10 @@
       data-folder-page-start={inner?.paged?.start ?? 0}
       data-folder-pages={inner?.paged?.pages}
       data-folder-out={dragOut}
-      style:color={inTab ? ownTabText : undefined}
+      style:color={inTab ? bodyText : undefined}
     >
       {#if kids.length === 0}
-        <span class="empty-note open-empty">Empty folder</span>
+        <span class="empty-note open-empty" style:color={noteText}>Empty folder</span>
       {:else if inner}
         <div class="page" data-folder-page-content={folder.id} style:width="{inner.widthPx}px">
           <ContainerView
@@ -1284,7 +1300,7 @@
       aria-expanded={editing ? undefined : false}
       aria-describedby={[hasDesc ? descId : '', previews.length > 0 && !ownIcon && !unreadable ? `${descId}-preview` : '', editing && !item ? `resize-hint-${folder.id}` : ''].filter(Boolean).join(' ') || undefined}
       use:hoverCard={folderHoverContent(folder, editing && !item ? [COLLAPSED_HINT] : [])}
-      style:color={textColor}
+      style:color={bodyText}
       onclick={onTileClick}
       ondblclick={editing
         ? (e) => {
@@ -1303,6 +1319,7 @@
         variant="minimised"
         dashboardId={dashboard.id}
         {miniTab}
+        line={tabText}
         onSize={(mw, mh) => {
           tileW = mw;
           tileH = mh;
@@ -1315,7 +1332,7 @@
           class="shape-tab mini-tab"
           aria-hidden="true"
           data-folder-mini-tab={folder.id}
-          style:color={topTabText}
+          style:color={tabText}
           style:left="{miniParts.tab.leftPx}px"
           style:width="{miniParts.tab.widthPx}px"
           style:height="{miniLabel.tabPx}px"
@@ -1333,11 +1350,11 @@
       <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name" textOpacity={folderTextOpacity}>
         {#snippet icon()}
           {#if unreadable}
-            <span class="empty-note unreadable">{small ? "Can't display" : "Can't display this folder's contents"}</span>
+            <span class="empty-note unreadable" style:color={noteText}>{small ? "Can't display" : "Can't display this folder's contents"}</span>
           {:else if ownIcon}
             {@render iconBacking(folder, { width: '100%', own: true })}
           {:else if previews.length === 0}
-            <span class="empty-note">{small ? 'Empty' : 'Empty folder'}</span>
+            <span class="empty-note" style:color={noteText}>{small ? 'Empty' : 'Empty folder'}</span>
           {:else}
             <!-- A size container: the preview is a 2 x 2 square, or one row of two when the box is too
                  short for 2 x 2 to be readable (a Small tile under its two-line name). -->
@@ -1376,7 +1393,7 @@
     {/if}
     {@render bgFailedLive()}
     {#if showRestore}
-      <span class="tile-restore">
+      <span class="tile-restore" style:color={outlined ? tabText : undefined}>
         <button type="button" class="restore-btn" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
           <Icon icon="mdi:window-restore" width="18" />
         </button>
@@ -1388,6 +1405,7 @@
   <div
     class="folder open"
     class:tabbed
+    class:bar-on-dashboard={barOnDashboard}
     class:selected
     class:editable={editing}
     class:dragging
@@ -1406,9 +1424,9 @@
       : undefined}
     oncontextmenu={editing ? menu : undefined}
     use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed }}
-    style:color={textColor}
+    style:color={bodyText}
   >
-    <FolderShape look={shapeLook} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
+    <FolderShape look={shapeLook} variant="open" dashboardId={dashboard.id} tabRect={topTab} line={tabText} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
@@ -1428,7 +1446,7 @@
           style:left="{topTab.leftPx}px"
           style:width="{topTab.widthPx}px"
           style:--tab-left="{topTab.leftPx}px"
-          style:color={topTabText}
+          style:color={tabText}
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
@@ -1975,6 +1993,17 @@
     align-items: center;
     border-radius: 50%;
     cursor: pointer;
+  }
+  /* Straight on the dashboard's dark layer (an outlined folder): the mark is white on a fill of its own, as the
+     red is lost there in light themes. */
+  .bar-on-dashboard > .folder-header .bar-mark,
+  .bar-on-dashboard > .inplace-header > .note-icon :global(svg) {
+    color: #fff;
+    background: var(--danger-solid);
+    border-radius: 50%;
+  }
+  .bar-on-dashboard > .inplace-header > .note-icon:not(.danger) :global(svg) {
+    background: var(--warning-solid);
   }
   .bar-notes-room .bar-mark {
     cursor: default;

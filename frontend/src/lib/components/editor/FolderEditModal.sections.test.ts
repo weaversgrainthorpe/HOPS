@@ -91,6 +91,16 @@ describe('look previews on a light card', () => {
 });
 
 describe('the Background section at folder level', () => {
+  it("an outlined look with no colour has a dark line on the preview's light card, whatever Text colour is", () => {
+    for (const textColor of ['auto', 'light', 'dark'] as const) {
+      const { container, unmount } = render(LookPreview, { shape: 'folder-outline', tabPosition: 'left', textColor });
+      const lines = [...container.querySelectorAll('path.panel')].map((p) => p.getAttribute('stroke')!);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const l of lines) expect(contrastRatio(l, PREVIEW_CARD), `${textColor}: ${l}`).toBeGreaterThanOrEqual(3);
+      unmount();
+    }
+  });
+
   it('an outlined folder hides Background opacity only and says why; Text colour and Text opacity stay', () => {
     const { unmount } = render(FolderEditModal, { folder: f({ folder: { shape: 'folder-outline' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByText('Text colour')).toBeTruthy();

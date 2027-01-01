@@ -670,7 +670,9 @@ phone it goes on to a second line first).
 Tiles, folders and tabs all have the same **Text colour** choice:
 
 - **Auto** (the default): whichever of black or white is easier to read on
-  the colour you picked. With no colour, the theme's text is used.
+  the colour you picked. With no colour, the theme's text is used. The name
+  of an outlined folder is white where it lies on the dashboard itself, and
+  so is its edge when it has no colour.
 - **Light** or **Dark**: always white, or always black. On a tile or tab
   this works once it has a colour of its own. If that would be
   hard to read on the colour, the dialog warns you (*Light text is hard to

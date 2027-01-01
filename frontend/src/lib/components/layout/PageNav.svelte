@@ -121,7 +121,7 @@
   .nav-gap {
     text-align: center;
     flex: none;
-    opacity: 0.7;
+    opacity: 0.8; /* 4.5 to 1 on the dashboard's layer too */
   }
 
   /* A page bar under a folder's items: 28 px buttons, 4 px apart (PAGE_BAR_NAV). */

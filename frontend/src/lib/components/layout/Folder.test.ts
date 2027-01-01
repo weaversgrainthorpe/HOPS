@@ -2,7 +2,7 @@
 // its name and up to four icons), open (a box with a title bar, one page of items at its contents
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { readFileSync } from 'node:fs';
 import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelte';
@@ -1449,7 +1449,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
 });
 
 // Item 16 / 18: every folder look takes its Auto text from the ONE rule tiles use (most readable);
-// an outline is see-through, so Light and Dark are used as chosen and Auto is the theme's text.
+// an outline is see-through, so Light and Dark are used as chosen and Auto is readable on what it lies on.
 describe('folder text colour: one rule with tiles', () => {
   const openText = (c: HTMLElement, id: string) =>
     (c.querySelector(`[aria-label="${id} folder"]`) as HTMLElement).style.color;
@@ -1458,10 +1458,11 @@ describe('folder text colour: one rule with tiles', () => {
     const { container } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', folder: { shape } })]);
     expect(openText(container, 'f')).toBe('rgb(255, 255, 255)');
   });
-  it('an outlined folder uses Light and Dark as chosen; Auto is the theme text', async () => {
-    for (const [tc, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)'], ['auto', 'inherit'], [undefined, 'inherit']] as const) {
+  it('an outlined folder with a colour: its name is white on the dashboard, Light and Dark as chosen; its line keeps its colour', async () => {
+    for (const [tc, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)'], ['auto', 'rgb(255, 255, 255)'], [undefined, 'rgb(255, 255, 255)']] as const) {
       const { container, unmount } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', textColor: tc, folder: { shape: 'folder-outline' } })]);
       expect(openText(container, 'f')).toBe(want);
+      for (const p of el(container, 'f').querySelectorAll(':scope > .folder-shape path.panel')) expect(p.getAttribute('stroke')).toBe('#3b82f6');
       unmount();
     }
   });
@@ -1488,14 +1489,15 @@ describe('folder text colour: one rule with tiles', () => {
   // Batch B 1: Auto on a folder with no colour draws on the theme surface, so its text is the theme's
   // text token, never inherited from a coloured folder around it (black on dark slate was ~1.3:1).
   const THEME_TEXT = 'var(--text-primary)';
-  it('a folder open in place with no colour of its own draws the theme surface: Light and Dark as chosen, Auto the theme text (never a coloured parent\'s)', async () => {
+  it('a folder open in place with no colour of its own draws the theme surface: Light and Dark as chosen, Auto the theme text (never a coloured parent\'s, but for an outline)', async () => {
     for (const shape of ['rounded', 'folder-flat', 'folder-outline']) {
       for (const tc of ['light', 'dark', 'auto'] as const) {
         openInPlace('d1', 'f', 's');
         const { container, unmount } = await renderTab([
           folder('f', [sub('s', [kid('deep')], { folder: { shape }, textColor: tc })], { color: '#8b5cf6', textColor: 'light' })
         ]);
-        const want = tc !== 'auto' ? WANT[tc] : THEME_TEXT;
+        // An outline is see-through: its Auto text is its parent's, readable on the parent's surface.
+        const want = tc !== 'auto' ? WANT[tc] : shape === 'folder-outline' ? WANT.light : THEME_TEXT;
         const box = inPlaceEl(container, 's')!;
         if (shape === 'rounded') expect(box.style.color, `${shape} ${tc}`).toBe(want);
         else {
@@ -1532,6 +1534,139 @@ describe('folder text colour: one rule with tiles', () => {
   it('in edit mode, Light still reaches an open folder with no colour', async () => {
     const { container } = await renderEditing([folder('f', [kid('a')], { textColor: 'light' })]);
     expect(openText(container, 'f')).toBe(WANT.light);
+  });
+
+  // Task 9.55: an outlined folder with no colour draws its name, its line and all else straight on what is behind it.
+  describe('an outlined folder with no colour', () => {
+    const OUT = { shape: 'folder-outline' as const };
+    const WHITE = 'rgb(255, 255, 255)', BLACK = 'rgb(0, 0, 0)';
+    const lineOf = (box: Element) =>
+      [...new Set([...box.querySelectorAll(':scope > .folder-shape path.panel, :scope > .tile-face > .folder-shape path.panel')].map((p) => p.getAttribute('stroke')))];
+    const openLook = (c: HTMLElement, id: string) => {
+      const box = el(c, id);
+      return [box.style.color, (box.querySelector(`[data-folder-tab="${id}"]`) as HTMLElement).style.color, lineOf(box)];
+    };
+    const shutLook = (c: HTMLElement, id: string) => [faceText(c, id), lineOf(el(c, id))];
+    const inPlaceLook = (c: HTMLElement, id: string) => {
+      const box = inPlaceEl(c, id)!;
+      return [(box.querySelector(`[data-folder-tab="${id}"]`) as HTMLElement).style.color, (box.querySelector(':scope > .inplace-body') as HTMLElement).style.color, lineOf(box)];
+    };
+
+    for (const mode of ['view', 'edit'] as const) {
+      const draw = mode === 'view' ? renderTab : renderEditing;
+      it(`on the dashboard itself it is white, open and closed (${mode} mode)`, async () => {
+        const { container } = await draw([
+          folder('f', [kid('a')], { folder: OUT }),
+          folder('m', [kid('b')], { folder: { ...OUT, open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })
+        ]);
+        expect(openLook(container, 'f')).toEqual([WHITE, WHITE, ['#ffffff']]);
+        expect(shutLook(container, 'm')).toEqual([WHITE, ['#ffffff']]);
+      });
+    }
+
+    it('its line takes the Light or Dark chosen for its text', async () => {
+      for (const [textColor, text, line] of [['light', WHITE, '#ffffff'], ['dark', BLACK, '#000000']] as const) {
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { textColor, folder: OUT })]);
+        expect(openLook(container, 'f')).toEqual([text, text, [line]]);
+        unmount();
+      }
+    });
+
+    it('with a colour inside a filled folder: the name as that folder\'s own text, the line in its colour', async () => {
+      const inner = [sub('s', [kid('x')], { color: '#3b82f6', folder: { ...OUT, open: false } })];
+      const shut = await renderTab([folder('f', inner, { color: '#fde68a' })]);
+      expect(shutLook(shut.container, 's')).toEqual([BLACK, ['#3b82f6']]);
+      shut.unmount();
+      openInPlace('d1', 'f', 's');
+      const open = await renderTab([folder('f', inner, { color: '#fde68a' })]);
+      expect(inPlaceLook(open.container, 's')).toEqual([BLACK, BLACK, ['#3b82f6']]);
+    });
+
+    it('a colour that can\'t be read is no colour', async () => {
+      const { container } = await renderTab([folder('f', [kid('a')], { color: 'banana', folder: OUT })]);
+      expect(openLook(container, 'f')).toEqual([WHITE, WHITE, ['#ffffff']]);
+    });
+
+    it('inside outlined folders only, with a colour or without, it is still on the dashboard', async () => {
+      for (const color of [undefined, '#3b82f6']) {
+        openInPlace('d1', 'f', 's');
+        const { container, unmount } = await renderTab([
+          folder('f', [sub('s', [sub('deep', [kid('x')], { folder: { ...OUT, open: false } })], { folder: OUT })], { color, folder: OUT })
+        ]);
+        expect(inPlaceLook(container, 's')).toEqual([WHITE, WHITE, ['#ffffff']]);
+        expect(shutLook(container, 'deep')).toEqual([WHITE, ['#ffffff']]);
+        unmount();
+        resetOpenInPlaceForTests();
+      }
+    });
+
+    it.each([
+      ['the text of its colour (white)', { color: '#8b5cf6' }, '#ffffff', WHITE],
+      ['the text of its colour (black)', { color: '#fde68a' }, '#000000', BLACK],
+      ['the Dark chosen for it', { color: '#8b5cf6', textColor: 'dark' as const }, '#000000', BLACK],
+      ["the theme's text, with no colour", {}, THEME_TEXT, THEME_TEXT]
+    ])('inside a filled folder it is as that folder\'s own text: %s', async (_what, look, line, text) => {
+      const filled = [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
+      const shut = await renderTab([folder('f', filled, { ...look, folder: { shape: 'folder-flat' } })]);
+      expect(shutLook(shut.container, 's')).toEqual([text, [line]]);
+      shut.unmount();
+      openInPlace('d1', 'f', 's');
+      const open = await renderTab([folder('f', filled, { ...look, folder: { shape: 'folder-flat' } })]);
+      expect(inPlaceLook(open.container, 's')).toEqual([text, text, [line]]);
+    });
+
+    it('with a background of its own, its name and line lie on the dashboard and its front is a surface', async () => {
+      const { container } = await renderTab([folder('f', [sub('s', [kid('x')], { folder: { ...OUT, open: false } })], {
+        folder: { ...OUT, background: { kind: 'color', color: '#eeeeee' } as never }
+      })]);
+      expect(openLook(container, 'f')).toEqual([THEME_TEXT, WHITE, ['#ffffff']]);
+      expect(shutLook(container, 's')).toEqual([THEME_TEXT, [THEME_TEXT]]);
+    });
+
+    it('its miniature in a closed folder follows what that folder is', async () => {
+      for (const [look, line] of [[{ folder: OUT }, '#ffffff'], [{ color: '#fde68a' }, '#000000'], [{}, THEME_TEXT]] as const) {
+        const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], { folder: OUT })], { ...look, folder: { ...('folder' in look ? look.folder : {}), open: false } })]);
+        const mini = container.querySelector('[data-mini="folder"]') as HTMLElement;
+        expect(mini.style.getPropertyValue('--mini-text')).toBe(line);
+        expect([...new Set([...mini.querySelectorAll('path.panel')].map((p) => p.getAttribute('stroke')))]).toEqual([line]);
+        unmount();
+      }
+    });
+
+    it('its built-in icon is the version for a dark background on the dashboard in a light theme, and the folder\'s own in a filled one', async () => {
+      document.documentElement.setAttribute('data-theme', 'light');
+      onTestFinished(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      const icon = 'app:github';
+      const closed = { folder: { ...OUT, open: false, minimisedIcon: 'own' as const }, icon } as never;
+      const { container } = await renderTab([
+        folder('m', [kid('a')], { ...(closed as object), placement: { x: 0, y: 0, w: 6, h: 8 } }),
+        folder('f', [sub('s', [kid('b')], closed)], { placement: { x: 12, y: 0, w: 12, h: 12 } })
+      ]);
+      const src = (id: string) => (el(container, id).querySelector('[data-own-icon] img') as HTMLImageElement).getAttribute('src');
+      expect(src('m')).toContain('/github-light.svg');
+      expect(src('s')).toContain('/github.svg');
+    });
+
+    it('its bar on the dashboard has the filled warning marks; in a filled folder the plain ones', async () => {
+      for (const [parentShape, on] of [['folder-outline', true], ['folder-flat', false]] as const) {
+        openInPlace('d1', 'f', 's');
+        const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], { folder: OUT })], { folder: { shape: parentShape } })]);
+        expect(el(container, 'f').classList.contains('bar-on-dashboard')).toBe(on);
+        expect(inPlaceEl(container, 's')!.classList.contains('bar-on-dashboard')).toBe(on);
+        unmount();
+        resetOpenInPlaceForTests();
+      }
+    });
+
+    it('"Empty folder" is in its text\'s colour; a filled folder\'s is as it was', async () => {
+      const { container } = await renderTab([
+        folder('f', [], { folder: OUT }),
+        folder('m', [], { folder: { ...OUT, open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } }),
+        folder('g', [], { placement: { x: 18, y: 0, w: 6, h: 8 } })
+      ]);
+      const note = (id: string) => (el(container, id).querySelector('.empty-note') as HTMLElement).style.color;
+      expect([note('f'), note('m'), note('g')]).toEqual([WHITE, WHITE, '']);
+    });
   });
 });
 

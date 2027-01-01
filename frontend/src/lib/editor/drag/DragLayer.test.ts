@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { THEME_PRESET_IDS, TEXT_PRIMARY, contrastRatio, mixColours, themeTokens } from '#lib/stores/theme.ts';
 import { containerMetrics } from '#lib/layout/geometry.ts';
+import { DASHBOARD_LAYER_LIGHT, dashboardGround, outlineLook } from '#lib/layout/folderColours.ts';
 import { toggleNode } from '#lib/stores/nodeSelection.ts';
 import { setLayout, resetEditor, startSession } from '#lib/components/editor/editorTestKit.ts';
 import DragLayer from './DragLayer.svelte';
@@ -239,6 +240,29 @@ describe('marks on a dashboard, in all 16 presets', () => {
   ])('%s: its words are at least 4.5 to 1 on a panel of their own', (_what, path, selector) => {
     expect(block(path, selector)).toMatch(/background: var\(--bg-secondary\)/);
     for (const { name, t } of themes) expect(contrastRatio(t['--text-secondary'], t['--bg-secondary']), name).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('an outlined folder\'s text and uncoloured line on the dashboard are at least 4.5 to 1, its fainter page numbers, "…" and "−" too', () => {
+    const faint = ['.page-bar button', '.nav-gap'].map((sel) => Number(/(?:^|[;\s])opacity: ([\d.]+)/.exec(block('lib/components/layout/PageNav.svelte', sel))?.[1]));
+    const minus = Number(/(?:^|[;\s])opacity: ([\d.]+)/.exec(block('lib/components/layout/Folder.svelte', '.folder-controls button'))?.[1]);
+    for (const { name, canvas } of themes) {
+      const mode = name.endsWith('light') ? 'light' : 'dark';
+      const { text } = outlineLook('auto', dashboardGround(mode));
+      for (const o of [1, ...faint, minus]) expect(contrastRatio(mixColours(canvas, text, o), canvas), `${name}, at ${o}`).toBeGreaterThanOrEqual(4.5);
+      // An icon that stands out on the lightest layer does on each.
+      if (mode === 'light') expect(contrastRatio('#ffffff', DASHBOARD_LAYER_LIGHT), name).toBeLessThanOrEqual(contrastRatio('#ffffff', canvas) + 0.01);
+    }
+  });
+
+  it("an open outlined folder's warning marks are white on a fill of their own on the dashboard", () => {
+    const red = '.bar-on-dashboard > .folder-header .bar-mark';
+    const amber = '.bar-on-dashboard > .inplace-header > .note-icon:not(.danger) :global(svg)';
+    expect(block('lib/components/layout/Folder.svelte', red)).toMatch(/color: #fff;\s*background: var\(--danger-solid\)/);
+    expect(block('lib/components/layout/Folder.svelte', amber)).toContain('background: var(--warning-solid)');
+    for (const name of ['danger', 'warning']) {
+      const fill = new RegExp(`--${name}-solid: (#[0-9a-f]{6});`).exec(read('app.css'))![1]; // the same in every preset
+      expect(contrastRatio('#ffffff', fill), name).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("a tab's \"colour can't be read\" note is a banner, its words at least 4.5 to 1", () => {

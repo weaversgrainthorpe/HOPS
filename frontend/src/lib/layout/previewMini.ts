@@ -14,7 +14,7 @@ import { drawnIcon, hasIcon, type DrawnIcon, type IconEntryLists } from '#lib/ic
 import type { FolderItem, FolderShape, TreeItem, TabPosition, TileItem } from '#lib/types/layout.ts';
 import { clamp01 } from '#lib/utils/opacity.ts';
 import { textColourOn } from '#lib/utils/colorContrast.ts';
-import { deriveFolderColours } from './folderColours';
+import { dashboardGround, deriveFolderColours, outlineLook, type FolderGround } from './folderColours';
 import { FOLDER_ICON, minimisedShowsOwnIcon } from './folderIcon';
 import { previewChildren } from './geometry';
 import { tileMayBeChecked } from '#lib/editor/statusChecks.ts';
@@ -56,8 +56,10 @@ export interface MiniFolder {
   label: string;
   /** Its look, as FolderShape draws it (no background picture: a miniature is colour only). */
   look: { shape?: FolderShape; tabPosition?: TabPosition; color?: string; textColor?: FolderItem['textColor']; opacity?: number };
-  /** The colour its contents are drawn in on its own colour (its text colour). */
+  /** The colour its contents (and an outlined one's line) are drawn in on its own colour (its text colour). */
   text: string;
+  /** The colour behind its icons; null: the theme's surface. */
+  behind: string | null;
   /** Its own colour, for the plain glyph; null (no colour of its own): the colour around it (currentColor). */
   glyphColour: string | null;
   iconOpacity: string;
@@ -105,10 +107,11 @@ export function miniTile(t: TileItem, lists: IconEntryLists = []): MiniTile {
   return out;
 }
 
-/** A folder's miniature (pure): its look, and what it shows inside. */
-export function miniFolder(f: FolderItem, lists: IconEntryLists = []): MiniFolder {
+/** A folder's miniature (pure): its look, and what it shows inside. `ground`: what it lies on, for an outlined one. */
+export function miniFolder(f: FolderItem, lists: IconEntryLists = [], ground: FolderGround = dashboardGround('dark')): MiniFolder {
   const outlined = f.folder.shape === 'folder-outline';
   const c = deriveFolderColours(f.color, f.textColor, null, outlined);
+  const outline = outlined ? outlineLook(f.textColor, ground) : null;
   const look: MiniFolder['look'] = {};
   if (f.folder.shape !== undefined) look.shape = f.folder.shape;
   if (f.folder.tabPosition !== undefined) look.tabPosition = f.folder.tabPosition;
@@ -130,7 +133,8 @@ export function miniFolder(f: FolderItem, lists: IconEntryLists = []): MiniFolde
     id: f.id,
     label: named(str(f.name)),
     look,
-    text: c.text || 'var(--text-primary)',
+    text: outline?.text ?? c.text,
+    behind: outline ? outline.behind : (f.color ?? null),
     glyphColour: c.themed ? null : c.base,
     iconOpacity: String(clamp01(f.iconOpacity, 1)),
     inside
@@ -138,8 +142,8 @@ export function miniFolder(f: FolderItem, lists: IconEntryLists = []): MiniFolde
 }
 
 /** The miniature of one previewed item. */
-export function miniItem(n: TreeItem, lists: IconEntryLists = []): MiniItem {
-  return n.kind === 'folder' ? miniFolder(n, lists) : miniTile(n, lists);
+export function miniItem(n: TreeItem, lists: IconEntryLists = [], ground?: FolderGround): MiniItem {
+  return n.kind === 'folder' ? miniFolder(n, lists, ground) : miniTile(n, lists);
 }
 
 /**
