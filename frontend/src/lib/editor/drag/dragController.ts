@@ -1193,7 +1193,7 @@ function startInnerResize(p: Press, x: number, y: number, inner: InnerResize) {
   if (!d) why = NOT_EDITING;
   else if (!n || !ref) why = 'That tile or folder is no longer on this dashboard.';
   else if (n.kind !== 'folder' || ref.folderId === undefined) why = 'Only a folder inside a folder has these handles.';
-  else if (get(canvasStacked)) why = `${NARROW_HINT}.`;
+  else if (get(canvasStacked)) why = NARROW_HINT;
   else if (!p.rect || !(inner.cellPx > 0)) why = "That area can't be measured right now, so it can't be resized; try again.";
   if (why || !d || !p.rect) {
     endPress();

@@ -28,6 +28,7 @@ export function frameLine(v: FrameVerdict): FrameLine {
     case 'refuses':
       return { text: `This site doesn't let other pages show it, so Inside HOPS shows a blank window. To open it, ${FIX}.`, warn: true };
   }
+  if (v.mayBlank) return { text: `This site may show only a blank window inside HOPS, because ${because(v)}. If it does, ${FIX}.`, warn: true };
   return { text: `Couldn't check whether this site opens inside HOPS, because ${because(v)}. If its window stays blank, ${FIX}.`, warn: true };
 }
 
@@ -51,6 +52,7 @@ export function frameNotice(name: string, v: FrameVerdict): string {
   const edit = 'edit the tile and set "When clicked, open" to In a new tab or In this tab';
   if (v.state === 'opens') return '';
   if (v.state === 'refuses') return `${tile} won't open inside HOPS: its site doesn't let other pages show it, so its window stays blank. To fix it, ${edit}.`;
+  if (v.mayBlank) return `${tile} may show only a blank window inside HOPS, because ${because(v)}. If it does, ${edit}.`;
   return `Couldn't check whether ${tile} opens inside HOPS, because ${because(v)}. If its window stays blank, ${edit}.`;
 }
 

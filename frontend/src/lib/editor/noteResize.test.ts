@@ -36,7 +36,7 @@ describe('which tiles have the width handle', () => {
     expect(resizeBlocked(d, 'n', false)).toBeNull();
     expect(resizeBlocked(d, 'l', false)).toBe(GRID_TILE_HINT);
     expect(resizeBlocked(d, 'inner', false)).toBe(IN_FOLDER_HINT);
-    expect(resizeBlocked(d, 'n', true)).toBe(`${NARROW_HINT}.`);
+    expect(resizeBlocked(d, 'n', true)).toBe(NARROW_HINT);
   });
   it('a link tile is never made wide (the resolver refuses it)', () => {
     const t = resizeTarget(dash(link('l', p(0, 0, 4, 4))), 'l', 20, 4);

@@ -90,14 +90,8 @@ export function innerLimitReason(inner: InnerResize, axis: 'cols' | 'rows'): str
 }
 export type ResizeResult = ResizeTarget | { kind: 'invalid'; reason: string };
 
-/**
- * The window width it takes to resize, at every text size: the tab's grid (PHONE_BREAKPOINT_PX, 768), the space at the
- * dashboard's sides (2rem each, up to 80 px in all) and the page's scrollbar. Less is enough at a smaller text size.
- */
-const RESIZE_WINDOW_PX = 870;
-const WIDEN_WINDOW = `make this window at least ${RESIZE_WINDOW_PX} px wide`;
 /** The toolbar's hint in a window too narrow for the tab's grid, and the reason a resize is refused there. */
-export const NARROW_HINT = `To resize folders and notes, ${WIDEN_WINDOW}`;
+export const NARROW_HINT = 'This window is too narrow to resize folders and notes. Make it wider.';
 export const COLLAPSED_HINT =
   'This folder is minimised, so it has no resize handles — click it (or choose "Open" in its menu) to open it in place and resize it.';
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
@@ -113,7 +107,7 @@ export function resizeBlocked(d: TreeDashboard, id: string, stacked: boolean): s
   const n = findIn(d, id);
   if (!n) return 'That tile or folder is no longer on this dashboard.';
   if (!isRenderable(n)) return "That tile or folder can't be drawn, so it can't be resized.";
-  if (stacked) return `${NARROW_HINT}.`;
+  if (stacked) return NARROW_HINT;
   const ref = containerOfNode(d, id);
   if (!ref) return 'That tile or folder is no longer on this dashboard.';
   if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
@@ -346,7 +340,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
 export const FIT_COLLAPSED = 'Open the folder to fit it to its contents (click it, or choose Open in its menu).';
 export const FIT_ALREADY = 'Already fits its contents.';
 export const FIT_INNER = "A folder inside a folder already takes the size of its contents when it is open.";
-export const FIT_PHONE = `To fit a folder to its contents, ${WIDEN_WINDOW}.`;
+export const FIT_PHONE = 'This window is too narrow for Fit to contents. Make it wider.';
 
 /**
  * Why Fit to contents can't change folder `id` (null: it can), and the size it would set. Only an open
