@@ -138,6 +138,10 @@
       It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS
       asks you to choose a new one.
     </p>
+    <p>
+      If that computer has more than one HOPS, type the same line with <code>--data '&lt;data_folder&gt;'</code> at its end,
+      with your data folder, such as <code>/home/sam/hops/data</code>, in place of <code>&lt;data_folder&gt;</code>.
+    </p>
   </details>
 
   {#snippet footer()}

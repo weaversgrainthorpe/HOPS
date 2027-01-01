@@ -304,7 +304,7 @@ func TestResetPassword_AFolderWithNoDatabase(t *testing.T) {
 }
 
 // After a mistake in the line (a folder with a space that wasn't in quotes, an option there isn't), and with --help, it gives
-// the 2 lines that work as typed. They are DEPLOY.md's, Forgotten password, and `hops` alone is a command nowhere.
+// the 2 lines that work as typed: only the one with a folder when one was given, as the other could find another HOPS. They are DEPLOY.md's, Forgotten password, and `hops` alone is a command nowhere.
 func TestResetPassword_SaysTheLinesAfterAMistake(t *testing.T) {
 	theGuideHas(t, "DEPLOY.md", "### Forgotten password", "sudo /opt/hops/hops reset-password", `& 'C:\Program Files\HOPS\hops.exe' reset-password`,
 		`sudo "/Library/Application Support/HOPS/hops" reset-password`, " --data '<data_folder>'")
@@ -315,14 +315,14 @@ func TestResetPassword_SaysTheLinesAfterAMistake(t *testing.T) {
 	} {
 		acct := accountOps{on: on, euid: func() int { return 0 }, sudo: func() bool { return true }}
 		search := hopsfind.Search{Exe: selfinstall.Layout{On: on}.Program()}
-		lines := "To get a temporary password, type:\n  " + line + "\n" +
-			"To choose the data folder yourself, type this with that folder in place of <folder>, and keep the quotes:\n  " + line + " --data '<folder>'\n"
+		withFolder := "To choose the data folder yourself, type this with that folder in place of <folder>, and keep the quotes:\n  " + line + " --data '<folder>'\n"
+		lines := "To get a temporary password, type:\n  " + line + "\n" + withFolder
 		for _, c := range []struct {
 			args []string
 			code int
 			want string
 		}{
-			{[]string{"--data", "/Users/sam/my", "hops"}, 2, "\"hops\" isn't an option. Nothing was changed.\n" + lines},
+			{[]string{"--data", "/Users/sam/my", "hops"}, 2, "\"hops\" isn't an option. Nothing was changed.\n" + withFolder},
 			{[]string{"--folder", "/srv"}, 2, "flag provided but not defined: -folder. Nothing was changed.\n" + lines},
 			{[]string{"--help"}, 0, lines},
 		} {

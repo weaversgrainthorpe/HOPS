@@ -44,8 +44,39 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 		return 1
 	}
 	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
-		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. When it is in place, type this to get a temporary one:\n  %s\n", out, acct.again(program))
+		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. When it is in place, %s\n", out, acct.passwordFor(program, args[0]))
 	return 0
+}
+
+// passwordFor is what to type for the temporary password once the backup file is in place. The line names the data folder, as
+// reset-password looks for a HOPS by itself without it, and can find another one on this computer. The folder is the one whose
+// backup it is, or the installed HOPS's for its own program; where these differ, or neither is known, the reader puts it in.
+func (a accountOps) passwordFor(program, file string) string {
+	data := dataOfBackup(file)
+	if installed := (selfinstall.Layout{On: a.on}).Data(); a.installed(program) && data != installed {
+		if data != "" {
+			data = ""
+		} else {
+			data = installed
+		}
+	}
+	if data == "" {
+		return "type this with that data folder " + inPlace + ", to get a temporary one:\n  " + a.againWith(program)
+	}
+	return "type this to get a temporary one:\n  " + a.again(program, "--data", data)
+}
+
+// dataOfBackup is the data folder that the backup file is in the backups folder of, or "" when it is somewhere else.
+func dataOfBackup(file string) string {
+	whole, err := filepath.Abs(file)
+	if err != nil {
+		return ""
+	}
+	folder := filepath.Dir(whole)
+	if data := filepath.Dir(folder); filepath.Base(folder) == store.BackupsFolder && exists(store.LiveDBPath(data)) {
+		return data
+	}
+	return ""
 }
 
 // typeThis is what to type after a mistake with the file.

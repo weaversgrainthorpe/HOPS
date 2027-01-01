@@ -120,11 +120,11 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 		line  string
 		guide string
 	}{
-		"Linux":                      {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "sudo /opt/hops/hops reset-password", "sudo /opt/hops/hops reset-password"},
-		"a container without sudo":   {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "/opt/hops/hops reset-password", ""},
-		"Linux, somebody's own HOPS": {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, "/opt/hops/hops reset-password", ""},
-		"Windows":                    {accountOps{on: selfinstall.Windows, euid: none}, `& 'C:\Program Files\HOPS\hops.exe' reset-password`, `& 'C:\Program Files\HOPS\hops.exe' reset-password`},
-		"a Mac": {accountOps{on: selfinstall.Mac, euid: root, sudo: yes}, "sudo '/Library/Application Support/HOPS/hops' reset-password",
+		"Linux":                    {accountOps{on: selfinstall.Linux, euid: root, sudo: yes}, "sudo /opt/hops/hops reset-password --data /var/lib/hops", "sudo /opt/hops/hops reset-password"},
+		"a container without sudo": {accountOps{on: selfinstall.Linux, euid: root, sudo: no}, "/opt/hops/hops reset-password --data /var/lib/hops", ""},
+		"Linux, without sudo":      {accountOps{on: selfinstall.Linux, euid: sam, sudo: yes}, "/opt/hops/hops reset-password --data /var/lib/hops", ""},
+		"Windows":                  {accountOps{on: selfinstall.Windows, euid: none}, `& 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS`, `& 'C:\Program Files\HOPS\hops.exe' reset-password`},
+		"a Mac": {accountOps{on: selfinstall.Mac, euid: root, sudo: yes}, "sudo '/Library/Application Support/HOPS/hops' reset-password --data '/Library/Application Support/HOPS/data'",
 			`sudo "/Library/Application Support/HOPS/hops" reset-password`},
 	} {
 		p := filepath.Join(t.TempDir(), "hops-backup-2026-01-01_00-00-00Z_startup.db.gz")
@@ -153,6 +153,48 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 		}
 		if c.guide != "" {
 			theGuideHas(t, "DEPLOY.md", "### Forgotten password", c.guide)
+		}
+	}
+}
+
+// Task 9.59 (1): the line names the data folder that the password is for, so that it never goes to another HOPS on the computer:
+// the one whose backup it is. Where that can't be told, the reader puts the folder in.
+func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
+	const own = "/home/sam/hops/hops-linux-amd64"
+	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 1000 }}
+	data := filepath.Join(t.TempDir(), "my data")
+	if err := os.Mkdir(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeResetDB(t, data, true)
+	raw, err := os.ReadFile(filepath.Join(data, "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "hops-backup-2026-01-01_00-00-00Z_startup.db.gz"
+	const putIn = "type this with that data folder in place of <folder>, and keep the quotes, to get a temporary one:\n  "
+	elsewhere := t.TempDir()
+	for what, c := range map[string]struct{ folder, program, want string }{
+		"in its own data folder":             {filepath.Join(data, "backups"), own, "type this to get a temporary one:\n  " + own + " reset-password --data '" + data + "'\n"},
+		"in some other folder":               {elsewhere, own, putIn + own + " reset-password --data '<folder>'\n"},
+		"a folder of backups with no HOPS":   {filepath.Join(elsewhere, "backups"), own, putIn + own + " reset-password --data '<folder>'\n"},
+		"another HOPS's, with the installed": {filepath.Join(data, "backups"), "/opt/hops/hops", putIn + "/opt/hops/hops reset-password --data '<folder>'\n"},
+	} {
+		if err := os.MkdirAll(c.folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var packed bytes.Buffer
+		zw := gzip.NewWriter(&packed)
+		zw.Write(raw)
+		zw.Close()
+		p := filepath.Join(c.folder, name)
+		if err := os.WriteFile(p, packed.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(filepath.Join(c.folder, "unpacked-"+strings.TrimSuffix(name, ".gz")))
+		var out, errOut bytes.Buffer
+		if code := unpackBackup([]string{p}, &out, &errOut, c.program, acct); code != 0 || !strings.HasSuffix(out.String(), "When it is in place, "+c.want) {
+			t.Errorf("%s: exit %d %s\n got %s\nwant %s", what, code, errOut.String(), out.String(), c.want)
 		}
 	}
 }

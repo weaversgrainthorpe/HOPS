@@ -93,13 +93,17 @@ func (a accountOps) notRoot() bool {
 	return a.euid != nil && a.euid() > 0 || a.limited != nil && a.limited()
 }
 
-// again is the line that runs reset-password with the rights this was run with. Root's has sudo where there is one, as this
+// again is the line that runs reset-password, with args after it, with the rights this was run with. Root's has sudo where there is one, as this
 // was most likely typed with it; on a Mac it always has, as only an administrator can look inside an installed HOPS's data.
-func (a accountOps) again(program string) string {
+func (a accountOps) again(program string, args ...string) string {
 	if a.on != selfinstall.Linux || a.euid != nil && a.euid() == 0 && a.sudo != nil && a.sudo() {
-		return a.on.Typed(program, resetPasswordCommand)
+		return a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...)
 	}
-	return hopsfind.ShellQuote(program) + " " + resetPasswordCommand
+	line := hopsfind.ShellQuote(program) + " " + resetPasswordCommand
+	for _, arg := range args {
+		line += " " + hopsfind.ShellQuote(arg)
+	}
+	return line
 }
 
 // againWith is that line for a folder that the reader puts in, which can have a space in its name. inPlace is what to say
@@ -143,13 +147,15 @@ func programTyped(exe string) string {
 
 func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, search hopsfind.Search, acct accountOps) int {
 	program := programTyped(search.Exe)
-	howTo := func() {
-		hopsfind.Say(stderr, "To get a temporary password, type:\n  %s\nTo choose the data folder yourself, type this with that folder "+inPlace+":\n  %s\n",
-			acct.again(program), acct.againWith(program))
-	}
 	flags := flag.NewFlagSet(resetPasswordCommand, flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // it is said here, with lines that work as typed
 	data := flags.String("data", "", "")
+	howTo := func() {
+		if dataDir == "" && *data == "" { // whoever gave a folder isn't told the line that looks for one, and could find another HOPS
+			hopsfind.Say(stderr, "To get a temporary password, type:\n  %s\n", acct.again(program))
+		}
+		hopsfind.Say(stderr, "To choose the data folder yourself, type this with that folder "+inPlace+":\n  %s\n", acct.againWith(program))
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			howTo()
