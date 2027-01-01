@@ -295,6 +295,20 @@ describe('marks on a dashboard, in all 16 presets', () => {
       for (const panel of ['--bg-secondary', '--bg-tertiary']) expect(contrastRatio(t['--text-primary'], t[panel]), `${name} ${panel}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Cut by the name's own box, the "…" of a two-line name is drawn beside the panel, lost on a bright picture.
+  it('a long name on a picture is cut inside its panel, in one line or two, so its "…" is on the panel', () => {
+    const tile = 'lib/components/layout/TileContent.svelte';
+    for (const d of ['overflow: hidden', 'text-overflow: ellipsis']) expect(block(tile, '.tc-name > .on-picture')).toContain(`${d};`);
+    // Wherever a name has two lines its panel has the same two: the same rules, and the same one-line exception.
+    const css = read(tile).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const where of ['.small .tc-name', ':global(.tab-canvas[data-stacked]) .tc-name']) {
+      const shows = (sel: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(',').some((x) => x.trim() === sel))
+        .flatMap((m) => m[2].match(/(?:display|-webkit-line-clamp): [^;]+/g) ?? []);
+      expect(shows(where), where).toEqual(['display: -webkit-box', '-webkit-line-clamp: 2', 'display: block']);
+      expect(shows(`${where} > .on-picture`), where).toEqual(shows(where));
+    }
+  });
+
   it("an uncoloured outline on a picture has two tones, one of them at least 3 to 1 on any picture", () => {
     const shape = 'lib/components/layout/FolderShape.svelte';
     const under = /stroke: var\((--[a-z-]+)\)/.exec(block(shape, '.line-under'))![1];

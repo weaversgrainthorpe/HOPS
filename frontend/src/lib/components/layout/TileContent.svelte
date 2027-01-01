@@ -165,6 +165,15 @@
     color: var(--text-primary);
     border-radius: 0.25rem;
   }
+  /* The panel cuts a long name itself (in one line or two, as .tc-name does), so its "…" is on the panel. */
+  .tc-name > .on-picture {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   /* Small: the name takes up to two lines, wrapping at spaces and at camel-case boundaries (<wbr>). A word
      that fits once shrunk (to 10 px) is shrunk; one that doesn't is fitted by its widest camel-case part
      instead, so it breaks between its parts at a readable size; a word with no part to break at breaks
@@ -193,6 +202,13 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
+  .small .tc-name > .on-picture,
+  :global(.tab-canvas[data-stacked]) .tc-name > .on-picture {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
   /* Too short for two lines and an icon (SMALL_TWO_LINES_MIN_PX, a tile 50 px high with its 1 px border; the
      box here is inside the border): one line. */
   @container tc (max-height: 47.99px) {
@@ -208,6 +224,10 @@
     :global(.tab-canvas[data-stacked]) .tc-name {
       display: block;
       white-space: nowrap;
+    }
+    .small .tc-name > .on-picture,
+    :global(.tab-canvas[data-stacked]) .tc-name > .on-picture {
+      display: block;
     }
   }
 
