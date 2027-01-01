@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -245,6 +246,15 @@ func TestTheAdminIsToldTheDatabaseIsDamagedWhenTheDashboardsCantBeRead(t *testin
 	} {
 		if got := tablesReadErr(ctx, c.err, true).body["error"]; got != c.want {
 			t.Errorf("%s:\n got %v\nwant %s", what, got, c.want)
+		}
+	}
+}
+
+// Task 9.59, R2: a visitor is sent no reason at all, whatever it is, nor sent to Settings.
+func TestAVisitorIsSentNoReasonWhenTheDashboardsCantBeRead(t *testing.T) {
+	for _, err := range []error{errors.New("database or disk is full"), &readerUnopened{fs.ErrPermission}, errors.New("database is locked"), errors.New("no such column")} {
+		if got := tablesReadErr(context.Background(), err, false).body["error"]; got != publicLoadErrText {
+			t.Errorf("%v:\n got %v\nwant %s", err, got, publicLoadErrText)
 		}
 	}
 }

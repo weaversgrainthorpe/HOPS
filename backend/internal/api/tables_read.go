@@ -384,7 +384,7 @@ func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
 	}
 	if !signedIn {
 		slog.Error("couldn't read the dashboards from the tables", "component", "config", "error", err)
-		return plainAPIError(http.StatusInternalServerError, publicLoadErrText, err)
+		return newAPIError(http.StatusInternalServerError, publicLoadErrText) // never why: that is the admin's alone
 	}
 	var unopened *readerUnopened
 	if errors.As(err, &unopened) {
