@@ -88,6 +88,8 @@
 	});
 
 	onMount(() => {
+		// HOPS is on screen: app.html's card for a HOPS that couldn't start goes, so no later fault can show it.
+		document.getElementById('hops-not-shown')?.remove();
 		// The "Add to HOPS" bookmark clicked on a HOPS page hands its /add address here, so /add opens
 		// in place (keeping an edit in progress and the way back) instead of in a new tab.
 		const w = window as Window & { hopsAdd?: (u: string) => void };
