@@ -1501,8 +1501,9 @@ describe('folder text colour: one rule with tiles', () => {
         const box = inPlaceEl(container, 's')!;
         if (shape === 'rounded') expect(box.style.color, `${shape} ${tc}`).toBe(want);
         else {
-          // A tab shape keeps its tab: its text is on its tab and its body; the row beside the tab is its parent's.
-          expect(box.style.color, `${shape} ${tc}: the row beside the tab`).toBe(WANT.light);
+          // A tab shape keeps its tab: its text is on its tab and its body; the row beside the tab is its parent's
+          // (an outline's own Light or Dark reaches it: nothing of its own is behind its tab either).
+          expect(box.style.color, `${shape} ${tc}: the row beside the tab`).toBe(shape === 'folder-outline' ? want : WANT.light);
           expect((box.querySelector('[data-folder-tab="s"]') as HTMLElement).style.color, `${shape} ${tc}: tab`).toBe(want);
           expect((box.querySelector(':scope > .inplace-body') as HTMLElement).style.color, `${shape} ${tc}: body`).toBe(want);
         }
@@ -1613,6 +1614,19 @@ describe('folder text colour: one rule with tiles', () => {
         expect(openLook(container, 'f').slice(0, 2)).toEqual([BLACK, BLACK]);
         expect(inPlaceEl(container, 's')!.style.color).toBe(row);
         expect(inPlaceLook(container, 's').slice(0, 2)).toEqual([name, name]);
+        unmount();
+        resetOpenInPlaceForTests();
+      }
+    });
+
+    // Fix round 2: with a Light or Dark of its own, its whole bar is as chosen in a filled folder too, as its name is.
+    it('open in place in a filled folder, its "−" and page arrows follow its own Light or Dark, else that folder\'s text', async () => {
+      for (const [color, textColor, want] of [
+        ['#8b5cf6', 'dark', BLACK], ['#fde68a', 'light', WHITE], ['#8b5cf6', 'auto', WHITE], ['#fde68a', 'auto', BLACK], [undefined, 'dark', BLACK]
+      ] as const) {
+        openInPlace('d1', 'f', 's');
+        const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], { textColor, folder: OUT })], { color, folder: { shape: 'folder-flat' } })]);
+        expect([inPlaceEl(container, 's')!.style.color, ...inPlaceLook(container, 's').slice(0, 2)], `${textColor} in ${color}`).toEqual([want, want, want]);
         unmount();
         resetOpenInPlaceForTests();
       }

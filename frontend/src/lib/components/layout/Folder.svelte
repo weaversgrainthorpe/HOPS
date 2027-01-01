@@ -700,10 +700,10 @@
   );
   setContext(FOLDER_GROUND, () => groundInside);
   /**
-   * Open in place with its tab: the text of the row beside it ("−", page arrows), which lies on what is around it. On the
-   * dashboard an outlined folder's own rule, so its whole bar agrees: the Light or Dark of a folder around it is that one's.
+   * Open in place with its tab: the text of the row beside it ("−", page arrows), which lies on what is around it. An
+   * outlined folder's own rule, so its whole bar agrees: its own Light or Dark, else the text of what it lies on.
    */
-  const besideTab = $derived(outlined && ground.dashboard ? outline.text : ground.text);
+  const besideTab = $derived(outlined ? outline.text : ground.text);
   /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */
   const barOnDashboard = $derived(ground.dashboard && (inPlace ? !!inTab : outlined));
   /** Open in place, its bar (but for a tab) is on what is around it when it has its tab, else on its own surface. */
