@@ -147,7 +147,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 		}
 		want := "Unpacked it to " + filepath.Join(filepath.Dir(p), "unpacked-hops-backup-2026-01-01_00-00-00Z_startup.db") + ".\n" +
 			"To use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into that folder and rename it hops.db. " +
-			"It holds no admin password. When it is in place, type this to get a temporary one:\n  " + c.line + "\n"
+			"It holds no admin password. Once it is there, type this line to get a temporary one:\n  " + c.line + "\n"
 		if out.String() != want {
 			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
 		}
@@ -172,10 +172,13 @@ func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 		t.Fatal(err)
 	}
 	const name = "hops-backup-2026-01-01_00-00-00Z_startup.db.gz"
-	const putIn = "type this with that data folder in place of <folder>, and keep the quotes, to get a temporary one:\n  "
+	const (
+		known = "type this line to get a temporary one:\n  "
+		putIn = "type this line to get a temporary one. Put HOPS's data folder where it says <folder>, and keep the quotes:\n  "
+	)
 	elsewhere := t.TempDir()
 	for what, c := range map[string]struct{ folder, program, want string }{
-		"in its own data folder":             {filepath.Join(data, "backups"), own, "type this to get a temporary one:\n  " + own + " reset-password --data '" + data + "'\n"},
+		"in its own data folder":             {filepath.Join(data, "backups"), own, known + own + " reset-password --data '" + data + "'\n"},
 		"in some other folder":               {elsewhere, own, putIn + own + " reset-password --data '<folder>'\n"},
 		"a folder of backups with no HOPS":   {filepath.Join(elsewhere, "backups"), own, putIn + own + " reset-password --data '<folder>'\n"},
 		"another HOPS's, with the installed": {filepath.Join(data, "backups"), "/opt/hops/hops", putIn + "/opt/hops/hops reset-password --data '<folder>'\n"},
@@ -193,7 +196,7 @@ func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 		}
 		_ = os.Remove(filepath.Join(c.folder, "unpacked-"+strings.TrimSuffix(name, ".gz")))
 		var out, errOut bytes.Buffer
-		if code := unpackBackup([]string{p}, &out, &errOut, c.program, acct); code != 0 || !strings.HasSuffix(out.String(), "When it is in place, "+c.want) {
+		if code := unpackBackup([]string{p}, &out, &errOut, c.program, acct); code != 0 || !strings.HasSuffix(out.String(), "Once it is there, "+c.want) {
 			t.Errorf("%s: exit %d %s\n got %s\nwant %s", what, code, errOut.String(), out.String(), c.want)
 		}
 	}
