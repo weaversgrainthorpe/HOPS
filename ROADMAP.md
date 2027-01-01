@@ -2,9 +2,7 @@
 
 A wishlist of what might come next. **Nothing here is promised, and
 nothing has a date.** HOPS is maintained in spare time, and anything could
-get bumped by a real-world bug or a change of mind. One item, *HOPS in
-your language*, names the version it is planned for: that says what the
-version is meant to bring, not when it comes out, and it can change too.
+get bumped by a real-world bug or a change of mind.
 
 Items are grouped by rough size, not by importance. A small item near
 the top might matter more to you than a sprawling one near the bottom.
@@ -50,7 +48,7 @@ Bigger, but each one is self-contained.
 - **Custom CSS.** Paste your own styles in Settings, with a one-click
   reset for the "I broke it" moment. It would have to work within
   HOPS's browser security policy.
-- **HOPS in your language** (planned for 3.3.0). Choose a language in
+- **HOPS in your language.** Choose a language in
   Settings, and HOPS's own buttons, menus and messages change. Your
   dashboards, tabs, folders and tiles keep the names you gave them.
 
