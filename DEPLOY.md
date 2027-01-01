@@ -25,7 +25,6 @@ the [Changelog](CHANGELOG.md).
 | **Proxmox VE** | A Proxmox server. HOPS runs in a container on it, which HOPS's own script makes for you | Proxmox VE 9.3 |
 | **Docker** | Docker with Compose, for people who already run their programs in Docker | Docker on Linux |
 
-- **A virtual machine** counts as the system inside it: for a Linux virtual machine, read "Linux".
 - **A Raspberry Pi** counts as Linux. It has to be a Pi 3, 4, 5 or Zero 2 W with the 64-bit Raspberry Pi OS; the
   original Pi Zero and Zero W can't run HOPS.
 - **Not proven, but expected to work:** a Mac with an Apple chip, Windows 10, Windows 11 on an ARM processor, and
