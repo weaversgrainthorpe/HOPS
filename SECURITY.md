@@ -55,6 +55,8 @@ HOPS is a launcher for a home network. Its design assumes that:
 - **Visitors get less.** People who aren't signed in never see a tile's own status
   rules, or an address in a status check's reason: [Rules for one
   tile](USER_GUIDE.md#rules-for-one-tile) says what they do see.
+- **Visitors get a tile's whole address,** with any password or key you typed into it, when they can open
+  its dashboard. Keep those out of addresses, or put the tile on an Admin only dashboard.
 - **A remote script tile can be opened to everyone.** [Making a
   tile](USER_GUIDE.md#making-a-tile) says who can run a new one, and what a visitor can
   see and do in each case.
@@ -101,6 +103,9 @@ What protects the admin side:
     beside [HOPS's data folder](DEPLOY-DETAILS.md#the-data-folder), with `.previous` at the end of
     its name. If the command moved your HOPS from another folder, it is the data in that
     folder. With Docker, it is the copy you made yourself: [Upgrading](DEPLOY-DETAILS.md#upgrading) says when to delete it.
+
+  - **The copy that a failed restore leaves.** It holds the password you chose for that restore. [If a restore
+    doesn't finish](USER_GUIDE.md#if-a-restore-doesnt-finish) says what to do with it.
 
   HOPS never uses an old password when it restores a backup, and the sign-ins in a
   backup from a HOPS older than 3.2.0 don't work in this one, which has secret keys
@@ -202,10 +207,11 @@ What protects the network HOPS sits on:
   3 kinds of key are still sent as typed, because HOPS can't tell them from
   the rest of the address: a key written into the path (such as
   `/api/webhook/<key>`), a key under a setting name HOPS doesn't know, and,
-  in status checks, a key typed as the name before `@` with no password. An import
+  everywhere but in the fill-in of Name and Icon, a key typed as the name before `@` with no password. An import
   leaves all 3 in the address too. Keep those out of the addresses of tiles on the
-  internet, or leave such a tile's status check off. A picture copied **From address** is
-  asked for exactly as you typed it, as that address is the picture's own.
+  internet, or leave such a tile's status check off and don't use **Check all links
+  now**. A picture copied **From address** is asked for with any key after the "?", as that address is the
+  picture's own, but without a login part.
 - **HOPS doesn't tell the next site where it came from.** When an address
   HOPS opens by itself (a status check, Name and Icon, Sites from a file,
   **Check now**) sends it on to another one, HOPS sends no Referer header, so
@@ -322,7 +328,7 @@ its own name at HOPS's address on your home network (DNS rebinding) and then
 use your browser to read what a signed-out visitor can, or to try passwords.
 So HOPS turns away every visit whose name isn't one it knows, before anything
 else runs. 2 pages answer to any name: the one HOPS shows while it updates,
-and the one it shows when it can't start and can't read its list of names.
+and the one it shows when it can't start and has no list of names it can read, such as with the data of an older HOPS.
 Neither shows a visitor anything of yours. HOPS always opens by an IP
 address, whichever one it is, since such a page can only use a name. [Other names
 for HOPS](USER_GUIDE.md#other-names-for-hops) lists the names it always knows, and
