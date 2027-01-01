@@ -96,6 +96,8 @@
   const ownBackground = $derived(!!look.background?.kind);
   const pos = $derived(look.tabPosition === 'centre' || look.tabPosition === 'right' ? look.tabPosition : 'left');
   const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (!colours.themed ? colours.base : twoTone ? 'var(--ring-over)' : line) : 'none');
+  /** The preview's edge: the colour around it, so it shows there; over an uncoloured outline, that line's own. */
+  const edgeColour = $derived(colours.themed && parts.stroke === 'colour' ? strokeColour : 'currentColor');
   /** A themed look with no line of its own can match the box around it: a nested box always shows its edge. */
   const nestedEdge = $derived(variant === 'nested' && colours.themed && parts.stroke === 'none');
   const frontFill = $derived(parts.gradient ? `url(#${uid}-g)` : parts.shape === 'simple-tab' ? colours.base : colours.front);
@@ -191,7 +193,7 @@
     {#if edge}
       <!-- The preview's edge along the outline, outside the faded layer (never faded with the folder). -->
       <svg class="edge-svg" width="100%" height="100%" viewBox="0 0 {box.widthPx} {box.heightPx}" preserveAspectRatio="none" focusable="false">
-        <path data-mini-edge d={parts.silhouette} fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+        <path data-mini-edge d={parts.silhouette} fill="none" stroke={edgeColour} stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
       </svg>
     {/if}
     <!-- The keyboard focus ring follows the shape (WCAG 2.4.7). It is OUTSIDE the faded layer, so it is

@@ -1685,6 +1685,16 @@ describe('folder text colour: one rule with tiles', () => {
       }
     });
 
+    // The miniature's 1 px edge is drawn over its line: in the colour around it, it hid a Light or Dark chosen for the line.
+    it('its miniature is all in the Light or Dark chosen for it, its edge too; a colour of its own keeps the edge that shows on any folder', async () => {
+      for (const [look, line, edge] of [[{ textColor: 'dark' }, '#000000', '#000000'], [{}, '#ffffff', '#ffffff'], [{ color: '#2563eb' }, '#2563eb', 'currentColor']] as const) {
+        const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], { ...look, folder: OUT } as never)], { color: '#8b5cf6', folder: { open: false } })]);
+        const mini = container.querySelector('[data-mini="folder"]') as HTMLElement;
+        expect([mini.querySelector('path.panel.front')!.getAttribute('stroke'), mini.querySelector('[data-mini-edge]')!.getAttribute('stroke')], JSON.stringify(look)).toEqual([line, edge]);
+        unmount();
+      }
+    });
+
     it('its built-in icon is the version for a dark background on the dashboard in a light theme, and the folder\'s own in a filled one', async () => {
       document.documentElement.setAttribute('data-theme', 'light');
       onTestFinished(() => document.documentElement.setAttribute('data-theme', 'dark'));
