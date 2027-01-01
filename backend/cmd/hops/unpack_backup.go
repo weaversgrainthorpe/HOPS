@@ -50,20 +50,43 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 
 // passwordFor is what to type for the temporary password once the backup file is in place. The line names the data folder, as
 // reset-password looks for a HOPS by itself without it, and can find another one on this computer. The folder is the one whose
-// backup it is, or the installed HOPS's for its own program; where these differ, or neither is known, the reader puts it in.
+// backup it is, or the installed HOPS's for its own program. Where the program has other data of its own, or neither is known, the
+// reader puts it in: the backup may be another HOPS's.
 func (a accountOps) passwordFor(program, file string) string {
 	data := dataOfBackup(file)
-	if installed := (selfinstall.Layout{On: a.on}).Data(); a.installed(program) && data != installed {
-		if data != "" {
-			data = ""
-		} else {
-			data = installed
-		}
+	switch own := a.ownData(program); {
+	case own == "" || sameFolder(data, own):
+	case data != "":
+		data = ""
+	case a.installed(program):
+		data = own
 	}
 	if data == "" {
 		return "type this line to get a temporary one. Put HOPS's data folder where it says <folder>, and keep the quotes:\n  " + a.againWith(program)
 	}
 	return "type this line to get a temporary one:\n  " + a.again(program, "--data", data)
+}
+
+// ownData is the data folder that program uses when it is given none: the installed HOPS's, or the one beside a program that
+// somebody starts themselves, "" when that one has no database.
+func (a accountOps) ownData(program string) string {
+	if a.installed(program) {
+		return selfinstall.Layout{On: a.on}.Data()
+	}
+	if data, err := hopsfind.DataDirBeside(program); err == nil && exists(store.LiveDBPath(data)) {
+		return data
+	}
+	return ""
+}
+
+// sameFolder is whether a and b are one folder, by whatever name.
+func sameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
 // dataOfBackup is the data folder that the backup file is in the backups folder of, or "" when it is somewhere else.

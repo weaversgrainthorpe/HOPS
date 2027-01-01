@@ -177,11 +177,28 @@ func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 		putIn = "type this line to get a temporary one. Put HOPS's data folder where it says <folder>, and keep the quotes:\n  "
 	)
 	elsewhere := t.TempDir()
+	// A HOPS that somebody starts themselves, with data of its own beside it, and the same by a second name.
+	newer := filepath.Join(t.TempDir(), "hops-linux-amd64")
+	if err := os.Mkdir(filepath.Join(filepath.Dir(newer), "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeResetDB(t, filepath.Join(filepath.Dir(newer), "data"), true)
+	same := filepath.Join(t.TempDir(), "hops-linux-amd64")
+	if err := os.Symlink(data, filepath.Join(filepath.Dir(same), "data")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{newer, same} {
+		if err := os.WriteFile(p, nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for what, c := range map[string]struct{ folder, program, want string }{
-		"in its own data folder":             {filepath.Join(data, "backups"), own, known + own + " reset-password --data '" + data + "'\n"},
-		"in some other folder":               {elsewhere, own, putIn + own + " reset-password --data '<folder>'\n"},
-		"a folder of backups with no HOPS":   {filepath.Join(elsewhere, "backups"), own, putIn + own + " reset-password --data '<folder>'\n"},
-		"another HOPS's, with the installed": {filepath.Join(data, "backups"), "/opt/hops/hops", putIn + "/opt/hops/hops reset-password --data '<folder>'\n"},
+		"in its own data folder":                    {filepath.Join(data, "backups"), own, known + own + " reset-password --data '" + data + "'\n"},
+		"in some other folder":                      {elsewhere, own, putIn + own + " reset-password --data '<folder>'\n"},
+		"a folder of backups with no HOPS":          {filepath.Join(elsewhere, "backups"), own, putIn + own + " reset-password --data '<folder>'\n"},
+		"another HOPS's, with one that has its own": {filepath.Join(data, "backups"), newer, putIn + newer + " reset-password --data '<folder>'\n"},
+		"its own, by another name":                  {filepath.Join(data, "backups"), same, known + same + " reset-password --data '" + data + "'\n"},
+		"another HOPS's, with the installed":        {filepath.Join(data, "backups"), "/opt/hops/hops", putIn + "/opt/hops/hops reset-password --data '<folder>'\n"},
 	} {
 		if err := os.MkdirAll(c.folder, 0o700); err != nil {
 			t.Fatal(err)
