@@ -93,9 +93,25 @@ func (a accountOps) notRoot() bool {
 	return a.euid != nil && a.euid() > 0 || a.limited != nil && a.limited()
 }
 
+// dockerLine is a line for a HOPS in Docker, as DEPLOY-DETAILS.md has it: it is typed outside HOPS's container, where its program
+// isn't. options are Docker's, before the name of HOPS's service; words come after it, with folders and files as the container has them.
+func dockerLine(options string, words ...string) string {
+	line := "docker compose run --rm " + options + "hops"
+	for _, w := range words {
+		line += " " + hopsfind.ShellQuote(w)
+	}
+	return line
+}
+
+// asContainersRoot is dockerLine's option for full rights: a container has no sudo.
+const asContainersRoot = "--user root "
+
 // again is the line that runs reset-password, with args after it, with the rights this was run with. Root's has sudo where there is one, as this
 // was most likely typed with it; on a Mac it always has, as only an administrator can look inside an installed HOPS's data.
 func (a accountOps) again(program string, args ...string) string {
+	if inContainer() {
+		return dockerLine("", append([]string{resetPasswordCommand}, args...)...)
+	}
 	if a.on != selfinstall.Linux || a.euid != nil && a.euid() == 0 && a.sudo != nil && a.sudo() {
 		return a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...)
 	}
@@ -114,7 +130,11 @@ const inPlace = "in place of <folder>, and keep the quotes"
 
 // asAdministrator says how to run it again with an administrator's rights: what to do, and the line to type.
 func (a accountOps) asAdministrator(program string, args ...string) string {
-	return a.withRights(a.on.Typed(program, append([]string{resetPasswordCommand}, args...)...))
+	words := append([]string{resetPasswordCommand}, args...)
+	if inContainer() {
+		return a.withRights(dockerLine(asContainersRoot, words...))
+	}
+	return a.withRights(a.on.Typed(program, words...))
 }
 
 // withRights says how to type line, which has an administrator's rights.
@@ -123,13 +143,19 @@ func (a accountOps) withRights(line string) string {
 	if a.on == selfinstall.Windows {
 		how = a.on.OpenWindow() + " and type:"
 	}
+	if inContainer() {
+		how = "Type this, which runs it with full rights in the container:"
+	}
 	return how + "\n  " + line + "\n"
 }
 
-// administrator is the same in 2 words, for a line about one of several places.
+// administrator is the same in a few words, for a line about one of several places.
 func (a accountOps) administrator() string {
 	if a.on == selfinstall.Windows {
 		return "run it as administrator"
+	}
+	if inContainer() {
+		return "type it with --user root after --rm"
 	}
 	return "run it with sudo"
 }
@@ -248,6 +274,10 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 1
 	} else if err != nil {
 		hopsfind.Say(stderr, "Couldn't look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))
+		if inContainer() && !acct.notRoot() { // with full rights already
+			hopsfind.Say(stderr, "%s, then type the same line again.\n", startCheck(err))
+			return 1
+		}
 		fmt.Fprint(stderr, acct.asAdministrator(program, "--data", dataDir))
 		return 1
 	}
@@ -349,7 +379,11 @@ func sayCouldnt(w io.Writer, what, path string, err error) {
 	case dbcheck.MeansDamage(err):
 		why, todo = "HOPS's database is damaged", store.DamagedToDoThisHOPS
 	case why == plainerr.Cause(errors.New("database is locked")): // busy
-		todo = "Type the same line again. If it says that again, r" + strings.TrimPrefix(restartHOPS, "R") + ", then type the line once more"
+		restart := restartHOPS
+		if inContainer() {
+			restart = restartInDocker
+		}
+		todo = "Type the same line again. If it says that again, r" + strings.TrimPrefix(restart, "R") + ", then type the line once more"
 	case why == "":
 		why = err.Error()
 	}
@@ -424,6 +458,10 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 	}
 	command := textf("sudo -u %s %s %s --data %s", hopsfind.ShellQuote(sudoUser), hopsfind.ShellQuote(program), resetPasswordCommand, hopsfind.ShellQuote(dataDir))
 
+	if inContainer() { // by number, as the container may have no name for it
+		command = dockerLine(textf("--user %d:%d ", fi.uid, fi.gid), resetPasswordCommand, "--data", dataDir)
+	}
+
 	if euid != 0 {
 		if acct.writable == nil || (acct.writable(dbPath) && acct.writable(dataDir)) {
 			return fileInfo{}, false, true
@@ -451,7 +489,11 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 			if n, _, err := acct.lookupUser(di.uid); err == nil && n != "" {
 				owner, chownTo = n, n
 			}
-			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example sudo chown %s %s) and run it again.\n", dbPath, dataDir, owner, hopsfind.ShellQuote(chownTo), hopsfind.ShellQuote(dbPath))
+			chown := textf("sudo chown %s %s", hopsfind.ShellQuote(chownTo), hopsfind.ShellQuote(dbPath))
+			if inContainer() {
+				chown = dockerLine(asContainersRoot+"--entrypoint chown ", chownTo, dbPath)
+			}
+			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example %s) and run it again.\n", dbPath, dataDir, owner, chown)
 			return fileInfo{}, false, false
 		}
 		return fi, true, true

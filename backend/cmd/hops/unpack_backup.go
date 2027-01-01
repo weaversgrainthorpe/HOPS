@@ -33,7 +33,7 @@ func runUnpackBackup(dataDir string, args []string, stdout, stderr io.Writer) in
 // unpackBackup does it. program is this program, and acct who runs it, for the line that they type next.
 func unpackBackup(dataDir string, args []string, stdout, stderr io.Writer, program string, acct accountOps) int {
 	if len(args) != 1 {
-		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. "+typeThis, acct.unpackLine(program))
+		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. "+typeThis(), acct.unpackLine(program))
 		return 2
 	}
 	out, err := store.UnpackBackupFile(args[0], func(path string) error {
@@ -55,14 +55,11 @@ func unpackBackup(dataDir string, args []string, stdout, stderr io.Writer, progr
 func (a accountOps) passwordFor(program, file, given string) string {
 	whole, err := filepath.Abs(given)
 	named := given != "" && err == nil
-	if inContainer() { // it has 1 HOPS, and the line is typed outside it
-		data, err := hopsfind.DataDirBeside(program)
-		if named {
-			data, err = whole, nil
+	if inContainer() { // it has 1 HOPS
+		if !named {
+			whole = containersData(program)
 		}
-		if err == nil {
-			return typeForPassword + "docker compose run --rm hops " + resetPasswordCommand + " --data " + hopsfind.ShellQuote(data)
-		}
+		named = true
 	}
 	if named {
 		return typeForPassword + a.again(program, "--data", whole)
@@ -82,6 +79,14 @@ func (a accountOps) passwordFor(program, file, given string) string {
 }
 
 const typeForPassword = "type this line to get a temporary one:\n  "
+
+// containersData is the data folder of the HOPS in this container.
+func containersData(program string) string {
+	if data, err := hopsfind.DataDirBeside(program); err == nil {
+		return data
+	}
+	return "/app/data" // as HOPS's Dockerfile has it
+}
 
 // ownData is the data folder that program uses when it is given none: the installed HOPS's, or the one beside a program that
 // somebody starts themselves, "" when that one has no database.
@@ -118,9 +123,14 @@ func dataOfBackup(file string) string {
 	return ""
 }
 
-// typeThis is what to type after a mistake with the file.
-const typeThis = "Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes " +
-	"(its name ends in .db.gz):\n  %s\n"
+// typeThis is what to type after a mistake with the file. In Docker the line has the folder already, as the container has it.
+func typeThis() string {
+	file := "file, its folder included,"
+	if inContainer() {
+		file = "file's name"
+	}
+	return "Nothing was changed. Type this with that " + file + " in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  %s\n"
+}
 
 // sayNotUnpacked says that the backup file couldn't be unpacked, for err, and what to do about it.
 func sayNotUnpacked(stderr io.Writer, file string, err error, program string, acct accountOps) {
@@ -163,7 +173,7 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 		hopsfind.Say(stderr, "Couldn't unpack %s: %s. Nothing was changed. Check that the disk it is on has room and is working, "+
 			"then type the same line again.\n", file, causeOr(disk.Err))
 	default:
-		hopsfind.Say(stderr, "Couldn't unpack %s: %s. "+typeThis, file, hopsfind.ErrReason(err), acct.unpackLine(program))
+		hopsfind.Say(stderr, "Couldn't unpack %s: %s. "+typeThis(), file, hopsfind.ErrReason(err), acct.unpackLine(program))
 	}
 }
 
@@ -171,6 +181,9 @@ func sayNotUnpacked(stderr io.Writer, file string, err error, program string, ac
 // rights, as only they reach its backups; run so, the command gives the file it makes to the right account itself (unpackAsRoot).
 // A HOPS that somebody starts themselves has no more rights than they typed it with.
 func (a accountOps) unpackLine(program string) string {
+	if inContainer() {
+		return dockerLine("", unpackBackupCommand, filepath.Join(containersData(program), store.BackupsFolder, "<backup_file>"))
+	}
 	const file = " '<backup_file>'"
 	if a.on == selfinstall.Windows {
 		return a.on.Typed(program, unpackBackupCommand) + file
@@ -187,6 +200,9 @@ func (a accountOps) unpackLine(program string) string {
 func (a accountOps) unpackAgain(program, file string) string {
 	if whole, err := filepath.Abs(file); err == nil {
 		file = whole
+	}
+	if inContainer() {
+		return a.withRights(dockerLine(asContainersRoot, unpackBackupCommand, file))
 	}
 	if a.on == selfinstall.Windows {
 		return a.withRights(a.on.Typed(program, unpackBackupCommand, file))
@@ -231,8 +247,12 @@ func (a accountOps) unpackAsRoot(program string) *store.UnpackAsRoot {
 		May: func(backup, folder fs.FileInfo) error {
 			its, where := a.owner(backup), a.owner(folder)
 			if its.uid == 0 && (where.uid != 0 || folder.Mode().Perm()&0o022 != 0) { // 022: its group or others may write in it
+				place := "/root (on a Mac /var/root)"
+				if inContainer() { // /root is gone when the line has ended
+					place = "a new one that root makes in HOPS's data folder"
+				}
 				return &keptByRoot{"it belongs to root, and another account can change the folder it is in. Nothing was changed. " +
-					"Move it into a folder that only root can change, such as /root (on a Mac /var/root), then type the line again with its new place."}
+					"Move it into a folder that only root can change, such as " + place + ", then type the line again with its new place."}
 			}
 			return nil
 		},

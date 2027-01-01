@@ -580,10 +580,13 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 // outside HOPS's container.
 func dockerSteps() []string {
 	return []string{
-		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
+		"1. " + restartInDocker + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. The steps are " + store.BackByHandUnder,
 	}
 }
+
+// restartInDocker is howByHand's restart for a HOPS in Docker.
+const restartInDocker = "Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart"
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
