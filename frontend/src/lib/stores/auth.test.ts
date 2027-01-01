@@ -379,6 +379,19 @@ describe('the signed-out toast (a session that ended)', () => {
 		config.set(null);
 	});
 
+	// Task 9.59 (3): a visitor is told only that the dashboards can't be read. Signing in reads them again, so that the admin is
+	// told why and what to do, in place of the visitor's words.
+	it('signing in where the dashboards could not be read reads them again, for the why', async () => {
+		const { config, configError } = await import('./config');
+		config.set(null);
+		configError.set("HOPS couldn't read its dashboards.");
+		vi.mocked(api.getConfig).mockClear().mockRejectedValueOnce(new Error("HOPS's database is damaged."));
+		isAuthenticated.set(true);
+		await vi.waitFor(() => expect(get(configError)).toBe("HOPS's database is damaged."));
+		expect(api.getConfig).toHaveBeenCalledTimes(1);
+		configError.set(null);
+	});
+
 	// The admin's config is dropped the moment the session ends (forgetSignedInView): the toast must
 	// follow the answer as it was before that, not the empty store after it.
 	it.each([

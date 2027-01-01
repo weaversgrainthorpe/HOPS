@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -375,7 +376,8 @@ func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNotic
 }
 
 // tablesReadErr is a failed read from the tables, said visibly: a dashboard that can't be assembled is that
-// failure, never an empty dashboard (R2). A signed-out caller gets no internal words.
+// failure, never an empty dashboard (R2). A signed-out caller gets no internal words. The admin is told that the database is
+// damaged, when that is why, and the way back; trying again is for what it can help with, such as a busy database.
 func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
 	if pageClosed(ctx, err, "its dashboards") {
 		return newAPIError(http.StatusServiceUnavailable, pageClosedText)
@@ -389,12 +391,22 @@ func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
 		logRaw("couldn't read the dashboards: the reader couldn't be opened at the start", err)
 		return newAPIError(http.StatusInternalServerError, unopened.Plain())
 	}
-	words := "HOPS couldn't read your saved dashboards"
-	var p interface{ Plain() string }
-	if errors.As(err, &p) {
-		words = p.Plain()
+	const lead = "HOPS couldn't read your saved dashboards"
+	logRaw(lead, err, "detail", storeDetail(err))
+	cause := err
+	var f *store.Failure
+	if errors.As(err, &f) && f.Err != nil {
+		cause = f.Err // its own words are the plain ones, which name no cause
 	}
-	return plainAPIError(http.StatusInternalServerError, words, err)
+	words := plainFailure(lead, cause)
+	var p interface{ Plain() string }
+	switch {
+	case dbcheck.MeansDamage(err):
+		words = damagedReadText
+	case plainCause(cause) == "" && errors.As(err, &p):
+		words = sentence(p.Plain()) // it says what to do itself
+	}
+	return newAPIError(http.StatusInternalServerError, words)
 }
 
 // picturesPrefix is where HOPS serves the admin's own pictures, each named by its fingerprint: a

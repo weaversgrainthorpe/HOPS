@@ -230,6 +230,16 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
     expect(t).not.toContain('Settings');
   });
 
+  // Task 9.59 (3): reading again doesn't help a damaged database; the page's own error says what does.
+  it('never says to reload when the database is damaged', () => {
+    configError.set("HOPS's database is damaged. Restore a recent backup.");
+    render(NoticesBanner);
+    const t = screen.getByTestId('date-style-unknown').textContent ?? '';
+    expect(t).toContain('which may not be the one chosen for this HOPS.');
+    expect(t).not.toContain('Reload');
+    expect(t).not.toContain('damaged');
+  });
+
   it('says nothing about the style when it was read', () => {
     config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'us' });
     render(NoticesBanner);

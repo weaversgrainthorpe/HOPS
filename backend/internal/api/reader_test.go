@@ -7,10 +7,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -201,6 +203,81 @@ func TestAnAdminIsToldToRestartWhenTheReaderCouldntBeOpened(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"restarting":true`) {
 		t.Fatalf("Restart HOPS with the reader unopened: %d %s", w.Code, w.Body.String())
 	}
+}
+
+// Task 9.59 (3): a dashboard that can't be read because the database is damaged says so to the signed-in admin, with the way
+// back (Restore), as Settings › Backups does, and never to try again, reload, restart or report it, which don't help. Any other
+// failure never says "damaged", and its advice is said once, as whole sentences. A visitor is told neither.
+func TestTheAdminIsToldTheDatabaseIsDamagedWhenTheDashboardsCantBeRead(t *testing.T) {
+	const damaged = "HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click the circular-arrow button (Restore) " +
+		"on the row of the one you want. Until then HOPS keeps running, makes no new backups and deletes no old ones."
+	rig := newReaderRig(t)
+	index, _, err := store.ReadAll(context.Background(), rig.main)
+	if err != nil || len(index) == 0 {
+		t.Fatalf("the fresh install's dashboards: %d, %v", len(index), err)
+	}
+	session, _ := loginTestUserWithCSRF(t, rig.h)
+	damageTable(t, rig, "dashboards")
+	for _, path := range []string{"/api/config", "/api/config?dashboard=" + index[0].Path, "/api/config/dashboard/" + index[0].ID} {
+		code, body, _ := getJSON(t, rig.h, path, session)
+		if code != http.StatusInternalServerError || body["error"] != damaged {
+			t.Errorf("the admin's GET %s: %d %v\nwant %s", path, code, body["error"], damaged)
+		}
+		w := viewerGet(t, rig.h, path, 3*time.Second)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), publicLoadErrText) || strings.Contains(w.Body.String(), "damaged") {
+			t.Errorf("a visitor's GET %s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+
+	ctx := context.Background()
+	for what, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"busy": {errors.New("database is locked (5) (SQLITE_BUSY)"), "HOPS couldn't read your saved dashboards: HOPS's database was busy. " + plainerr.TryAgain},
+		"busy, as the store says it": {&store.Failure{What: "couldn't read the dashboard. Reload the page", Err: errors.New("database is locked")},
+			"HOPS couldn't read your saved dashboards: HOPS's database was busy. " + plainerr.TryAgain},
+		"no known cause": {&store.Failure{What: "couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS", Err: errors.New("no such column")},
+			"Couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS."},
+		"no words of its own": {errors.New("no such column"), "HOPS couldn't read your saved dashboards. " + plainerr.TryAgain},
+	} {
+		if got := tablesReadErr(ctx, c.err, true).body["error"]; got != c.want {
+			t.Errorf("%s:\n got %v\nwant %s", what, got, c.want)
+		}
+	}
+}
+
+// damageTable overwrites the first page of a table in the rig's database file, as a failing disk would, and opens the reader
+// again, so that nothing is read from before.
+func damageTable(t *testing.T, rig *readerRig, table string) {
+	t.Helper()
+	var page, size int64
+	if err := rig.main.QueryRow(`SELECT rootpage FROM sqlite_schema WHERE name = ?`, table).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	if err := rig.main.QueryRow(`PRAGMA page_size`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	_ = rig.reader.Close()
+	if _, err := rig.main.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(rig.path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt(bytes.Repeat([]byte{0xff}, int(size)), (page-1)*size); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if rig.reader, err = sqlitefile.OpenReader(rig.path); err != nil {
+		t.Fatal(err)
+	}
+	reader := rig.reader
+	t.Cleanup(func() { _ = reader.Close() })
+	rig.r.UseReader(reader, nil)
 }
 
 // Task 5.B2 (found on a Pi Zero 2 W with 3,449 tiles: 5 pages opened at once, and one waited 6.7 s for its small

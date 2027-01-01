@@ -31,9 +31,16 @@ beforeEach(() => {
 });
 afterEach(() => { backendStatus.reset(); getConfigFor.mockClear(); });
 
+/** The admin was signed in already when the read failed: signing in after that reads again (stores/auth). */
+function signedInBeforeItFailed() {
+	configError.set(null);
+	isAuthenticated.set(true);
+	configError.set('The database is locked');
+}
+
 describe.each(pages)("couldn't load, on %s", (_where, Page, what) => {
 	it('to the admin: what failed, why, and Retry; never a bare "Error"', async () => {
-		isAuthenticated.set(true);
+		signedInBeforeItFailed();
 		render(Page as typeof Home);
 		const card = screen.getByRole('alert');
 		expect(screen.getByRole('heading', { name: `Couldn't load ${what}` })).toBeTruthy();
@@ -50,7 +57,7 @@ describe.each(pages)("couldn't load, on %s", (_where, Page, what) => {
 	});
 
 	it('HOPS out of reach, to the admin: what to do, said once', async () => {
-		isAuthenticated.set(true);
+		signedInBeforeItFailed();
 		getBackendVersion.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		await backendStatus.check();
 		configError.set(HOPS_UNREACHABLE);
