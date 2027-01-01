@@ -76,9 +76,10 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **On a Mac, HOPS starts with the Mac,** under an account of its own, as
   it does on Linux.
   [More](DEPLOY.md#what-the-install-does-to-your-computer)
-- **63 of the 96 built-in backgrounds have a new picture:** 37 are new photos, and
-  26 are drawn by HOPS. 40 have a new name that says what the picture shows, such
-  as *Dark server racks* (was *Network grid*).
+- **Built-in backgrounds are named for what they show, and every photo's source and
+  licence is listed.** 63 of the 96 have a new picture, and 40 have a new name, such as
+  *Dark server racks* (was *Network grid*). A dashboard that uses one of these keeps its
+  background, and shows the new picture.
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
 - **HOPS opens only by names it knows,** so a website you visit can't use
   your browser to reach it. [More](USER_GUIDE.md#other-names-for-hops)
@@ -173,7 +174,6 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
   category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
   yours with the same name as another gets a number added, such as *Other apps 3.1*.
 - Settings you never changed follow the new defaults. Those you did change are kept.
-- A built-in background you use may show its new picture.
 - A **Ken Burns** slideshow's fade now follows its **Transition duration** (1.5 seconds
   unless you chose another; it was always 2.5), so it may fade a little faster.
 - The same picture added twice is kept once, and used everywhere the others were.
