@@ -25,8 +25,8 @@ the [Changelog](CHANGELOG.md).
 | **Proxmox VE** | A Proxmox server. HOPS runs in a container on it, which HOPS's own script makes for you | Proxmox VE 9.3 |
 | **Docker** | Docker with Compose, for people who already run their programs in Docker | Docker on Linux |
 
-- **A Raspberry Pi** counts as Linux. It has to be a Pi 3, 4, 5 or Zero 2 W with the 64-bit Raspberry Pi OS; the
-  original Pi Zero and Zero W can't run HOPS.
+- **Note:** HOPS is a 64-bit application, so it needs a 64-bit processor and a 64-bit operating system. 32-bit
+  environments, such as the original Pi Zero and Zero W, can't run HOPS.
 - **Not proven, but expected to work:** a Mac with an Apple chip, Windows 10, Windows 11 on an ARM processor, and
   other Linux distributions (Fedora, AlmaLinux, Linux Mint and so on), as HOPS is one self-contained program that
   uses nothing from the distribution but systemd. Do you run HOPS on one of these? Please [tell us](https://github.com/weaversgrainthorpe/HOPS/issues): if
