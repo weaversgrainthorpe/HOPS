@@ -80,6 +80,3 @@ fast and safe.
 - **Monitoring graphs and status history.** Uptime Kuma and friends do
   this properly. HOPS shows whether a tile is up now, and the dead-link
   report covers "it's been down for days".
-- **Embedding tools inside HOPS** (a web SSH terminal, for example).
-  These need stored credentials and heavy dependencies, which goes
-  against HOPS's small, safe footprint.
