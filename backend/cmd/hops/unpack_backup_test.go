@@ -113,6 +113,7 @@ func TestUnpackBackup_SaysWhatToDoWhenItCouldnt(t *testing.T) {
 // path of the program, for the same person in the same window. The lines are DEPLOY.md's, Forgotten password; HOPS writes a
 // Mac's with the other quotes.
 func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
+	aContainer(t, false)
 	yes, no := func() bool { return true }, func() bool { return false }
 	root, sam, none := func() int { return 0 }, func() int { return 1000 }, func() int { return -1 }
 	for what, c := range map[string]struct {
@@ -161,6 +162,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 // the one whose backup it is. Where that can't be told, the reader puts the folder in.
 func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 	const own = "/home/sam/hops/hops-linux-amd64"
+	aContainer(t, false)
 	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 1000 }}
 	data := filepath.Join(t.TempDir(), "my data")
 	if err := os.Mkdir(data, 0o700); err != nil {
@@ -217,6 +219,34 @@ func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 			t.Errorf("%s: exit %d %s\n got %s\nwant %s", what, code, errOut.String(), out.String(), c.want)
 		}
 	}
+}
+
+// In Docker the line is typed outside HOPS's container, where its program isn't: it is the line of DEPLOY-DETAILS.md's steps. The data
+// is the container's, also when hops.db was moved away first.
+func TestUnpackBackup_TheLineForThePasswordInDocker(t *testing.T) {
+	aContainer(t, true)
+	app := t.TempDir()
+	program, data := filepath.Join(app, "hops"), filepath.Join(app, "data")
+	if err := os.MkdirAll(filepath.Join(data, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(program, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeResetDB(t, data, true)
+	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 1000 }}
+	want := "type this line to get a temporary one:\n  docker compose run --rm hops reset-password --data " + hopsfind.ShellQuote(data)
+	for _, moved := range []bool{false, true} {
+		if moved {
+			if err := os.Remove(filepath.Join(data, "hops.db")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := acct.passwordFor(program, filepath.Join(data, "backups", "hops-backup-2026-01-01_00-00-00Z_startup.db.gz")); got != want {
+			t.Errorf("hops.db moved away: %v\n got %s\nwant %s", moved, got, want)
+		}
+	}
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### Go back with HOPS's own backup", "docker compose run --rm hops reset-password --data /app/data")
 }
 
 // With no file, or a name with a space that wasn't in quotes, it gives the line that works as typed. For an installed HOPS that

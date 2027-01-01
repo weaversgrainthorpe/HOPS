@@ -53,6 +53,11 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 // backup it is, or the installed HOPS's for its own program. Where the program has other data of its own, or neither is known, the
 // reader puts it in: the backup may be another HOPS's.
 func (a accountOps) passwordFor(program, file string) string {
+	if inContainer() { // it has 1 HOPS, and the line is typed outside it
+		if data, err := hopsfind.DataDirBeside(program); err == nil {
+			return typeForPassword + "docker compose run --rm hops " + resetPasswordCommand + " --data " + hopsfind.ShellQuote(data)
+		}
+	}
 	data := dataOfBackup(file)
 	switch own := a.ownData(program); {
 	case own == "" || sameFolder(data, own):
@@ -64,8 +69,10 @@ func (a accountOps) passwordFor(program, file string) string {
 	if data == "" {
 		return "type this line to get a temporary one. Put HOPS's data folder where it says <folder>, and keep the quotes:\n  " + a.againWith(program)
 	}
-	return "type this line to get a temporary one:\n  " + a.again(program, "--data", data)
+	return typeForPassword + a.again(program, "--data", data)
 }
+
+const typeForPassword = "type this line to get a temporary one:\n  "
 
 // ownData is the data folder that program uses when it is given none: the installed HOPS's, or the one beside a program that
 // somebody starts themselves, "" when that one has no database.
