@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http';
 // ACCEPTED differences below.
 import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
 import { deriveFolderColours } from '../../../frontend/src/lib/layout/folderColours';
-import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
+import { parseHex as parseHex31, textOn31, folderColours31, OUTLINE_31 } from './rule-3.1';
 // Which folders draw a tab (B11, B12), which notes are Rounded (B13) and which are square (B14): the app's own rules.
 // A tab-level item's box in the candidate's wire form (tabSpan: a tile is its Size's square): the app's own rule too.
 import { hasTab, isWideNote, noteShapeOf, tabPositionOf, tabSpan } from '../../../frontend/src/lib/layout/geometry';
@@ -1228,11 +1228,14 @@ const ACCEPTED_RULES = {
 	B13: 'A Rounded note (stored plain) is drawn exactly as a Rounded folder (Task 134 part A, c789a7bc; owner 2026-11-22: "The default \'Plain\' should have rounded corners like the folder\'s Rounded … Let\'s call them both Rounded."; owner 2026-11-26 "all 5"): its corner is --rounded-radius (8 px), where 3.1 drew the tile\'s 0.75rem. Proved like B10: the restored pass forces border-radius 0.75rem on exactly the listed notes (.entry-note:not(.shaped-note)), and then they must draw as 3.1.',
 	B14: 'A square note whose body a small tile drops says so with More… (Task 108 fix round 1, 0a001232, 2026-11-20: "a note\'s text is never cut unseen"; owner 2026-11-26 "Accept (Recommended)": the no-silent-failures rule applied to notes, hidden text is said, never dropped quietly), where 3.1 left the text out without a word. Lists the square notes (not wide, no icon) with body text; each must be seen drawing More… in the candidate (checked before anything is forced). Proved like B10: the restored pass hides More… (.note-more) on exactly the listed notes, and then they must draw as 3.1 (a note whose text is faded, not dropped, still differs and fails).',
 	B15: 'A folder\'s Light or Dark text colour that 3.1 never showed is kept and shown (owner, 2026-12-09, 3ee347c7: "it keeps it so the colour is shown - yes there should be a note to check"): a folder with no colour of its own, not an outline, whose saved text colour 3.1 ignored (it drew Auto, the text around it) now draws that text colour, and the upgrade\'s report (an import\'s result) lists it: "… had a text colour saved that … never showed". Lists exactly the folders that report names, each matched to the served folder (dashboard, tab, folder and the folder it is in), both ways: every named folder is found, and every such folder served is named. Each must be seen drawing its chosen text colour in the candidate (checked before anything is forced). Proved like B1: the restored pass puts 3.1\'s inherited text back on exactly those folders\' own text (the folder, its minimised tile, its in-place box, its tab and its minimised tab), and then they must draw as 3.1.',
-	B16: 'A tab with no items says so (Task 5.A8c U1, 3cf4bc81: "an empty tab says where to start", the "No … yet." look of EmptyState; controller\'s ruling 2026-12-22: one narrow accepted difference, an empty tab and that element only), where 3.1 drew nothing there (a canvas with no height). Listed only for a tab the candidate serves with no items, one item per such tab. Checked on the candidate before anything is forced (b16.ts emptyTabDrawn): the tab draws its line (data-testid="empty-tab", a direct child of its canvas, taking room) and nothing else in its canvas paints; each listed tab must be seen so at some width. Proved like B14: the restored pass hides exactly that line on exactly those tabs (b16Css), and then the tab must draw as 3.1 (no pixels, the same canvas box). Anything else drawn on an empty tab keeps its canvas tall and still fails; the line\'s own words, icon and look are what this rule accepts.'
+	B16: 'A tab with no items says so (Task 5.A8c U1, 3cf4bc81: "an empty tab says where to start", the "No … yet." look of EmptyState; controller\'s ruling 2026-12-22: one narrow accepted difference, an empty tab and that element only), where 3.1 drew nothing there (a canvas with no height). Listed only for a tab the candidate serves with no items, one item per such tab. Checked on the candidate before anything is forced (b16.ts emptyTabDrawn): the tab draws its line (data-testid="empty-tab", a direct child of its canvas, taking room) and nothing else in its canvas paints; each listed tab must be seen so at some width. Proved like B14: the restored pass hides exactly that line on exactly those tabs (b16Css), and then the tab must draw as 3.1 (no pixels, the same canvas box). Anything else drawn on an empty tab keeps its canvas tall and still fails; the line\'s own words, icon and look are what this rule accepts.',
+	B17: 'An open outlined folder\'s edge and the marks in its bar are white (Task 9.55; owner\'s ruling, 2027-01-01: an outlined folder with Text colour Auto lying on the dashboard itself has its name, page numbers, arrows and "−" white in every theme, and its edge white when it has no colour), where 3.1 drew its edge in the theme\'s second text colour and its marks in the theme\'s text colour, both near-white here. Listed only for an open folder at the tab level, Folder outline, with no colour of its own and Text colour Auto: no other outlined folder (with a colour, Light or Dark, minimised, or inside a folder) is in this proof\'s data, so one that is added and differs fails until it is looked at. Each is checked on the candidate before anything is forced: both lines of its edge, its "−", its tab\'s text and its page bar\'s are exactly #ffffff. Proved like B1-B2: the restored pass puts 3.1\'s two colours (rule-3.1.ts OUTLINE_31) back on exactly those lines, those controls and that tab, never on the folder itself, so a tile or anything else in it that took the folder\'s new white still fails; and then they must draw as 3.1 (the tab itself is B12\'s, a page bar B5\'s). Its edge is drawn half outside its box, over the first row of pixels of the item below it: that row is put back with it.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
 /** B7: the one declaration added to the older build's captures (see ACCEPTED_RULES.B7). */
 const B7_CSS = 'html{scrollbar-gutter:stable}';
+/** B17: the colour the owner ruled (written here, never read from the app). */
+const OUTLINE_WHITE = '#ffffff';
 /** What a listed item must draw in the candidate (checked on its computed style before anything is forced). */
 type Expect =
 	| { kind: 'tab' | 'tile'; id: string; text: string; fill: string }
@@ -1250,7 +1253,9 @@ type Expect =
 	/** B15: a folder drawing its saved Light or Dark text colour (3.1 never showed it). */
 	| { kind: 'shownText'; id: string; text: string }
 	/** B16: an empty tab drawing its "No tiles yet." line and nothing else (b16.ts emptyTabDrawn, by tab id). */
-	| { kind: 'emptyTab'; id: string };
+	| { kind: 'emptyTab'; id: string }
+	/** B17: an open outlined folder whose edge and bar's marks are all exactly this colour. */
+	| { kind: 'outlineWhite'; id: string; colour: string };
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
@@ -1286,9 +1291,9 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 		if (e.kind === 'flatBar') {
 			// Found only where the bar draws its spacer; each listed bar must be seen drawing it at some width, or
 			// "every listed item was found" fails. A bar too narrow for it hides it by design (the app's own
-			// `@container bar (max-width: …)` rules that hide `.folder-header.flat…::before`, read from its
-			// stylesheets, against the bar's measured content width): that is "gave way", nothing to restore there,
-			// said per item and never counted as checked. A spacer hidden where no such rule hides it fails.
+			// `@container bar (max-width: …)` rules that hide `.folder-header.flat…::before`, which Vite 8
+			// builds as `(width<=…)`, read from its stylesheets, against the bar's measured content width): that is
+			// "gave way", nothing to restore there, said per item and never counted as checked. A spacer hidden where no such rule hides it fails.
 			const h = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header.flat`);
 			if (!h) return { found: false, ok: false, detail: '' };
 			const b = getComputedStyle(h, '::before');
@@ -1300,7 +1305,7 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 			const walkRules = (rules: CSSRuleList, cap: number | null) => {
 				for (const r of [...rules]) {
 					if (r instanceof CSSContainerRule) {
-						const m = r.containerName === 'bar' ? /^\(max-width:\s*([\d.]+)px\)$/.exec(r.containerQuery.trim()) : null;
+						const m = r.containerName === 'bar' ? /^\((?:max-width:|width\s*<=)\s*([\d.]+)px\)$/.exec(r.containerQuery.trim()) : null;
 						if (m) walkRules(r.cssRules, Number(m[1]));
 					} else if (r instanceof CSSStyleRule) {
 						if (cap === null || r.style.display !== 'none') continue;
@@ -1339,6 +1344,23 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 		if (e.kind === 'emptyTab') {
 			// B16: checked by its own module's check (b16.ts emptyTabDrawn), which shootAll runs on its own.
 			return { found: false, ok: false, detail: '' };
+		}
+		if (e.kind === 'outlineWhite') {
+			// B17: every line of its edge, its controls, its tab's text and (when it pages) its page bar's.
+			const f = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}]`);
+			if (!f) return { found: false, ok: false, detail: '' };
+			const want = colour(e.colour);
+			const lines = [...f.querySelectorAll(':scope > .folder-shape[data-folder-shape="folder-outline"] .shape-svg path')];
+			if (lines.length !== 2) bad.push(`its edge is ${lines.length} lines, want 2`);
+			for (const l of lines) if (getComputedStyle(l).stroke !== want) bad.push(`edge ${getComputedStyle(l).stroke}, want ${want}`);
+			const marks = [...f.querySelectorAll(':scope > .folder-header > .folder-controls button')];
+			if (!marks.length) bad.push('no "−" in its bar');
+			const tab = f.querySelector(':scope > .folder-header > .shape-tab');
+			if (!tab) bad.push('no tab');
+			const pages = [...f.querySelectorAll(':scope > .folder-body .page-bar')].filter((p) => p.closest('[data-node-id]') === f);
+			for (const [what, els] of [['"−"', marks], ['tab text', tab ? [tab] : []], ['page bar', pages]] as const)
+				for (const x of els) if (getComputedStyle(x).color !== want) bad.push(`${what} ${getComputedStyle(x).color}, want ${want}`);
+			return { found: true, ok: !bad.length, detail: bad.join('; ') };
 		}
 		if (e.kind === 'placed') {
 			// B3: the item is drawn (its new box is what the restored pass undoes).
@@ -1719,6 +1741,14 @@ async function acceptedRestore(reportLines: string[]): Promise<{ css: string; it
 						const o = nw ? folderColours31(rgb!, n.textColor) : null;
 						const ch = nw && o && (nw.text !== o.text || nw.base !== o.base || nw.back !== o.back || nw.front !== o.front)
 							? { stored: n.color as string, oldText: o.text, newText: nw.text, fill: nw.fill } : null;
+						if (top && open && outline && !rgb && n.textColor !== 'light' && n.textColor !== 'dark') {
+							// B17: only the lines of its edge, its controls and its tab, never the folder itself.
+							items.push({ where, rule: 'B17', item: `folder "${n.name}" (${n.id}), outlined, no colour, Auto, open on the dashboard: its edge and the marks in its bar ${OUTLINE_WHITE}, 3.1's edge ${OUTLINE_31.edge} and marks ${OUTLINE_31.marks}`, expect: { kind: 'outlineWhite', id: n.id, colour: OUTLINE_WHITE } });
+							const f = `.folder.open[data-node-id=${q(n.id)}]`;
+							css.push(`${f}>.folder-shape[data-folder-shape="folder-outline"] .shape-svg path.panel{stroke:${OUTLINE_31.edge} !important}`,
+								`${f}>.folder-header>.folder-controls{color:${OUTLINE_31.marks} !important}`,
+								`${f}>.folder-header>.shape-tab{color:${OUTLINE_31.marks} !important}`);
+						}
 						if (ch && nw && o) {
 							items.push({ where, rule: 'B2', item: `folder "${n.name}" (${n.id}) ${ch.stored}${n.textColor ? ` (${n.textColor})` : ''}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}, panels ${o.back}/${o.front} -> ${nw.back}/${nw.front}`,
 								expect: { kind: 'folder', id: n.id, text: nw.text, fill: nw.fill, back: nw.back, base: nw.base } });

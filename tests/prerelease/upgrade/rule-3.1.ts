@@ -66,3 +66,9 @@ export function folderColours31(rgb: Rgb, textColor?: string | null) {
 	const text = explicit ? (textColor === 'light' ? '#ffffff' : '#000000') : autoLight ? '#ffffff' : '#000000';
 	return { base, back, front, gradient: { from: front, to: base }, text };
 }
+
+/**
+ * 3.1.0's open outlined folder with no colour of its own, on the dashboard (its FolderShape.svelte and Folder.svelte): its
+ * edge was the theme's second text colour; its marks took the text around it, the page's own text colour.
+ */
+export const OUTLINE_31 = { edge: 'var(--text-secondary)', marks: 'var(--text-primary)' } as const;
