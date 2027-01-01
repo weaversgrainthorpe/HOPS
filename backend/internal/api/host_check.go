@@ -410,9 +410,8 @@ const (
 )
 
 // pageStyleForNames is the look of the refusal page and the page after its name was added: the safe-mode page's
-// own, with its links and the name shown large.
+// own, with the name shown large.
 const pageStyleForNames = safemode.PageStyle + `
-a{color:#93c5fd}
 .name{font-size:1.75rem;font-weight:600;word-break:break-all;margin:.5rem 0}`
 
 var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctype html>

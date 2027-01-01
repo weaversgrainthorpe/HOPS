@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,7 +88,8 @@ func LastAddr(dataDir string) (port int, listen string, ok bool) {
 
 // pageStyle is the look of the pages HOPS serves before it can serve itself: this one and the updating page
 // (updating.go). They load nothing (no script, no outside source).
-const pageStyle = `body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+const pageStyle = `body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:anywhere}
+a{color:#93c5fd}
 main{max-width:46rem;margin:0 auto;padding:2rem 1rem}
 h1{color:#fde68a;font-size:1.6rem;margin:0 0 1rem}
 .ok{background:#14532d;color:#dcfce7;border:1px solid #22c55e;border-radius:.5rem;padding:.6rem .9rem}
@@ -116,7 +118,7 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 <h2>Files present</h2>
 <ul>{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
 <h2>To recover</h2>
-<ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>
+<ol>{{range .Steps}}<li>{{range .}}{{if .Link}}<a href="{{.Text}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ol>
 <p>Every page answers like this until the steps are done.</p>
 <form method="post" action="/safe-mode/sign-out"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
 {{else}}
@@ -141,6 +143,25 @@ func stepText(s string) string {
 		return s[i+2:]
 	}
 	return s
+}
+
+// stepPart is a piece of a step: words, or a web address, which the page makes a link.
+type stepPart struct {
+	Text string
+	Link bool
+}
+
+// webAddress is a web address in a step, without the . , ; : or ) that the sentence goes on with.
+var webAddress = regexp.MustCompile(`https://[^\s()]*[^\s().,;:]`)
+
+// stepParts cuts a step at its web addresses.
+func stepParts(s string) (parts []stepPart) {
+	from := 0
+	for _, at := range webAddress.FindAllStringIndex(s, -1) {
+		parts = append(parts, stepPart{Text: s[from:at[0]]}, stepPart{Text: s[at[0]:at[1]], Link: true})
+		from = at[1]
+	}
+	return append(parts, stepPart{Text: s[from:]})
 }
 
 // Limiter is the sign-in's limit on tries (the normal sign-in's, api.RateLimiter): Allow takes a try for a
@@ -200,9 +221,9 @@ const AnswerHeader = "X-HOPS"
 // (savedSignIn: the data folder is never touched), and is kept in memory only. With no database (e.DB empty) no one can sign
 // in, and the page says the log says why. /api/ answers JSON the same way: the reason to the admin only.
 func Handler(e *UnsafeStartError, opts Options) http.Handler {
-	steps := make([]string, len(e.Steps))
+	steps := make([][]stepPart, len(e.Steps))
 	for i, s := range e.Steps {
-		steps[i] = stepText(s)
+		steps[i] = stepParts(stepText(s))
 	}
 	clientIP := opts.ClientIP
 	if clientIP == nil {
