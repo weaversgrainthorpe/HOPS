@@ -640,6 +640,28 @@ describe('/settings/helpers: your computers', () => {
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		closeConfirmModal(true);
 		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('w1'));
+		// The newer one may be the same computer: the uninstall command would take off the helper it uses now (Task 9.68).
+		await waitFor(() => expect(pc('w1').dataset.state).toBe('removed'));
+		expect(within(pc('w1')).getByText('Removed from HOPS: its helper can no longer reach HOPS.')).toBeTruthy();
+		expect(pc('w1').textContent).not.toMatch(/uninstall|take the HOPS helper off/i);
+		expect(within(pc('w1')).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+	});
+
+	it('a newer computer with the same name on another system, or an older one, leaves the uninstall command of a removed one', async () => {
+		const c = computer({ id: 'w1', name: 'attic', createdAt: iso(Date.now() - 24 * hour) });
+		const older = computer({ id: 'w2', name: 'attic', createdAt: iso(Date.now() - 48 * hour) });
+		const other = computer({ id: 'w3', name: 'attic', os: 'windows', createdAt: iso(Date.now() - hour) });
+		api.getHelperComputers.mockResolvedValue([c, older, other]);
+		api.removeHelperComputer.mockResolvedValue(undefined);
+		render(Page);
+		await screen.findAllByText('Online');
+		const pc = (id: string) => screen.getAllByRole('listitem').find((li) => li.dataset.computerId === id)!;
+		await fireEvent.click(within(pc('w1')).getByRole('button', { name: /^Manage/ }));
+		await fireEvent.click(within(pc('w1')).getByRole('menuitem', { name: /Remove from HOPS/ }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(pc('w1').dataset.state).toBe('removed'));
+		expect(within(pc('w1')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 	});
 
 	it('a failed remove says so and keeps the computer', async () => {

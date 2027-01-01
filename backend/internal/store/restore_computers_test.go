@@ -16,8 +16,13 @@ const (
 	backWords = ` is back in Settings › HOPS helpers. If it shows as Offline, restart that computer. If you don't want it, remove it there`
 )
 
-const againWords = ` was added again after this backup was made, so it can't connect to HOPS now. Remove it in Settings › ` +
-	`HOPS helpers, then add it again there`
+// againWords keep its remote script tiles: HOPS removes no computer a tile uses, and adding it over its helper is refused.
+func againWords(name string) string {
+	return `"` + name + `" was added again after this backup was made, so it can't connect to HOPS now. To fix it and keep its ` +
+		`tiles: in Settings › HOPS helpers, click Manage › Uninstall the helper from ` + name + `, run the command it shows on ` +
+		`that computer, then add the computer again. In edit mode, choose the "` + name + `" without "(offline)" as the Computer ` +
+		`in each of its tiles, and save. Then remove the old one in Settings › HOPS helpers`
+}
 
 // pair is one paired computer: its id, its name, its secret (as HOPS keeps it) and when it was paired.
 type pair struct {
@@ -88,16 +93,16 @@ func TestARestoresReportNamesEachComputerThatChanged(t *testing.T) {
 		{"several of each", []pair{media, pi}, []pair{{"c", "NAS", "", 0}, {"d", "Attic", "", 0}},
 			[]string{`"Media"` + goneWords, `"Pi"` + goneWords, `"Attic"` + backWords, `"NAS"` + backWords}, "4 things to look at"},
 		// Added again since: the name is still listed, and restarting that computer doesn't link it.
-		{"added again since", []pair{newer, pi}, []pair{media}, []string{`"Pi"` + goneWords, `"Media"` + againWords}, "2 things to look at"},
-		{"added again beside the old one", []pair{media, newer}, []pair{media}, []string{`"Media"` + againWords}, "1 thing to look at"},
-		{"paired again under its id", []pair{again}, []pair{media}, []string{`"Media"` + againWords}, "1 thing to look at"},
-		{"paired again and renamed", []pair{{"a", "New name", "2", 5}}, []pair{media}, []string{`"Media"` + againWords}, "1 thing to look at"},
+		{"added again since", []pair{newer, pi}, []pair{media}, []string{`"Pi"` + goneWords, againWords("Media")}, "2 things to look at"},
+		{"added again beside the old one", []pair{media, newer}, []pair{media}, []string{againWords("Media")}, "1 thing to look at"},
+		{"paired again under its id", []pair{again}, []pair{media}, []string{againWords("Media")}, "1 thing to look at"},
+		{"paired again and renamed", []pair{{"a", "New name", "2", 5}}, []pair{media}, []string{againWords("Media")}, "1 thing to look at"},
 		// Undoing that restore: the later pairing, which the computer still has, comes back.
 		{"undone", []pair{media}, []pair{newer}, []string{`"MEDIA"` + backWords}, "1 thing to look at"},
 		{"undone, the old one beside it", []pair{media}, []pair{media, newer}, []string{`"MEDIA"` + backWords}, "1 thing to look at"},
 		{"undone, the same id", []pair{media}, []pair{again}, []string{`"Media"` + backWords}, "1 thing to look at"},
 		// Undone after the computer was added once more, as the first report said to: it has the latest pairing.
-		{"undone after adding it again", []pair{{"y", "Media", "", 9}}, []pair{newer}, []string{`"MEDIA"` + againWords}, "1 thing to look at"},
+		{"undone after adding it again", []pair{{"y", "Media", "", 9}}, []pair{newer}, []string{againWords("MEDIA")}, "1 thing to look at"},
 		// The one still paired has the same name as the one that came back: nothing was dropped, so the line is true.
 		{"an old one back beside the one in use", []pair{newer}, []pair{media, newer}, []string{`"Media"` + backWords},
 			"1 thing to look at"},

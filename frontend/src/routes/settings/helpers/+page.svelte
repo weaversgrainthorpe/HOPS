@@ -158,19 +158,22 @@
   let noComputers = $derived(computers !== null && computers.length === 0);
   // Computers with the same name (any case) and system: each but the most recently added gets a note naming
   // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
-  // itself: two computers may share a name.
+  // itself: two computers may share a name. One removed here is never the newest, but has its newer one too:
+  // it shows no uninstall command, which would take off the helper that one uses (Task 9.68).
   let newerSameName = $derived.by(() => {
     const groups = new Map<string, Computer[]>();
     for (const c of computers ?? []) {
-      if (removed[c.id]) continue;
       const key = `${c.os}\u0000${c.name.toLowerCase()}`;
       groups.set(key, [...(groups.get(key) ?? []), c]);
     }
     const out: Record<string, Computer> = {};
     for (const g of groups.values()) {
-      if (g.length < 2) continue;
-      const newest = g.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
-      for (const c of g) if (c !== newest) out[c.id] = newest;
+      const listed = g.filter((c) => !removed[c.id]);
+      if (g.length < 2 || listed.length === 0) continue;
+      const newest = listed.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+      for (const c of g) {
+        if (c !== newest && (!removed[c.id] || Date.parse(newest.createdAt) > Date.parse(c.createdAt))) out[c.id] = newest;
+      }
     }
     return out;
   });
@@ -855,7 +858,7 @@
 
           {#if state === 'removed'}
             <p class="small">{stateText(c, state, hopsVersion, now)}</p>
-            {#if platform && !c.uninstalledAt}
+            {#if platform && !c.uninstalledAt && !newerSameName[c.id]}
               <p class="hint">{takeOffText(platform, 'To take the HOPS helper off that computer (its HOPS actions folder is kept)')}</p>
               {@render uninstallCmd(platform, c.id)}
             {/if}

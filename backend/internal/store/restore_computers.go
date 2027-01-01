@@ -25,9 +25,13 @@ func computerDroppedWords(it NoticeItem) string {
 		"Settings › HOPS helpers"
 }
 
+// computerAgainWords keep the computer's tiles (Task 9.68; owner, 2027-01-01): HOPS removes no computer a tile uses, and
+// refuses it added again over its helper, so the helper comes off first and the old entry goes last.
 func computerAgainWords(it NoticeItem) string {
-	return quoted(it.Subject) + " was added again after this backup was made, so it can't connect to HOPS now. Remove it in " +
-		"Settings › HOPS helpers, then add it again there"
+	return quoted(it.Subject) + " was added again after this backup was made, so it can't connect to HOPS now. To fix it and keep " +
+		"its tiles: in Settings › HOPS helpers, click Manage › Uninstall the helper from " + it.Subject + ", run the command it " +
+		"shows on that computer, then add the computer again. In edit mode, choose the " + quoted(it.Subject) + " without " +
+		"\"(offline)\" as the Computer in each of its tiles, and save. Then remove the old one in Settings › HOPS helpers"
 }
 
 func computerBackWords(it NoticeItem) string {
