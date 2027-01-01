@@ -6,8 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 **To install or upgrade HOPS today,** follow the [Installation & Deployment
-Guide](DEPLOY.md#2-install-or-upgrade). The entries of older versions say how it was
-done then, with commands that may no longer be right.
+Guide](DEPLOY.md#2-install-or-upgrade).
 
 ## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
 
