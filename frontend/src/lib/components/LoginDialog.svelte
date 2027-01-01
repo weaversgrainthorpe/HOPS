@@ -139,8 +139,9 @@
       asks you to choose a new one.
     </p>
     <p>
-      If that computer has more than one HOPS, type the same line with <code>--data '&lt;data_folder&gt;'</code> at its end,
-      with your data folder, such as <code>/home/sam/hops/data</code>, in place of <code>&lt;data_folder&gt;</code>.
+      More than one HOPS on that computer? Type the same line with <code>--data '&lt;data_folder&gt;'</code> at its end, with
+      your data folder, such as <code>/home/sam/hops/data</code>, in place of <code>&lt;data_folder&gt;</code>. With Docker,
+      put your container's name in place of the first <code>hops</code> instead.
     </p>
   </details>
 
