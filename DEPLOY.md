@@ -83,12 +83,10 @@ the command in [2. Install or upgrade](#2-install-or-upgrade). If none is, type 
 | Install on a computer that can't reach GitHub | `--url <address>` | Downloads from a folder on a web server of your own that holds the files of a HOPS release |
 | Run the command from a script of your own, with nobody there to answer | `--yes` | Doesn't ask, and goes ahead |
 
-On Windows they are written `-Host`, `-From`, `-Version`, `-Url` and `-Yes`. [The command with an
-option](#the-command-with-an-option) shows where an option goes. With `--help` (`-Help` on Windows) as
-the option, the command shows all it has, and does nothing else.
+To use one of these options, type the command as shown in [The command with an option](#the-command-with-an-option).
 
 **`--host` stays until you change it,** also when you type the command without it. To have HOPS answer on every address
-again, type the command with `--host 0.0.0.0` (`-Host 0.0.0.0` on Windows). While HOPS is started with `--host`,
+again, type the command with `--host 0.0.0.0`. While HOPS is started with `--host`,
 [Listen on](USER_GUIDE.md#listen-on) in its Settings can't be changed. If you start HOPS yourself, take `--host` out of
 the line that starts it, to change **Listen on** again. On Windows and a Mac, the service that the command makes keeps the
 option. On Linux, the note on the **Listen on** row says how to take it out of the service. **Listen on** can't choose one
@@ -258,7 +256,7 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
 
 #### Options on Windows
 
-**Change `<option>`** to the option with its value, such as `-Host 192.168.1.10`:
+**Change `<option>`** to the option with its value, such as `--host 192.168.1.10`:
 
 ```powershell
 & ([scriptblock]::Create((irm https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.ps1))) <option>
