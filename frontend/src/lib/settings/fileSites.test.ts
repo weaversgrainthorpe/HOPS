@@ -178,13 +178,13 @@ describe('Task 161: nothing a file held is left unsaid', () => {
 		const u = answer({ nmapOther: 40, nmapSkipped: 3 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual([
 			'No addresses found in this file.',
-			"40 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).",
+			"40 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as \"http://nas.lan:3306\", into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).",
 			"3 machines in the nmap file have no address HOPS can use, so they weren't checked."
 		]);
 		expect(uploadLines(answer({ nmapUnreadable: true }, { messages: ['No addresses found in this file.'] }))).toEqual(['No addresses found in this file.', NMAP_UNREADABLE]);
 		// The same when a check started but couldn't be shown here.
 		expect(uploadLines(answer({ found: 1, nmapOther: 1 }, { messages: ['not shown'] }))).toEqual([
-			'Found 1 address in the file.', 'not shown', "1 address in your file is for something other than a web page (such as a database on port 3306), so HOPS didn't check it. If it is a web page, paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH)."
+			'Found 1 address in the file.', 'not shown', "1 address in your file is for something other than a web page (such as a database on port 3306), so HOPS didn't check it. If it is a web page, paste its address with http:// in front, such as \"http://nas.lan:3306\", into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH)."
 		]);
 		// A started check says them on its results page instead.
 		expect(uploadLines(answer({ found: 1, nmapOther: 40 }, { started: true }))).toEqual(['Found 1 address in the file.']);

@@ -426,10 +426,10 @@ var unknownNamePage = template.Must(template.New("unknown-name").Parse(`<!doctyp
 {{else}}<p>The request didn't say which name it was for, so HOPS didn't open. HOPS opens only by names it knows, so that other websites can't reach it through your browser. Nothing has changed.</p>
 {{end}}<h2>{{if .Name}}To open HOPS by this name{{else}}To open HOPS{{end}}</h2>
 <ol>
-<li>{{if .Links.Container}}Open HOPS by the address of the computer Docker runs on, with the port you gave HOPS there, for example http://192.168.1.10:8080.
-{{else if .Links.LocalOnly}}HOPS listens only on the computer it runs on. On that computer, open <a href="{{.Links.LocalOnly}}">{{.Links.LocalOnly}}</a>.
-{{else if .Links.Addresses}}Open HOPS by its address: {{range $i, $a := .Links.Addresses}}{{if $i}} or {{end}}<a href="{{$a}}">{{$a}}</a>{{end}}.
-{{else}}Open HOPS by the address of the computer it runs on, with its port, for example http://192.168.1.10:8080.
+<li>{{if .Links.Container}}Open HOPS by the address of the computer Docker runs on, with the port you gave HOPS there, for example http://192.168.1.10:8080
+{{else if .Links.LocalOnly}}HOPS listens only on the computer it runs on. On that computer, open <a href="{{.Links.LocalOnly}}">{{.Links.LocalOnly}}</a>
+{{else if .Links.Addresses}}Open HOPS by its address: {{range $i, $a := .Links.Addresses}}{{if $i}} or {{end}}<a href="{{$a}}">{{$a}}</a>{{end}}
+{{else}}Open HOPS by the address of the computer it runs on, with its port, for example http://192.168.1.10:8080
 {{end}}</li>
 {{if .Name}}<li>Sign in.</li>
 <li>Go to {{.Place}}.</li>

@@ -293,7 +293,7 @@ func TestToStart_EachSystem(t *testing.T) {
 func TestAnswersText_EachSystem(t *testing.T) {
 	n := &NotReady{Address: "http://192.0.2.4:8080", Last: Health{Status: "ok", Version: "3.2.0"}}
 	for on, want := range map[System]string{Linux: "systemd", Mac: "this Mac", Windows: "Windows"} {
-		if got := answersText(on, n, "3.2.0", quietLimit); got != "HOPS answers at http://192.0.2.4:8080, but "+want+" doesn't say that its service is running" {
+		if got := answersText(on, n, "3.2.0", quietLimit); got != "HOPS answers at \"http://192.0.2.4:8080\", but "+want+" doesn't say that its service is running" {
 			t.Errorf("system %d: %s", on, got)
 		}
 	}

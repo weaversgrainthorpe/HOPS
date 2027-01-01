@@ -151,8 +151,8 @@ type stepPart struct {
 	Link bool
 }
 
-// webAddress is a web address in a step, without the . , ; : or ) that the sentence goes on with.
-var webAddress = regexp.MustCompile(`https://[^\s()]*[^\s().,;:]`)
+// webAddress is a web address in a step, without the . , ; : ) or " that the sentence goes on with.
+var webAddress = regexp.MustCompile(`https://[^\s()"]*[^\s().,;:"]`)
 
 // stepParts cuts a step at its web addresses.
 func stepParts(s string) (parts []stepPart) {

@@ -33,7 +33,7 @@ func (r *Router) previewBackgroundAddress(w http.ResponseWriter, req *http.Reque
 	limit := int64(r.settings.Int(uploadBackground.key))
 	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
-		writeJSONError(w, "Paste the background's whole web address, starting with http:// or https:// (for example https://example.com/photo.jpg).", http.StatusBadRequest)
+		writeJSONError(w, "Paste the background's whole web address, starting with http:// or https:// (for example \"https://example.com/photo.jpg\").", http.StatusBadRequest)
 		return
 	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {

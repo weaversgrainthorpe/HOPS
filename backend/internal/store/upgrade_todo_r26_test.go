@@ -160,7 +160,7 @@ func TestAnUpgradeOfADamagedDatabaseSaysItIsDamaged(t *testing.T) {
 	const (
 		damagedWhat = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't change your data"
 		damagedToDo = "Start the HOPS you had before again, and restore a recent backup in it. If that HOPS doesn't start or refuses " +
-			"to restore, put a backup back by hand. The steps for both are under Database problems in its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). " +
+			"to restore, put a backup back by hand. The steps for both are under Database problems in its guide (\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"). " +
 			"Then upgrade again"
 		otherWhat = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the HOPS you had before still opens it"
 		otherToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right, then start HOPS again"
@@ -195,10 +195,10 @@ func TestTheDamagedDatabaseStepNamesTheGuideOfTheHOPSBefore(t *testing.T) {
 		what  = "Your HOPS database is damaged, so HOPS couldn't make the backup before the upgrade and didn't change your data"
 		hops2 = "Start the HOPS you had before again, and restore a recent backup in it. To do that, click Backups in its Admin Panel. If " +
 			"that HOPS doesn't start or can't restore one, put a backup back by hand: the steps are under Database issues in " +
-			"its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+			"its guide (\"https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues\"). Then upgrade again"
 		hops3 = "Start the HOPS you had before again, and restore a recent backup in it. If that HOPS doesn't start or refuses " +
 			"to restore, put a backup back by hand. The steps for both are under Database problems in its guide " +
-			"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). Then upgrade again"
+			"(\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"). Then upgrade again"
 		otherToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right, then start HOPS again"
 	)
 	for form, todo := range map[OldForm]string{OldHOPS2: hops2, OldHOPS3: hops3, "": hops3, "4.x": hops3} {
@@ -256,13 +256,13 @@ const (
 	readDamagedWhat  = "Your HOPS database is damaged, so HOPS couldn't read all of it and didn't change anything"
 	readDamagedOlder = "Start the HOPS you had before again, and restore a recent backup in it (in HOPS 2, click Backups in its Admin Panel " +
 		"to do that). If that HOPS doesn't start or can't restore one, put a backup back by hand. The steps are in its guide: for HOPS 3, " +
-		"under Database problems (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); for HOPS 2, under " +
-		"Database issues (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+		"under Database problems (\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"); for HOPS 2, under " +
+		"Database issues (\"https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues\"). Then upgrade again"
 	readDamagedThis = "Put a backup back by hand: the steps are under Put a backup back by hand, in Installation & Deployment: the details, " +
-		"at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+		"at \"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand\""
 	readDamagedAny = "Have you just upgraded HOPS? " + readDamagedOlder + ". If you haven't upgraded it, put a backup back by hand: the steps " +
 		"are under Put a backup back by hand, in Installation & Deployment: the details, at " +
-		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+		"\"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand\""
 	tryOnceMore = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use its data folder and that the " +
 		"disk it is on is working"
 )

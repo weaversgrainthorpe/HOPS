@@ -519,7 +519,7 @@ func TestHelpersAddressIsCheckedByTheService(t *testing.T) {
 		}
 	}
 	if HelpersAddressBadWords != "The HOPS address for helpers must be a full http:// or https:// address, like "+
-		"http://hops.example.lan:8080, with nothing after the address but an optional path." {
+		"\"http://hops.example.lan:8080\", with nothing after the address but an optional path." {
 		t.Errorf("the words changed: %q", HelpersAddressBadWords)
 	}
 	// 512 characters is still allowed.

@@ -711,7 +711,7 @@
     </label>
     <p class="muted small" id="{idPrefix}-address-hint">
       Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
-      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}<span class="unsaved">Not saved yet</span>{#if savedAddress}: the commands use the saved one, {savedAddress}, until you save this one or get a new command{/if}.{/if}
+      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}<span class="unsaved">Not saved yet</span>{#if savedAddress}: the commands use the saved one, "{savedAddress}", until you save this one or get a new command{/if}.{/if}
     </p>
     {#if (address.trim() && address !== savedAddress) || (savedAddress && editingAddress)}
       <div class="name-actions">
@@ -724,7 +724,7 @@
     {#if addressError}<p class="field-error" id="{idPrefix}-address-error" role="alert">{addressError}</p>{/if}
   {:else}
     <p class="muted small">
-      Computers reach HOPS at <span class="path">{savedAddress}</span>. Change this only if that computer reaches HOPS by another address.
+      Computers reach HOPS at <span class="path">{savedAddress}</span> now. Change this only if that computer reaches HOPS by another address.
       <Button variant="secondary" size="small" onclick={() => (editingAddress = true)}>Change</Button>
     </p>
   {/if}
@@ -767,9 +767,9 @@
   {#if movedFrom && notMoved.length && savedAddress}
     <p class="banner warn moved" role="status">
       <!-- Some moved already: the ones left are named. -->
-      HOPS has a new address: {savedAddress}. {notMoved.length === toMove.length
-        ? `Computers already set up still use ${movedFrom.address}.`
-        : `Still using ${movedFrom.address}: ${notMoved.map((c) => `"${c.name}"`).join(', ')}.`} If HOPS isn't reachable
+      HOPS has a new address: "{savedAddress}". {notMoved.length === toMove.length
+        ? `Computers already set up still use "${movedFrom.address}".`
+        : `Still using "${movedFrom.address}": ${notMoved.map((c) => `"${c.name}"`).join(', ')}.`} If HOPS isn't reachable
       there any more, choose Manage › HOPS has a new address on {notMoved.length === toMove.length ? 'each computer' : notMoved.length === 1 ? 'that computer' : 'each of them'}: it keeps the computer and its tiles.
     </p>
   {/if}
@@ -946,7 +946,7 @@
                   {/if}
                 {:else if open === 'move' && platform}
                   <p class="hint">
-                    Only needed if HOPS moved. Points {c.name} at HOPS at {savedAddress || 'its new address'}. It keeps the computer and its tiles. {whereToRun(platform)}
+                    Only needed if HOPS moved. Points {c.name} at HOPS at {savedAddress ? `"${savedAddress}"` : 'its new address'}. It keeps the computer and its tiles. {whereToRun(platform)}
                   </p>
                   {#if moveCodes[c.id] && savedAddress}
                     {@const mc = moveCodes[c.id]}

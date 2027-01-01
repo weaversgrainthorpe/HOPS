@@ -149,7 +149,7 @@ const (
 var Definitions = []Definition{
 	{
 		Key: KeyServerPort, Type: "int", Default: "8080", RestartRequired: true,
-		Description: "The number after the colon in your HOPS address (http://your-server:8080). After you change it and restart HOPS, " +
+		Description: "The number after the colon in your HOPS address (\"http://your-server:8080\"). After you change it and restart HOPS, " +
 			"open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses. " +
 			"Numbers from 1024 to 65535 need no special permission (lower ones may), though Windows keeps some of them for itself. " +
 			"HOPS checks the number is free before saving it. " +
@@ -364,7 +364,7 @@ var Definitions = []Definition{
 		Key: KeyDisplaySignedOutButtons, Type: "bool", Default: "true",
 		Description: "The pencil and gear in the top bar when nobody is signed in. Untick for a tidier bar on a shared screen: it " +
 			"only hides them, it doesn't lock anything. To sign in while they're hidden, go to your HOPS address followed by " +
-			"/settings (e.g. http://hops.example.lan:8080/settings) and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
+			"/settings (e.g. \"http://hops.example.lan:8080/settings\") and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
 	},
 	// Read live by every dashboard, through each dashboard's computed display
 	// block (stickyBars), so a viewer with no session follows it too.

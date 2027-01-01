@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -422,6 +423,14 @@ func TestTheRefusalPage(t *testing.T) {
 	writeUnknownName(w, req, "hops.example.lan", linksFor(req, "", true), offersNothing)
 	if !strings.Contains(w.Body.String(), "the address of the computer Docker runs on") {
 		t.Errorf("container: %s", w.Body.String())
+	}
+	// Nothing stands straight after an address, whichever the page shows: copied with it, a full stop breaks the address.
+	for _, l := range []pageLinks{{}, {Container: true}, {LocalOnly: "http://127.0.0.1:8080/"}, {Addresses: []string{"http://192.168.1.10:8080/", "http://10.0.0.5:8080/"}}} {
+		w = httptest.NewRecorder()
+		writeUnknownName(w, req, "hops.example.lan", l, offersNothing)
+		if page := w.Body.String(); !strings.Contains(page, ":8080") || regexp.MustCompile(`:8080/?(</a>)?[.,;:!)]`).MatchString(page) {
+			t.Errorf("%+v: %s", l, page)
+		}
 	}
 	// /api/: the same words as JSON.
 	api := asHost("GET", "/api/config", "hops.example.lan", nil, "", "")

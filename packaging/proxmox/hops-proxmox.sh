@@ -519,7 +519,7 @@ install_ct() {
       fail "What answers at http://$ip:$HOPS_PORT isn't a working HOPS${version:+ $version}." \
         "To see what HOPS says about itself, type:" "  pct exec $id -- journalctl -u hops --no-pager"
     fi
-    fail "This server gets no answer from HOPS at http://$ip:$HOPS_PORT." \
+    fail "This server gets no answer from HOPS at \"http://$ip:$HOPS_PORT\"." \
       "Type that address in a web browser on your own computer. If it opens, HOPS works, and only this server can't reach it." \
       "If it doesn't, check that the network bridge \"$bridge\" is on the same network as your computer."
   fi

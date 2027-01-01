@@ -67,8 +67,8 @@ Adding your own services works the same way, and this is
 where HOPS earns its place.
 
 1. Click **Add tile**. In **Address**, type your router's address: the one
-   you'd type in a browser to reach its settings page, such as
-   `http://192.168.1.1`. Press **Tab**.
+   you'd type in a browser to reach its settings page,
+   `http://192.168.1.1` for example. Press **Tab**.
 2. If HOPS recognises the router, it fills in the name and icon. If it
    can't, the line under the **Address** says so, for example *Couldn't
    reach 192.168.1.1 — fill in the name and icon yourself*. That's fine:

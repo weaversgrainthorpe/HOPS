@@ -1300,7 +1300,7 @@ func TestUpgradeNeedsAReleaseNumber(t *testing.T) {
 		var f *UpgradeFailure
 		if !errors.As(err, &f) || f.Kind != UpgradeFailVersion || f.BackupHolds ||
 			f.Plain() != "This HOPS doesn't know its own version, so it didn't change your data. Install a release of HOPS "+
-				"(from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again" ||
+				"(from \"https://github.com/weaversgrainthorpe/HOPS/releases\"), then start it again" ||
 			!strings.Contains(f.Detail(), fmt.Sprintf("%q", v)) {
 			t.Fatalf("%q: %v", v, err)
 		}

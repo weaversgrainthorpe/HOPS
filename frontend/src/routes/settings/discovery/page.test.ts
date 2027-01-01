@@ -1364,7 +1364,7 @@ describe('a file check: where every address went (Task 142)', () => {
       file: { ...facts({ found: 9, notRead: 1, nmapOther: 2 }), countsWords: 'Your file had 9 addresses: 2 are sites in the list below, and each other one is in a group below.' },
       fileGroupCounts: { 'same-page': 1, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 3 },
       fileEntries: [
-        entry('same-page', 'http://wiki.lan/old', 'Opens the same page as http://wiki.lan/, so they share one result.'),
+        entry('same-page', 'http://wiki.lan/old', 'Opens the same page as "http://wiki.lan/", so they share one result.'),
         entry('lookup', 'flaky.example.com', "HOPS asked for this name's address but got no answer."),
         entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'),
         entry('not-page', 'http://proxy.lan', "Its page wasn't found (404)"),
@@ -1387,7 +1387,7 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(within(notRead).getByTestId('group-listed').textContent).toBe('3 addresses, listed on 1 line.');
     expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS asked for this name's address but got no answer.");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
-    expect(box.textContent).toContain("2 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");
+    expect(box.textContent).toContain("2 addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page, paste its address with http:// in front, such as \"http://nas.lan:3306\", into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");
     // The row on a dashboard stays in the list, unticked, marked with where it is (Task 146).
     const mark = await screen.findByTestId('already-tile');
     expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('2');

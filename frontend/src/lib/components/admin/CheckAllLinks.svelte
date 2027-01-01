@@ -675,7 +675,7 @@
               {/if}
               {#if f.nowUrl !== undefined && !f.gone}
                 <span class="note" data-now-url>
-                  Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.
+                  Its address changed since the check: <code>{f.nowUrl || '(none)'}</code> now. Check again to test it.
                 </span>
               {/if}
               {#if !f.watched && f.stoppedBy && !f.gone}<span class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</span>{/if}
@@ -715,7 +715,7 @@
             <span class="note" data-moved>Moved since the check: it is now in "{where(f)}", and Locate goes there.</span>
           {/if}
           {#if f.nowUrl !== undefined && !f.gone}
-            <span class="note" data-now-url>Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.</span>
+            <span class="note" data-now-url>Its address changed since the check: <code>{f.nowUrl || '(none)'}</code> now. Check again to test it.</span>
           {/if}
           {#if f.notInside && !f.gone}
             <span class="note" data-not-inside>It no longer opens Inside HOPS, so this doesn't affect it now: nothing to do.</span>

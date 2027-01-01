@@ -30,7 +30,7 @@
     ...(opensOnlyOnThisComputer(here)
       ? [
           `Only this computer can open this code: HOPS is open here at ${here}, which on a phone means the phone itself. ` +
-            'Open HOPS by the address other computers use, such as http://192.168.1.10:8080, and show the QR code there.'
+            'Open HOPS by the address other computers use, such as "http://192.168.1.10:8080", and show the QR code there.'
         ]
       : []),
     ...(dashboard.adminOnly === true

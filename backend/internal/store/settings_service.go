@@ -534,7 +534,7 @@ func HelpersAddress(ctx context.Context, db *sql.DB) (string, error) {
 // HelpersAddressBadWords is the refusal of an address for helpers that isn't one (Settings › HOPS helpers shows
 // it under the address typed).
 const HelpersAddressBadWords = "The HOPS address for helpers must be a full http:// or https:// address, like " +
-	"http://hops.example.lan:8080, with nothing after the address but an optional path."
+	"\"http://hops.example.lan:8080\", with nothing after the address but an optional path."
 
 // helpersAddressLimit is the longest address for helpers, in bytes.
 const helpersAddressLimit = 512

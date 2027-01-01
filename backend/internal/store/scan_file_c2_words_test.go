@@ -37,7 +37,7 @@ func TestFileCheckSamePageReasonWorded(t *testing.T) {
 	if !fileEntryOK(e) {
 		t.Fatal("refused")
 	}
-	want := "Opens the same page as http://192.168.1.10/photos, so they share one result."
+	want := "Opens the same page as \"http://192.168.1.10/photos\", so they share one result."
 	if got := fileEntryWords(e); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}

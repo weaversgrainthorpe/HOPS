@@ -66,11 +66,11 @@ func TestNetWords(t *testing.T) {
 func TestUnreachableIsWorded(t *testing.T) {
 	cause := &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}
 	err := netErr("http://hops.example.lan:8080", &url.Error{Op: "Post", URL: "http://hops.example.lan:8080/api/helpers/unpair", Err: cause})
-	want := "can't reach HOPS at http://hops.example.lan:8080: nothing answered at that address — is HOPS running, and is the address and port right?"
+	want := "can't reach HOPS at \"http://hops.example.lan:8080\": nothing answered at that address — is HOPS running, and is the address and port right?"
 	if err.Error() != want || !errors.Is(err, ErrUnreachable) || !errors.Is(err, syscall.ECONNREFUSED) {
 		t.Errorf("%q", err)
 	}
-	if strings.Contains(err.Error(), "dial tcp") || UnreachableWords(err) != strings.TrimPrefix(want, "can't reach HOPS at http://hops.example.lan:8080: ") {
+	if strings.Contains(err.Error(), "dial tcp") || UnreachableWords(err) != strings.TrimPrefix(want, "can't reach HOPS at \"http://hops.example.lan:8080\": ") {
 		t.Errorf("raw text shows: %q", err)
 	}
 	if UnreachableWords(errors.New("x")) != "" {

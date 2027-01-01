@@ -34,7 +34,7 @@ test.describe('Settings › HOPS helpers', () => {
 		await page.getByRole('button', { name: 'Add a computer' }).click();
 		await expect(page.getByText(/Works once, for 1 hour/)).toBeVisible();
 		await page.getByText(/^Options: a different scripts folder/).click();
-		await expect(page.getByText('Computers reach HOPS at')).toContainText(`Computers reach HOPS at ${origin}.`);
+		await expect(page.getByText('Computers reach HOPS at')).toContainText(`Computers reach HOPS at ${origin} now.`);
 		// Plain http: the page says what that risks.
 		await expect(page.getByRole('note').filter({ hasText: 'This address uses plain http.' }).first()).toBeVisible();
 		// This browser's system first (Playwright's Desktop Chrome says Windows); the others one click away.

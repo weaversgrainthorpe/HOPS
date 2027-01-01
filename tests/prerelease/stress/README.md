@@ -20,7 +20,7 @@ the address when you start it.
 | `step3.py` | Save, stale-revision save, export, re-import, reports, backup and restore on the big dashboard |
 | `browser.cjs SHOTS` | Opens every tab, the 200-tab and deep dashboards, edit mode, save, and the Settings reports |
 | `edit.cjs SHOTS`, `edit2.cjs SHOTS` | Heavy editing: multi-select, delete, undo/redo, 150 duplicates |
-| `reports.cjs ADDRESS SLOWDOWN` | Times the **Duplicates** and **Blocked status checks** pages of Settings. Without an address it uses `http://127.0.0.1:18210`; the slowdown (such as `4`, for a processor 4 times slower) can be left out |
+| `reports.cjs ADDRESS SLOWDOWN` | Times the **Duplicates** and **Blocked status checks** pages of Settings. Without an address it uses `http://127.0.0.1:18210` instead; the slowdown (such as `4`, for a processor 4 times slower) can be left out |
 
 Import the generated files with **Settings › Dashboards › Import**, or
 `POST /api/config/import` (multipart field `file`, with a real

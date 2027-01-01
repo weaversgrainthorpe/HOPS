@@ -334,7 +334,7 @@ func TestUnpair(t *testing.T) {
 	if err := Unpair(context.Background(), srv.URL, "h-1", "x"); err == nil || !strings.Contains(err.Error(), "HOPS couldn't remove it") {
 		t.Errorf("server error: %v", err)
 	}
-	if err := Unpair(context.Background(), "http://unreachable.invalid", "h-1", "sec-1"); !errors.Is(err, ErrUnreachable) || !strings.HasPrefix(err.Error(), "can't reach HOPS at http://unreachable.invalid: ") {
+	if err := Unpair(context.Background(), "http://unreachable.invalid", "h-1", "sec-1"); !errors.Is(err, ErrUnreachable) || !strings.HasPrefix(err.Error(), "can't reach HOPS at \"http://unreachable.invalid\": ") {
 		t.Errorf("unreachable: %v", err)
 	}
 	if len(auth) != 4 || auth[0] != "HOPS-Helper h-1.sec-1" {

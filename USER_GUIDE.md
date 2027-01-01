@@ -89,7 +89,7 @@ in)*.
 **Hiding the buttons from visitors.** Turn off **Show the edit and Settings buttons to
 visitors** (**Settings › Global settings › Look & motion**), and people who aren't signed in
 see neither the pencil nor the gear. To sign in while they're hidden, go to `/settings` on your
-HOPS address (for example `http://<server>:8080/settings`), so bookmark it: that address asks
+HOPS address, `http://<server>:8080/settings` for example, and bookmark it: that address asks
 for the password unless you're already signed in. You can sign in there in any window wider
 than a phone's (in one too narrow for Settings, click **Sign in** on the page); Settings itself
 opens in a window [wide enough](#layouts). An installed HOPS app (see [Open HOPS like an
@@ -281,7 +281,7 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 - For everyone, the HOPS logo at the left of the top bar opens [your first
   dashboard](#addresses-and-signing-in) (unless the [header](#header) shows custom text there, or
   nothing).
-- Or go straight to the address, such as `http://<server>:8080/media`.
+- Or go straight to the address, `http://<server>:8080/media` for example.
 
 **The dashboard you open loads first.** HOPS loads only that dashboard
 before showing it, so it appears quickly even in a big setup. The others
@@ -596,7 +596,7 @@ Windows Terminal) before SSH tiles open anything.
 
 | Field | Types | Notes |
 |-------|-------|-------|
-| **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
+| **Address** | Link | The home address, `http://192.168.1.1` for example. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
 | **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Name** | all | Required. For a Note, the heading. |
 | **Description** | Link, SSH, Remote script | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
@@ -1083,9 +1083,9 @@ that entry if the same computer is listed twice.
   HOPS. It starts as the address you're browsing HOPS on. If the other
   computer reaches HOPS by another one, click **Change**, type that in
   **Address computers use for HOPS** and click **Save the address**. Copy
-  the command after that. Use HOPS's own address, such as
-  `http://192.168.1.10:8080`. An address through a reverse proxy, such as
-  `https://hops.example.lan`, works too, if both of these are true:
+  the command after that. Use HOPS's own address,
+  `http://192.168.1.10:8080` for example. An address such as
+  `https://hops.example.lan` through a reverse proxy works too, if both of these are true:
   - The other computer trusts the proxy's certificate. If Caddy made it
     itself, [Caddy](DEPLOY-DETAILS.md#caddy) says which file that computer has
     to trust.
@@ -2322,7 +2322,7 @@ scroll.
 
 ## Home and away
 
-At home you might open your NAS at `http://192.168.1.10`; away from home,
+At home you might open your NAS at `http://192.168.1.10` and, away from home,
 through Tailscale, a VPN or a public address. A tile can hold both:
 
 - Link tiles: **Address** (home) and **Away address (optional)**.
@@ -2933,7 +2933,7 @@ and the scan's line on **Settings › Discovery** ends with *Your domain:
 example.com*.
 
 A scan then tries `https://<machine name>.<your domain>/` for each machine it found that has a
-name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.com/`. HOPS
+name: for a machine named `proxmox.internal`, it tries `https://proxmox.example.com/` too. HOPS
 uses that link only when it answers, and it is the same app as on the machine's address.
 Otherwise the row keeps its address.
 
@@ -3129,7 +3129,7 @@ Anything that went wrong is in the warnings above the results, as on a scan.
   ad-block list blocks, a file's name, a container image's registry, or the DNS servers your
   DNS server asks.
 - **Not a port that is never a web page,** such as `nas.lan:22`. The note counts these. If one
-  is a web page, paste its address with `http://` in front, such as `http://nas.lan:3306`, into
+  is a web page, paste its address with `http://` in front, `http://nas.lan:3306` for example, into
   the box on **Settings › Discovery › Sites from a file** and click **Check file**. That doesn't
   work for a port browsers refuse to open, such as 22 (SSH).
 - **Paths are tried too.** If a site's main page isn't found, HOPS tries the
@@ -4169,7 +4169,7 @@ browser to reach HOPS ([how that works](SECURITY.md#reverse-proxies)).
 
 **Names it always knows:**
 
-- any IP address, such as `http://192.168.1.10:8080`;
+- any IP address, `http://192.168.1.10:8080` for example;
 - `localhost`;
 - the name of the computer it runs on, with and without `.local` (in Docker, it doesn't know
   the name of the computer Docker runs on);

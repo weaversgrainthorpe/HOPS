@@ -185,12 +185,14 @@ func TestTheStepsAddressesAreLinksThatWrap(t *testing.T) {
 	h := Handler(&UnsafeStartError{Lead: "HOPS can't start.", DB: oldFormDB(t), Steps: []string{
 		"1. The steps are at " + guide + ". Or (" + guide + "); then <b>restart</b>.",
 		"2. No address here: http or https://.",
+		`3. In quotes: "` + guide + `". Then start HOPS.`,
 	}}, Options{})
 	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
 	link := `<a href="` + guide + `">` + guide + `</a>`
 	for _, want := range []string{
 		"<li>The steps are at " + link + ". Or (" + link + "); then &lt;b&gt;restart&lt;/b&gt;.</li>",
 		"<li>No address here: http or https://.</li>",
+		"<li>In quotes: &#34;" + link + "&#34;. Then start HOPS.</li>",
 		"overflow-wrap:anywhere",
 	} {
 		if !strings.Contains(page, want) {

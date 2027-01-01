@@ -449,7 +449,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		"192.168.1.10:80":       "films.example.lan",
 		"http://192.168.1.12/":  "nothing is listening at that address (its name old.example.lan gave no site, so HOPS checked this address instead)",
 		"http://192.168.1.13/":  "Sends visitors to 192.168.1.14, which didn't answer (no answer within 5 seconds)",
-		"http://192.168.1.10/b": "Opens the same page as http://192.168.1.10/a, so they share one result.",
+		"http://192.168.1.10/b": "Opens the same page as \"http://192.168.1.10/a\", so they share one result.",
 	}
 	for _, e := range got.FileEntries[1:] {
 		if e.Words != want[e.Address] {

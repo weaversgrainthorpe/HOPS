@@ -555,7 +555,7 @@ func (c *Client) session(ctx context.Context) (upSince time.Time, err error) {
 	upSince = c.Now()
 	c.setUp(true)
 	defer c.setUp(false)
-	c.Logf("Linked to HOPS at %s.", c.HOPS)
+	c.Logf("Linked to HOPS at \"%s\".", c.HOPS)
 
 	var silent atomic.Bool
 	go func() {

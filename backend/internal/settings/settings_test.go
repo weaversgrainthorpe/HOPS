@@ -245,7 +245,7 @@ func TestSignedOutButtonsSettingDefaultsOn(t *testing.T) {
 		t.Fatalf("definition = %+v, want bool, default true, applies live", def)
 	}
 	// The way back in is said where the setting is.
-	want := "To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. http://hops.example.lan:8080/settings) and bookmark it."
+	want := "To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. \"http://hops.example.lan:8080/settings\") and bookmark it."
 	if !strings.Contains(def.Description, want) {
 		t.Fatalf("description %q lacks %q", def.Description, want)
 	}

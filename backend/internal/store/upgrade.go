@@ -184,18 +184,18 @@ const (
 		"change your data"
 	upgradeDamagedToDo = "Start the HOPS you had before again, and restore a recent backup in it. If that HOPS doesn't start or " +
 		"refuses to restore, put a backup back by hand. The steps for both are under Database problems in its guide " +
-		"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems). Then upgrade again"
+		"(\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"). Then upgrade again"
 	upgradeDamagedToDoHOPS2 = "Start the HOPS you had before again, and restore a recent backup in it. To do that, click Backups " +
 		"in its Admin Panel. If that HOPS doesn't start or can't restore one, put a backup back by hand: the steps are under " +
-		"Database issues in its guide (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+		"Database issues in its guide (\"https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues\"). Then upgrade again"
 	// DamagedToDoOlderHOPS: the same where HOPS can't tell which older HOPS made the data, HOPS 2 or HOPS 3: true for each.
 	DamagedToDoOlderHOPS = "Start the HOPS you had before again, and restore a recent backup in it (in HOPS 2, click Backups in its " +
 		"Admin Panel to do that). If that HOPS doesn't start or can't restore one, put a backup back by hand. The steps are in its " +
-		"guide: for HOPS 3, under Database problems (https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); " +
-		"for HOPS 2, under Database issues (https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again"
+		"guide: for HOPS 3, under Database problems (\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"); " +
+		"for HOPS 2, under Database issues (\"https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues\"). Then upgrade again"
 	// BackByHandUnder is where the guide has the steps to put a backup back when HOPS doesn't open, on every system.
 	BackByHandUnder = "under Put a backup back by hand, in Installation & Deployment: the details, at " +
-		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+		"\"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand\""
 	// upgradeDamagedReadWhat: the old database, or this HOPS's own, is so damaged that it couldn't be read. What to do is
 	// DamagedToDoThisHOPS for this HOPS's own data: its own backups are the way back, never an older HOPS (the can't-start page
 	// has the steps themselves: refusedStart in cmd/hops); and upgradeDamagedToDoAnyHOPS where even the list of tables can't be
@@ -205,7 +205,7 @@ const (
 	upgradeDamagedToDoAnyHOPS = "Have you just upgraded HOPS? " + DamagedToDoOlderHOPS + ". If you haven't upgraded it, put a backup back " +
 		"by hand: the steps are " + BackByHandUnder
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
-	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
+	upgradeVersionToDo = "Install a release of HOPS (from \"https://github.com/weaversgrainthorpe/HOPS/releases\"), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
 	// open, so it never points at a Settings page (fix round 25).
 	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStart

@@ -75,7 +75,7 @@ func addGoneWords(gone, ticked int) string {
 // addSameAddressWords: two ticked results would be two tiles at one address. Add refuses that (a dashboard may
 // hold two tiles at one address; Add makes one for each), with the names in plain double quotes as written.
 func addSameAddressWords(a, b, address string) string {
-	return `"` + a + `" and "` + b + `" are both at ` + address + ", so nothing was added: Add makes one tile for " +
+	return `"` + a + `" and "` + b + `" are both at "` + address + `"` + ", so nothing was added: Add makes one tile for " +
 		"each address. Untick one of them, or give it another address in its Edit…, then click Add again."
 }
 

@@ -204,7 +204,7 @@ func TestPairUnreachableLeavesNothing(t *testing.T) {
 	f.pairErr = link.Unreachable("http://hops.example.lan:8080", refusedErr())
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	want := installFailedText + "couldn't reach HOPS at http://hops.example.lan:8080: " +
+	want := installFailedText + "couldn't reach HOPS at \"http://hops.example.lan:8080\": " +
 		"nothing answered at that address — is HOPS running, and is the address and port right? Nothing was installed."
 	if err == nil || err.Error() != want || !errors.Is(err, link.ErrUnreachable) {
 		t.Fatalf("err %v", err)
@@ -348,7 +348,7 @@ func TestFailedUnpairSaysRemoveItThere(t *testing.T) {
 	f.unpairErr = link.Unreachable(testHOPS, refusedErr())
 	_, err := Install(firstLine(), f)
 	want := " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command." +
-		" (It couldn't be removed from here: can't reach HOPS at " + testHOPS + ": nothing answered at that address — is HOPS running, and is the address and port right?)"
+		" (It couldn't be removed from here: can't reach HOPS at \"" + testHOPS + "\": nothing answered at that address — is HOPS running, and is the address and port right?)"
 	if err == nil || !strings.Contains(err.Error(), want) || len(f.unpairs) != 1 {
 		t.Fatalf("err %v, unpairs %v", err, f.unpairs)
 	}
@@ -720,11 +720,11 @@ func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	if s.HOPS != "http://other.example.lan:8080" || s.HelperID != first.HelperID || s.Secret != "new" || s.Folder != "/home/jo/HOPS actions" {
 		t.Errorf("settings %+v", s)
 	}
-	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS+", and is the same computer in HOPS, with its tiles.") {
+	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at \""+testHOPS+"\", and is the same computer in HOPS, with its tiles.") {
 		t.Errorf("result %+v", res)
 	}
 	_, err = Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
+	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at \"http://other.example.lan:8080\", not \""+testHOPS+"\".") ||
 		!strings.Contains(err.Error(), "click Manage › HOPS has a new address on this computer, and run the command it gives") {
 		t.Errorf("err %v", err)
 	}
@@ -778,7 +778,7 @@ func TestLineFromAnotherHOPSIsANewComputer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "It is a new computer in this HOPS. It was linked to HOPS at " + testHOPS + ", where its tiles can't run scripts any more: " +
+	want := "It is a new computer in this HOPS. It was linked to HOPS at \"" + testHOPS + "\", where its tiles can't run scripts any more: " +
 		"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n"
 	if strings.Contains(res.Text, "same computer") || !strings.Contains(res.Text, want) {
 		t.Errorf("text %q, want %q in it", res.Text, want)
@@ -2001,9 +2001,9 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 		{link.ErrEstablished, true, stillListedText},
 		{link.ErrNotKnown, false, forgottenText},
 		{link.Unreachable(testHOPS, refusedErr()), true,
-			"Couldn't reach HOPS at " + testHOPS + ": nothing answered at that address — is HOPS running, and is the address and port right? " + mayListText},
+			"Couldn't reach HOPS at \"" + testHOPS + "\": nothing answered at that address — is HOPS running, and is the address and port right? " + mayListText},
 		{link.Unreachable(testHOPS, errors.New("something odd")), true,
-			"Couldn't reach HOPS at " + testHOPS + ": a network error: something odd. " + mayListText},
+			"Couldn't reach HOPS at \"" + testHOPS + "\": a network error: something odd. " + mayListText},
 		{errors.New("HOPS couldn't remove it: database is locked."), true, mayListText + " (Asking HOPS failed: HOPS couldn't remove it: database is locked.)"},
 	} {
 		f := linuxBox(t)

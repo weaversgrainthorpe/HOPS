@@ -59,7 +59,7 @@ cd frontend
 npm run dev
 ```
 
-Open http://localhost:5173 here too. The backend's own address, http://localhost:8080, shows
+Open http://localhost:5173 here too. The backend's own address http://localhost:8080 shows
 the pages in `frontend/build`: to use it, [build the web pages](#building-a-release-binary) first.
 
 To work on the frontend only, the second part is enough while a HOPS runs on port 8080:

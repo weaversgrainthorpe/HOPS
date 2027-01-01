@@ -54,7 +54,7 @@ async function setInGui(page: Page, on: boolean) {
   const box = page.locator(`[id="setting-${KEY}"]`);
   const row = page.locator('.row', { has: box });
   await expect(row).toContainText('Show the edit and Settings buttons to visitors');
-  await expect(row).toContainText("To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. http://hops.example.lan:8080/settings) and bookmark it.");
+  await expect(row).toContainText("To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. \"http://hops.example.lan:8080/settings\") and bookmark it.");
   await box.setChecked(on);
   await row.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();

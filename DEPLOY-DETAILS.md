@@ -236,8 +236,11 @@ another website](USER_GUIDE.md#pictures-hops-removed) that HOPS couldn't copy.
 HOPS has no window of its own: you open it in a web browser. The computer it runs on doesn't need a screen, and
 nothing is installed on the computers, phones and tablets that you open it on.
 
-1. **In the browser's address bar, type the whole address that the install showed,** such as
-   `http://192.168.1.10:8080`.
+1. **In the browser's address bar, type the whole address that the install showed.** It looks like this:
+
+   ```
+   http://192.168.1.10:8080
+   ```
    - It begins with `http://`, not `https://`.
    - The numbers in the middle are the address of the computer HOPS runs on. Yours will differ from the example.
    - It ends with `:8080`, the port. Without it, the browser finds nothing.
@@ -413,7 +416,7 @@ ports:
 ```
 
 Save the file, and type `docker compose up -d` in its folder. HOPS then opens with that port at the end of its address,
-such as `http://192.168.1.10:3000`.
+such as `http://192.168.1.10:3000` for port 3000.
 
 ### Network Discovery on Docker — important
 
@@ -549,7 +552,7 @@ docker compose restart
 ## Reverse proxy
 
 You need this chapter if you want to open HOPS by a name such as `hops.example.lan`, with HTTPS, or from outside your
-home. If you open it by its address, such as `http://192.168.1.10:8080`, you don't.
+home. You don't if you open it by its address, `http://192.168.1.10:8080` for example.
 
 A reverse proxy is a program that answers for HOPS and passes everything on to it. HOPS doesn't do HTTPS by itself: the
 proxy does. It takes 3 steps.
@@ -1037,8 +1040,8 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
 
    **A HOPS that you start yourself:** make a folder `before` beside its folder `data`. Move `hops.db` there, and
    `hops.db-wal` and `hops.db-shm` if they are in `data` too.
-3. **Start HOPS,** and open it by its address and port 8080, such as `http://192.168.1.10:8080`, even if yours had
-   another port. (With Docker, or if another program has port 8080, use the port you had.) It shows the Sample dashboard.
+3. **Start HOPS,** and open it by its address and port 8080, `http://192.168.1.10:8080` for example, even if yours
+   had another port. (With Docker, or if another program has port 8080, use the port you had.) It shows the Sample dashboard.
    Sign in and choose a password, [as on a new HOPS](#opening-hops). You need that one only for the next few
    minutes. A notice at the top says that HOPS started as a new HOPS and found your backups from before. That is as it
    should be: the next 2 steps are the ones it gives.
@@ -1232,7 +1235,7 @@ What the command showed is also in a file: see [Logs](#logs).
 1. **Is HOPS running?** [Running as a system service](#running-as-a-system-service) has the line that checks it
    on each system, and what it shows. If you start HOPS yourself, its window is open. If it isn't running, see [HOPS
    won't start](#hops-wont-start).
-2. **On the computer HOPS runs on, open `http://localhost:8080`.** If you use another port, type that. With Docker,
+2. **On the computer HOPS runs on, open `http://localhost:8080` in a browser.** If you use another port, type that. With Docker,
    [Customising the port](#customising-the-port) says where to find it. If that computer has no screen,
    type `curl -I http://localhost:8080` in a terminal on it: a first line with `200` in it means that HOPS opens there.
    - **It opens there?** Then the firewall of that computer is keeping the others out: see the part for it below. Or

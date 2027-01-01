@@ -66,7 +66,7 @@ type unreachableError struct {
 }
 
 func (e *unreachableError) Error() string {
-	return ErrUnreachable.Error() + " at " + e.hops + ": " + NetWords(e.err)
+	return ErrUnreachable.Error() + " at \"" + e.hops + "\": " + NetWords(e.err)
 }
 func (e *unreachableError) Unwrap() []error { return []error{ErrUnreachable, e.err} }
 

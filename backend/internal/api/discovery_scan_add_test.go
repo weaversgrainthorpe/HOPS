@@ -196,12 +196,12 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		{"an address a tile can't have", scanAddBody(labTab, ids[0], ids[2]), http.StatusBadRequest,
 			`The settings for "Bad" at data:text/html,x were refused: its address must start with`},
 		{"two rows at one address", scanAddBody(labTab, ids[0], ids[4]), http.StatusBadRequest,
-			`"Thing" and "Twin "B"" are both at http://192.0.2.5/, so nothing was added: Add makes one tile for each ` +
+			`"Thing" and "Twin "B"" are both at "http://192.0.2.5/", so nothing was added: Add makes one tile for each ` +
 				`address. Untick one of them, or give it another address in its Edit…, then click Add again.`},
 		{"a site already a tile, its address written differently", scanAddBody(labTab, ids[6]), http.StatusConflict,
 			`"Deep shouted" at HTTPS://DEEP.example.com/?from=scan is already a tile on a dashboard, so nothing was added.`},
 		{"two rows at one address, written differently", scanAddBody(labTab, ids[0], ids[5]), http.StatusBadRequest,
-			`"Thing" and "Thing again" are both at HTTP://192.0.2.5:80, so nothing was added`},
+			`"Thing" and "Thing again" are both at "HTTP://192.0.2.5:80", so nothing was added`},
 		{"the dashboard gone", scanAddBody(map[string]any{"dashboardId": "gone", "tabId": "lab-main"}, ids[0]), http.StatusBadRequest,
 			"The dashboard you chose is no longer on HOPS. Reload the page and choose again."},
 		{"the tab gone", scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "gone"}, ids[0]), http.StatusBadRequest,

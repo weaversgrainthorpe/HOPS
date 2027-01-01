@@ -121,7 +121,7 @@ func LeftOutWords(n int) string {
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
 // for a copy of an address the file has twice, that address).
 func SamePageText(link string) string {
-	return "Opens the same page as " + link + ", so they share one result."
+	return "Opens the same page as \"" + link + "\", so they share one result."
 }
 
 // AddressLimitText: an address past the most one file check checks (E4; counted in addresses since 2026-12-13). The counts line says what to do

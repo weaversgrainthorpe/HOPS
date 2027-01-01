@@ -102,7 +102,7 @@ func (r *Router) previewIconAddress(w http.ResponseWriter, req *http.Request, ra
 	limit := int64(r.settings.Int(uploadIcon.key))
 	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
-		writeJSONError(w, "Paste the icon's whole web address, starting with http:// or https:// (for example https://example.com/logo.png).", http.StatusBadRequest)
+		writeJSONError(w, "Paste the icon's whole web address, starting with http:// or https:// (for example \"https://example.com/logo.png\").", http.StatusBadRequest)
 		return
 	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {

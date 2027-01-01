@@ -599,7 +599,8 @@ func TestHelperAddressSetting(t *testing.T) {
 		"http://hops.example.lan/?a=1", "http://hops.example.lan/#x", "http://hops.example.lan/a b", "javascript:alert(1)",
 		"http://hops.example.lan/" + strings.Repeat("a", 600)} {
 		w := setAddress(g, bad, http.StatusBadRequest)
-		if !strings.Contains(w.Body.String(), "bad-address") || !strings.Contains(w.Body.String(), store.HelpersAddressBadWords) {
+		var said struct{ Error, Message string }
+		if err := json.Unmarshal(w.Body.Bytes(), &said); err != nil || said.Error != "bad-address" || said.Message != store.HelpersAddressBadWords {
 			t.Errorf("%q: %s", bad, w.Body)
 		}
 	}

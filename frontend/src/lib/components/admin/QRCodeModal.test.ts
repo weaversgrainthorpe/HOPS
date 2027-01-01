@@ -61,7 +61,7 @@ describe('QRCodeModal', () => {
 		};
 		const local = (host: string) =>
 			`Only this computer can open this code: HOPS is open here at ${host}, which on a phone means the phone itself. ` +
-			'Open HOPS by the address other computers use, such as http://192.168.1.10:8080, and show the QR code there.';
+			'Open HOPS by the address other computers use, such as "http://192.168.1.10:8080", and show the QR code there.';
 		const ADMIN_ONLY =
 			"This dashboard is Admin only: a phone doesn't show it, and a tablet or computer does only once you are signed in there.";
 		afterEach(() => vi.unstubAllGlobals());

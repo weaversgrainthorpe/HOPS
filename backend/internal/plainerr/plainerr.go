@@ -168,7 +168,7 @@ const IssuesAddress = "https://github.com/weaversgrainthorpe/HOPS/issues"
 
 // ReportOnStartPage is the one request for a report on a page HOPS shows instead of starting (the "can't start" page),
 // where neither Settings nor About HOPS opens: the address itself, and where HOPS's log is.
-const ReportOnStartPage = "Please report it at " + IssuesAddress + ", " + ReportWithLogFile
+const ReportOnStartPage = "Please report it at " + IssuesAddress + " " + ReportWithLogFile
 
 // IfItKeepsHappeningWithLogFile is IfItKeepsHappening where Settings › Logs can't be opened (signing in failed; review
 // R27-3): About HOPS opens from the top bar when signed out too, and the log is the one on HOPS's computer. The

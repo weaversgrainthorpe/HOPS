@@ -221,7 +221,7 @@ const (
 	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install command again with a space and "
 	rootElseText    = "; otherwise sign in to your own account and run the command from there (sudo asks for your password)."
 	noCodeText      = "This install command has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a command in HOPS: Settings › HOPS helpers › Add a computer."
-	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s: in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
+	otherHOPSText   = "This HOPS helper is linked to HOPS at \"%s\", not \"%s\". If HOPS has moved to \"%[2]s\": in HOPS, open Settings › HOPS helpers, click Manage › HOPS has a new address on this computer, and run the command it gives; it keeps the computer and its tiles. For another HOPS, use a command from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new command."
 	notRunningText  = " The HOPS helper isn't running now, so tiles can't run scripts on this computer."
 	runningText     = " The HOPS helper is running again."
@@ -728,7 +728,7 @@ func install(o Options, sys Sys) (Result, error) {
 		if err != nil {
 			why := "couldn't pair with HOPS: " + err.Error()
 			if words := link.UnreachableWords(err); words != "" {
-				why = "couldn't reach HOPS at " + hops + ": " + words
+				why = "couldn't reach HOPS at \"" + hops + "\": " + words
 			}
 			return res, &sentenceError{sentence(installFailedText+why) + " Nothing was installed.", err}
 		}
@@ -911,13 +911,13 @@ func installedText(goos string, r Result, version string) string {
 	default:
 		fmt.Fprintf(&b, "The HOPS helper is updated (it was %s) and running", r.Replaced)
 	}
-	fmt.Fprintf(&b, " as %s. It starts when this computer starts, and is linked to HOPS at %s.\n", r.Account, r.HOPS)
+	fmt.Fprintf(&b, " as %s. It starts when this computer starts, and is linked to HOPS at \"%s\".\n", r.Account, r.HOPS)
 	switch {
 	case r.MovedFrom != "" && r.New:
-		fmt.Fprintf(&b, "It is a new computer in this HOPS. It was linked to HOPS at %s, where its tiles can't run scripts any more: "+
+		fmt.Fprintf(&b, "It is a new computer in this HOPS. It was linked to HOPS at \"%s\", where its tiles can't run scripts any more: "+
 			"if that HOPS still lists it, remove it there (Settings › HOPS helpers).\n", r.MovedFrom)
 	case r.MovedFrom != "":
-		fmt.Fprintf(&b, "It moved from HOPS at %s, and is the same computer in HOPS, with its tiles.\n", r.MovedFrom)
+		fmt.Fprintf(&b, "It moved from HOPS at \"%s\", and is the same computer in HOPS, with its tiles.\n", r.MovedFrom)
 	}
 	if goos != "windows" && r.Account == "root" {
 		b.WriteString("Scripts run as root.\n")
@@ -1528,9 +1528,9 @@ func unpairWord(sys Sys, prev settings.Settings, res *Result) string {
 	case errors.Is(uerr, link.ErrUnreachable):
 		why := link.UnreachableWords(uerr)
 		if why == "" {
-			why = strings.TrimPrefix(uerr.Error(), link.ErrUnreachable.Error()+" at "+prev.HOPS+": ")
+			why = strings.TrimPrefix(uerr.Error(), link.ErrUnreachable.Error()+" at \""+prev.HOPS+"\": ")
 		}
-		return fmt.Sprintf("Couldn't reach HOPS at %s: %s %s", prev.HOPS, sentence(why), mayListText)
+		return fmt.Sprintf("Couldn't reach HOPS at \"%s\": %s %s", prev.HOPS, sentence(why), mayListText)
 	}
 	return fmt.Sprintf("%s (Asking HOPS failed: %s)", mayListText, sentence(uerr.Error()))
 }

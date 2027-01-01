@@ -953,7 +953,7 @@
         (pendingRestart.length
           ? `Then it uses what you saved: ${pendingRestart.map((s) => labelFor(s.key)).join(', ')}.`
           : 'Nothing is waiting for a restart, so nothing changes.') +
-        (newAddress ? ` HOPS should then answer at ${newAddress}: this page checks, and shows that link.` : ''),
+        (newAddress ? ` HOPS should then answer at "${newAddress}": this page checks, and shows that link.` : ''),
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });
@@ -1226,8 +1226,8 @@
   <!-- What to do when the new address doesn't open (said with "unseen" and "started"). -->
   {#snippet newPortSteps(r: { href: string; oldHref: string; port: number })}
     <ol class="restart-steps">
-      <li>Open <a href={r.href}>{r.href}</a>.</li>
-      <li>If that doesn't open, open <a href={r.oldHref}>{r.oldHref}</a>. HOPS may have gone back to its old port, and says why at the top of the page.</li>
+      <li>Open <a href={r.href}>{r.href}</a></li>
+      <li>If that doesn't open, open <a href={r.oldHref}>{r.oldHref}</a> instead. HOPS may have gone back to its old port, and says why at the top of the page.</li>
       <li>Still nothing? A firewall may block port {r.port} (Linux: <code>sudo ufw allow {r.port}</code>; Windows: allow it in Windows Defender Firewall), a reverse proxy may need to forward to port {r.port}, or HOPS didn't start: restart it the way you installed it (Other ways to restart HOPS, below).</li>
     </ol>
   {/snippet}
@@ -1249,23 +1249,23 @@
         <p role="status" data-testid="restart-status">{restart.updating}</p>
       {:else if restart.phase === 'moved'}
         <p role="status" class="ok" data-testid="restart-status">
-          HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your
+          HOPS restarted and now answers at its new address. Open <a href={restart.href}>{restart.href}</a> and update your
           bookmarks.
         </p>
       {:else if restart.phase === 'refusedAtNew'}
         <p role="alert" class="alert-error" data-testid="restart-status">
-          HOPS restarted at its new address, <a href={restart.href}>{restart.href}</a>, but couldn't start safely. Open that address and
+          HOPS restarted at its new address <a href={restart.href}>{restart.href}</a> but couldn't start safely. Open that address and
           sign in there to see what happened and what to do.
         </p>
       {:else if restart.phase === 'unseen'}
         <div role="alert" class="alert-error" data-testid="restart-status">
-          <p>HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't heard from it for a minute.</p>
+          <p>HOPS should now answer at <a href={restart.href}>{restart.href}</a> but this page hasn't heard from it for a minute.</p>
           {@render newPortSteps(restart)}
         </div>
       {:else if restart.phase === 'started'}
         <!-- The page couldn't check the new port (its picture rule was read before the port was saved). -->
         <div role="status" class="alert-warning" data-testid="restart-status">
-          <p>HOPS is starting again at its new address. In a few seconds, click <a href={restart.href}>{restart.href}</a>.</p>
+          <p>HOPS is starting again at its new address. In a few seconds, click <a href={restart.href}>{restart.href}</a></p>
           <p>If it doesn't open:</p>
           {@render newPortSteps(restart)}
         </div>

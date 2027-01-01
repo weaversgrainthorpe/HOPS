@@ -857,7 +857,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
 		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
-		expect(get(confirmModalState).options?.message).toContain('HOPS should then answer at http://localhost:9090/settings/global');
+		expect(get(confirmModalState).options?.message).toContain('HOPS should then answer at "http://localhost:9090/settings/global"');
 		closeConfirmModal(true);
 		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
 		expect(vi.mocked(waitForAddress).mock.calls[0][0]).toBe('http://localhost:9090');
@@ -881,7 +881,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
 		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
 		closeConfirmModal(true);
-		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS is starting again at its new address. In a few seconds, click http://localhost:9090/settings/global.'));
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS is starting again at its new address. In a few seconds, click http://localhost:9090/settings/global'));
 		const status = screen.getByTestId('restart-status');
 		expect(status.querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
 		expect(status.textContent).toContain('A firewall may block port 9090');
@@ -951,7 +951,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await waitFor(() => expect(screen.getByTestId('restart-status').getAttribute('role')).toBe('alert'));
 		const status = screen.getByTestId('restart-status');
 		expect(status.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-			"HOPS restarted at its new address, http://localhost:9090/settings/global, but couldn't start safely. Open that address and sign in there to see what happened and what to do."
+			"HOPS restarted at its new address http://localhost:9090/settings/global but couldn't start safely. Open that address and sign in there to see what happened and what to do."
 		);
 		expect(status.querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
 		expect(status.textContent).not.toMatch(/hasn't (been seen|heard)/);

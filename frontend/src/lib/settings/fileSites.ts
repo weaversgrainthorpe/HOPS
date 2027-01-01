@@ -238,7 +238,7 @@ function nmapCountLines(u: { nmapOther?: number; nmapSkipped?: number } | undefi
 		out.push((u.nmapOther === 1
 			? "1 address in your file is for something other than a web page (such as a database on port 3306), so HOPS didn't check it. If it is a web page"
 			: `${formatCount(u.nmapOther)} addresses in your file are for something other than a web page (such as a database on port 3306), so HOPS didn't check them. If one is a web page`) +
-			", paste its address with http:// in front, such as http://nas.lan:3306, into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");
+			", paste its address with http:// in front, such as \"http://nas.lan:3306\", into the box on Settings › Discovery › Sites from a file, and click Check file. That doesn't work for a port browsers refuse to open, such as 22 (SSH).");
 	if (u?.nmapSkipped)
 		out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use, so ${u.nmapSkipped === 1 ? "it wasn't" : "they weren't"} checked.`);
 	return out;

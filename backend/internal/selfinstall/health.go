@@ -68,7 +68,7 @@ func askWith(client *http.Client, host string, port int) (Health, error) {
 		if slow := net.Error(nil); errors.As(err, &slow) && slow.Timeout() {
 			reason = "it took more than " + hopstime.DurationWords(client.Timeout)
 		}
-		return Health{}, &problem{"nothing answered at " + at + ": " + reason, err}
+		return Health{}, &problem{"nothing answered at " + named(at) + ": " + reason, err}
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, mostOfHealth))
@@ -307,7 +307,7 @@ func whoHas(sys Sys, service string, port int, failure error) (string, error) {
 
 // answersText is how HOPS answered, when that isn't as it should.
 func answersText(on System, n *NotReady, version string, quiet time.Duration) string {
-	at := " at " + n.Address
+	at := " at " + named(n.Address)
 	switch {
 	case n.Last.Status == "ok" && version != "" && n.Last.Version != version:
 		return "HOPS " + n.Last.Version + " answers" + at + ", and not HOPS " + version

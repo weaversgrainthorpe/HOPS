@@ -337,13 +337,13 @@ func TestADamagedDatabasesStepsFitTheBackupsThereAre(t *testing.T) {
 		return []string{"1. " + stopHOPS + ". The backups in " + filepath.Join(dir, "backups") + " are all from an older HOPS. Start the HOPS you had " +
 			"before again, and restore a recent backup in it (in HOPS 2, click Backups in its Admin Panel to do that). If that HOPS doesn't start or " +
 			"can't restore one, put a backup back by hand. The steps are in its guide: for HOPS 3, under Database problems " +
-			"(https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems); for HOPS 2, under Database issues " +
-			"(https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues). Then upgrade again."}
+			"(\"https://github.com/weaversgrainthorpe/HOPS/blob/v3.1.0/DEPLOY.md#database-problems\"); for HOPS 2, under Database issues " +
+			"(\"https://github.com/weaversgrainthorpe/HOPS/blob/v2.2.1/DEPLOY.md#database-issues\"). Then upgrade again."}
 	}
 	none := func(dir string) []string {
 		return []string{"1. " + stopHOPS + ". There is no backup in " + filepath.Join(dir, "backups") + " to put your dashboards back with. You can start " +
 			"a new HOPS: take the first 3 steps under Put a backup back by hand, in Installation & Deployment: the details, at " +
-			"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand. They keep the damaged database. If you " +
+			"\"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand\". They keep the damaged database. If you " +
 			"have a backup somewhere else, such as one you downloaded, add it to the new HOPS and restore it there."}
 	}
 	inDocker := inContainer

@@ -27,7 +27,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "int",
     default: "8080",
     restartRequired: true,
-    description: "The number after the colon in your HOPS address (http://your-server:8080). After you change it and restart HOPS, open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses. Numbers from 1024 to 65535 need no special permission (lower ones may), though Windows keeps some of them for itself. HOPS checks the number is free before saving it. If HOPS still can't use it when it starts, it goes back to the last port that worked and says so at the top of this page.",
+    description: "The number after the colon in your HOPS address (\"http://your-server:8080\"). After you change it and restart HOPS, open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses. Numbers from 1024 to 65535 need no special permission (lower ones may), though Windows keeps some of them for itself. HOPS checks the number is free before saving it. If HOPS still can't use it when it starts, it goes back to the last port that worked and says so at the top of this page.",
     min: 1,
     max: 65535,
   },
@@ -266,7 +266,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "bool",
     default: "true",
     restartRequired: false,
-    description: "The pencil and gear in the top bar when nobody is signed in. Untick for a tidier bar on a shared screen: it only hides them, it doesn't lock anything. To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. http://hops.example.lan:8080/settings) and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
+    description: "The pencil and gear in the top bar when nobody is signed in. Untick for a tidier bar on a shared screen: it only hides them, it doesn't lock anything. To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. \"http://hops.example.lan:8080/settings\") and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
   },
   {
     key: "display.sticky_bars",
