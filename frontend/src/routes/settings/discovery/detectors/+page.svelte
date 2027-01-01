@@ -356,19 +356,19 @@
     ['Page to open', (d) => (d.urlPath ? [d.urlPath] : [])],
     ['Confidence', (d) => [d.confidence.charAt(0).toUpperCase() + d.confidence.slice(1)]],
   ];
-  // Header keys match in any capitals and ports in any order (a copy is kept in small letters and in number order), so
+  // Named as in the edit window. Response headers match in any capitals and ports in any order (a copy is kept in small letters and in number order), so
   // neither is a difference.
   const FIND_FIELDS: CompareField[] = [
-    ['Body contains', (d) => rule(d, 'body-contains')],
+    ['Page text contains', (d) => rule(d, 'body-contains')],
     ['Title contains', (d) => rule(d, 'title-contains')],
-    ['Header keys', (d) => rule(d, 'header-key').map((h) => h.toLowerCase())],
-    ['Body patterns', (d) => rule(d, 'body-pattern')],
+    ['Response headers present', (d) => rule(d, 'header-key').map((h) => h.toLowerCase())],
+    ['Page text patterns', (d) => rule(d, 'body-pattern')],
     ['Title patterns', (d) => rule(d, 'title-pattern')],
     ['Header patterns', (d) => rule(d, 'header-pattern')],
     ['Certificate names', (d) => rule(d, 'cert-name')],
     ['Certificate patterns', (d) => rule(d, 'cert-pattern')],
     ['Ports', (d) => [...d.ports].sort((a, b) => a - b).map(String)],
-    ['Probe paths', (d) => rule(d, 'path')],
+    ['Extra pages to check', (d) => rule(d, 'path')],
   ];
   /** The copy finds its app exactly as the built-in does now: only what it says about the app may differ. */
   const findsTheSame = (d: ListedDetector) =>

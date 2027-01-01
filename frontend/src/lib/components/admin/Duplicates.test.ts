@@ -33,6 +33,7 @@ describe('Duplicates merge and the signed-out view', () => {
     withGroups(1);
     config.update((c) => ({ ...c!, signedOutView: true }));
     render(Duplicates);
+    expect(screen.getByTestId('duplicates').textContent?.replace(/\s+/g, ' ')).toContain("ignoring capitals in the site's name, a default port");
     await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Delete 1 tile/ }));
     expect((await screen.findByRole('alert')).textContent).toBe(SIGNED_OUT_VIEW);

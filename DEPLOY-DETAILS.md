@@ -498,6 +498,7 @@ HOPS](USER_GUIDE.md#header)) shows which.
 - **Keep it on a disk of that computer.** On a network share, HOPS can be slow and pause while it saves. A notice in
   Settings says so.
 - **On Windows, don't end the folder with a backslash:** `--data "C:\HOPS Data"`, and not `--data "C:\HOPS Data\"`.
+- **A `#` in the folder's name is fine,** and so is a `?` on Linux or a Mac.
 - **Windows hides `C:\ProgramData`.** To open a folder in it, type its name in the address bar of any folder window.
 
 **Do other people have accounts on that computer?** The install command closes HOPS's folder to them. The folder of a

@@ -156,7 +156,7 @@ describe('Manage detectors', () => {
       Category: ['Storage', 'Storage', 'same'],
       Confidence: ['High', 'High', 'same'],
       Ports: ['80 | 443 | 5000 | 8080 | 8081', '80 | 443 | 5000 | 8080 | 8081', 'same'],
-      'Header keys': ['server: qnap', 'server: qnap', 'same'],
+      'Response headers present': ['server: qnap', 'server: qnap', 'same'],
     });
     expect(rows['Page to open']).toBeUndefined(); // neither has one
     expect(screen.getByText(SAME_FINDING)).toBeTruthy();

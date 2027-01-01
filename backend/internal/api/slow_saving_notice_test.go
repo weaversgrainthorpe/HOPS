@@ -33,9 +33,8 @@ func TestASlowSavingDataFolderIsANotice(t *testing.T) {
 		"quick way it normally does, which usually means the folder is on a network share, so pages can wait while HOPS " +
 		"saves. Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, and start HOPS " +
 		"with --data and the folder's new place, on the line you start HOPS with, or in the service if you wrote one " +
-		"yourself. See The data folder in Installation & Deployment: the details, on HOPS's GitHub page (About HOPS links " +
-		"to it). In Docker, change the folder's place in HOPS's line under volumes: in docker-compose.yml instead, and " +
-		"then type docker compose up -d in the folder of that file."
+		"yourself. In Docker, the steps are different. See The data folder in Installation & Deployment: the details, on HOPS's GitHub page (About HOPS links " +
+		"to it)."
 	if !n.Sticky || n.Level != "warning" || n.Text != want {
 		t.Fatalf("%+v\nwant text %q", n, want)
 	}
@@ -56,6 +55,11 @@ func TestTheSlowSavingNoticeNamesASectionThatSaysHow(t *testing.T) {
 	if section = strings.Join(strings.Fields(section), " "); !found || !strings.Contains(section, "start HOPS with `--data` and its new place") ||
 		!strings.Contains(section, "on the line you start HOPS with, or in the service if you wrote one yourself") {
 		t.Errorf("the section doesn't say how:\n%s", section)
+	}
+	// Task 9.87: the notice sends Docker here too, and there the data is copied before the place is changed.
+	copied, place := strings.Index(section, "cp -a /app/data/. /new/"), strings.Index(section, "line under `volumes:` in `docker-compose.yml`")
+	if copied < 0 || place < copied {
+		t.Errorf("the section doesn't have Docker's steps, the copy first:\n%s", section)
 	}
 	if text := slowSavingWords("/mnt/nas/hops"); !strings.Contains(text, "The data folder in Installation & Deployment: the details") {
 		t.Errorf("the notice names another place: %s", text)

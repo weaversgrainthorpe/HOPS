@@ -63,7 +63,7 @@ const ABOUT = "Any text file up to 50 MB (the Largest import file setting, on Se
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file), or a Windows favourite (a .url file). Only each bookmark\'s address is read.',
   'Reverse proxy settings: Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules or Traefik labels in a Docker Compose file, an HAProxy or Apache config, an Nginx Proxy Manager export.',
-  "Local DNS or DHCP lists: a hosts file, Pi-hole or AdGuard local DNS records, Pi-hole's settings file (pihole.toml), an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).",
+  "Local DNS or DHCP lists: a hosts file, Pi-hole or AdGuard local DNS records, Pi-hole's settings file (pihole.toml), an Unbound or dnsmasq config, your router's DHCP list (its IP addresses are read, and names with a dot in them, such as printer.lan, each tried on ports 80 and 443).",
   'nmap results: the file from -oX or -oG.',
   'Anything else: any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.',
 ];

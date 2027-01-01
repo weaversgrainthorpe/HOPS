@@ -151,8 +151,8 @@
 <section class="dupes" aria-labelledby="duplicates-title" data-testid="duplicates">
   <h2 id="duplicates-title" class="section-title">Duplicates</h2>
   <p class="lede">
-    Tiles that point at the same address, on any dashboard, tab or folder. Addresses are compared ignoring capitals,
-    a default port and a trailing slash; <code>www.</code> counts as a different address.
+    Tiles that point at the same address, on any dashboard, tab or folder. Addresses are compared ignoring capitals
+    in the site's name, a default port and a trailing slash; <code>www.</code> counts as a different address.
   </p>
   {#if !$config}
     <p class="muted">Loading…</p>

@@ -208,15 +208,14 @@ func (r *Router) slowSavingNotice() (notice, bool) {
 
 // slowSavingWords: what the slow saving does and how to fix it (wording round W10): "the quick way" is the database's
 // own (WAL), never named. Where the start says the data folder differs for each kind of install, so it says each, and
-// names the guide's section (TestTheSlowSavingNoticeNamesASectionThatSaysHow; no section says it for Docker).
+// names the guide's section (TestTheSlowSavingNoticeNamesASectionThatSaysHow), which has Docker's steps too.
 func slowSavingWords(folder string) string {
 	return "HOPS is running slower than it should: its data folder (" + folder + ") doesn't let it save the quick way " +
 		"it normally does, which usually means the folder is on a network share, so pages can wait while HOPS saves. " +
 		"Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, and start HOPS with " +
 		"--data and the folder's new place, on the line you start HOPS with, or in the service if you wrote one yourself. " +
-		"See The data folder in Installation & Deployment: the details, on HOPS's GitHub page (About HOPS links to it). " +
-		"In Docker, change the folder's place in HOPS's line under volumes: in docker-compose.yml instead, and then type " +
-		"docker compose up -d in the folder of that file."
+		"In Docker, the steps are different. See The data folder in Installation & Deployment: the details, on HOPS's " +
+		"GitHub page (About HOPS links to it)."
 }
 
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
