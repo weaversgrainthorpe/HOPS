@@ -15,9 +15,7 @@ import (
 var subcommands = map[string]func(dataDir string, args []string, stdout, stderr io.Writer) int{
 	resetPasswordCommand: runResetPassword,
 	// A compressed backup, unpacked beside it (Task 187).
-	unpackBackupCommand: func(_ string, args []string, stdout, stderr io.Writer) int {
-		return runUnpackBackup(args, stdout, stderr)
-	},
+	unpackBackupCommand: runUnpackBackup,
 	selfinstall.InstallCommand: func(_ string, args []string, stdout, stderr io.Writer) int {
 		return thisInstaller().install(args, stdout, stderr)
 	},

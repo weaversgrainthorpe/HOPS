@@ -560,6 +560,9 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 	if program == "" {
 		program = "hops"
 	}
+	if whole, err := filepath.Abs(dataDir); err == nil {
+		dataDir = whole // the steps are typed in another folder than HOPS was started in
+	}
 	db, steps := filepath.Join(dataDir, "hops.db"), settingsSteps(runtime.GOOS, dataDir, program)
 	if inContainer() {
 		steps = dockerSteps()
@@ -577,13 +580,20 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 // outside HOPS's container.
 func dockerSteps() []string {
 	return []string{
-		"1. Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart. A database that was busy for a moment reads fine at the next start.",
+		"1. " + restartInDocker + ". A database that was busy for a moment reads fine at the next start.",
 		"2. If this page comes back, put back a backup by hand. The steps are " + store.BackByHandUnder,
 	}
 }
 
+// restartInDocker is howByHand's restart for a HOPS in Docker.
+const restartInDocker = "Restart HOPS: " + whereDockersLinesAre + ", type docker compose restart"
+
+// whereDockersLinesAre is where a docker compose line finds HOPS.
+const whereDockersLinesAre = "in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml"
+
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)
+	data := hopsfind.ShellQuote(dataDir) // for the line of reset-password, which would look for a HOPS by itself without it
 	refused := ""
 	installed := func(on selfinstall.System) bool {
 		l := selfinstall.Layout{On: on}
@@ -591,7 +601,7 @@ func settingsSteps(goos, dataDir, program string) []string {
 	}
 	switch goos {
 	case "windows":
-		program = selfinstall.Windows.Typed(program)
+		program, data = selfinstall.Windows.Typed(program), selfinstall.Windows.Word(dataDir)
 	case "linux":
 		if installed(selfinstall.Linux) {
 			return installedLinuxSteps()
@@ -610,7 +620,7 @@ func settingsSteps(goos, dataDir, program string) []string {
 		"2. If this page comes back, put back a backup by hand. First stop HOPS" + how.thenStop + ", and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
 		"3. On the computer that runs HOPS, " + how.terminal + " and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + program + " " + unpackBackupCommand + " followed by that file's full name, in quotes. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else." + refused,
 		"4. In " + dataDir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dataDir + " and rename it hops.db.",
-		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " and note the temporary password it prints.",
+		"5. A backup holds no admin password. In the same terminal, run " + program + " " + resetPasswordCommand + " --data " + data + " and note the temporary password it prints.",
 		"6. Start HOPS" + how.thenStart + " and sign in with it. HOPS asks you to choose a new password.",
 	}
 }

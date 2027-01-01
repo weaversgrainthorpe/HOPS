@@ -108,7 +108,7 @@ func TestUnpackBackup_NeverThroughALink(t *testing.T) {
 				return nil
 			}}
 		var out, said bytes.Buffer
-		code := unpackBackup([]string{p}, &out, &said, "/srv/hops", acct)
+		code := unpackBackup("", []string{p}, &out, &said, "/srv/hops", acct)
 		if (code == 0) != c.done || !c.done && !strings.Contains(said.String(), "is already there, so nothing was changed") {
 			t.Errorf("%s: exit %d: %s", name, code, said.String())
 		}

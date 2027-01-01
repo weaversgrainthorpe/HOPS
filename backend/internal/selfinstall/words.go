@@ -229,6 +229,14 @@ func (s System) Typed(program string, args ...string) string {
 	return s.words().program(program, args...)
 }
 
+// Word is one word of such a line, such as a folder, in quotes where it needs them.
+func (s System) Word(word string) string {
+	if s == Windows {
+		return psWord(word)
+	}
+	return hopsfind.ShellQuote(word)
+}
+
 // Computer is "this Linux computer".
 func (s System) Computer() string {
 	return Layout{On: s}.each("this Linux computer", "this Mac", "this Windows computer")

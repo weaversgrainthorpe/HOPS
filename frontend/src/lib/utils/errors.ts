@@ -84,6 +84,11 @@ export function isSignedOut(e: unknown): boolean {
   return words === SIGNED_OUT_TEXT || words === SIGNED_OUT_SHORT || words === `${SIGNED_OUT_SHORT}.`;
 }
 
+/** Whether HOPS's reason is a damaged database: reading again doesn't help, and the reason says what does (api's damagedReadText). */
+export function isDatabaseDamaged(reason: string | null): boolean {
+  return reason?.startsWith("HOPS's database is damaged.") === true;
+}
+
 /** Why something failed, from a caught error: its message, or NO_REASON (or `fallback`) when it has none. */
 export function errorReason(e: unknown, fallback = NO_REASON): string {
   if (isSignedOut(e)) return `${SIGNED_OUT_SHORT}.`;

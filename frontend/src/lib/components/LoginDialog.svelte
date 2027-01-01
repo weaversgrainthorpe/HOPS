@@ -138,6 +138,11 @@
       It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS
       asks you to choose a new one.
     </p>
+    <p>
+      More than one HOPS on that computer? Type the same line with <code>--data '&lt;data_folder&gt;'</code> at its end, with
+      your data folder, such as <code>/home/sam/hops/data</code>, in place of <code>&lt;data_folder&gt;</code>. With Docker,
+      put your container's name in place of the first <code>hops</code> instead.
+    </p>
   </details>
 
   {#snippet footer()}

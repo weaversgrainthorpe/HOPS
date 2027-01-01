@@ -195,6 +195,15 @@ describe('import on the tables', () => {
     ]);
   });
 
+  // Task 9.59, fault 9: 2 icons at other sites read "2 icons brought in as they are" and "2 icons at web addresses on other sites".
+  it('leaves the icons at other sites to the line that says HOPS copies them', () => {
+    const p = { preview: true as const, kind: 'A HOPS 3.1 export', dashboards: [{ index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 1, clash: null }],
+      counts: { dashboards: 1, tabs: 1, folders: 1, tiles: 3, notes: 0, fontAwesome: 0, otherIcons: 3, generic: 0, links: 0 },
+      copyIn: { backgrounds: 0, icons: 1, tileIcons: 2 } };
+    expect(previewReading(p).icons).toEqual(['1 icon brought in as it is']);
+    expect(previewReading({ ...p, counts: { ...p.counts, otherIcons: 2 } }).icons).toEqual([]);
+  });
+
   it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
     const p = { preview: true as const, kind: 'A HOPS 3.2.0 export', dashboards: [
       { index: 0, name: 'Home', path: '/home', tabs: 1, copyBackgrounds: 0, copyIcons: 0, clash: null, iconsMatched: 2 },

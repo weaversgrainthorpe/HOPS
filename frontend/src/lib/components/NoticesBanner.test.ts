@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 vi.mock('#lib/utils/api.ts', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn(), downloadNoticeReport: vi.fn() }));
@@ -13,6 +14,7 @@ import { config, configError, noticesStale, settingsStale } from '#lib/stores/co
 import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '#lib/utils/dateTime.ts';
 import type { Config } from '#lib/types/index.ts';
 import { dismissNotice, downloadNoticeReport } from '#lib/utils/api.ts';
+import { isDatabaseDamaged } from '#lib/utils/errors.ts';
 import { downloadBlob } from '#lib/utils/download.ts';
 import { toast } from '#lib/stores/toast.ts';
 
@@ -228,6 +230,24 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
     expect(t).toContain("HOPS couldn't send its settings to this page, so dates and times show in the standard style (18 Nov 2026, 14:02)");
     expect(t).not.toContain('HOPS answered with an error');
     expect(t).not.toContain('Settings');
+  });
+
+  // Task 9.59 (3): reading again doesn't help a damaged database; the page's own error says what does.
+  it('never says to reload when the database is damaged', () => {
+    configError.set("HOPS's database is damaged. Restore a recent backup.");
+    render(NoticesBanner);
+    const t = screen.getByTestId('date-style-unknown').textContent ?? '';
+    expect(t).toContain('which may not be the one chosen for this HOPS.');
+    expect(t).not.toContain('Reload');
+    expect(t).not.toContain('damaged');
+  });
+
+  // The browser knows it by its first sentence (isDatabaseDamaged), so the server's own words are read here, not a copy.
+  it("knows the server's own words for a damaged database", () => {
+    const go = readFileSync(resolve(process.cwd(), '../backend/internal/api/backup_notices.go'), 'utf8');
+    const words = /^const damagedReadText = "([^"]+)"/m.exec(go)?.[1];
+    expect(words, 'damagedReadText in backup_notices.go').toBeTruthy();
+    expect(isDatabaseDamaged(words!)).toBe(true);
   });
 
   it('says nothing about the style when it was read', () => {

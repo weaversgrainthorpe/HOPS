@@ -160,7 +160,8 @@ describe('LoginDialog', () => {
 		const said = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
 		expect(Array.from(details.querySelectorAll('p')).map(said)).toEqual([
 			'On the computer that runs HOPS, type the line for how you installed it:',
-			'It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS asks you to choose a new one.'
+			'It finds your data, prints a temporary password and signs out every browser. Sign in with that password, and HOPS asks you to choose a new one.',
+			"More than one HOPS on that computer? Type the same line with --data '<data_folder>' at its end, with your data folder, such as /home/sam/hops/data, in place of <data_folder>. With Docker, put your container's name in place of the first hops instead."
 		]);
 		expect(Array.from(details.querySelectorAll('li')).map(said)).toEqual([
 			'Linux, with the install command, in a terminal: sudo /opt/hops/hops reset-password',

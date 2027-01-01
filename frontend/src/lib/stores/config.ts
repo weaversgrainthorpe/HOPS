@@ -928,6 +928,8 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       returnReadFailed(why);
       return;
     }
+    // Nothing held is out of date, and the load that left it so says why itself (configError).
+    if (get(config) === null) return;
     noticesStale.set(why);
     // Plain words only (3.6e; owner 2026-12-08, "failure technical details should go"): what failed, what it means and
     // what to do. Why is on the notice itself ("may be out of date … (why)"), never a long raw error in a toast.

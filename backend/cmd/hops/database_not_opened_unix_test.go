@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"html"
 	"io"
 	"io/fs"
@@ -458,6 +459,20 @@ func TestALockedDatabaseIsNeverCalledDamaged(t *testing.T) {
 	}
 	if u := databaseNotOpened(dir, err); !strings.HasPrefix(u.Msg, saysCouldnt+".") {
 		t.Errorf("%s", u.Msg)
+	}
+}
+
+// Task 9.59: the log's sentence has the folder whole, as the steps below it do, however it was typed after --data.
+func TestTheSentenceAboveTheStepsHasTheWholeFolder(t *testing.T) {
+	aContainer(t, false)
+	top := t.TempDir()
+	t.Chdir(top)
+	if err := os.Mkdir("my data", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	u := databaseNotOpened("my data", errors.New("file is not a database"))
+	if want := "HOPS keeps its database in " + filepath.Join(top, "my data", "hops.db") + "."; !strings.Contains(u.Msg, want) {
+		t.Errorf("got %s\nwant %s", u.Msg, want)
 	}
 }
 

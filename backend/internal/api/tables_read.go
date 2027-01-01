@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -375,26 +376,35 @@ func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNotic
 }
 
 // tablesReadErr is a failed read from the tables, said visibly: a dashboard that can't be assembled is that
-// failure, never an empty dashboard (R2). A signed-out caller gets no internal words.
+// failure, never an empty dashboard (R2). A signed-out caller gets no internal words. The admin is told that the database is
+// damaged, when that is why, and the way back; trying again is for what it can help with, such as a busy database.
 func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
 	if pageClosed(ctx, err, "its dashboards") {
 		return newAPIError(http.StatusServiceUnavailable, pageClosedText)
 	}
 	if !signedIn {
 		slog.Error("couldn't read the dashboards from the tables", "component", "config", "error", err)
-		return plainAPIError(http.StatusInternalServerError, publicLoadErrText, err)
+		return newAPIError(http.StatusInternalServerError, publicLoadErrText) // never why: that is the admin's alone
 	}
 	var unopened *readerUnopened
 	if errors.As(err, &unopened) {
 		logRaw("couldn't read the dashboards: the reader couldn't be opened at the start", err)
 		return newAPIError(http.StatusInternalServerError, unopened.Plain())
 	}
-	words := "HOPS couldn't read your saved dashboards"
-	var p interface{ Plain() string }
-	if errors.As(err, &p) {
-		words = p.Plain()
+	const lead = "HOPS couldn't read your saved dashboards"
+	cause := err
+	var f *store.Failure
+	switch {
+	case errors.As(err, &f) && f.Err == nil:
+		logRaw(lead, err, "detail", storeDetail(err))
+		return newAPIError(http.StatusInternalServerError, sentence(f.Plain())) // names the dashboard and what to do; that name can read like damage
+	case dbcheck.MeansDamage(err):
+		logRaw(lead, err, "detail", storeDetail(err))
+		return newAPIError(http.StatusInternalServerError, damagedReadText)
+	case f != nil:
+		cause = f.Err // its own words are the plain ones, which name no cause
 	}
-	return plainAPIError(http.StatusInternalServerError, words, err)
+	return plainAPIError(http.StatusInternalServerError, lead, cause, "detail", storeDetail(err))
 }
 
 // picturesPrefix is where HOPS serves the admin's own pictures, each named by its fingerprint: a

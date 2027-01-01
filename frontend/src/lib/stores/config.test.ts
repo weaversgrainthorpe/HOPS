@@ -44,6 +44,7 @@ import {
   dashboardHref,
   noticesStale,
   dismissServerNotice,
+  refreshServerNotices,
   saveGlobalSetting,
   animatedFolderBackgroundsFor,
   movedDashboardHref
@@ -117,6 +118,19 @@ describe('server notices across writes', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(api.getConfig).toHaveBeenCalledTimes(1);
     expect(get(config)?.notices).toEqual([{ id: 'n', text: 'new' }]);
+  });
+
+  // Task 9.59 (3): nothing held can't be out of date, and the load that failed has said why where the dashboards would be.
+  it('nothing held: a failed re-read adds no toast to what the failed load says', async () => {
+    const err = vi.spyOn(toast, 'error').mockClear();
+    config.set(null);
+    configError.set("HOPS's database is damaged. Restore a recent backup.");
+    vi.mocked(api.getConfig).mockRejectedValue(new Error("HOPS's database is damaged. Restore a recent backup."));
+    await refreshServerNotices();
+    expect(err).not.toHaveBeenCalled();
+    expect(get(configError)).toMatch(/^HOPS's database is damaged/);
+    expect(get(noticesStale)).toBeNull();
+    configError.set(null);
   });
 
   it('a failed re-read is visible: a toast, and the held notices are marked out of date', async () => {

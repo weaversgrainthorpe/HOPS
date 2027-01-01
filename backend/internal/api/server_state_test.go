@@ -213,6 +213,49 @@ func TestListenOnLockOutCare(t *testing.T) {
 	}
 }
 
+// Task 9.59 (8): a browser on HOPS's own computer that came by one of that computer's network addresses isn't on another device.
+// That address stops working all the same, for it and for a reverse proxy there that uses it, so the change is refused with the
+// address to use. A reverse proxy on another computer is another device.
+func TestThisComputerOnlyFromItsOwnNetworkAddress(t *testing.T) {
+	fakeListen(t, nil)
+	was := interfaceAddrs
+	t.Cleanup(func() { interfaceAddrs = was })
+	interfaceAddrs = func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.IPv4(192, 168, 1, 10), Mask: net.CIDRMask(24, 32)}, &net.IPNet{IP: net.ParseIP("fe80::1"), Mask: net.CIDRMask(64, 128)}}, nil
+	}
+	rt, router, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	rt.SetServing(Serving{Port: 9090, Listen: settings.ListenAll})
+	c := newClient(t, router)
+	const own = "You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. With " +
+		"\"This computer only\", that address stops working after the restart. On that computer, open http://127.0.0.1:9090 and choose it there. If you use " +
+		"a reverse proxy, first change it to that address for HOPS. (A proxy running in a Docker container usually can't use it: keep Every network " +
+		"connection for it.) Nothing was changed."
+	for from, want := range map[string]string{
+		"192.168.1.10:50000":   own,
+		"[fe80::1%eth0]:50000": own,
+		"192.168.1.11:50000":   "You're using HOPS from another device, ",
+		"127.0.0.1:50000":      "",
+		"[::1]:50000":          "",
+	} {
+		for _, header := range []string{"", "192.168.1.50"} { // a reverse proxy says who it asks for
+			req := authedRequest("PUT", "/api/settings/"+settings.KeyServerListen, strings.NewReader(`{"value":"`+settings.ListenLocal+`"}`), c.token, c.csrf)
+			req.RemoteAddr = from
+			if header != "" {
+				req.Header.Set("X-Forwarded-For", header)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			var body struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if ok := rec.Code == http.StatusOK; ok != (want == "") || !strings.HasPrefix(body.Error, want) {
+				t.Errorf("from %s (for %q): %d %s\nwant %s", from, header, rec.Code, body.Error, want)
+			}
+		}
+	}
+}
+
 // Saved against in use: the API says, per restart setting, what the running
 // server uses and whether a saved value waits for a restart, so the page's
 // banner survives a reload. Saving the value in use again clears it.

@@ -329,6 +329,9 @@ func refusedStart(dir, path string, f *store.UpgradeFailure) *safemode.UnsafeSta
 // anything else, each said as what it is. Its Msg is for HOPS's log, which is all the admin can read when the database can't
 // be read: what is wrong, that nothing was deleted, and what to do first.
 func databaseNotOpened(dir string, err error) *safemode.UnsafeStartError {
+	if whole, err := filepath.Abs(dir); err == nil {
+		dir = whole // as the steps have it
+	}
 	path := store.LiveDBPath(dir)
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailUnreadable, What: "it couldn't open its database",
 		ToDo: "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStartFor(err)}

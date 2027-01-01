@@ -62,8 +62,17 @@ var databasePageLink = &noticeLink{Href: "/settings/database", Label: "Settings 
 // damage was found, and Settings › Database lists it.
 func damagedNoticeText(since string) string {
 	return fmt.Sprintf("HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click "+dbcheck.RestoreButton+" on the row of one from before %s. "+
-		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", since)
+		untilRestored+" What the check found is on Settings › Database.", since)
 }
+
+// untilRestored is how HOPS goes on with a damaged database.
+const untilRestored = "Until then HOPS keeps running, makes no new backups and deletes no old ones."
+
+// damagedReadText is the same for the admin whose dashboards can't be read because of it. It names no time: the read may be what
+// finds the damage, and the red notice on Settings › Backups has the time once a check has found it. The browser knows it by its
+// first sentence (isDatabaseDamaged, lib/utils/errors.ts).
+const damagedReadText = "HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click " + dbcheck.RestoreButton +
+	" on the row of the one you want. " + untilRestored
 
 // databaseProblemsText is the notice for problems the database check found in your saved data (owner's words,
 // 2026-12-08), at the moment at: how many, that HOPS changed nothing and keeps making backups, and where to see them

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 )
 
 // The can't-start page for settings HOPS couldn't read: its steps are the by-hand restore HOPS documents
@@ -13,7 +15,7 @@ import (
 // the real paths. It never tells anyone to copy a compressed backup over hops.db.
 func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 	aContainer(t, false)
-	dir := filepath.Join("srv", "hops-data")
+	dir := filepath.Join(t.TempDir(), "hops-data")
 	db := filepath.Join(dir, "hops.db")
 	backups := filepath.Join(dir, "backups")
 	u := settingsUnreadableAtStart(dir, filepath.Join("opt", "hops", "hops"))
@@ -23,7 +25,7 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 		"2. If this page comes back, put back a backup by hand. First stop HOPS, and copy " + db + " somewhere safe: it may still hold what you changed since the backup.",
 		"3. On the computer that runs HOPS, open a terminal and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + hops + " unpack-backup followed by that file's full name, in quotes. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else. If a line is refused for lack of rights, type sudo and a space before it.",
 		"4. In " + dir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dir + " and rename it hops.db.",
-		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password and note the temporary password it prints.",
+		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password --data " + hopsfind.ShellQuote(dir) + " and note the temporary password it prints.",
 		"6. Start HOPS and sign in with it. HOPS asks you to choose a new password.",
 	}
 	if len(u.Steps) != len(want) {
@@ -47,7 +49,7 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 		t.Errorf("lead: %s", u.Lead)
 	}
 	// With no known program path the steps name the program plainly.
-	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, "run hops reset-password") {
+	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, "run hops reset-password --data ") {
 		t.Errorf("no program path: %s", s)
 	}
 }

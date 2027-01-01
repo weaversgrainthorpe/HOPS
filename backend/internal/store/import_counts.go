@@ -60,6 +60,22 @@ func (c *ImportCounts) Add(d *Dashboard) {
 // import would bring in: one of yours, as it will be (a well-formed one; a dry run saves nothing that points at it).
 const dryRunRef = "yours:1"
 
+// dryRunOutsideRef is dryRunRef for a picture at another website, which the import tries to copy: told apart so the
+// preview counts a tile's icon once (outsideIcons).
+const dryRunOutsideRef = "yours:2"
+
+// outsideIcons is how many of the OtherIcons Add counts for d, as the preview's dry run converted it, are at another
+// website.
+func outsideIcons(d *Dashboard) int {
+	n := 0
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if it.Kind != KindFolder && it.Kind != KindNote && it.Icon == dryRunOutsideRef {
+			n++
+		}
+	})
+	return n
+}
+
 // previewPics answers a dry run's pictures as the import would find them: those the file carries; one at another
 // website as copied in (the import tries once; the preview contacts nothing); any other isn't there.
 type previewPics struct {
@@ -74,7 +90,7 @@ func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
 		return OldPicture{NotCopied: removalRefused}, false, nil // the import refuses it before any fetch
 	}
 	if isOutside(ref) {
-		return OldPicture{Ref: dryRunRef}, true, nil
+		return OldPicture{Ref: dryRunOutsideRef}, true, nil
 	}
 	return OldPicture{}, false, nil
 }

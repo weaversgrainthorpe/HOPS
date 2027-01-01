@@ -352,7 +352,7 @@ func TestTablesReadDamagedDashboardIsSaid(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 	code, body, _ = getJSON(t, h, "/api/config?dashboard="+id, "")
-	if code != http.StatusInternalServerError || !strings.HasPrefix(body["error"].(string), publicLoadErrText) {
+	if code != http.StatusInternalServerError || body["error"] != publicLoadErrText {
 		t.Fatalf("viewer: %d %v", code, body)
 	}
 }

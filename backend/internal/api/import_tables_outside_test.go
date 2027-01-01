@@ -88,6 +88,37 @@ func TestImportTablesPreviewCountsEveryFormOfOutsidePicture(t *testing.T) {
 	}
 }
 
+// The preview counts each icon once (Task 9.59, fault 9): copyIn's tileIcons is how many of counts' other icons are at
+// web addresses on other sites, so the dialog leaves them out of "brought in as they are". 2 tiles that share a picture
+// are 2 of the counts' icons and 1 picture to copy; an address HOPS refuses is neither.
+func TestImportTablesPreviewCountsAnOutsideIconOnce(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	d := v2Dash("a1", "Added one", "/added")
+	group := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
+	tile := func(id string, icon map[string]interface{}) map[string]interface{} {
+		out := map[string]interface{}{"id": id, "name": id, "url": "http://192.168.1.5/" + id}
+		for k, v := range icon {
+			out[k] = v
+		}
+		return out
+	}
+	group["entries"] = []interface{}{
+		tile("shared-1", map[string]interface{}{"iconUrl": "http://pictures.example.invalid/x.png"}),
+		tile("shared-2", map[string]interface{}{"iconUrl": "http://pictures.example.invalid/x.png"}),
+		tile("built-in", map[string]interface{}{"icon": "mdi:server"}),
+		tile("refused", map[string]interface{}{"iconUrl": "http://169.254.169.254/x.png"}),
+	}
+	code, prev := c.importFileWith(v2File(d), map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	counts, copyIn := prev["counts"].(map[string]any), prev["copyIn"].(map[string]any)
+	if counts["otherIcons"] != float64(4) || copyIn["icons"] != float64(1) || copyIn["tileIcons"] != float64(2) {
+		t.Errorf("counts %v, copyIn %v; want 4 other icons (v2Dash has a tile more), 2 of them (1 picture) at other sites", counts, copyIn)
+	}
+}
+
 // F9 (b): a host NAME whose address HOPS never connects to (link-local, cloud metadata) can't be known until the fetch
 // looks it up; refused at the dial, it is still listed as refused, with the same words, never as "couldn't reach"
 // (phase 3.9 b12u). The import's own fetch runs with a stub resolver: nothing is dialled.

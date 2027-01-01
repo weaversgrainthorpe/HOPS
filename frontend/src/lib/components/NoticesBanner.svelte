@@ -3,7 +3,7 @@
   import { config, configError, noticesStale, settingsStale, dismissServerNotice } from '#lib/stores/config.ts';
   import { toast } from '#lib/stores/toast.ts';
   import { isBackendOffline } from '#lib/stores/backendStatus.ts';
-  import { logError, errorReason } from '#lib/utils/errors.ts';
+  import { logError, errorReason, isDatabaseDamaged } from '#lib/utils/errors.ts';
   import Icon from '@iconify/svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import Button from '#lib/components/shared/Button.svelte';
@@ -173,7 +173,7 @@
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
       HOPS couldn't send its settings to this page, so dates and times show in the standard style (18 Nov 2026, 14:02),
-      which may not be the one chosen for this HOPS. Reload the page to try again.
+      which may not be the one chosen for this HOPS.{#if !isDatabaseDamaged($configError)}{' '}Reload the page to try again.{/if}
     </div>
   </div>
 {/if}

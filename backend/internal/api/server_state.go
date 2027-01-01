@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync/atomic"
 	"syscall"
@@ -182,9 +183,9 @@ func ListenProblem(port int, err error) string {
 	return fmt.Sprintf("HOPS can't use port %d: %v", port, err)
 }
 
-// addressProblem reports whether a failed bind is about the address (this computer doesn't have it, or can't find that
+// AddressProblem reports whether a failed bind is about the address (this computer doesn't have it, or can't find that
 // name), so that no other port helps.
-func addressProblem(err error) bool {
+func AddressProblem(err error) bool {
 	_, _, winNoAddr := platformListenErrors(err)
 	var name *net.DNSError
 	return winNoAddr || errors.Is(err, syscall.EADDRNOTAVAIL) || errors.As(err, &name)
@@ -203,7 +204,8 @@ var tryListen = func(host string, port int) error {
 // checkServerSetting refuses a Port or Listen on change that would lock you
 // out after the restart, with the reason in plain words: in a container
 // with a port mapping (it decides), while --host decides, a port HOPS can't use,
-// or "This computer only" chosen from another device. "" means it's fine.
+// or "This computer only" chosen where HOPS couldn't be reached after it: from another device, or by this computer's network
+// address. "" means it's fine.
 func (r *Router) checkServerSetting(req *http.Request, key, value string) string {
 	if key != settings.KeyServerPort && key != settings.KeyServerListen {
 		return ""
@@ -220,7 +222,15 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 				"Listen on (Settings › Global settings) then says how to choose here. Nothing was changed.", serving.HostOverride)
 		}
 		if value == settings.ListenLocal {
-			if ip := net.ParseIP(remoteAddrIP(req.RemoteAddr)); ip == nil || !ip.IsLoopback() {
+			from, err := netip.ParseAddr(remoteAddrIP(req.RemoteAddr))
+			from = from.Unmap().WithZone("")
+			if err == nil && !from.IsLoopback() && isOwnAddress(from) {
+				return fmt.Sprintf("You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. With "+
+					"\"This computer only\", that address stops working after the restart. On that computer, open http://127.0.0.1:%d and choose it there. If you "+
+					"use a reverse proxy, first change it to that address for HOPS. (A proxy running in a Docker container usually can't use it: keep Every "+
+					"network connection for it.) Nothing was changed.", serving.Port)
+			}
+			if err != nil || !from.IsLoopback() {
 				return "You're using HOPS from another device, which couldn't reach HOPS after the restart with \"This computer only\". " +
 					"Set up the reverse proxy on this computer first, open HOPS through it, then choose this. (A proxy running in a " +
 					"Docker container usually can't reach HOPS this way: keep Every network connection for it.) Nothing was changed."
@@ -241,7 +251,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		}
 		if err := tryListen(host, port); err != nil {
 			slog.Info("refused a port HOPS can't use", "component", "settings", "port", port, "error", err)
-			if serving.HostOverride != "" && addressProblem(err) {
+			if serving.HostOverride != "" && AddressProblem(err) {
 				return fmt.Sprintf("Can't use this port: HOPS was started with --host %s, and this computer can't use that address, whatever the port. "+
 					"The note under Listen on, on this page (Settings › Global settings), says how to change that. Nothing was changed.", serving.HostOverride)
 			}
@@ -249,6 +259,21 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		}
 	}
 	return ""
+}
+
+// isOwnAddress reports whether a is one of this computer's own network addresses.
+func isOwnAddress(a netip.Addr) bool {
+	all, err := interfaceAddrs()
+	if err != nil {
+		slog.Warn("couldn't list this computer's own addresses, so a browser on it is taken as another device", "component", "settings", "error", err)
+		return false
+	}
+	for _, one := range all {
+		if n, ok := one.(*net.IPNet); ok && n.IP.Equal(a.AsSlice()) {
+			return true
+		}
+	}
+	return false
 }
 
 // restoreWaits: a restore is staged, to be applied at the next start.

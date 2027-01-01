@@ -218,7 +218,7 @@ func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut strings.Builder
-	if code := runUnpackBackup([]string{filepath.Join(s.Dir(), m.Backup.FileName)}, &out, &errOut); code != 0 {
+	if code := runUnpackBackup("", []string{filepath.Join(s.Dir(), m.Backup.FileName)}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	plain := filepath.Join(s.Dir(), store.UnpackedPrefix+strings.TrimSuffix(m.Backup.FileName, ".gz"))

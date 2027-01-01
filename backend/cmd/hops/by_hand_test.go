@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
 	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
@@ -35,7 +36,7 @@ func TestCantStart_WindowsWords(t *testing.T) {
 	steps := settingsSteps("windows", `C:\ProgramData\HOPS`, `C:\Program Files\HOPS\hops.exe`)
 	all := strings.Join(steps, "\n")
 	for _, want := range []string{"1. " + win.restart + ". ", "stop HOPS (Stop-Service HOPSServer)", "On the computer that runs HOPS, " + winOpen + " and unpack", `run & 'C:\Program Files\HOPS\hops.exe' unpack-backup followed by that file's full name, in quotes. It`,
-		`run & 'C:\Program Files\HOPS\hops.exe' reset-password and`, "6. Start HOPS (Start-Service HOPSServer) and sign in"} {
+		`run & 'C:\Program Files\HOPS\hops.exe' reset-password --data C:\ProgramData\HOPS and`, "6. Start HOPS (Start-Service HOPSServer) and sign in"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
 		}
@@ -171,7 +172,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 	}
 	// Another data folder, or a program somewhere else, isn't that HOPS: it has its own places in the steps.
 	for _, other := range [][2]string{{"/srv/hops", l.Program()}, {l.Data(), "/home/sam/hops-linux-amd64"}} {
-		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password") ||
+		if all := strings.Join(settingsSteps("linux", other[0], other[1]), "\n"); strings.Contains(all, "runuser") || !strings.Contains(all, other[0]+"/hops.db") || !strings.Contains(all, other[1]+" reset-password --data "+other[0]+" and") ||
 			!strings.Contains(all, "If a line is refused for lack of rights, type sudo and a space before it.") {
 			t.Errorf("%q:\n%s", other, all)
 		}
@@ -183,7 +184,7 @@ func TestSettingsSteps_InstalledOnLinux(t *testing.T) {
 func TestSettingsSteps_SetUpByHandOnLinux(t *testing.T) {
 	all := strings.Join(settingsSteps("linux", "/home/sam/my apps/data", "/home/sam/my apps/hops"), "\n")
 	for _, want := range []string{"3. On the computer that runs HOPS, open a terminal and unpack", "run '/home/sam/my apps/hops' unpack-backup followed by that file's full name, in quotes. It",
-		"run '/home/sam/my apps/hops' reset-password and"} {
+		"run '/home/sam/my apps/hops' reset-password --data '/home/sam/my apps/data' and"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
 		}
@@ -200,7 +201,7 @@ func TestSettingsSteps_StartedByHandOnAMac(t *testing.T) {
 	const program = "/Users/sam/my hops/hops-darwin-arm64"
 	all := strings.Join(settingsSteps("darwin", "/Users/sam/my hops/data", program), "\n")
 	for _, want := range []string{"First stop HOPS, and copy /Users/sam/my hops/data/hops.db somewhere safe", "3. On the computer that runs HOPS, " + macOpen + " and unpack",
-		"run '" + program + "' unpack-backup followed by that file's full name, in quotes. It", "run '" + program + "' reset-password and", "6. Start HOPS and sign in"} {
+		"run '" + program + "' unpack-backup followed by that file's full name, in quotes. It", "run '" + program + "' reset-password --data '/Users/sam/my hops/data' and", "6. Start HOPS and sign in"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q isn't in\n%s", want, all)
 		}
@@ -209,5 +210,25 @@ func TestSettingsSteps_StartedByHandOnAMac(t *testing.T) {
 		if strings.Contains(all, never) {
 			t.Errorf("%q is in\n%s", never, all)
 		}
+	}
+}
+
+// Task 9.59 (1): step 5 names the data folder of the HOPS that shows it, as another HOPS can be on the computer. It is a whole
+// path even when HOPS was started with a part of one, as the line is typed in another folder; on Windows a folder with a space
+// is in PowerShell's quotes, with no \ just before the last one.
+func TestSettingsSteps_ThePasswordIsForThisHOPS(t *testing.T) {
+	win := strings.Join(settingsSteps("windows", `D:\my hops\data`, `D:\my hops\hops.exe`), "\n")
+	if want := `run & 'D:\my hops\hops.exe' reset-password --data 'D:\my hops\data' and`; !strings.Contains(win, want) {
+		t.Errorf("%q isn't in\n%s", want, win)
+	}
+	aContainer(t, false)
+	t.Chdir(t.TempDir())
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := settingsUnreadableAtStart("data"+string(filepath.Separator), filepath.Join(here, "hops"))
+	if all := strings.Join(e.Steps, "\n"); !strings.Contains(all, "--data "+hopsfind.ShellQuote(filepath.Join(here, "data"))+" and") || e.Files[0] != filepath.Join(here, "data", "hops.db") {
+		t.Errorf("the whole folder isn't in %q\n%s", e.Files, all)
 	}
 }

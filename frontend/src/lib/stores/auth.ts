@@ -4,7 +4,7 @@ import { toast } from './toast';
 import { logError, errorReason, errorReasonShort, UNREACHABLE_SHORT, endSentence, isSignedOut } from '#lib/utils/errors.ts';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
-import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView } from './config';
+import { signedOutButtonsHidden, config, configError, loadConfig, forgetSignedInView } from './config';
 import { isInstalledApp } from '#lib/utils/installedApp.ts';
 
 // Auth state
@@ -215,14 +215,15 @@ mustChangePassword.subscribe((v) => { mustChangeValue = v; });
 
 // Signing in (or finishing a forced password change) on a page that holds the signed-out view of
 // the dashboards: read them again in the background, as the admin, so the page shows the whole
-// config (and the admin notices). A failure shows like any background load's.
+// config (and the admin notices). A failure shows like any background load's. The same where the
+// dashboards couldn't be read: the words held are a visitor's, and only the admin is told why (R2).
 // Signing out, or the session ending (or a forced password change being set): the admin's config
 // is dropped and the signed-out view read in its place (forgetSignedInView).
 let fullySignedIn = false;
 derived([isAuthenticated, mustChangePassword], ([$a, $m]) => $a && !$m).subscribe((now) => {
   const was = fullySignedIn;
   fullySignedIn = now;
-  if (now && !was && get(config)?.signedOutView) void loadConfig({ background: true });
+  if (now && !was && (get(config)?.signedOutView || (get(config) === null && get(configError) !== null))) void loadConfig({ background: true });
   if (!now && was) void forgetSignedInView();
 });
 

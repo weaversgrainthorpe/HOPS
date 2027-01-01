@@ -92,7 +92,7 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 				return nil
 			}}
 		var out, said bytes.Buffer
-		if code := unpackBackup([]string{p}, &out, &said, c.program, acct); code != 0 || given != c.want {
+		if code := unpackBackup("", []string{p}, &out, &said, c.program, acct); code != 0 || given != c.want {
 			t.Errorf("%s: exit %d, given to %d, want %d: %s", name, code, given, c.want, said.String())
 		}
 		if err := store.CheckBackupFile(t.Context(), unpacked); err != nil {
@@ -106,7 +106,7 @@ func TestUnpackBackup_GivesTheFileToHOPSsAccount(t *testing.T) {
 			return &fs.PathError{Op: "chown", Path: f.Name(), Err: errors.New("operation not permitted")}
 		}}
 	var out, said bytes.Buffer
-	code := unpackBackup([]string{p}, &out, &said, "/srv/hops", acct)
+	code := unpackBackup("", []string{p}, &out, &said, "/srv/hops", acct)
 	if want := "Couldn't unpack " + p + ": the disk it is on can't give the unpacked file to the account HOPS runs as (operation not permitted). Nothing was changed. " +
 		"Copy the backup into a folder on this computer's own disk, then type the same line with the copy's name.\n"; code == 0 || said.String() != want {
 		t.Errorf("exit %d\n got %s\nwant %s", code, said.String(), want)

@@ -179,6 +179,26 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 	}
 }
 
+// Task 9.59 (7): a step's web address is a link, and no long word makes a narrow window scroll sideways.
+func TestTheStepsAddressesAreLinksThatWrap(t *testing.T) {
+	const guide = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#put-a-backup-back-by-hand"
+	h := Handler(&UnsafeStartError{Lead: "HOPS can't start.", DB: oldFormDB(t), Steps: []string{
+		"1. The steps are at " + guide + ". Or (" + guide + "); then <b>restart</b>.",
+		"2. No address here: http or https://.",
+	}}, Options{})
+	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
+	link := `<a href="` + guide + `">` + guide + `</a>`
+	for _, want := range []string{
+		"<li>The steps are at " + link + ". Or (" + link + "); then &lt;b&gt;restart&lt;/b&gt;.</li>",
+		"<li>No address here: http or https://.</li>",
+		"overflow-wrap:anywhere",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q:\n%s", want, page)
+		}
+	}
+}
+
 // An interrupted restore may have moved the database or put the restored one in its place, so its page says that
 // nothing was deleted and never that nothing has changed (A20-6).
 func TestAnInterruptedRestoresPageDoesntSayNothingHasChanged(t *testing.T) {

@@ -107,8 +107,9 @@ export interface ImportPreview {
   counts?: ImportCounts;
   dashboards: ImportPreviewRow[];
   notCarried?: string[] | null;
-  /** Pictures on other sites HOPS will copy in as it imports (Task 155/156). */
-  copyIn?: { backgrounds?: number; icons?: number } | null;
+  /** Pictures on other sites HOPS will copy in as it imports (Task 155/156). tileIcons: how many of counts.otherIcons
+   * are such pictures (tiles may share one). */
+  copyIn?: { backgrounds?: number; icons?: number; tileIcons?: number } | null;
 }
 
 const count = countWords;
@@ -159,7 +160,9 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
     if (c.fontAwesome) {
       icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (${c.fontAwesome === 1 ? 'it shows' : 'they show'} with no internet)`);
     }
-    if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as ${c.otherIcons === 1 ? 'it is' : 'they are'}`);
+    // Those at other sites are in copyInLine's line, never in both (Task 9.59).
+    const asTheyAre = c.otherIcons - (p.copyIn?.tileIcons ?? 0);
+    if (asTheyAre > 0) icons.push(`${count(asTheyAre, 'icon')} brought in as ${asTheyAre === 1 ? 'it is' : 'they are'}`);
   }
   // Auto-match icons gives plain-icon tiles an icon: said once, with the plain-icon line when there is one
   // (Task 5.A8c, S8: before, that line said it looks for one and the next line said again that it gives one).
