@@ -43,8 +43,19 @@
 					document.title = 'HOPS';
 					card.hidden = false;
 				}
-				addEventListener('unhandledrejection', show);
-				addEventListener('error', show);
+				// A browser extension's own error says nothing about HOPS. Where it came from: the file, or else the first address
+				// in the error's stack, less its message (which may name any address).
+				function fromExtension(file, error) {
+					var stack = String((error && error.stack) || '').replace(String((error && error.message) || ''), '');
+					var from = file || (stack.match(/[\w-]+:\/\/[^\s)]*/) || [''])[0];
+					return /^[\w-]+-extension:/.test(from);
+				}
+				addEventListener('unhandledrejection', function (e) {
+					if (!fromExtension('', e.reason)) show();
+				});
+				addEventListener('error', function (e) {
+					if (!fromExtension(e.filename, e.error)) show();
+				});
 			})();
 		</script>
 		<noscript>

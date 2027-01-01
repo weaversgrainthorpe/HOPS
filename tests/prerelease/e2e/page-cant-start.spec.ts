@@ -97,7 +97,13 @@ test('an ordinary start never shows it, a slow one neither', async ({ browser })
   await asked;
   await expect(card(page), 'it is there, unseen').toBeAttached();
   await expect(card(page), 'unseen while HOPS is loading').toBeHidden();
-  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  // A browser extension's own errors, thrown and rejected, say nothing about HOPS.
+  for (const scheme of ['chrome-extension', 'moz-extension', 'safari-web-extension']) {
+    await page.evaluate(`setTimeout(() => { throw new Error('an extension of https://example.com'); });
+      void Promise.reject(new Error('an extension of https://example.com'));
+      //# sourceURL=${scheme}://abcdef/content.js`);
+  }
+  await page.evaluate(() => new Promise((ok) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(ok)))));
   letGo();
   await expect(page.locator('.app-root')).toBeVisible();
   await expect(card(page), 'gone once HOPS is on screen').toHaveCount(0);
