@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -137,6 +138,48 @@ func TestOpenListenerSaysWhatToDo(t *testing.T) {
 			t.Errorf("%s:\n got %v\nwant %s", name, err, c.want)
 		}
 	}
+}
+
+// Task 9.59 (5): started with --host and an address this computer doesn't have, as after its address changed, HOPS names both and
+// says how to put it right, however it is started. No other port helps, so none is tried or named.
+func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
+	was := netListen
+	t.Cleanup(func() { netListen = was })
+	for name, c := range map[string]struct {
+		host string
+		err  error
+		want string
+	}{
+		"an address": {"192.168.1.99", syscall.EADDRNOTAVAIL, "HOPS was started with --host 192.168.1.99, which isn't an address of this computer now. "},
+		"a name":     {"old-name.example.lan", &net.DNSError{Err: "no such host", Name: "old-name.example.lan", IsNotFound: true}, "HOPS was started with --host old-name.example.lan, a name that this computer can't find an address for. "},
+	} {
+		dir := t.TempDir()
+		if err := safemode.RememberAddr(dir, 8080, settings.ListenAll); err != nil {
+			t.Fatal(err)
+		}
+		tried := 0
+		netListen = func(_, addr string) (net.Listener, error) { tried++; return nil, c.err }
+		_, _, err := openListener(dir, c.host, 9000, settings.ListenAll)
+		if err == nil || err.Error() != c.want+changeHost(runtime.GOOS, c.host) || tried != 1 {
+			t.Errorf("%s: %d tries\n got %v\nwant %s", name, tried, err, c.want+changeHost(runtime.GOOS, c.host))
+		}
+	}
+	const yourself = "Put an address that it has in its place, or take --host 192.168.1.99 out, and Listen on in HOPS's Settings decides. " +
+		"If you start HOPS yourself, change the command that starts it, then start HOPS again. "
+	for goos, want := range map[string]string{
+		"linux": yourself + "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
+			"--host 192.168.1.99. Save and close the file, then type sudo systemctl restart hops.",
+		"windows": yourself + "For the Windows service HOPS server: " + winOpen + ", and type the install command with -Host and the new address at its end, or " +
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-windows.",
+		"darwin": yourself + "For the Mac service lan.hops.server: " + macOpen + ", and type the install command with --host and the new address at its end, or " +
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-a-mac.",
+	} {
+		if got := changeHost(goos, "192.168.1.99"); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", goos, got, want)
+		}
+	}
+	theGuideHas(t, "DEPLOY.md", "#### Options on Windows", "-Host 192.168.1.10")
+	theGuideHas(t, "DEPLOY.md", "#### Options on a Mac", "--host 192.168.1.10")
 }
 
 // The fallback keeps the Listen on choice you saved when it works on the last
