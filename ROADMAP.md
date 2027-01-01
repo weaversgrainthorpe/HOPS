@@ -21,7 +21,7 @@ What has already shipped is in the [CHANGELOG](CHANGELOG.md).
 
 HOPS is a fast, good-looking **launcher**: a menu of links that get you to
 your tools' own web pages quickly ([Is HOPS for
-you?](README.md#1-is-hops-for-you) says more). Ideas are judged against that. See
+you?](README.md#is-hops-for-you) says more). Ideas are judged against that. See
 [Not planned](#not-planned-and-why) at the bottom for things that would
 turn HOPS into something else.
 

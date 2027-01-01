@@ -4674,7 +4674,7 @@ See [If something goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) in Inst
 
 - [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard, step by step.
 - [Guided tour](#guided-tour): the rest of HOPS, step by step.
-- [All the guides](README.md#all-the-guides): which one has what you are looking for.
+- [Get started](README.md#get-started) and [More](README.md#more) in the README: which guide has what you are looking for.
 - [Ask for help](DEPLOY-DETAILS.md#ask-for-help): how to report a problem or ask a
   question. **Settings › Logs › Download text** gives you the log.
 

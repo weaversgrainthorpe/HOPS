@@ -85,7 +85,7 @@ changed.
 
 **It doesn't open?** See [The browser can't open HOPS](DEPLOY-DETAILS.md#the-browser-cant-open-hops).
 
-**Next:** [fill your first dashboard](README.md#3-fill-your-first-dashboard).
+**Next:** [fill your first dashboard](QUICKSTART.md).
 
 ## 4. Afterwards
 

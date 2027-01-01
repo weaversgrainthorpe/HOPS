@@ -151,9 +151,6 @@ That's it: your first dashboard is live.
 
 ## Where next
 
-**Following the README?** Its next step is
-[Keep it running](README.md#4-keep-it-running) →
-
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
 from *My start page* and shows you the rest of HOPS, in short parts you can do in
 any order.
