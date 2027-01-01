@@ -313,8 +313,9 @@
       {/if}
     </section>
 
-    <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text.
-         Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
+    <!-- An outline has no fill to measure against, so no contrast is shown for it; its Auto is the text readable on what
+         it lies on (folderColours.outlineLook). Light and Dark apply with or without a colour; a filled folder with none
+         has the theme's text on Auto. -->
     <ColourBlock bind:this={colourBlock} idPrefix="folder" {color} onColor={(c) => (color = c)}
       {opacity} onOpacity={(o) => (opacity = o)}
       noBackgroundOpacity={outlined ? 'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.' : null}
