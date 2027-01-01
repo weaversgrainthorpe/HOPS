@@ -22,7 +22,8 @@ import (
 //  1. checked:  the staged file is there, sound, in this HOPS's form, with its admin row; else refused;
 //  2. read:     each group of carried facts (decision 10) read from the live file on a fresh read-only
 //     connection — backups (with their picture sets and picture_files), notices about the install (and kinds
-//     this HOPS doesn't know), health, removed pictures, the version check, that the 3.2 Sample was added — and the live highest revision. A
+//     this HOPS doesn't know), health, removed pictures, the version check, that the 3.2 Sample was added — and the live highest revision,
+//     and the paired computers, which go back with the data and are only compared (restore_computers.go). A
 //     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
 //  3. one write step per group (named as the group), in one transaction on the staged file: its copy
 //     replaced with the live one. Health: cleared, damage and last full check alike (they were the replaced
@@ -35,7 +36,8 @@ import (
 //     needs whose file isn't on disk (in neither the backup nor the data folder) is made plain (round 29, owner
 //     "a"): each use cleared, the icon or background gone, each place a line of the restore's report; one that
 //     can't be looked for is a line too, left as it is; never a failed restore;
-//  8. report:   the restore's one report (writeRestoreReport): its conversion's list, the lines above, and the
+//  8. report:   the restore's one report (writeRestoreReport): its conversion's list, the lines above, each paired
+//     computer the restore dropped or brought back, and the
 //     notices this carry raised folded in;
 //  9. keys:     PRAGMA foreign_key_check; then commit.
 //
@@ -164,6 +166,11 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		data[i] = d
 	}
 	liveMax, maxErr := readLiveMaxRevision(ctx, livePath)
+	computers, err := readLive(ctx, livePath, readComputers)
+	if err != nil {
+		res.Lost = append(res.Lost, LostFact{"computers", err.Error()})
+	}
+	computersRead := err == nil
 	if crashedAt("read") {
 		return nil, errCarryCrash
 	}
@@ -237,8 +244,16 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 	if crashedAt("missing-pictures") {
 		return nil, errCarryCrash
 	}
+	lines := unchecked
+	if computersRead {
+		changed, err := computersChanged(ctx, tx, computers)
+		if err != nil {
+			return nil, failure(carryFailed, "comparing the paired computers", err)
+		}
+		lines = append(lines, changed...)
+	}
 	// The restore's one report (round 29): what it did, in one notice.
-	if err := writeRestoreReport(ctx, tx, made, unchecked, StagedBackupMadeAt(ctx, livePath)); err != nil {
+	if err := writeRestoreReport(ctx, tx, made, lines, StagedBackupMadeAt(ctx, livePath)); err != nil {
 		return nil, err
 	}
 	if crashedAt("report") {

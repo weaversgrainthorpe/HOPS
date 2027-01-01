@@ -31,6 +31,7 @@ var kindTopics = map[string]string{
 	"restore-facts-lost": topicData, "damaged-before-restore": topicData, "upgrade-not-recorded": topicData,
 	"upgrade-tidy-not-recorded": topicData, "restore-backgrounds-kept": "Backgrounds", "pictures-removed": topicPictures,
 	ItemIconUnchecked: "Icons", ItemBackgroundUnchecked: "Backgrounds",
+	ItemComputerDropped: "Settings", ItemComputerBack: "Settings", // Settings › HOPS helpers
 }
 
 // LineTopic is the topic of a report's line and its words as they read under that heading (words: the line's own;
