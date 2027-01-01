@@ -28,7 +28,7 @@ import (
 // Not read: config (the dashboards document: phase 2.1's converter), config_archive (owner: "Drop them"),
 // Discovery's scans (decision 8: cleared, and said), last_run_version (phase 2.4's version check), server_secrets
 // (HOPS's own secret keys are never carried: the first 3.2 start makes new ones, because backups made before 3.2
-// hold the old ones; owner, 2026-11-17, CHANGELOG.md, 3.2.0: "Everyone is signed out, once.").
+// hold the old ones; owner, 2026-11-17: everyone is signed out, once, at the upgrade).
 // The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
 // An OldForm is which HOPS made the old database, as phase 2.4 finds it (design §5.1): it decides the

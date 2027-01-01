@@ -135,64 +135,9 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### Upgrading
 
-The [Installation & Deployment Guide](DEPLOY.md#2-install-or-upgrade) has the
-steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3.1.0.
-
-**The first time you open it:**
-
-- **It may say *HOPS didn't open*,** if you open it by a name, such as a reverse
-  proxy's. [What to do then](USER_GUIDE.md#other-names-for-hops)
-- **Everyone is signed out, once.** Sign in with the same password.
-- **A report says what the upgrade did.** It is in a notice at the top of Settings,
-  with what to look at first and where to click. Most lines need nothing from you.
-  [More](USER_GUIDE.md#upgrading-from-300-301-or-310)
-
-**Check these:**
-
-- **Number of backups kept** (**Settings › Global settings › Backups**). The 3 old
-  backup settings are now this one number, set to what your old HOPS kept. HOPS no
-  longer keeps backups by their age. The first clean-up waits a day, so raise the
-  number, or pin any backup you want to keep, before then. [More](USER_GUIDE.md#how-many-are-kept)
-- **2 new dashboards,** *Sample 3.2* and *Admin tools 3.2*, are added beside yours.
-  Delete them if you don't want them.
-- **Some folders may be bigger.** A folder that holds other folders needs room for one
-  to open inside it. If it was too small, it is made bigger and what is next to it
-  moves down.
-- **Pictures from other websites** are copied into HOPS. One it couldn't copy is
-  removed, and a notice links to the list. [More](USER_GUIDE.md#pictures-hops-removed)
-- **A dashboard or tab name that is too long** ([how long it can
-  be](USER_GUIDE.md#a-dashboards-own-settings)) is kept, but you can't save changes to
-  that dashboard until you shorten it. **Save** says where.
-
-**You don't need to do anything about these:**
-
-- Folders that were open inside other folders are closed. They look the same, as 3.1.0
-  never showed them open.
-- Folders with more than one page have new page buttons (« ‹ 1 2 3 ›).
-- The icon category *Found on your network* is now *Discovered*, and the background
-  category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
-  yours with the same name as another gets a number added, such as *Other apps 3.1*.
-- Settings you never changed follow the new defaults. Those you did change are kept.
-- A **Ken Burns** slideshow's fade now follows its **Transition duration** (1.5 seconds
-  unless you chose another; it was always 2.5), so it may fade a little faster.
-- The same picture added twice is kept once, and used everywhere the others were.
-- HOPS has a new icon. If you put HOPS on your phone's home screen, take it off and add it
-  again to see it.
-- The old password and sign-ins are taken out of your older backups. If HOPS couldn't do that
-  for one, the report names it. [SECURITY.md](SECURITY.md#the-security-model-in-brief) says
-  which files can still hold them, and what to do about each.
-- HOPS removes the old picture folders, `icons/` and `backgrounds/`, once it has
-  checked its own copy of each picture. A file it isn't sure about is kept and listed
-  on **Settings › Backups**.
-
-**If you might go back:** the guide's steps leave you [a way
-back](DEPLOY.md#rolling-back-to-the-version-you-had), with Docker too, so you don't need to
-export first. [Rolling back](DEPLOY-DETAILS.md#rolling-back-from-320-to-310) says what
-doesn't come back with you.
-
-**Docker, if you copied your data by hand:** the guide's old command, with
-`-v hops-data:/data`, could make a file with nothing in it. Make a new copy with the
-[new one](DEPLOY-DETAILS.md#upgrade-with-docker).
+The [Installation & Deployment Guide](DEPLOY.md#2-install-or-upgrade) has the steps,
+and the way back if you need it. Afterwards, sign in again and open Settings: a notice
+at the top says what the upgrade changed in your HOPS, and what to look at.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 

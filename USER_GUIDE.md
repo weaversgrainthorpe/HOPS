@@ -4547,8 +4547,8 @@ recommended.
 
 - **How to upgrade,** and how to go back: [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the
   Installation & Deployment Guide has the steps for yours.
-- **What is different afterwards,** and what to check: the
-  [Changelog](CHANGELOG.md).
+- **What is different afterwards:** the [Changelog](CHANGELOG.md) lists what is new, better and gone.
+- **What to check** in your own HOPS: the upgrade's report, below.
 
 **The upgrade's report** says what happened to your own dashboards, tabs, folders and
 tiles. A notice at the top of every Settings page (the gear) sums it up, for example
