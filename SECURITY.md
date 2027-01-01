@@ -21,8 +21,8 @@ Include as much of the following as you can:
 - what an attacker could do with it;
 - a suggested fix, if you have one.
 
-You should get an acknowledgement within 48 hours. I'll work with you to
-understand the issue and coordinate a fix before anything is made public.
+I'll get back to you as soon as I can, and work with you to understand the
+issue and coordinate a fix before anything is made public.
 
 ## Scope
 
