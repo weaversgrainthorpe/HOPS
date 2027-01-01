@@ -24,21 +24,27 @@ real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-You sign in to change things. [Addresses and signing
-in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
+Anyone on your network can look at your dashboards. To change anything, you sign in
+first.
 
-1. Click the **gear** (Settings) at the top right. If HOPS asks for your password,
-   type it. (Is this your first time, or is there no gear? [Opening
-   HOPS](DEPLOY-DETAILS.md#opening-hops) has the first sign-in.)
-2. Open **Settings › Dashboards**, if you aren't there already.
-3. Click **New dashboard**. Type the **Name** `My start page`. The
-   **Address** under it fills itself in (`/my-start-page`). Click
-   **Create**.
-4. Click *My start page* in the list to open it. It has one empty tab,
-   called *Home*.
-5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
-   appears at the bottom of the screen, with **Add tile** on the left, and
-   **Undo** and **Save** on the right.
+1. Click the **gear** (Settings) at the top right. **No gear there?** Make the window
+   wider. If it still isn't there, type HOPS's address with `/settings` at the end:
+
+   ```
+   http://192.168.1.10:8080/settings
+   ```
+
+2. Type the password, and sign in.
+   - **The first time,** it is `admin`. HOPS then asks you to choose your own: type
+     `admin` once more, then your new password twice, and click **Set password**.
+   - **After that,** it is the password you chose.
+3. You are now on **Settings › Dashboards**. Click **New dashboard**, type the **Name**
+   `My start page`, and click **Create**. HOPS fills in the **Address** for you.
+4. Click *My start page* in the list to open it. It already has one tab, called *Home*,
+   so you can add tiles straight away. You can add more tabs later.
+5. Click the **pencil** at the top right to start editing. A toolbar appears at the
+   bottom of the screen, with **Add tile** on the left, and **Undo** and **Save** on the
+   right.
 
 ## Step 2: Add tiles by typing an address
 
@@ -147,9 +153,15 @@ a phone can reach, and [Find the address
 again](DEPLOY-DETAILS.md#find-the-address-again) how to find HOPS's. Open HOPS by that address, and show the QR code from there. If it still doesn't open,
 see [The browser can't open HOPS](DEPLOY-DETAILS.md#the-browser-cant-open-hops).
 
-That's it: your first dashboard is live.
+That's it: your first dashboard is live. And you've only just scratched the surface of what HOPS can do.
 
 ## Where next
+
+**Want HOPS to find the rest for you?** It can scan your network and offer a tile for
+each service it finds. [Network Discovery](USER_GUIDE.md#tour-6-network-discovery) in the
+Guided tour takes you through it in 10 to 15 minutes. Security software can take a scan for
+an attack, so first read [what to do about
+that](USER_GUIDE.md#network-discovery-and-security-software).
 
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
 from *My start page* and shows you the rest of HOPS, in short parts you can do in
@@ -158,7 +170,6 @@ any order.
 Or jump straight to:
 
 - make *My start page* the one HOPS opens first: [Managing dashboards](USER_GUIDE.md#managing-dashboards) (**To the top**);
-- find services on your network for you: [Network Discovery](USER_GUIDE.md#network-discovery);
 - add the page you're on from your browser's bookmarks bar: [Add to HOPS bookmark](USER_GUIDE.md#add-to-hops-bookmark);
 - run scripts on your computers from a tile: [Remote script tiles](USER_GUIDE.md#remote-script-tiles);
 - open other addresses when you're out: [Home and away](USER_GUIDE.md#home-and-away);
