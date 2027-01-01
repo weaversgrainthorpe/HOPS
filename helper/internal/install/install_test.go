@@ -874,6 +874,15 @@ func TestDefaultFolderOnlyWhenNone(t *testing.T) {
 		!strings.Contains(err.Error(), "must be a full path") {
 		t.Errorf("relative default: %v", err)
 	}
+	// ~/ isn't read as the account's own folder: the message shows what a full path is, on that system (Task 9.65).
+	o.Folder = "~/my scripts"
+	if _, err := Install(o, f); err == nil || !strings.HasSuffix(err.Error(), `must be a full path, such as C:\Scripts.`) {
+		t.Errorf("~ on Windows: %v", err)
+	}
+	if _, err := Install(Options{HOPS: testHOPS, Code: "C", Version: "3.2.0", Folder: "~/my scripts"}, g); err == nil ||
+		!strings.HasSuffix(err.Error(), `the folder "~/my scripts" must be a full path, such as /home/sam/scripts.`) {
+		t.Errorf("~ on Linux: %v", err)
+	}
 }
 
 // Ruling G: a re-pair rotates the secret in HOPS at once, so the new one is

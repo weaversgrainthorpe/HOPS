@@ -1746,3 +1746,12 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		expect(row('pgdev').dataset.state).not.toBe('removed');
 	});
 });
+
+test('the scripts folder says what to type, and is read out with its box (Task 9.65)', async () => {
+	render(Page);
+	await startAdding();
+	await openOptions();
+	const box = screen.getByLabelText('Scripts folder on that computer (optional)');
+	const hint = screen.getByText('Type the whole path, such as /home/sam/scripts or C:\\Scripts.');
+	expect(box.getAttribute('aria-describedby')).toBe(hint.id);
+});

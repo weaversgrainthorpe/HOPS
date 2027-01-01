@@ -1093,8 +1093,9 @@
               <summary>Options: a different scripts folder, or the address computers use for HOPS</summary>
               <label class="field">
                 <span>Scripts folder on that computer (optional)</span>
-                <input bind:value={folder} placeholder="Leave empty for ~/HOPS actions, or Documents\HOPS actions on Windows" />
+                <input bind:value={folder} placeholder="Leave empty for ~/HOPS actions, or Documents\HOPS actions on Windows" aria-describedby="add-folder-hint" />
               </label>
+              <p class="muted small" id="add-folder-hint">Type the whole path, such as /home/sam/scripts or C:\Scripts.</p>
               {@render addressEditor('add')}
             </details>
           {/if}
