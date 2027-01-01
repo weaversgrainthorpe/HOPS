@@ -4,13 +4,15 @@
    * never stored in the backup file"). The confirm question's look (UI rulebook 32: a small Modal, the warning
    * icon, Cancel then Restore in the footer), with the new admin password asked for twice, as Change password asks
    * it (the same rules and messages), so the restored HOPS has it from its first moment. The "Also affected" line
-   * reads as the other questions' does (readAlsoAffected). Restore stays dimmed until both boxes are filled and match.
+   * reads as the other questions' does (readAlsoAffected). The computers paired with the HOPS helper go back too: said
+   * unless HOPS says that none is paired (Task 9.64, owner 2027-01-01). Restore stays dimmed until both boxes are filled and match.
    */
   import Modal from '#lib/components/shared/Modal.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
   import PasswordField from '#lib/components/shared/PasswordField.svelte';
   import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '#lib/utils/validation.ts';
   import { readAlsoAffected, CHECKING_TEXT } from '#lib/settings/alsoAffected.ts';
+  import { getHelperComputers } from '#lib/utils/api.ts';
   import { onMount } from 'svelte';
 
   let {
@@ -30,6 +32,8 @@
   let password = $state('');
   let confirmPassword = $state('');
   let also = $state(CHECKING_TEXT);
+  /** Whether a computer may be paired: until HOPS says that none is, and when it can't say. */
+  let mayHaveComputers = $state(true);
 
   // THE new-password rule, shared with Change password (8 to 72 characters, fewer if it has accents or emoji: bcrypt's 72-byte limit).
   let passwordCheck = $derived(validateNewPassword(password));
@@ -41,6 +45,14 @@
     void readAlsoAffected(undefined, undefined, true).then((line) => {
       if (open) also = line;
     });
+    void getHelperComputers().then(
+      (computers) => {
+        if (open) mayHaveComputers = computers.length > 0;
+      },
+      () => {
+        if (open) mayHaveComputers = true; // couldn't tell: the line stays
+      }
+    );
     return () => {
       open = false;
     };
@@ -61,8 +73,11 @@
     <p>
       Every dashboard and setting goes back to how it was in this backup, but HOPS stays at the address it has now: Port HOPS answers on
       and Listen on (Settings › Global settings) don't change. Icons and backgrounds you added since stay in your lists on
-      Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup
-      of how things are now, then restarts. Everyone is signed out.
+      Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is.
+      {#if mayHaveComputers}
+        The computers in Settings › HOPS helpers go back to how they were in this backup too. One you added since has to be added again.
+      {/if}
+      HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.
     </p>
     {#if unchecked}
       <p>
