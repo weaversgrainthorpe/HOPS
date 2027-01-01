@@ -44,7 +44,7 @@ func unpackBackup(dataDir string, args []string, stdout, stderr io.Writer, progr
 		return 1
 	}
 	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
-		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. Once it is there, %s\n", out, acct.passwordFor(program, args[0], dataDir))
+		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. Once it is there, %s\n"+typedWhere(), out, acct.passwordFor(program, args[0], dataDir))
 	return 0
 }
 
@@ -129,7 +129,7 @@ func typeThis() string {
 	if inContainer() {
 		file = "file's name"
 	}
-	return "Nothing was changed. Type this with that " + file + " in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  %s\n"
+	return "Nothing was changed. Type this with that " + file + " in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  %s\n" + typedWhere()
 }
 
 // sayNotUnpacked says that the backup file couldn't be unpacked, for err, and what to do about it.
@@ -247,12 +247,12 @@ func (a accountOps) unpackAsRoot(program string) *store.UnpackAsRoot {
 		May: func(backup, folder fs.FileInfo) error {
 			its, where := a.owner(backup), a.owner(folder)
 			if its.uid == 0 && (where.uid != 0 || folder.Mode().Perm()&0o022 != 0) { // 022: its group or others may write in it
-				place := "/root (on a Mac /var/root)"
-				if inContainer() { // /root is gone when the line has ended
-					place = "a new one that root makes in HOPS's data folder"
+				such := ", such as /root (on a Mac /var/root)"
+				if inContainer() { // its /root is gone when the line has ended
+					such = ""
 				}
 				return &keptByRoot{"it belongs to root, and another account can change the folder it is in. Nothing was changed. " +
-					"Move it into a folder that only root can change, such as " + place + ", then type the line again with its new place."}
+					"Move it into a folder that only root can change" + such + ", then type the line again with its new place."}
 			}
 			return nil
 		},

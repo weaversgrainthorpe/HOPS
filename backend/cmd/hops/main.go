@@ -586,7 +586,10 @@ func dockerSteps() []string {
 }
 
 // restartInDocker is howByHand's restart for a HOPS in Docker.
-const restartInDocker = "Restart HOPS: in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml, type docker compose restart"
+const restartInDocker = "Restart HOPS: " + whereDockersLinesAre + ", type docker compose restart"
+
+// whereDockersLinesAre is where a docker compose line finds HOPS.
+const whereDockersLinesAre = "in a terminal on the computer Docker runs on, in the folder with HOPS's docker-compose.yml"
 
 func settingsSteps(goos, dataDir, program string) []string {
 	how := howByHand(goos)

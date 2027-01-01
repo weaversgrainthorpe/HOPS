@@ -103,6 +103,14 @@ func dockerLine(options string, words ...string) string {
 	return line
 }
 
+// typedWhere ends a message with such lines, once, after the last of them: where they are typed. Outside a container it is "".
+func typedWhere() string {
+	if inContainer() {
+		return "Type it " + whereDockersLinesAre + ".\n"
+	}
+	return ""
+}
+
 // asContainersRoot is dockerLine's option for full rights: a container has no sudo.
 const asContainersRoot = "--user root "
 
@@ -146,7 +154,7 @@ func (a accountOps) withRights(line string) string {
 	if inContainer() {
 		how = "Type this, which runs it with full rights in the container:"
 	}
-	return how + "\n  " + line + "\n"
+	return how + "\n  " + line + "\n" + typedWhere()
 }
 
 // administrator is the same in a few words, for a line about one of several places.
@@ -180,7 +188,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		if dataDir == "" && *data == "" { // whoever gave a folder isn't told the line that looks for one, and could find another HOPS
 			hopsfind.Say(stderr, "To get a temporary password, type:\n  %s\n", acct.again(program))
 		}
-		hopsfind.Say(stderr, "To choose the data folder yourself, type this with that folder "+inPlace+":\n  %s\n", acct.againWith(program))
+		hopsfind.Say(stderr, "To choose the data folder yourself, type this with that folder "+inPlace+":\n  %s\n"+typedWhere(), acct.againWith(program))
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -233,7 +241,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 			for _, l := range res.Looked {
 				hopsfind.Say(stderr, "  %s\n", withAdvice(l, acct))
 			}
-			hopsfind.Say(stderr, "If your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", acct.againWith(program))
+			hopsfind.Say(stderr, "If your data is in another folder, type this with that folder "+inPlace+":\n  %s\n"+typedWhere(), acct.againWith(program))
 			return 1
 		case len(res.Found) == 1:
 			dataDir = res.Found[0].Dir
@@ -255,14 +263,14 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 				hopsfind.Say(stdout, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
 			sayBlocked(stdout, res, acct)
-			hopsfind.Say(stdout, "To reset the password there, type this with that folder "+inPlace+":\n  %s\n\n", acct.againWith(program))
+			hopsfind.Say(stdout, "To reset the password there, type this with that folder "+inPlace+":\n  %s\n"+typedWhere()+"\n", acct.againWith(program))
 		default:
 			hopsfind.Say(stderr, "Found HOPS data in %d folders, so nothing was changed:\n", len(res.Found))
 			for _, c := range res.Found {
 				hopsfind.Say(stderr, "  %s (%s)\n", c.Dir, strings.Join(c.Found, "; "))
 			}
 			sayBlocked(stderr, res, acct)
-			hopsfind.Say(stderr, "Choose one, and type this with it "+inPlace+":\n  %s\n", acct.againWith(program))
+			hopsfind.Say(stderr, "Choose one, and type this with it "+inPlace+":\n  %s\n"+typedWhere(), acct.againWith(program))
 			return 1
 		}
 	}
@@ -270,7 +278,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// The database that holds the admin's sign-in: hops.db's admin row.
 	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
-		hopsfind.Say(stderr, "Found no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, type this with that folder "+inPlace+":\n  %s\n", dataDir, acct.againWith(program))
+		hopsfind.Say(stderr, "Found no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, type this with that folder "+inPlace+":\n  %s\n"+typedWhere(), dataDir, acct.againWith(program))
 		return 1
 	} else if err != nil {
 		hopsfind.Say(stderr, "Couldn't look inside %s (%s), so nothing was changed.\n", dataDir, hopsfind.ErrReason(err))
@@ -466,7 +474,7 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 		if acct.writable == nil || (acct.writable(dbPath) && acct.writable(dataDir)) {
 			return fileInfo{}, false, true
 		}
-		hopsfind.Say(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and this user cannot change it, so nothing was changed.\nRun this instead:\n  %s\n"+typedWhere(), dbPath, name, command)
 		return fileInfo{}, false, false
 	}
 
@@ -493,17 +501,17 @@ func runAsOwner(dbPath, dataDir, program string, acct accountOps, stdout, stderr
 			if inContainer() {
 				chown = dockerLine(asContainersRoot+"--entrypoint chown ", chownTo, dbPath)
 			}
-			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example %s) and run it again.\n", dbPath, dataDir, owner, chown)
+			hopsfind.Say(stderr, "%s belongs to root, but its folder %s belongs to %s, so nothing was changed.\nHOPS normally runs as the folder's owner; give hops.db back to that user (for example %s) and run it again.\n"+typedWhere(), dbPath, dataDir, owner, chown)
 			return fileInfo{}, false, false
 		}
 		return fi, true, true
 	}
 	if lookupErr != nil {
-		hopsfind.Say(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, lookupErr, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and that account could not be looked up (%v), so nothing was changed.\nRun this instead:\n  %s\n"+typedWhere(), dbPath, name, lookupErr, command)
 		return fileInfo{}, false, false
 	}
 	if err := acct.switchTo(fi.uid, gid); err != nil {
-		hopsfind.Say(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n", dbPath, name, err, command)
+		hopsfind.Say(stderr, "%s belongs to %s, and could not switch to that user (%v), so nothing was changed.\nRun this instead:\n  %s\n"+typedWhere(), dbPath, name, err, command)
 		return fileInfo{}, false, false
 	}
 	hopsfind.Say(stdout, "Running as %s\n", name)
