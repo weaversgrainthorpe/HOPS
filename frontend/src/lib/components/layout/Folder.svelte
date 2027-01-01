@@ -1464,8 +1464,7 @@
          top-right). -->
     <!-- The bar is laid out alike in both modes (Task 40), but for the name: in view mode it has the whole bar
          (owner ruling 2026-11-20, Task 107: no end room for the handle, no handle slot), and in edit mode it
-         shortens for the handle; this ruling deliberately ends Task 40's "nothing moves when edit mode turns on
-         or off" for the name. The tick box sits inside the folder's top-left corner (Task 134), not in the bar; the bar keeps
+         shortens for the handle, while the handle shows (Task 9.60: turning edit mode on cuts no name). The tick box sits inside the folder's top-left corner (Task 134), not in the bar; the bar keeps
          room for it before its icon and name (Task 134 part C). -->
     <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
@@ -1641,8 +1640,8 @@
   /* An open folder's bar (not a tab shape). Its tick box (edit mode) sits inside the folder's top-left corner (Task 134), clear of the icon and name. Laid out
      alike in view and edit mode (Task 40: nothing moves when edit mode turns on or off) — but for the name's room:
      owner ruling 2026-11-20 (Task 107), "Full name when viewing": in view mode the name has the whole bar, as in
-     3.1 (no end room kept for the edit handle, no empty handle slot, and the − always shows); when edit mode
-     turns on, the name shortens to make room for the handle. */
+     3.1 (no end room kept for the edit handle, no empty handle slot, and the − always shows); in edit mode the name
+     shortens to make room for the handle while the handle shows (Task 9.60). */
   .folder-header.flat {
     position: relative;
   }
@@ -1656,6 +1655,24 @@
   }
   .folder-header.flat.editing > h3 {
     padding-inline-end: calc(var(--handle-hang) - 0.5rem);
+    /* As wide as the name with the handle's room; a note beside it gives way first (below). */
+    flex: 1 1 auto;
+  }
+  /* Turning edit mode on cuts no name (Task 9.60, R9): the handle shows only on the folder's hover or focus, so until then
+     the name has its room too, to the end of the bar it had in view mode. */
+  .folder-header.flat.editing > h3 > .title-close {
+    flex: none;
+    width: calc(100% + var(--name-reach, var(--handle-hang)));
+  }
+  /* The handle shows (the same conditions as below, at .handle-slot): the name makes room, so it is never covered. */
+  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header.flat.editing > h3 > .title-close,
+  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header.flat.editing > h3 > .title-close {
+    width: 100%;
+  }
+  @media (hover: none) {
+    .folder-header.flat.editing > h3 > .title-close {
+      width: 100%;
+    }
   }
   /* A bar that holds a warning (counted in both modes: .w1): the name keeps at least its first letters and its
      end room — up to 40 % of the bar — so a warning drawn in edit mode never squeezes the name away (Task 40 fix
@@ -1718,6 +1735,10 @@
     /* The first warning starts right at the handle's right edge (its 4 px inset left of the slot, + the 8 px gap). */
     .folder-header.flat.w1 > .handle-slot {
       margin-right: -12px;
+    }
+    /* …so the name, while the handle doesn't show, ends at its own box. */
+    .folder-header.flat.w1 > h3 {
+      --name-reach: calc(var(--handle-hang) - 0.5rem);
     }
     /* Warnings side by side: 2 px apart. */
     .folder-header.flat > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
@@ -1843,12 +1864,17 @@
   .folder-header.flat > .look-note,
   .folder-header.flat > :global(.bg-failed-badge) {
     position: relative;
-    flex: 0 1 auto;
+    /* It gives way before the name does (as .max-readout, a folder open in another's), down to its mark. */
+    flex: 0 100 auto;
     min-width: 16px;
     max-width: 60%;
     box-sizing: border-box;
     height: 16px;
-    padding: 0 0.35rem 0 16px;
+    /* Its end room is an edge, not padding: its words are cut off before it, so the bare mark shows no part of a letter. */
+    padding: 0 0 0 16px;
+    border: 0 solid transparent;
+    border-right-width: 0.35rem;
+    background-clip: border-box;
     border-radius: 8px;
     font-size: var(--font-tiny);
     line-height: 16px;
@@ -1875,10 +1901,10 @@
     line-height: 1;
   }
   @container bar (max-width: 107.1px) {
-    /* The tightest bar: no right padding, so a warning shrinks to exactly its 16 px mark. */
+    /* The tightest bar: no end room, so a warning shrinks to exactly its 16 px mark. */
     .folder-header.flat > .look-note,
     .folder-header.flat > :global(.bg-failed-badge) {
-      padding-right: 0;
+      border-right-width: 0;
     }
   }
   .folder-header.flat {
