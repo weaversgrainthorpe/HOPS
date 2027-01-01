@@ -85,6 +85,9 @@ type ImportPreview struct {
 	IconMatchFailed string
 	// Counts: what the file's dashboards bring in, as the import counts them (ImportCounts).
 	Counts ImportCounts
+	// OutsideIcons: how many of Counts' OtherIcons are at other websites, which the import tries to copy (the rows'
+	// Outside are the pictures, each once, however many tiles share one).
+	OutsideIcons int
 	// NotKept: the settings HOPS doesn't know in an older file, which the import won't keep (each the result's line,
 	// worded for before the import: ImportPreviewLines); none for an export of this HOPS.
 	NotKept []Change
@@ -395,6 +398,7 @@ func previewConversion(out *ImportPreview, old *oldImport) (*Converted, error) {
 			return nil, err
 		}
 		out.Counts.Add(d)
+		out.OutsideIcons += outsideIcons(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
 	_, pics := filePictureChanges(conv.Changes)

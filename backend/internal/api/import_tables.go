@@ -298,7 +298,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		"counts":     p.Counts,
 		"dashboards": rows,
 		"notCarried": nonNil(append(check, nothing...)),
-		"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
+		"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons, "tileIcons": p.OutsideIcons},
 	})
 }
 
