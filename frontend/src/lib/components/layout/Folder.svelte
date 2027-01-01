@@ -689,6 +689,11 @@
       : { dashboard: false, text: surface.text, behind: surface.themed ? null : colourBehind({ color: surface.fill, opacity: folder.opacity ?? 0.95 }) }
   );
   setContext(FOLDER_GROUND, () => groundInside);
+  /**
+   * Open in place with its tab: the text of the row beside it ("−", page arrows), which lies on what is around it. On the
+   * dashboard an outlined folder's own rule, so its whole bar agrees: the Light or Dark of a folder around it is that one's.
+   */
+  const besideTab = $derived(outlined && ground.dashboard ? outline.text : ground.text);
   /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */
   const barOnDashboard = $derived(ground.dashboard && (inPlace ? !!inTab : outlined));
   /** "Empty folder" in an outlined folder takes its text's colour. */
@@ -1119,7 +1124,7 @@
       : undefined}
     oncontextmenu={editing ? menu : undefined}
     style:--nest-cell={`${parent.unitPx}px`}
-    style:color={inTab ? undefined : inPlaceText}
+    style:color={inTab ? besideTab : inPlaceText}
   >
     <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} line={tabText} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->

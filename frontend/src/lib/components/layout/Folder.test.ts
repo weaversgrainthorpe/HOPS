@@ -1502,7 +1502,7 @@ describe('folder text colour: one rule with tiles', () => {
         if (shape === 'rounded') expect(box.style.color, `${shape} ${tc}`).toBe(want);
         else {
           // A tab shape keeps its tab: its text is on its tab and its body; the row beside the tab is its parent's.
-          expect(box.style.color, `${shape} ${tc}: the row beside the tab`).toBe('');
+          expect(box.style.color, `${shape} ${tc}: the row beside the tab`).toBe(WANT.light);
           expect((box.querySelector('[data-folder-tab="s"]') as HTMLElement).style.color, `${shape} ${tc}: tab`).toBe(want);
           expect((box.querySelector(':scope > .inplace-body') as HTMLElement).style.color, `${shape} ${tc}: body`).toBe(want);
         }
@@ -1595,6 +1595,24 @@ describe('folder text colour: one rule with tiles', () => {
         ]);
         expect(inPlaceLook(container, 's')).toEqual([WHITE, WHITE, ['#ffffff']]);
         expect(shutLook(container, 'deep')).toEqual([WHITE, ['#ffffff']]);
+        unmount();
+        resetOpenInPlaceForTests();
+      }
+    });
+
+    // R55-2: the outer folder's Light or Dark is for its own text. The row beside the tab holds the "−" and page arrows.
+    it('open in place in an outlined folder set to Dark, its whole bar is white on the dashboard, and as chosen when it has its own choice', async () => {
+      for (const [look, row, name] of [
+        [{ folder: OUT }, WHITE, WHITE],
+        [{ folder: OUT, color: '#3b82f6' }, WHITE, WHITE],
+        [{ folder: OUT, textColor: 'dark' as const }, BLACK, BLACK],
+        [{ folder: { shape: 'folder-flat' as const }, color: '#fde68a' }, WHITE, BLACK] // filled: its tab alone is its own
+      ] as const) {
+        openInPlace('d1', 'f', 's');
+        const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], look as never)], { textColor: 'dark', folder: OUT })]);
+        expect(openLook(container, 'f').slice(0, 2)).toEqual([BLACK, BLACK]);
+        expect(inPlaceEl(container, 's')!.style.color).toBe(row);
+        expect(inPlaceLook(container, 's').slice(0, 2)).toEqual([name, name]);
         unmount();
         resetOpenInPlaceForTests();
       }
