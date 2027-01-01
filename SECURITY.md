@@ -104,7 +104,7 @@ What protects the admin side:
     its name. If the command moved your HOPS from another folder, it is the data in that
     folder. With Docker, it is the copy you made yourself: [Upgrading](DEPLOY-DETAILS.md#upgrading) says when to delete it.
 
-  - **The copy that a failed restore leaves.** It holds the password you chose for that restore. [If a restore
+  - **The copy that a failed restore leaves.** It holds the password you chose for that restore (scrambled). [If a restore
     doesn't finish](USER_GUIDE.md#if-a-restore-doesnt-finish) says what to do with it.
 
   HOPS never uses an old password when it restores a backup, and the sign-ins in a

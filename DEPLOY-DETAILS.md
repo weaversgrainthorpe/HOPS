@@ -371,7 +371,8 @@ Docker](#network-discovery-on-docker--important).
    HOPS up, with the same volume.
 
    **Is there more than HOPS in that file?** These steps act on all of it. To leave the others alone, add HOPS's name
-   in the file, such as `hops`, at the end of each line that begins with `docker compose`.
+   in the file, such as `hops`, at the end of each line from step 3 on that begins with
+   `docker compose`.
 2. Go to that folder. The other steps only work there.
 
    **Change `<compose_folder>`** to the folder the file is in, such as `/home/sam/hops`:
