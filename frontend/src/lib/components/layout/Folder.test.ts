@@ -1796,6 +1796,27 @@ describe('names and controls on a folder\'s own picture', () => {
     }
   });
 
+  it('an icon with a light and a dark version is the one for the panel it lies on, never for the folder\'s colour, which is not behind it', async () => {
+    onTestFinished(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    const icon = 'app:github';
+    for (const [theme, want, onYellow] of [['dark', '/github-light.svg', '/github.svg'], ['light', '/github.svg', '/github.svg']] as const) {
+      document.documentElement.setAttribute('data-theme', theme);
+      for (const [color, failed, title] of [['#8b5cf6', [], want], ['#fde68a', [], want], ['#fde68a', ['preset:dark-gradient.jpg'], onYellow], ['#8b5cf6', ['preset:dark-gradient.jpg'], '/github-light.svg']] as const) {
+        failedBackgroundPictures.set([...failed]);
+        const { container, unmount } = await renderTab([
+          folder('f', [kid('a')], { color, icon, folder: { shape: 'rounded', background: PIC } }),
+          folder('m', [], { color, icon, folder: { shape: 'rounded', open: false, minimisedIcon: 'own', background: PIC }, placement: { x: 12, y: 0, w: 6, h: 8 } }),
+          folder('t', [kid('b')], { color, icon, folder: { shape: 'folder-flat', background: PIC }, placement: { x: 18, y: 0, w: 6, h: 8 } })
+        ]);
+        const src = (id: string, sel: string) => el(container, id).querySelector(sel)!.getAttribute('src');
+        expect([src('f', '.icon-slot img'), src('m', '[data-own-icon] img')], `${theme} ${color} ${failed}`).toEqual([expect.stringContaining(title), expect.stringContaining(title)]);
+        // On a tab its colour is behind it.
+        expect(src('t', '.icon-slot img'), `${theme} ${color}: tab`).toContain(color === '#fde68a' ? '/github.svg' : '/github-light.svg');
+        unmount();
+      }
+    }
+  });
+
   it('no panel where nothing lies on a picture: none of its own, a picture that can\'t be loaded, or Light or Dark chosen', async () => {
     const inner = () => [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
     const none = async (o: object, failed: string[] = []) => {

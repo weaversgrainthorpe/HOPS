@@ -473,10 +473,10 @@
   /**
    * What is behind a folder's icon (Task 115): its icon background (when drawn), else its colour as drawn
    * (what shows through the Outlined look), else the theme's. Picks a built-in icon's light or dark version.
-   * `own`: its large own icon, on its front panel.
+   * Straight on its own picture (not on a tab: `backing`) that is the theme's panel. `own`: its large own icon, on its front.
    */
   const iconSurfaceOf = (f: FolderItem, backing: boolean, own = false): IconSurface => ({
-    color: !seeThrough ? filled.fill : own && outlineFilled ? front.fill : outline.behind,
+    color: !seeThrough ? (backing && autoText && ownPicture ? front.fill : filled.fill) : own && outlineFilled ? front.fill : outline.behind,
     opacity: seeThrough ? 1 : (f.opacity ?? 0.95),
     iconBgColor: backing ? f.iconBgColor : null,
     iconBgOpacity: Number(iconOpacityOf(f))
