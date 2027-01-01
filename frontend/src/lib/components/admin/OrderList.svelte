@@ -7,10 +7,11 @@
     offReason: (ids: string[]) => string;
     /**
      * Asks and deletes; true when they were deleted (the ticks then clear). `hidden`: how many of
-     * `ids` the find box hides (the question says so). `sending()`: call it once the request goes
-     * (after the question), so the button shows it is working.
+     * `ids` the find box hides (the question says so).
      */
-    run: (ids: string[], info: { hidden: number; sending: () => void }) => Promise<boolean>;
+    run: (ids: string[], info: { hidden: number }) => Promise<boolean>;
+    /** A delete is on its way to HOPS (not while the question is open): the button shows Deleting… and can't be pressed. */
+    busy: boolean;
   }
 </script>
 
@@ -188,14 +189,12 @@
   const tickedIds = $derived(order.filter((id) => ticked.has(id)));
   const deleteOff = $derived(deleting && tickedIds.length ? deleting.offReason(tickedIds) : '');
   let deletingNow = $state(false);
-  /** The delete request is on its way (the button shows Deleting…; not while the question is open). */
-  let sendingNow = $state(false);
   /**
    * Off: says why (never a silent no-op), as the ticked row's Delete does. The rule is
    * checked again at the click (it may have changed since the ticks did).
    */
   async function deleteTicked() {
-    if (!deleting || deletingNow || !tickedIds.length) return;
+    if (!deleting || deleting.busy || deletingNow || !tickedIds.length) return;
     const ids = tickedIds;
     const why = deleting.offReason(ids);
     if (why) {
@@ -206,10 +205,9 @@
     let done = false;
     try {
       const shownIds = new Set(shown.map((r) => r.id));
-      done = await deleting.run(ids, { hidden: ids.filter((id) => !shownIds.has(id)).length, sending: () => (sendingNow = true) });
+      done = await deleting.run(ids, { hidden: ids.filter((id) => !shownIds.has(id)).length });
     } finally {
       deletingNow = false;
-      sendingNow = false;
     }
     if (!done) return;
     ticked = new Set();
@@ -327,7 +325,7 @@
       <ActionButton
         action="delete"
         label={deleting.label(tickedIds.length)}
-        busy={sendingNow}
+        busy={deleting.busy}
         aria-disabled={deleteOff ? 'true' : undefined}
         aria-describedby={deleteOff ? `${noun}-delete-off` : undefined}
         title={deleteOff || undefined}

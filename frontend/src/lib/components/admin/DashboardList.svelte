@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  /** The dashboard being deleted right now: its row shows it, and no other can be deleted until HOPS answers. Kept outside
-   *  the page, so one left and opened again meanwhile still shows it. */
-  let deletingId = $state<string | null>(null);
+  /** The dashboards being deleted right now (one, or the ticked ones): their rows show it, and no other can be deleted until
+   *  HOPS answers. Kept outside the page, so one left and opened again meanwhile still shows it. */
+  let deletingIds = $state<string[]>([]);
 </script>
 
 <script lang="ts">
@@ -287,7 +287,7 @@
   }
 
   async function handleDelete(dashboard: TreeDashboard) {
-    if (deletingId || deleteRefused(dashboard)) return;
+    if (deletingIds.length || deleteRefused(dashboard)) return;
     const confirmed = await confirm({
       title: `Delete "${dashboard.name}"?`,
       message: "All its tabs, folders and tiles go with it. This can't be undone.",
@@ -295,13 +295,13 @@
       confirmStyle: 'danger'
     });
     if (!confirmed || deleteRefused(dashboard)) return;
-    deletingId = dashboard.id;
+    deletingIds = [dashboard.id];
     try {
       await deleteDashboard(dashboard.id);
     } catch {
       // nsf: allow Nothing was deleted, and the store has already shown a toast or banner.
     } finally {
-      deletingId = null;
+      deletingIds = [];
     }
   }
 
@@ -323,7 +323,7 @@
   const deleteTicked = {
     label: deleteDashboardsLabel,
     offReason: (ids: string[]) => deleteDashboardsRefusal(tickedOf(ids), beingEdited),
-    run: async (ids: string[], info: { hidden: number; sending: () => void }) => {
+    run: async (ids: string[], info: { hidden: number }) => {
       const ticked = tickedOf(ids);
       if (ticked.length !== ids.length) {
         toast.error('Not deleted: some of those dashboards are no longer on HOPS. Reload the page.', 0);
@@ -338,13 +338,18 @@
         toast.error(why, 0);
         return false;
       }
-      info.sending();
+      deletingIds = ticked.map((d) => d.id);
       try {
-        await deleteDashboards(ticked.map((d) => d.id));
+        await deleteDashboards(deletingIds);
         return true;
       } catch {
         return false; // not known to be deleted; the store already said what happened
+      } finally {
+        deletingIds = [];
       }
+    },
+    get busy() {
+      return deletingIds.length > 0;
     }
   };
 
@@ -473,7 +478,7 @@
       {/snippet}
       {#snippet actions(id)}
         {@const dashboard = byId.get(id)}
-        {@const deletingThis = deletingId === id}
+        {@const deletingThis = deletingIds.includes(id)}
         {#if dashboard}
           <span class="dashboard-actions" class:busy={deletingThis} data-dashboard-id={dashboard.id}>
             <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" disabled={deletingThis} onclick={() => (editingId = dashboard.id)} />
@@ -510,7 +515,7 @@
             <a href={dashboardHref(dashboard.path)} class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name}" title="Open">
               <Icon icon="mdi:link" width="18" />
             </a>
-            <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" busy={deletingThis} disabled={deletingId !== null} onclick={() => handleDelete(dashboard)} />
+            <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" busy={deletingThis} disabled={deletingIds.length > 0} onclick={() => handleDelete(dashboard)} />
           </span>
         {/if}
       {/snippet}

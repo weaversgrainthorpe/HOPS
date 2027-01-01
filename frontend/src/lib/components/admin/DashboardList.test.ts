@@ -1025,6 +1025,44 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await vi.waitFor(() => expect(rows()).toEqual(['b10', 'b2']));
   });
 
+  it.each([
+    ['refused', () => api.withHopsAnswer(api.withHttpStatus(new Error('The disk is full.'), 500))],
+    ['signed out', () => api.withHopsAnswer(api.withHttpStatus(new Error('Sign in first.'), 401))],
+    ['no answer', () => new HopsUnreachableError()],
+    ['done', null]
+  ])('left and opened again while HOPS is at it: the rows and the button still show it, until it ends (%s)', async (_how, why) => {
+    let yes!: (v: unknown) => void, no!: (e: unknown) => void;
+    vi.mocked(api.deleteDashboards).mockImplementation(() => new Promise((y, n) => { yes = y; no = n; }) as never);
+    vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR()) as never);
+    const del = (name: string) => screen.getByRole('button', { name: `Delete ${name}` });
+    const first = render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(api.deleteDashboards).toHaveBeenCalled());
+    first.unmount();
+    render(DashboardList);
+    await tick();
+    try {
+      for (const name of ['Zeta', 'alpha']) expect(del(name)).toHaveAttribute('aria-busy', 'true');
+      expect(del('Beta 2')).toBeDisabled();
+      expect(del('Beta 2')).not.toHaveAttribute('aria-busy', 'true');
+      await tickRow('Beta 2');
+      expect(bulk()!.textContent?.trim()).toBe('Deleting…');
+      expect(bulk()).toBeDisabled();
+    } finally {
+      if (why) no(why());
+      else yes({ layout: doc(d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)) });
+    }
+    await vi.waitFor(() => expect(del('Beta 2')).toBeEnabled());
+    expect(bulk()).toBeEnabled();
+    expect(rows()).toEqual(why ? ['z', 'a', 'b10', 'b2'] : ['b10', 'b2']);
+    expect(document.querySelector('[data-dashboard-row] [aria-busy="true"]')).toBeNull();
+    expect(api.deleteDashboards).toHaveBeenCalledTimes(1);
+  });
+
   it('the off state follows an edit that starts after the ticks (no click needed to see it)', async () => {
     const { begin } = await import('#lib/stores/editSession.ts');
     render(DashboardList);
