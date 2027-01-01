@@ -25,9 +25,106 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="HOPS" />
 
+		<!-- HOPS's scripts couldn't be loaded, or failed before HOPS was on screen: the card below says so. The layout takes
+		     the card away once HOPS is on screen, and this then does nothing. Allowed by its hash (backend csp.go). -->
+		<script>
+			(function () {
+				function show() {
+					var card = document.getElementById('hops-not-shown');
+					if (!card) return;
+					var theme = 'dark';
+					try {
+						theme = localStorage.getItem('hops_theme') || 'dark';
+					} catch (e) {
+						// This browser keeps nothing for HOPS: HOPS's own dark, as the theme store has it.
+					}
+					// Auto: the card follows the computer's own light or dark.
+					if (theme !== 'auto') document.documentElement.setAttribute('data-theme', theme);
+					document.title = 'HOPS';
+					card.hidden = false;
+				}
+				// A browser extension's own error says nothing about HOPS. Where it came from: the file, or else the first address
+				// in the error's stack, less its message (which may name any address).
+				function fromExtension(file, error) {
+					var stack = String((error && error.stack) || '').replace(String((error && error.message) || ''), '');
+					var from = file || (stack.match(/[\w-]+:\/\/[^\s)]*/) || [''])[0];
+					return /^[\w-]+-extension:/.test(from);
+				}
+				addEventListener('unhandledrejection', function (e) {
+					if (!fromExtension('', e.reason)) show();
+				});
+				addEventListener('error', function (e) {
+					if (!fromExtension(e.filename, e.error)) show();
+				});
+			})();
+		</script>
+		<noscript>
+			<style>
+				/* The page's own scrollbar room (app.css) is in the other theme's colour here: the card scrolls by itself. */
+				html { overflow: hidden !important; scrollbar-gutter: auto !important; }
+				#hops-not-shown { display: block !important; }
+				#hops-not-shown .not-loaded { display: none; }
+			</style>
+		</noscript>
+
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+		<div id="hops-not-shown" hidden>
+			<!-- the card -->
+			<style>
+				/* HOPS's own colours (app.css's default dark and light), here in full: nothing else may have loaded. */
+				#hops-not-shown {
+					--page: #0f172a; --text: #f1f5f9; --words: #dbe4f0; --mark: #ef4444; --link: #bfdbfe;
+					--main: #3b82f6; --on-main: #0f172a; --other: #334155;
+					position: fixed; inset: 0; overflow: auto; padding: 2rem 1rem; box-sizing: border-box;
+					background: var(--page); color: var(--text);
+					font: 16px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+				}
+				[data-theme='light'] #hops-not-shown {
+					--page: #f8fafc; --text: #0f172a; --words: #334155; --link: #1d4ed8; --main: #2563eb; --on-main: #ffffff; --other: #e2e8f0;
+				}
+				/* Nobody has said which: the computer's own light or dark. */
+				@media (prefers-color-scheme: light) {
+					:root:not([data-theme]) #hops-not-shown {
+						--page: #f8fafc; --text: #0f172a; --words: #334155; --link: #1d4ed8; --main: #2563eb; --on-main: #ffffff; --other: #e2e8f0;
+					}
+				}
+				#hops-not-shown main { max-width: 440px; margin: 4rem auto 0; text-align: center; }
+				#hops-not-shown main > svg { color: var(--mark); }
+				#hops-not-shown h1 { margin: 0.25rem 0 0.75rem; font-size: 1.75rem; line-height: 1.3; }
+				#hops-not-shown p { margin: 0 0 0.75rem; color: var(--words); overflow-wrap: anywhere; }
+				#hops-not-shown p a { color: var(--link); }
+				#hops-not-shown .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1.25rem; }
+				#hops-not-shown .ways a {
+					display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.25rem; box-sizing: border-box;
+					border-radius: 0.375rem; background: var(--other); color: var(--text); font-size: 0.875rem; font-weight: 500; text-decoration: none;
+				}
+				#hops-not-shown .ways a + a { background: var(--main); color: var(--on-main); }
+				#hops-not-shown a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+			</style>
+			<main role="alert">
+				<svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 15h2v2h-2zm0-8h2v6h-2zm1-5C6.47 2 2 6.5 2 12a10 10 0 0 0 10 10a10 10 0 0 0 10-10A10 10 0 0 0 12 2m0 18a8 8 0 0 1-8-8a8 8 0 0 1 8-8a8 8 0 0 1 8 8a8 8 0 0 1-8 8"/></svg>
+				<h1>HOPS couldn't show this page</h1>
+				<p class="not-loaded">
+					Part of HOPS couldn't be loaded. Nothing on your dashboards has changed. Click Retry. If it keeps happening, check
+					that HOPS is running, that this browser is up to date, and that nothing in it, such as an ad blocker, is blocking
+					HOPS. If it still happens, please report it at <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>.
+				</p>
+				<noscript>
+					<p>
+						HOPS needs JavaScript, and it's turned off in this browser. Nothing on your dashboards has changed. Turn JavaScript
+						on for this address in the browser's settings, then click Retry.
+					</p>
+				</noscript>
+				<!-- Links, not buttons: they work with no script. Retry's empty address is this page's own. -->
+				<div class="ways">
+					<a href="" data-sveltekit-reload><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 0 0-8 8a8 8 0 0 0 8 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18a6 6 0 0 1-6-6a6 6 0 0 1 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>Retry</a>
+					<a href="/" data-sveltekit-reload>Go home</a>
+				</div>
+			</main>
+			<!-- /the card -->
+		</div>
 	</body>
 </html>

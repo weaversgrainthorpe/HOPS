@@ -1126,6 +1126,10 @@
     padding-bottom: calc(2rem + var(--edit-toolbar-room));
     background: rgba(15, 23, 42, var(--overlay-opacity, 0.7));
     backdrop-filter: blur(var(--overlay-blur, 10px));
+    /* Chromium painted this tint a second time under a fading child (a folder's look, at its opacity) once the folder's
+       bar held the red note: a dark rectangle behind its corners. A layer that is the panel's own stops that; the blur
+       makes one already, so it costs nothing (Task 9.60, folder-corner.spec.ts). */
+    will-change: transform;
     min-height: 400px;
     /* Fills the screen below the tab bar on short content; grows with long content. */
     flex: 1 0 auto;

@@ -211,3 +211,108 @@ test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring 
   expect(await close.evaluate((el) => { (el as HTMLElement).focus(); return document.activeElement === el; }), 'the name takes no focus').toBe(false);
   await expect(folder).toHaveAttribute('aria-label', 'Tight folder');
 });
+
+// Task 9.60: turning edit mode on cuts no name. The handle's room is given up only while the handle shows, and the red
+// note for a picture that can't be loaded gives way before the name does (as "max 4 × 2" does in a folder open in another).
+const LOST_PICTURE = 'preset:smooth-blue.jpg';
+const NAME = 'Empty rounded';
+
+async function importNames(page: Page, context: BrowserContext) {
+  const p = `fnw${Date.now().toString(36)}`;
+  const folder = (fid: string, x: number, w: number, background?: Folder['background']): WireItem => ({
+    id: `${p}-${fid}`, kind: 'folder', name: NAME, size: 'medium', placement: { x, y: 0, w, h: 8 },
+    folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [], ...(background ? { background } : {}) }
+  });
+  const lost: Folder['background'] = { kind: 'picture', picture: LOST_PICTURE, opacity: 1, fit: 'cover' };
+  const d = await seedDashboard(page, context, `Names ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false,
+    items: [folder('plain', 0, 10), folder('lost', 12, 12, lost), folder('narrow', 26, 9, lost),
+      { ...folder('wide', 0, 16, lost), placement: { x: 0, y: 10, w: 16, h: 8 } }, { ...folder('colour', 20, 16), placement: { x: 20, y: 10, w: 16, h: 8 } }] }]);
+  made.push(d.id);
+  await page.route('**/presets/**', (r) => r.abort());
+  return { path: d.path, id: (s: string) => `${p}-${s}` };
+}
+
+/** The name as drawn: whole or cut short, and where it ends; the handle and the red note beside it. */
+function nameOf(page: Page, folderId: string) {
+  return page.locator(`.tab-canvas [data-node-id="${folderId}"] > .folder-header`).first().evaluate((bar) => {
+    const t = bar.querySelector('.title-text') as HTMLElement;
+    const box = (s: string) => { const r = bar.querySelector(s)?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width } : null; };
+    return { whole: t.scrollWidth <= t.clientWidth, width: t.clientWidth, close: box('.title-close')!, handle: box('.edit-handle'), note: box('.bg-failed-badge, .look-note'), minus: box('.folder-controls button')! };
+  });
+}
+
+test('turning edit mode on cuts no name: the handle takes its room only while it shows', async ({ page, context }) => {
+  const { path, id } = await importNames(page, context);
+  await page.goto(path);
+  const folder = page.locator(`.tab-canvas [data-node-id="${id('plain')}"]`).first();
+  await expect(folder).toBeVisible();
+  const view = await nameOf(page, id('plain'));
+  expect(view.whole, 'the name is whole in view mode').toBe(true);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  const edit = await nameOf(page, id('plain'));
+  expect(edit.whole, 'the name is whole in edit mode').toBe(true);
+  expect(Math.abs(edit.width - view.width), 'with the same room').toBeLessThanOrEqual(1);
+  expect(Math.abs(edit.minus.left - view.minus.left), 'the − has not moved').toBeLessThanOrEqual(0.5);
+  await folder.locator(':scope > .folder-header').hover();
+  await expect(folder.locator(':scope > .folder-header .edit-handle')).toHaveCSS('opacity', '1');
+  const pointed = await nameOf(page, id('plain'));
+  expect(pointed.close.right, 'the handle covers none of the name').toBeLessThanOrEqual(pointed.handle!.left + 0.5);
+  expect(Math.abs(pointed.minus.left - view.minus.left), 'the − has not moved').toBeLessThanOrEqual(0.5);
+});
+
+test("the red note for a picture that can't be loaded gives way before the name does", async ({ page, context }) => {
+  const { path, id } = await importNames(page, context);
+  await page.goto(path);
+  await expect(page.locator(`.tab-canvas [data-node-id="${id('lost')}"]`).first()).toBeVisible();
+  const minus = (await nameOf(page, id('narrow'))).minus.left;
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  for (const f of ['lost', 'narrow']) await expect(page.locator(`[data-node-id="${id(f)}"] .bg-failed-badge`)).toBeVisible();
+  expect((await nameOf(page, id('lost'))).whole, 'where the name and the mark fit, the name is whole').toBe(true);
+  const n = await nameOf(page, id('narrow'));
+  expect(n.note!.width, 'in a narrow folder the note is its mark alone (16 px and its end room)').toBeLessThanOrEqual(22);
+  expect(n.width, 'and the name has the rest').toBeGreaterThan(80);
+  expect(n.close.right, 'the note covers none of the name').toBeLessThanOrEqual(n.note!.left + 0.5);
+  expect(Math.abs(n.minus.left - minus), 'the − has not moved').toBeLessThanOrEqual(0.5);
+  // Its words are a press away, as ever.
+  await page.locator(`[data-node-id="${id('narrow')}"] .bg-failed-badge`).click();
+  await expect(page.getByText(/Background couldn't be loaded\. To choose another/).last()).toBeVisible();
+  // Pointing at the folder moves neither the note nor the −.
+  const p = await nameOf(page, id('narrow'));
+  expect(Math.abs(p.note!.left - n.note!.left), 'the note stays where it was').toBeLessThanOrEqual(0.5);
+});
+
+/** The folder's colour reaches the page as one that can't be read, which no save takes: an old one a browser is sent. */
+async function unreadableColour(page: Page, folderId: string) {
+  await page.route('**/api/config**', async (r) => {
+    const answer = await r.fetch();
+    const text = await answer.text();
+    if (!text.includes(`"${folderId}"`)) return r.fulfill({ response: answer, body: text });
+    const doc = JSON.parse(text, (_k, v) => (v && typeof v === 'object' && v.id === folderId ? { ...v, color: 'no-such-colour' } : v));
+    return r.fulfill({ response: answer, json: doc });
+  });
+}
+
+for (const [how, device] of [['a mouse', {}], ['touch, where the handle always shows', { hasTouch: true, isMobile: true }]] as const) {
+  test.describe(`with ${how}`, () => {
+    test.use(device);
+    test('a name is whole beside its handle while a note still has words to give up', async ({ page, context }) => {
+      const { path, id } = await importNames(page, context);
+      await unreadableColour(page, id('colour'));
+      await page.goto(path);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      for (const [f, note] of [['wide', '.bg-failed-badge'], ['colour', '.look-note']]) {
+        const bar = page.locator(`.tab-canvas [data-node-id="${id(f)}"] > .folder-header`);
+        await expect(bar.locator(note)).toBeVisible();
+        if (!('hasTouch' in device)) await bar.hover();
+        await expect(bar.locator('.edit-handle')).toHaveCSS('opacity', '1');
+        const n = await nameOf(page, id(f));
+        expect(n.note!.width, `${f}: the note still has words`).toBeGreaterThan(30);
+        expect(n.whole, `${f}: the name is whole`).toBe(true);
+        expect(n.close.right, `${f}: the handle covers none of it`).toBeLessThanOrEqual(n.handle!.left + 0.5);
+      }
+    });
+  });
+}
