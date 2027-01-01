@@ -2435,6 +2435,8 @@ export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
  */
 export interface FrameVerdict {
   state: 'opens' | 'refuses' | 'unknown';
+  /** With 'unknown': only some browsers show this site inside HOPS (its http:// address, HOPS opened with https://). */
+  mayBlank?: boolean;
   reason?: string;
 }
 

@@ -527,7 +527,7 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
   });
 
   it("a site only some browsers show (HOPS over https, the site over http) is never listed as one that won't open", async () => {
-    const reason = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too";
+    const reason = "its address starts with http:// and you opened HOPS with https://";
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ insideHops: inside({ checked: 1, unknown: [{ ...failure('a'), reason }] }) }));
     render(CheckAllLinks);
     const group = (await screen.findByText("Couldn't check whether these open inside HOPS")).closest('[data-inside-group]') as HTMLElement;

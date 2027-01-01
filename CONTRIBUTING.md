@@ -222,10 +222,9 @@ Some of the frontend's unit tests are guards: they read the source and fail when
 screen strays from HOPS's rules (one kind of button, dialog, list and message for
 each job).
 
-CI runs these on every push, with one exception: of the backend's `-tags dev`
-tests, it runs only those in `internal/api` with `Race` in their names, so run the
-rest yourself. It also runs the project's own checks, all but the ones that [can't run
-there](#git-hooks).
+CI runs these on every push, with one exception: it doesn't run the backend's
+`-tags dev` tests, so run those yourself. It also runs the project's own
+checks, all but the ones that [can't run there](#git-hooks).
 
 #### The Playwright suite
 
@@ -243,9 +242,9 @@ To run the main tests in one go, up to the first that fails:
 ./scripts/test-prerelease.sh
 ```
 
-That checks the version numbers, then runs the backend's Go tests (of the `-tags dev` ones,
-only those that CI runs), the frontend's type check and unit tests, and the Playwright suite. It
-leaves out `go vet`, the generated files, the HOPS helper, the install scripts and the
+That checks the version numbers, then runs the backend's Go tests (not the `-tags dev`
+ones), the frontend's type check and unit tests, and the Playwright suite. It leaves
+out `go vet`, the generated files, the HOPS helper, the install scripts and the
 project's own checks: run those yourself, as above.
 
 Or just the Playwright suite:

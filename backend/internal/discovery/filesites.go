@@ -114,8 +114,8 @@ func LeftOutWords(n int) string {
 	if n > 1 {
 		beside = "them"
 	}
-	return "HOPS left out " + counted.Words(n, "address", "addresses") + " here, because a user name or password may stand beside " +
-		beside + ". If one of your sites is missing from the results, add its tile yourself while editing a dashboard."
+	return "HOPS didn't check " + counted.Words(n, "address", "addresses") + " here, because the text next to " + beside +
+		" may be a user name or password. If one of your sites is missing, add its tile yourself while editing a dashboard."
 }
 
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,

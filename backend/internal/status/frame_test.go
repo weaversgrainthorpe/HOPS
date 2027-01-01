@@ -178,7 +178,7 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 // the site's headers say, so HOPS can't tell, and says why: never that it opens, never that it won't (A19-5, F6). A site
 // on the browser's own computer is shown by them all; a site that refuses by its headers won't open anywhere.
 func TestCheckFrame_AnHTTPSiteMayStayBlankInsideHOPSOverHTTPS(t *testing.T) {
-	const hops, why = "https://hops.example.lan", "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too"
+	const hops, why = "https://hops.example.lan", "its address starts with http:// and you opened HOPS with https://"
 	srv, _ := frameServer(t)
 	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
 	toHTTP := httptest.NewTLSServer(http.RedirectHandler("http://nas.example.lan:"+port+"/fine", http.StatusFound))
@@ -194,7 +194,8 @@ func TestCheckFrame_AnHTTPSiteMayStayBlankInsideHOPSOverHTTPS(t *testing.T) {
 	at := func(server, path string) string { // the server by a name: not "this computer" to a browser
 		return strings.Replace(server, "127.0.0.1", "nas.example.lan", 1) + path
 	}
-	mayBlank := FrameVerdict{State: FrameUnknown, Reason: why}
+	mayBlank := FrameVerdict{State: FrameUnknown, MayBlank: true, Reason: why}
+	sentOn := FrameVerdict{State: FrameUnknown, MayBlank: true, Reason: "it sends you to an address that starts with http:// and you opened HOPS with https://"}
 	for _, tc := range []struct {
 		name, url, hops string
 		want            FrameVerdict
@@ -202,7 +203,7 @@ func TestCheckFrame_AnHTTPSiteMayStayBlankInsideHOPSOverHTTPS(t *testing.T) {
 		{"an http site", at(srv.URL, "/fine"), hops, mayBlank},
 		{"with an answer HOPS can't read", at(srv.URL, "/garbled"), hops, mayBlank},
 		{"that refuses anyway", at(srv.URL, "/deny"), hops, FrameVerdict{State: FrameRefuses}},
-		{"an https site that sends visitors to an http one", at(toHTTP.URL, "/"), hops, mayBlank},
+		{"an https site that sends visitors to an http one", at(toHTTP.URL, "/"), hops, sentOn},
 		{"an http address that sends visitors to an https one", at(toHTTPS.URL, "/"), hops, mayBlank},
 		{"an https site", at(secure.URL, "/"), hops, FrameVerdict{State: FrameOpens}},
 		{"an http site on this computer", srv.URL + "/fine", hops, FrameVerdict{State: FrameOpens}},

@@ -506,13 +506,13 @@ describe('phone editing rules', () => {
     }
     vi.stubGlobal('ResizeObserver', RO);
     const tb = render(EditToolbar, { tabId: 't1', onAddTab: () => {} });
-    expect(tb.queryByText('To resize folders and notes, make this window at least 870 px wide')).toBeNull();
+    expect(tb.queryByText('This window is too narrow to resize folders and notes. Make it wider.')).toBeNull();
     const d = draft();
     const { container } = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
     await tick();
     expect(container.querySelector('.container-stacked')).not.toBeNull();
     expect(container.querySelector('[data-resize]')).toBeNull();
-    expect(tb.getByText('To resize folders and notes, make this window at least 870 px wide')).toBeInTheDocument();
+    expect(tb.getByText('This window is too narrow to resize folders and notes. Make it wider.')).toBeInTheDocument();
     // The tab alone is stacked: an open folder on it still draws its own page (A26-7).
     expect(Array.from(container.querySelectorAll('.container-stacked')).map((x) => x.getAttribute('data-container-id'))).toEqual(['t1']);
     expect(container.querySelector('[data-container-id="fe"]')).toHaveClass('container-flow');

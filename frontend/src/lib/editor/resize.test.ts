@@ -1,8 +1,6 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
-import { NARROW_HINT, resizeTarget } from './resize';
-import { PHONE_BREAKPOINT_PX } from '#lib/layout/geometry.ts';
-import { textSizeConfigs } from '#lib/stores/textSize.ts';
+import { FIT_PHONE, NARROW_HINT, resizeTarget } from './resize';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 // Resize limits are never silent: a size clamped to the folder's minimum (or the tab's width) says so.
@@ -42,9 +40,8 @@ describe('resizeTarget limits', () => {
   });
 });
 
-it('the width a window must be to resize is enough at every text size', () => {
-  const said = Number(NARROW_HINT.match(/at least (\d+) px wide$/)?.[1]);
-  const biggest = Math.max(...Object.values(textSizeConfigs).map((c) => parseInt(c.fontSize, 10)));
-  // The tab's grid, the dashboard's 2rem at each side (Dashboard.svelte .canvas-panel), and the page's scrollbar (17 px).
-  expect(said).toBeGreaterThanOrEqual(PHONE_BREAKPOINT_PX + 4 * biggest + 17);
+// The owner's words (2027-01-01): what is wrong and what to do, no pixels.
+it('a window too narrow to resize in says so, and to make it wider', () => {
+  expect(NARROW_HINT).toBe('This window is too narrow to resize folders and notes. Make it wider.');
+  expect(FIT_PHONE).toBe('This window is too narrow for Fit to contents. Make it wider.');
 });

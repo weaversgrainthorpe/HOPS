@@ -69,8 +69,8 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: counts }))).toEqual([]);
 	});
 	it('a group whose lines stand for more addresses than they are says both counts (Task 161, L2; Task 9.09, R09-4)', () => {
-		expect(groupListedText(3, 2)).toBe('2 lines stand for 3 addresses.');
-		expect(groupListedText(5000, 1)).toBe('1 line stands for 5,000 addresses.');
+		expect(groupListedText(3, 2)).toBe('3 addresses, listed on 2 lines.');
+		expect(groupListedText(5000, 1)).toBe('5,000 addresses, listed on 1 line.');
 		expect(groupListedText(4, 4)).toBe('');
 		expect(groupListedText(undefined, 4)).toBe('');
 	});

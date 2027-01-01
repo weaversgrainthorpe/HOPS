@@ -1370,8 +1370,10 @@ describe('USER_GUIDE › Running a script quotes the bar as it is', () => {
 		['timed out', bar({ status: 'timed-out' }, 10)],
 		['missing', bar({ status: 'missing-action' })],
 		['the helper restarted', bar({ status: 'lost', reason: 'The helper on "…" restarted, which stops a running script, so this run ended early.' })],
-		['the computer went', bar({ status: 'offline', reason: '"…" stopped answering while "…" ran; its end wasn\'t seen.' })],
-		['removed', bar({ status: 'lost', reason: '"…" was removed from HOPS during this run; its end wasn\'t seen.' })],
+		['the computer went', bar({ status: 'no-answer', reason: '"…" stopped answering while "…" ran, so HOPS can\'t tell whether the script finished. Look on that computer.' })],
+		['removed', bar({ status: 'no-answer', reason: '"…" was removed from HOPS during this run, so HOPS can\'t tell whether the script finished. Look on that computer.' })],
+		['the helper restarted on a Mac', bar({ status: 'no-answer', reason: 'The helper on "…" restarted during this run, so HOPS can\'t tell whether the script finished. It may still be running: look on that computer.' })],
+		['nothing came back', bar({ status: 'no-answer', reason: '"…" sent nothing back during this run, so HOPS can\'t tell whether the script started. Look on that computer.' })],
 		['HOPS restarted', `| **${runStatus({ phase: 'lost', error: vanishedShown('…', { startedAt: 0 }, undefined, 1), action: '', lines: [] } as unknown as TileRun).word}** *${vanishedShown('…', { startedAt: 0 }, undefined, 1).message}* |`]
 	])('%s', (_n, row) => {
 		expect(guide).toContain(row);

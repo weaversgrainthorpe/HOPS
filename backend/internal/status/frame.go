@@ -35,6 +35,8 @@ const (
 // FrameVerdict is the answer for one address.
 type FrameVerdict struct {
 	State string `json:"state"`
+	// MayBlank, with FrameUnknown: some browsers show this site inside HOPS and some leave the window blank (frameMayBlank).
+	MayBlank bool `json:"mayBlank,omitempty"`
 	// Reason: for FrameUnknown, why HOPS couldn't tell, as a lower-case
 	// clause in plain words ("HOPS couldn't reach it: no answer within 10 seconds").
 	Reason string `json:"reason,omitempty"`
@@ -56,8 +58,21 @@ const (
 
 // frameHTTPInHTTPS is why HOPS can't tell for an http site when HOPS is open over https: Firefox leaves the window blank,
 // Chromium shows some of them (by the site's address). A clause the page joins with "because", as the reasons above: the
-// one source for the tile dialog, the notice after Save and Check all links now.
-const frameHTTPInHTTPS = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too"
+// one source for the tile dialog, the notice after Save and Check all links now. frameSentToHTTP is the same for an
+// https address that sends visitors on to an http one.
+const (
+	frameHTTPInHTTPS = "its address starts with http:// and you opened HOPS with https://"
+	frameSentToHTTP  = "it sends you to an address that starts with http:// and you opened HOPS with https://"
+)
+
+// frameMayBlank is the answer for such a site: own is the tile's address.
+func frameMayBlank(own *url.URL) FrameVerdict {
+	why := frameSentToHTTP
+	if own.Scheme == "http" {
+		why = frameHTTPInHTTPS
+	}
+	return FrameVerdict{State: FrameUnknown, MayBlank: true, Reason: why}
+}
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
 

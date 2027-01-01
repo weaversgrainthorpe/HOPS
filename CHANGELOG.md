@@ -169,13 +169,13 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 - Folders that were open inside other folders are closed. They look the same, as 3.1.0
   never showed them open.
 - Folders with more than one page have new page buttons (« ‹ 1 2 3 ›).
-- A folder's old colour background is now the folder's own colour, unless it already
-  had one.
 - The icon category *Found on your network* is now *Discovered*, and the background
   category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
   yours with the same name as another gets a number added, such as *Other apps 3.1*.
 - Settings you never changed follow the new defaults. Those you did change are kept.
 - A built-in background you use may show its new picture.
+- A **Ken Burns** slideshow's fade now follows its **Transition duration** (1.5 seconds
+  unless you chose another; it was always 2.5), so it may fade a little faster.
 - The same picture added twice is kept once, and used everywhere the others were.
 - HOPS has a new icon. If you put HOPS on your phone's home screen, take it off and add it
   again to see it.

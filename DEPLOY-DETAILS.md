@@ -210,8 +210,10 @@ service](DEPLOY.md#running-as-a-system-service) in the guide has the lines to ch
 
 #### Changing the service
 
-Each install writes `/etc/systemd/system/hops.service` again, so don't edit that file. Type `sudo systemctl edit hops`:
-it opens a file for your own changes, which stays as it is. Save it, and [restart
+Each install writes `/etc/systemd/system/hops.service` again, so don't edit that file. Type `sudo
+systemctl edit hops`: it opens a file for your own changes, which a later install leaves as it is.
+(One that lets HOPS use a data folder in `/home` or `/root` goes to `/opt/hops/previous` when an
+install moves that data to HOPS's own folder.) Save it, and [restart
 HOPS](DEPLOY.md#running-as-a-system-service).
 
 The one exception is `--host`: the note on the [Listen on](USER_GUIDE.md#listen-on) row, in **Settings › Global
@@ -673,7 +675,7 @@ as a new HOPS. You then restore your backup there, with clicks. The steps are th
    and leave out the word `sudo`:
 
    ```bash
-   sudo mkdir /var/lib/hops-before &&
+   sudo mkdir -m 700 /var/lib/hops-before &&
    sudo sh -c 'mv /var/lib/hops/hops.db* /var/lib/hops-before/'
    ```
 

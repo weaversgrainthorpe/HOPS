@@ -11,10 +11,10 @@ import (
 // password may stand beside it is written right, so it is never said to be written wrong; and all of those left out are
 // counted (R09-4).
 func TestUnreadWordsSayTheRealReason(t *testing.T) {
-	const one = "HOPS left out 1 address here, because a user name or password may stand beside it. If one of your sites is " +
-		"missing from the results, add its tile yourself while editing a dashboard."
-	const three = "HOPS left out 3 addresses here, because a user name or password may stand beside them. If one of your sites is " +
-		"missing from the results, add its tile yourself while editing a dashboard."
+	const one = "HOPS didn't check 1 address here, because the text next to it may be a user name or password. If one of your sites is " +
+		"missing, add its tile yourself while editing a dashboard."
+	const three = "HOPS didn't check 3 addresses here, because the text next to them may be a user name or password. If one of your sites is " +
+		"missing, add its tile yourself while editing a dashboard."
 	const wrong = "HOPS couldn't read this address. If it's one of your sites, check it's written right in your file, or add its " +
 		"tile yourself while editing a dashboard."
 	for _, c := range []struct{ text, name, words string }{

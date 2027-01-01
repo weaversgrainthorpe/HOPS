@@ -46,15 +46,15 @@ describe('Inside HOPS check wording', () => {
 
   // F6: HOPS over https, the site over http: some browsers show it, so nothing says it won't open.
   it('a site that only some browsers show says so, and what to do if its window stays blank', () => {
-    const reason = "you opened HOPS with https:// and the site uses http://, and some browsers show a blank window unless the site uses https:// too";
+    const reason = "its address starts with http:// and you opened HOPS with https://";
     const said = [
-      frameLine({ state: 'unknown', reason }).text,
-      frameNotice('NAS', { state: 'unknown', reason }),
+      frameLine({ state: 'unknown', mayBlank: true, reason }).text,
+      frameNotice('NAS', { state: 'unknown', mayBlank: true, reason }),
       insideUnknownRow(reason)
     ];
     expect(said).toEqual([
-      `Couldn't check whether this site opens inside HOPS, because ${reason}. If its window stays blank, choose In a new tab or In this tab.`,
-      `Couldn't check whether "NAS" opens inside HOPS, because ${reason}. If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.`,
+      `This site may show only a blank window inside HOPS, because ${reason}. If it does, choose In a new tab or In this tab.`,
+      `"NAS" may show only a blank window inside HOPS, because ${reason}. If it does, edit the tile and set "When clicked, open" to In a new tab or In this tab.`,
       `Couldn't check, because ${reason}.`
     ]);
   });
