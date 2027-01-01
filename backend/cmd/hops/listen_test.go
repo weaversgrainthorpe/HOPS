@@ -145,6 +145,7 @@ func TestOpenListenerSaysWhatToDo(t *testing.T) {
 func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
 	was := netListen
 	t.Cleanup(func() { netListen = was })
+	aContainer(t, false)
 	for name, c := range map[string]struct {
 		host string
 		err  error
@@ -160,26 +161,47 @@ func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
 		tried := 0
 		netListen = func(_, addr string) (net.Listener, error) { tried++; return nil, c.err }
 		_, _, err := openListener(dir, c.host, 9000, settings.ListenAll)
-		if err == nil || err.Error() != c.want+changeHost(runtime.GOOS, c.host) || tried != 1 {
-			t.Errorf("%s: %d tries\n got %v\nwant %s", name, tried, err, c.want+changeHost(runtime.GOOS, c.host))
+		if err == nil || err.Error() != c.want+changeHost(runtime.GOOS, c.host, false) || tried != 1 {
+			t.Errorf("%s: %d tries\n got %v\nwant %s", name, tried, err, c.want+changeHost(runtime.GOOS, c.host, false))
 		}
 	}
-	const yourself = "Put an address that it has in its place, or take --host 192.168.1.99 out, and Listen on in HOPS's Settings decides. " +
+	const yourself = "Use one of this computer's addresses instead. Or take --host 192.168.1.99 out: Listen on in HOPS's Settings then decides where HOPS answers. " +
 		"If you start HOPS yourself, change the command that starts it, then start HOPS again. "
+	const upgrades = "It also upgrades HOPS if there is a newer version." // as the note under Listen on has it
 	for goos, want := range map[string]string{
 		"linux": yourself + "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 			"--host 192.168.1.99. Save and close the file, then type sudo systemctl restart hops.",
 		"windows": yourself + "For the Windows service HOPS server: " + winOpen + ", and type the install command with -Host and the new address at its end, or " +
-			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-windows.",
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-windows. " + upgrades,
 		"darwin": yourself + "For the Mac service lan.hops.server: " + macOpen + ", and type the install command with --host and the new address at its end, or " +
-			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-a-mac.",
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-a-mac. " + upgrades,
 	} {
-		if got := changeHost(goos, "192.168.1.99"); got != want {
+		if got := changeHost(goos, "192.168.1.99", false); got != want {
 			t.Errorf("%s:\n got %s\nwant %s", goos, got, want)
 		}
 	}
 	theGuideHas(t, "DEPLOY.md", "#### Options on Windows", "-Host 192.168.1.10")
 	theGuideHas(t, "DEPLOY.md", "#### Options on a Mac", "--host 192.168.1.10")
+}
+
+// In Docker the address is one of HOPS's container, and --host is in docker-compose.yml: there is no service to change.
+func TestOpenListenerWithAHostTheContainerDoesntHave(t *testing.T) {
+	was := netListen
+	t.Cleanup(func() { netListen = was })
+	aContainer(t, true)
+	for host, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"192.168.1.99":         {syscall.EADDRNOTAVAIL, "which isn't an address of HOPS's container. "},
+		"old-name.example.lan": {&net.DNSError{Err: "no such host", Name: "old-name.example.lan", IsNotFound: true}, "a name that HOPS's container can't find an address for. "},
+	} {
+		netListen = func(_, _ string) (net.Listener, error) { return nil, c.err }
+		want := "HOPS was started with --host " + host + ", " + c.want + "In docker-compose.yml, take --host " + host + " out of HOPS's command, then type docker compose up -d."
+		if _, _, err := openListener(t.TempDir(), host, 9000, settings.ListenAll); err == nil || err.Error() != want {
+			t.Errorf("got %v\nwant %s", err, want)
+		}
+	}
 }
 
 // The fallback keeps the Listen on choice you saved when it works on the last

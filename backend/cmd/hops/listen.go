@@ -35,7 +35,7 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 	serving := api.Serving{Port: port, Listen: listen, HostOverride: hostOverride}
 	ln, err := netListen("tcp", addr(listen, port))
 	if err != nil && hostOverride != "" && api.AddressProblem(err) {
-		return nil, serving, errors.New(hostProblem(hostOverride, err) + changeHost(runtime.GOOS, hostOverride))
+		return nil, serving, errors.New(hostProblem(hostOverride, err) + changeHost(runtime.GOOS, hostOverride, inContainer()))
 	}
 	if err != nil {
 		lastPort, lastListen, ok := safemode.LastAddr(dataDir)
@@ -87,31 +87,39 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 }
 
 // hostProblem says that HOPS can't listen on host, its --host, for err: an address this computer doesn't have, or a name it
-// can't find. It is a whole sentence, with a space after it.
+// can't find. In Docker that is HOPS's container, which has other addresses than the computer. It is a whole sentence, with a space
+// after it.
 func hostProblem(host string, err error) string {
-	why := "which isn't an address of this computer now"
+	where, now := "this computer", " now"
+	if inContainer() {
+		where, now = "HOPS's container", ""
+	}
+	why := "which isn't an address of " + where + now
 	var name *net.DNSError
 	if errors.As(err, &name) {
-		why = "a name that this computer can't find an address for"
+		why = "a name that " + where + " can't find an address for"
 	}
 	return textf("HOPS was started with --host %s, %s. ", host, why)
 }
 
 // changeHost is how to change or take out --host host where it is written: the command of somebody who starts HOPS themselves, and
 // the service of the system goos. The service that the install command makes on Windows and a Mac is changed by that command, never
-// by hand, as Settings › Global settings says it (chooseAgain in its page).
-func changeHost(goos, host string) string {
+// by hand, as Settings › Global settings says it (chooseAgain in its page). In Docker (container) it is in docker-compose.yml.
+func changeHost(goos, host string, container bool) string {
+	if container {
+		return textf("In docker-compose.yml, take --host %s out of HOPS's command, then type docker compose up -d.", host)
+	}
 	service := "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 		"--host <host>. Save and close the file, then type sudo systemctl restart hops."
 	const install = ", and type the install command with %s and the new address at its end, or 0.0.0.0 for every network connection. That command is at " +
-		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#%s."
+		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#%s. It also upgrades HOPS if there is a newer version."
 	switch goos {
 	case "windows":
 		service = "For the Windows service HOPS server: " + howByHand(goos).terminal + fmt.Sprintf(install, "-Host", "options-on-windows")
 	case "darwin":
 		service = "For the Mac service " + macService + ": " + howByHand(goos).terminal + fmt.Sprintf(install, "--host", "options-on-a-mac")
 	}
-	return strings.ReplaceAll("Put an address that it has in its place, or take --host <host> out, and Listen on in HOPS's Settings decides. "+
+	return strings.ReplaceAll("Use one of this computer's addresses instead. Or take --host <host> out: Listen on in HOPS's Settings then decides where HOPS answers. "+
 		"If you start HOPS yourself, change the command that starts it, "+plainerr.ThenStartAgain+". "+service, "<host>", hopsfind.Shown(host))
 }
 
