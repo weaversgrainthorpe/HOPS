@@ -37,7 +37,7 @@ import (
 //     "a"): each use cleared, the icon or background gone, each place a line of the restore's report; one that
 //     can't be looked for is a line too, left as it is; never a failed restore;
 //  8. report:   the restore's one report (writeRestoreReport): its conversion's list, the lines above, each paired
-//     computer the restore dropped or brought back, and the
+//     computer the restore changed (or that they couldn't be read), and the
 //     notices this carry raised folded in;
 //  9. keys:     PRAGMA foreign_key_check; then commit.
 //
@@ -166,11 +166,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		data[i] = d
 	}
 	liveMax, maxErr := readLiveMaxRevision(ctx, livePath)
-	computers, err := readLive(ctx, livePath, readComputers)
-	if err != nil {
-		res.Lost = append(res.Lost, LostFact{"computers", err.Error()})
-	}
-	computersRead := err == nil
+	computers, computersErr := readLive(ctx, livePath, readComputers)
 	if crashedAt("read") {
 		return nil, errCarryCrash
 	}
@@ -245,7 +241,9 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 	lines := unchecked
-	if computersRead {
+	if computersErr != nil { // said whatever the backup has: with none in it, the ones paired before the restore are gone
+		lines = append(lines, NoticeItem{Kind: ItemComputersUnread, Detail: computersErr.Error()})
+	} else {
 		changed, err := computersChanged(ctx, tx, computers)
 		if err != nil {
 			return nil, failure(carryFailed, "comparing the paired computers", err)

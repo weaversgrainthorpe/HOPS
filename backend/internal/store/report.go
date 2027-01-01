@@ -52,7 +52,8 @@ var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "res
 // nothing from them.
 var reportItemLookAt = map[string]bool{
 	"restore-facts-lost": true, "pictures-removed": true, "upgrade-not-recorded": true, "upgrade-tidy-not-recorded": true,
-	ItemIconUnchecked: true, ItemBackgroundUnchecked: true, ItemComputerDropped: true, ItemComputerBack: true,
+	ItemIconUnchecked: true, ItemBackgroundUnchecked: true, ItemComputerDropped: true, ItemComputerAgain: true,
+	ItemComputerBack: true, ItemComputersUnread: true,
 }
 
 func init() {
@@ -91,7 +92,9 @@ func reportItemWords() map[string]func(NoticeItem) string {
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
 		ItemComputerDropped:     computerDroppedWords,
+		ItemComputerAgain:       computerAgainWords,
 		ItemComputerBack:        computerBackWords,
+		ItemComputersUnread:     computersUnreadWords,
 	}
 	for k, w := range checkItemWords() {
 		out[k] = w

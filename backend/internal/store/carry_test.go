@@ -577,13 +577,13 @@ func TestALiveFileThatCantBeReadAtAllLosesEveryFactAndTheRestoreGoesAhead(t *tes
 	if fileSum(t, f.live) != before {
 		t.Fatal("the live file changed")
 	}
-	if len(res.Lost) != len(carryGroups)+1 || !res.RevisionsGuessed {
+	if len(res.Lost) != len(carryGroups) || !res.RevisionsGuessed {
 		t.Fatalf("lost %+v, guessed %v", res.Lost, res.RevisionsGuessed)
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	// The live highest revision couldn't be read: the revisions are still raised past any it could have been.
 	wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
-	wantRows(t, db, reportLinesCount+`'restore-facts-lost'`, "9") // 7 groups, the paired computers and the save counts
+	wantRows(t, db, reportLinesCount+`'restore-facts-lost'`, "8") // 7 groups and the save counts
 }
 
 func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
