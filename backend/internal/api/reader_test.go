@@ -242,6 +242,8 @@ func TestTheAdminIsToldTheDatabaseIsDamagedWhenTheDashboardsCantBeRead(t *testin
 			"HOPS couldn't read your saved dashboards. " + plainerr.TryAgain},
 		"one dashboard stored incomplete": {&store.Failure{What: "couldn't show the dashboard \"Home\": restore a backup"},
 			"Couldn't show the dashboard \"Home\": restore a backup."},
+		"one whose name reads like damage": {&store.Failure{What: "couldn't show the dashboard \"Malformed\": restore a backup"},
+			"Couldn't show the dashboard \"Malformed\": restore a backup."},
 		"no words of its own": {errors.New("no such column"), "HOPS couldn't read your saved dashboards. " + plainerr.TryAgain},
 	} {
 		if got := tablesReadErr(ctx, c.err, true).body["error"]; got != c.want {
