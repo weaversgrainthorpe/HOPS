@@ -64,7 +64,9 @@ test('JavaScript is off: the page says so, and its links work', async ({ browser
   await expect(card(page).locator('.not-loaded')).toBeHidden();
   const size = await card(page).evaluate((e) => [e.scrollWidth, e.clientWidth]);
   expect(size[0], 'nothing scrolls sideways').toBeLessThanOrEqual(size[1]);
+  const again = page.waitForRequest((r) => r.isNavigationRequest() && new URL(r.url()).pathname === '/some-dashboard', { timeout: 5000 });
   await card(page).getByRole('link', { name: 'Retry' }).click();
+  await again; // the page is asked for again: the address alone would be the same after a dead link too
   await expect(page).toHaveURL(/\/some-dashboard$/);
   await card(page).getByRole('link', { name: 'Go home' }).click();
   await expect(page).toHaveURL(/\/$/);
