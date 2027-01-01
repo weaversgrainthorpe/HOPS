@@ -1832,7 +1832,8 @@ describe('names and controls on a folder\'s own picture', () => {
     const { container } = await renderTab([folder('f', inner, { folder: { shape: 'rounded', open: false, background: PIC } })]);
     const mini = (id: string) => container.querySelector(`[data-mini-id="${id}"]`)!;
     expect(['auto', 'light', 'dark'].map((id) => mini(id).querySelectorAll('.line-under').length > 0)).toEqual([true, false, false]);
-    expect([...new Set([...mini('dark').querySelectorAll('path.panel')].map((p) => p.getAttribute('stroke')))]).toEqual(['#000000']);
+    const lines = (id: string) => [...new Set([...mini(id).querySelectorAll('path.panel, [data-mini-edge]')].map((p) => p.getAttribute('stroke')))];
+    expect([lines('auto'), lines('light'), lines('dark')]).toEqual([['var(--ring-over)'], ['#ffffff'], ['#000000']]);
   });
 
   it('an icon drawn straight on the picture: the large own one, and those in the preview', async () => {
