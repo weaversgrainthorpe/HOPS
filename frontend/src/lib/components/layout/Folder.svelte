@@ -1864,8 +1864,9 @@
   .folder-header.flat > .look-note,
   .folder-header.flat > :global(.bg-failed-badge) {
     position: relative;
-    /* It gives way before the name does (as .max-readout, a folder open in another's), down to its mark. */
-    flex: 0 100 auto;
+    /* It gives way before the name does (as .max-readout, a folder open in another's), down to its mark. So much sooner
+       that the name's own share of what is missing is under a hundredth of a pixel: 1 px less cuts the name ("Camer…"). */
+    flex: 0 100000 auto;
     min-width: 16px;
     max-width: 60%;
     box-sizing: border-box;

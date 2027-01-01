@@ -225,7 +225,8 @@ async function importNames(page: Page, context: BrowserContext) {
   });
   const lost: Folder['background'] = { kind: 'picture', picture: LOST_PICTURE, opacity: 1, fit: 'cover' };
   const d = await seedDashboard(page, context, `Names ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false,
-    items: [folder('plain', 0, 10), folder('lost', 12, 12, lost), folder('narrow', 26, 9, lost)] }]);
+    items: [folder('plain', 0, 10), folder('lost', 12, 12, lost), folder('narrow', 26, 9, lost),
+      { ...folder('wide', 0, 16, lost), placement: { x: 0, y: 10, w: 16, h: 8 } }, { ...folder('colour', 20, 16), placement: { x: 20, y: 10, w: 16, h: 8 } }] }]);
   made.push(d.id);
   await page.route('**/presets/**', (r) => r.abort());
   return { path: d.path, id: (s: string) => `${p}-${s}` };
@@ -236,7 +237,7 @@ function nameOf(page: Page, folderId: string) {
   return page.locator(`.tab-canvas [data-node-id="${folderId}"] > .folder-header`).first().evaluate((bar) => {
     const t = bar.querySelector('.title-text') as HTMLElement;
     const box = (s: string) => { const r = bar.querySelector(s)?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width } : null; };
-    return { whole: t.scrollWidth <= t.clientWidth, width: t.clientWidth, close: box('.title-close')!, handle: box('.edit-handle'), note: box('.bg-failed-badge'), minus: box('.folder-controls button')! };
+    return { whole: t.scrollWidth <= t.clientWidth, width: t.clientWidth, close: box('.title-close')!, handle: box('.edit-handle'), note: box('.bg-failed-badge, .look-note'), minus: box('.folder-controls button')! };
   });
 }
 
@@ -281,3 +282,37 @@ test("the red note for a picture that can't be loaded gives way before the name 
   const p = await nameOf(page, id('narrow'));
   expect(Math.abs(p.note!.left - n.note!.left), 'the note stays where it was').toBeLessThanOrEqual(0.5);
 });
+
+/** The folder's colour reaches the page as one that can't be read, which no save takes: an old one a browser is sent. */
+async function unreadableColour(page: Page, folderId: string) {
+  await page.route('**/api/config**', async (r) => {
+    const answer = await r.fetch();
+    const text = await answer.text();
+    if (!text.includes(`"${folderId}"`)) return r.fulfill({ response: answer, body: text });
+    const doc = JSON.parse(text, (_k, v) => (v && typeof v === 'object' && v.id === folderId ? { ...v, color: 'no-such-colour' } : v));
+    return r.fulfill({ response: answer, json: doc });
+  });
+}
+
+for (const [how, device] of [['a mouse', {}], ['touch, where the handle always shows', { hasTouch: true, isMobile: true }]] as const) {
+  test.describe(`with ${how}`, () => {
+    test.use(device);
+    test('a name is whole beside its handle while a note still has words to give up', async ({ page, context }) => {
+      const { path, id } = await importNames(page, context);
+      await unreadableColour(page, id('colour'));
+      await page.goto(path);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      for (const [f, note] of [['wide', '.bg-failed-badge'], ['colour', '.look-note']]) {
+        const bar = page.locator(`.tab-canvas [data-node-id="${id(f)}"] > .folder-header`);
+        await expect(bar.locator(note)).toBeVisible();
+        if (!('hasTouch' in device)) await bar.hover();
+        await expect(bar.locator('.edit-handle')).toHaveCSS('opacity', '1');
+        const n = await nameOf(page, id(f));
+        expect(n.note!.width, `${f}: the note still has words`).toBeGreaterThan(30);
+        expect(n.whole, `${f}: the name is whole`).toBe(true);
+        expect(n.close.right, `${f}: the handle covers none of it`).toBeLessThanOrEqual(n.handle!.left + 0.5);
+      }
+    });
+  });
+}
