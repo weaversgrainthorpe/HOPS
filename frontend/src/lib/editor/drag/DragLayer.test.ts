@@ -12,8 +12,9 @@ vi.mock('#lib/utils/api.ts', async () => ({
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { THEME_PRESET_IDS, TEXT_PRIMARY, contrastRatio, mixColours, themeTokens } from '#lib/stores/theme.ts';
+import { colorPalette } from '#lib/constants/colors.ts';
 import { containerMetrics } from '#lib/layout/geometry.ts';
-import { DASHBOARD_LAYER_LIGHT, dashboardGround, outlineLook } from '#lib/layout/folderColours.ts';
+import { DASHBOARD_LAYER_LIGHT, dashboardGround, deriveFolderColours, outlineLook } from '#lib/layout/folderColours.ts';
 import { toggleNode } from '#lib/stores/nodeSelection.ts';
 import { setLayout, resetEditor, startSession } from '#lib/components/editor/editorTestKit.ts';
 import DragLayer from './DragLayer.svelte';
@@ -189,6 +190,9 @@ const tones = (rule: string, t: Record<string, string>) =>
     .flatMap(([d]) => [...d.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => t[m[1]]))
     .filter((c) => /^#[0-9a-f]{6}$/i.test(c ?? ''));
 
+/** How strongly the rule draws (its opacity; 1 when it sets none). */
+const strength = (path: string, selector: string) => Number(/(?:^|[;\s])opacity: ([\d.]+)/.exec(block(path, selector))?.[1] ?? 1);
+
 const LAYER = '#0f172a'; // Dashboard .canvas-panel and .dashboard-header: rgba(15, 23, 42, …)
 const themes = THEME_PRESET_IDS.flatMap((id) => (['light', 'dark'] as const).map((mode) => {
   const t = { ...root, ...themeTokens(id, mode)!, '--text-primary': TEXT_PRIMARY[mode] } as Record<string, string>;
@@ -245,14 +249,28 @@ describe('marks on a dashboard, in all 16 presets', () => {
   });
 
   it('an outlined folder\'s text and uncoloured line on the dashboard are at least 4.5 to 1, its fainter page numbers, "…" and "−" too', () => {
-    const faint = ['.page-bar button', '.nav-gap'].map((sel) => Number(/(?:^|[;\s])opacity: ([\d.]+)/.exec(block('lib/components/layout/PageNav.svelte', sel))?.[1]));
-    const minus = Number(/(?:^|[;\s])opacity: ([\d.]+)/.exec(block('lib/components/layout/Folder.svelte', '.folder-controls button'))?.[1]);
+    const faint = ['.page-bar button', '.nav-gap'].map((sel) => strength('lib/components/layout/PageNav.svelte', sel));
+    const minus = strength('lib/components/layout/Folder.svelte', '.folder-controls button');
     for (const { name, canvas } of themes) {
       const mode = name.endsWith('light') ? 'light' : 'dark';
       const { text } = outlineLook('auto', dashboardGround(mode));
       for (const o of [1, ...faint, minus]) expect(contrastRatio(mixColours(canvas, text, o), canvas), `${name}, at ${o}`).toBeGreaterThanOrEqual(4.5);
       // An icon that stands out on the lightest layer does on each.
       if (mode === 'light') expect(contrastRatio('#ffffff', DASHBOARD_LAYER_LIGHT), name).toBeLessThanOrEqual(contrastRatio('#ffffff', canvas) + 0.01);
+    }
+  });
+
+  it('page numbers and "…" on a filled folder in each colour of the colour picker are at least 4.5 to 1', () => {
+    for (const sel of ['.page-bar button', '.nav-gap']) {
+      const o = strength('lib/components/layout/PageNav.svelte', sel);
+      for (const { value } of colorPalette) {
+        const { text, front, base } = deriveFolderColours(value, 'auto');
+        for (const { name, canvas } of themes)
+          for (const panel of [front, base]) {
+            const under = mixColours(canvas, panel, 0.95); // a folder's opacity unless chosen
+            expect(contrastRatio(mixColours(under, text, o), under), `${sel} on ${value}, ${name}`).toBeGreaterThanOrEqual(4.5);
+          }
+      }
     }
   });
 

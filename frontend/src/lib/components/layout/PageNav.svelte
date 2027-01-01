@@ -116,14 +116,13 @@
     font-weight: 700;
     border-color: var(--accent-solid);
     box-shadow: 0 0 0 1px var(--on-accent);
-    opacity: 1;
   }
   .nav-gap {
     text-align: center;
     flex: none;
-    opacity: 0.8; /* 4.5 to 1 on the dashboard's layer too */
   }
 
+  /* All at full strength: a colour picked for white text has just 4.5 to 1 with it, so a fainter number has less. */
   /* A page bar under a folder's items: 28 px buttons, 4 px apart (PAGE_BAR_NAV). */
   .page-bar {
     margin-top: auto;
@@ -140,7 +139,6 @@
     height: 1.75rem;
     padding: 0 0.35rem;
     border-radius: 0.375rem;
-    opacity: 0.85;
   }
   .page-bar .nav-gap,
   .page-bar .nav-spacer.gap {
@@ -148,12 +146,10 @@
   }
   .page-bar button:hover,
   .page-bar button:focus-visible {
-    opacity: 1;
     background: rgba(128, 128, 128, 0.25);
   }
   /* A drag holding here: it turns the page once the hold ripens (OPEN_DWELL_MS). */
   .page-bar button.holding {
-    opacity: 1;
     outline: 2px solid var(--accent-solid);
     outline-offset: 1px;
     box-shadow: 0 0 0 1px var(--on-accent);
