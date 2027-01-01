@@ -193,6 +193,11 @@
   .recent-menu-btn:focus-visible {
     background: var(--bg-tertiary);
   }
+  .recent-menu-btn:focus-visible {
+    outline: 2px solid var(--ring-over);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--ring-under);
+  }
   .recent-menu {
     position: absolute;
     right: 0;
@@ -224,13 +229,15 @@
   .recent-menu button:focus-visible {
     background: var(--bg-tertiary);
   }
-  /* The chips scroll sideways inside the strip (never wrap, never widen the page). */
+  /* The chips scroll sideways inside the strip (never wrap, never widen the page). 4px of room round them, taken back
+     by the margin so nothing moves, keeps a chip's focus ring whole, also when the keyboard scrolls to it. */
   .recent-tiles {
     flex: 1 1 0;
     min-width: 0;
     list-style: none;
-    margin: 0;
-    padding: 0;
+    margin: -4px;
+    padding: 4px;
+    scroll-padding: 4px;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;

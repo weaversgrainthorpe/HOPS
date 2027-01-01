@@ -1263,7 +1263,7 @@
            dashed outline in the drag layer above everything. -->
       <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
       {#if selected && !resizingThis}
-        <!-- Ticked (T1 review fix 2): its maximum stays outlined, faint and dashed, with its size — so a
+        <!-- Ticked (T1 review fix 2): its maximum stays outlined, dashed, with its size — so a
              resize visibly sticks after release even while it is empty and drawn smaller, and the size is
              never hidden (the bar's readout gives way first when the bar is narrow). The drag layer's
              outline takes over while a handle is held. -->
@@ -1603,11 +1603,16 @@
   }
   /* The rings here and on the bar's buttons are in the two tones of a tile's: an outlined folder is see-through, and the
      dashboard's layer behind it is dark in light themes too. */
-  .title-close:focus-visible {
+  .title-close:focus-visible,
+  .bar-mark:focus-visible,
+  .bar-box-notes button:focus-visible,
+  .folder-header > .look-note:focus-visible,
+  .folder-header > :global(.bg-failed-badge:focus-visible),
+  .box-note button:focus-visible,
+  .more-pages:focus-visible {
     outline: 2px solid var(--ring-over);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--ring-under);
-    border-radius: 2px;
   }
   .title-space {
     flex: 1;
@@ -1848,11 +1853,6 @@
     font-weight: 700;
     line-height: 1;
   }
-  .folder-header.flat > .look-note:focus-visible,
-  .folder-header.flat > :global(.bg-failed-badge:focus-visible) {
-    outline: 2px solid var(--accent-solid);
-    outline-offset: 1px;
-  }
   @container bar (max-width: 107.1px) {
     /* The tightest bar: no right padding, so a warning shrinks to exactly its 16 px mark. */
     .folder-header.flat > .look-note,
@@ -1921,21 +1921,24 @@
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
   }
+  /* Dashes of the accent beside a line in the text colour for it, as round a held drop target: one of the two shows on the dashboard's layer and on any folder. */
   .max-outline {
     position: absolute;
     inset: -1px;
     border: 2px dashed var(--accent-solid);
+    box-shadow: 0 0 0 1px var(--on-accent);
     border-radius: inherit;
     pointer-events: none;
     z-index: 4;
   }
-  /* Ticked: its maximum, faint and dashed, from its top-left (never past its parent: T1), with its size. */
+  /* Ticked: its maximum, dashed, from its top-left (never past its parent: T1), with its size. */
   .max-shown {
     position: absolute;
     top: -1px;
     left: -1px;
     box-sizing: border-box;
-    border: 2px dashed color-mix(in srgb, var(--accent-solid) 60%, transparent);
+    border: 2px dashed var(--accent-solid);
+    box-shadow: 0 0 0 1px var(--on-accent);
     border-radius: 0.5rem;
     pointer-events: none;
     z-index: 3;
@@ -2132,8 +2135,9 @@
     height: 24px;
   }
   .note-icon:focus-visible {
-    outline: 2px solid var(--accent-solid);
-    outline-offset: -1px;
+    outline: 2px solid var(--ring-over);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px var(--ring-under);
   }
   .folder.inplace .inplace-header > .icon-slot {
     margin-right: calc(var(--nest-cell) * 0.2);
@@ -2333,8 +2337,9 @@
   }
   .box-notes:focus-visible {
     /* Inside its edge: its folder's body clips what is drawn past it. */
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px var(--ring-under);
   }
   .box-note {
     margin: 0;

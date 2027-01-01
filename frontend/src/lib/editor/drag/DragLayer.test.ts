@@ -199,7 +199,36 @@ const themes = THEME_PRESET_IDS.flatMap((id) => (['light', 'dark'] as const).map
   return { name: `${id} ${mode}`, t, canvas: mixColours(t['--bg-primary'], LAYER, 0.7), bar: mixColours(t['--bg-primary'], LAYER, 0.8) };
 }));
 
+/** Keyboard rings that were in the accent alone (Task 9.55 review, b). */
+const FOLDER = 'lib/components/layout/Folder.svelte';
+const RINGS: [string, string, string][] = [
+  ["the focus ring of the red mark in a folder's bar", FOLDER, '.bar-mark:focus-visible'],
+  ['the focus ring of "make this folder big enough" in the bar', FOLDER, '.bar-box-notes button:focus-visible'],
+  ["the focus ring of the note that a folder's colour can't be read", FOLDER, '.folder-header > .look-note:focus-visible'],
+  ["the focus ring of the note that a folder's background couldn't be loaded", FOLDER, '.folder-header > :global(.bg-failed-badge:focus-visible)'],
+  ['the focus ring of a mark in the bar of a folder open in a folder', FOLDER, '.note-icon:focus-visible'],
+  ["the focus ring of a folder's notes", FOLDER, '.box-notes:focus-visible'],
+  ['the focus ring of the button in a note', FOLDER, '.box-note button:focus-visible'],
+  ['the focus ring of "more pages"', FOLDER, '.more-pages:focus-visible'],
+  ["the focus ring of Recently used's tiles", 'lib/components/Entry.svelte', '.recent-chip:focus-visible'],
+  ["the focus ring of Recently used's options button", 'lib/components/RecentRow.svelte', '.recent-menu-btn:focus-visible']
+];
+
 describe('marks on a dashboard, in all 16 presets', () => {
+  it.each(RINGS)('%s is at least 3 to 1 on a note, on a folder in any colour and on any picture', (_what, path, selector) => {
+    const rule = block(path, selector);
+    const fill = (name: string) => new RegExp(`--${name}-solid: (#[0-9a-f]{6});`).exec(read('app.css'))![1]; // the same in every preset
+    const unders = [fill('danger'), fill('warning'), '#000000', '#767676', '#ffffff', ...colorPalette.map((c) => c.value)];
+    for (const { name, t } of themes)
+      for (const under of unders) expect(Math.max(0, ...tones(rule, t).map((c) => contrastRatio(c, under))), `${name}, on ${under}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the Recently used strip, which scrolls, leaves a chip's ring its 4px and takes them back from its own place", () => {
+    const strip = block('lib/components/RecentRow.svelte', '.recent-tiles');
+    expect(block('lib/components/Entry.svelte', '.recent-chip:focus-visible')).toContain('0 0 0 4px');
+    for (const d of ['margin: -4px;', ' padding: 4px;', 'scroll-padding: 4px;']) expect(strip).toContain(d);
+  });
+
   it('covers 16, and the layer is the one the dashboard draws', () => {
     expect(themes).toHaveLength(16);
     expect(block('lib/components/Dashboard.svelte', '.canvas-panel')).toContain('rgba(15, 23, 42, var(--overlay-opacity, 0.7))');
@@ -227,7 +256,10 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ["a folder's page shown, in its name bar", 'lib/components/layout/PageNav.svelte', '.inplace-pages button.current'],
     ["a folder's page a drag holds", 'lib/components/layout/PageNav.svelte', '.page-bar button.holding'],
     ["a folder's page a drag holds, in its name bar", 'lib/components/layout/PageNav.svelte', '.inplace-pages button.holding'],
-    ['the folder or tile a drag is over', 'lib/editor/drag/DragLayer.svelte', '.cue']
+    ['the folder or tile a drag is over', 'lib/editor/drag/DragLayer.svelte', '.cue'],
+    ["the edge of a folder open in a folder, in edit mode", 'lib/components/layout/Folder.svelte', '.max-outline'],
+    ["the same folder's maximum, ticked", 'lib/components/layout/Folder.svelte', '.max-shown'],
+    ...RINGS
   ])('%s is at least 3 to 1 on the canvas, a folder and the tab bar', (_what, path, selector) => {
     const rule = block(path, selector);
     for (const { name, t, canvas, bar } of themes)

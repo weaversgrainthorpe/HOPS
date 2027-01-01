@@ -627,6 +627,12 @@
   .recent-chip:focus-visible {
     background: var(--bg-tertiary);
   }
+  /* The two tones of a tile's ring, as the strip lies over the dashboard's background. */
+  .recent-chip:focus-visible {
+    outline: 2px solid var(--ring-over);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--ring-under);
+  }
   .recent-chip.url-broken {
     border-style: dashed;
   }
