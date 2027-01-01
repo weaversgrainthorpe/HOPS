@@ -38,7 +38,7 @@ func startUnpack(p string, acct accountOps) <-chan unpackEnd {
 	done := make(chan unpackEnd, 1)
 	go func() {
 		var out, said bytes.Buffer
-		code := unpackBackup([]string{p}, &out, &said, "/srv/hops", acct)
+		code := unpackBackup("", []string{p}, &out, &said, "/srv/hops", acct)
 		done <- unpackEnd{code, out.String() + said.String()}
 	}()
 	return done

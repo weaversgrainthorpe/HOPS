@@ -25,13 +25,13 @@ const unpackBackupCommand = hopsfind.UnpackBackupCommand
 
 // runUnpackBackup unpacks the one backup named in args beside it, as
 // "unpacked-<its name>.db" (a name the backups list ignores). It returns
-// the process exit code.
-func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
-	return unpackBackup(args, stdout, stderr, programTyped(hopsfind.Default().Exe), defaultAccountOps())
+// the process exit code. dataDir is the folder given after --data, "" for none.
+func runUnpackBackup(dataDir string, args []string, stdout, stderr io.Writer) int {
+	return unpackBackup(dataDir, args, stdout, stderr, programTyped(hopsfind.Default().Exe), defaultAccountOps())
 }
 
 // unpackBackup does it. program is this program, and acct who runs it, for the line that they type next.
-func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct accountOps) int {
+func unpackBackup(dataDir string, args []string, stdout, stderr io.Writer, program string, acct accountOps) int {
 	if len(args) != 1 {
 		hopsfind.Say(stderr, "This unpacks 1 backup, and needs its file. "+typeThis, acct.unpackLine(program))
 		return 2
@@ -44,19 +44,28 @@ func unpackBackup(args []string, stdout, stderr io.Writer, program string, acct 
 		return 1
 	}
 	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS. In its data folder, move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. "+
-		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. Once it is there, %s\n", out, acct.passwordFor(program, args[0]))
+		"Then move the unpacked file into that folder and rename it hops.db. It holds no admin password. Once it is there, %s\n", out, acct.passwordFor(program, args[0], dataDir))
 	return 0
 }
 
 // passwordFor is what to type for the temporary password once the backup file is in place. The line names the data folder, as
 // reset-password looks for a HOPS by itself without it, and can find another one on this computer. The folder is the one whose
 // backup it is, or the installed HOPS's for its own program. Where the program has other data of its own, or neither is known, the
-// reader puts it in: the backup may be another HOPS's.
-func (a accountOps) passwordFor(program, file string) string {
+// reader puts it in: the backup may be another HOPS's. given is the folder that the reader named, which decides.
+func (a accountOps) passwordFor(program, file, given string) string {
+	whole, err := filepath.Abs(given)
+	named := given != "" && err == nil
 	if inContainer() { // it has 1 HOPS, and the line is typed outside it
-		if data, err := hopsfind.DataDirBeside(program); err == nil {
+		data, err := hopsfind.DataDirBeside(program)
+		if named {
+			data, err = whole, nil
+		}
+		if err == nil {
 			return typeForPassword + "docker compose run --rm hops " + resetPasswordCommand + " --data " + hopsfind.ShellQuote(data)
 		}
+	}
+	if named {
+		return typeForPassword + a.again(program, "--data", whole)
 	}
 	data := dataOfBackup(file)
 	switch own := a.ownData(program); {

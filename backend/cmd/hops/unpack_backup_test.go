@@ -33,7 +33,7 @@ func TestUnpackBackupCommand(t *testing.T) {
 		t.Fatalf("test set-up: %s isn't a compressed backup", p)
 	}
 	var out, errOut bytes.Buffer
-	if code := runUnpackBackup([]string{p}, &out, &errOut); code != 0 {
+	if code := runUnpackBackup("", []string{p}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	// Task 199 (B2): written under a name the backups list ignores, so it is
@@ -54,7 +54,7 @@ func TestUnpackBackupCommand(t *testing.T) {
 	// Never over an existing file: refused in plain words, nothing changed.
 	before, _ := os.ReadFile(plain)
 	errOut.Reset()
-	if code := runUnpackBackup([]string{p}, &out, &errOut); code == 0 {
+	if code := runUnpackBackup("", []string{p}, &out, &errOut); code == 0 {
 		t.Fatal("it unpacked over the file already there")
 	}
 	if want := "Couldn't unpack " + p + ": " + plain + " is already there, so nothing was changed. Use that file as it is, or delete it and type the same line again.\n"; errOut.String() != want {
@@ -73,7 +73,7 @@ func TestUnpackBackupCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	errOut.Reset()
-	if code := runUnpackBackup([]string{bad}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "damaged") {
+	if code := runUnpackBackup("", []string{bad}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "damaged") {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	left, _ := filepath.Glob(filepath.Join(dir, "hops-backup-2026-01-01*"))
@@ -103,7 +103,7 @@ func TestUnpackBackup_SaysWhatToDoWhenItCouldnt(t *testing.T) {
 		notPacked: ": this isn't a compressed backup (its name doesn't end in .db.gz); a .db backup can be copied as it is. Nothing was changed.\n",
 	} {
 		var out, errOut bytes.Buffer
-		if code := unpackBackup([]string{file}, &out, &errOut, "/srv/hops", acct); code != 1 || out.Len() != 0 || errOut.String() != "Couldn't unpack "+file+want {
+		if code := unpackBackup("", []string{file}, &out, &errOut, "/srv/hops", acct); code != 1 || out.Len() != 0 || errOut.String() != "Couldn't unpack "+file+want {
 			t.Errorf("exit %d\n got %s\nwant Couldn't unpack %s%s", code, errOut.String(), file, want)
 		}
 	}
@@ -143,7 +143,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out, errOut bytes.Buffer
-		if code := unpackBackup([]string{p}, &out, &errOut, selfinstall.Layout{On: c.acct.on}.Program(), c.acct); code != 0 {
+		if code := unpackBackup("", []string{p}, &out, &errOut, selfinstall.Layout{On: c.acct.on}.Program(), c.acct); code != 0 {
 			t.Fatalf("%s: exit %d: %s", what, code, errOut.String())
 		}
 		want := "Unpacked it to " + filepath.Join(filepath.Dir(p), "unpacked-hops-backup-2026-01-01_00-00-00Z_startup.db") + ".\n" +
@@ -215,9 +215,28 @@ func TestUnpackBackup_ThePasswordIsForTheRightHOPS(t *testing.T) {
 		}
 		_ = os.Remove(filepath.Join(c.folder, "unpacked-"+strings.TrimSuffix(name, ".gz")))
 		var out, errOut bytes.Buffer
-		if code := unpackBackup([]string{p}, &out, &errOut, c.program, acct); code != 0 || !strings.HasSuffix(out.String(), "Once it is there, "+c.want) {
+		if code := unpackBackup("", []string{p}, &out, &errOut, c.program, acct); code != 0 || !strings.HasSuffix(out.String(), "Once it is there, "+c.want) {
 			t.Errorf("%s: exit %d %s\n got %s\nwant %s", what, code, errOut.String(), out.String(), c.want)
 		}
+	}
+}
+
+// The reader who gives the folder after --data is told that one, whole.
+func TestUnpackBackup_TheFolderGivenIsTheOneForThePassword(t *testing.T) {
+	aContainer(t, false)
+	top := t.TempDir()
+	t.Chdir(top)
+	acct := accountOps{on: selfinstall.Linux, euid: func() int { return 1000 }}
+	for program, file := range map[string]string{"/home/sam/hops/hops-linux-amd64": "/home/sam/old/backup.db.gz", "/opt/hops/hops": "/var/lib/hops/backups/backup.db.gz"} {
+		want := typeForPassword + program + " reset-password --data '" + filepath.Join(top, "my data") + "'"
+		if got := acct.passwordFor(program, file, "my data"); got != want {
+			t.Errorf("got %s\nwant %s", got, want)
+		}
+	}
+	aContainer(t, true)
+	want := typeForPassword + "docker compose run --rm hops reset-password --data '" + filepath.Join(top, "my data") + "'"
+	if got := acct.passwordFor("/app/hops", "/app/data/backups/backup.db.gz", "my data"); got != want {
+		t.Errorf("in Docker: got %s\nwant %s", got, want)
 	}
 }
 
@@ -242,7 +261,7 @@ func TestUnpackBackup_TheLineForThePasswordInDocker(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got := acct.passwordFor(program, filepath.Join(data, "backups", "hops-backup-2026-01-01_00-00-00Z_startup.db.gz")); got != want {
+		if got := acct.passwordFor(program, filepath.Join(data, "backups", "hops-backup-2026-01-01_00-00-00Z_startup.db.gz"), ""); got != want {
 			t.Errorf("hops.db moved away: %v\n got %s\nwant %s", moved, got, want)
 		}
 	}
@@ -272,7 +291,7 @@ func TestUnpackBackup_SaysTheLineAfterAMistake(t *testing.T) {
 		}
 		for _, args := range [][]string{nil, {"/Users/sam/my", "backups/hops-backup.db.gz"}} {
 			var out, errOut bytes.Buffer
-			code := unpackBackup(args, &out, &errOut, c.program, c.acct)
+			code := unpackBackup("", args, &out, &errOut, c.program, c.acct)
 			want := "This unpacks 1 backup, and needs its file. Nothing was changed. Type this with that file, its folder included, in place of <backup_file>, and keep the quotes (its name ends in .db.gz):\n  " + c.line + "\n"
 			if code != 2 || out.Len() != 0 || errOut.String() != want {
 				t.Errorf("%s, %q: exit %d\n got %s\nwant %s", what, args, code, errOut.String(), want)
@@ -297,7 +316,7 @@ func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
 	}
 	p := filepath.Join(s.Dir(), m.Backup.FileName)
 	var out, errOut bytes.Buffer
-	if code := runUnpackBackup([]string{p}, &out, &errOut); code != 0 {
+	if code := runUnpackBackup("", []string{p}, &out, &errOut); code != 0 {
 		t.Fatalf("unpack: exit %d: %s", code, errOut.String())
 	}
 	dir := t.TempDir()
