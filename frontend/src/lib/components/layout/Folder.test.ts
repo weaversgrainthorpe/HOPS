@@ -1782,6 +1782,20 @@ describe('names and controls on a folder\'s own picture', () => {
     expect((el(open.container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement).style.color).toBe('var(--text-primary)');
   });
 
+  it('an outlined folder set to Light or Dark, open in place on that picture: its whole bar is as chosen, with no panel', async () => {
+    const pages = Array.from({ length: 60 }, (_, i) => kid(`x${i}`));
+    for (const shape of ['rounded', 'folder-flat'] as const) {
+      for (const [textColor, want, row] of [['light', [], 'rgb(255, 255, 255)'], ['dark', [], 'rgb(0, 0, 0)'], ['auto', ['buttons', 'name on its tab', 'page numbers'], null]] as const) {
+        openInPlace('d1', 'f', 's');
+        const { container, unmount } = await renderTab([folder('f', [sub('s', pages, { textColor, folder: OUT })], { folder: { shape, background: PIC } })]);
+        expect(panels(container, 's').map((k) => k.replace(' in a bar', '')), `${shape} ${textColor}`).toEqual(want);
+        if (row) expect(inPlaceEl(container, 's')!.style.color).toBe(row);
+        unmount();
+        resetOpenInPlaceForTests();
+      }
+    }
+  });
+
   it('no panel where nothing lies on a picture: none of its own, a picture that can\'t be loaded, or Light or Dark chosen', async () => {
     const inner = () => [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
     const none = async (o: object, failed: string[] = []) => {

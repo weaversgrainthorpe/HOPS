@@ -707,7 +707,7 @@
   /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */
   const barOnDashboard = $derived(ground.dashboard && (inPlace ? !!inTab : outlined));
   /** Open in place, its bar (but for a tab) is on what is around it when it has its tab, else on its own surface. */
-  const panelInBar = $derived(inTab ? !!ground.picture : autoText && ownPicture);
+  const panelInBar = $derived(inTab ? (outlined ? panelThrough : !!ground.picture) : autoText && ownPicture);
   /** "Empty folder" in an outlined folder takes its text's colour. */
   const noteText = $derived(seeThrough ? bodyText : undefined);
   /**
