@@ -128,7 +128,7 @@
     style:--mini-text={m.text}
   >
     {#if m.inside.kind !== 'glyph'}
-      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge line={m.text} /></span>
+      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge line={m.text} twoTone={m.onPicture} /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
           <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}</span>

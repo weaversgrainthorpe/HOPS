@@ -92,7 +92,7 @@
   import PageNav from './PageNav.svelte';
   import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '#lib/layout/pageNav.ts';
   import { toast } from '#lib/stores/toast.ts';
-  import { failedBackgroundPictures, failedFor } from '#lib/stores/backgroundErrors.ts';
+  import { backgroundPicturesOf, failedBackgroundPictures, failedFor } from '#lib/stores/backgroundErrors.ts';
   import { NOTE_TEXT, backgroundNote } from '#lib/layout/barNoteTexts.ts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
@@ -375,16 +375,26 @@
   const tabText = $derived(outlined ? outline.text : filled.text);
   /** An outlined folder whose background fills its front: what is on it is on a surface, as in a filled folder. */
   const outlineFilled = $derived(outlined && !!folder.folder.background?.kind);
-  /** What its front is: its fill, or an outlined folder's own background, whose line's colour is not behind anything there. */
-  const front = $derived(outlineFilled ? deriveFolderColours(null, folder.textColor) : filled);
+  /** Its own picture or slideshow is on its front (when none of its pictures can be loaded, its colour stands in). */
+  const ownPicture = $derived(backgroundPicturesOf(folder.folder.background).some((u) => !$failedBackgroundPictures.includes(u)));
+  /** What its front is: its fill, or its own picture, where its colour is not behind anything. */
+  const front = $derived(ownPicture ? deriveFolderColours(null, folder.textColor) : filled);
+  const autoText = $derived(folder.textColor !== 'light' && folder.textColor !== 'dark');
+  /**
+   * HOPS can't know how bright a picture is, so no one text colour is readable on each: on Auto, what lies straight on a
+   * picture has a panel of its own (the class on-picture), in the theme's colours. On its front: its own picture, or the
+   * one that shows through an outlined folder (`panelThrough`, its tab too).
+   */
+  const panelThrough = $derived(outlined && autoText && !!ground.picture);
+  const panelOnFront = $derived(autoText && (ownPicture || (!outlineFilled && panelThrough)));
   /** The text on its front panel. */
-  const bodyText = $derived(outlineFilled ? front.text : tabText);
+  const bodyText = $derived(outlineFilled || ownPicture ? front.text : tabText);
   /**
    * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
    * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
    * inherited onto the theme surface.
    */
-  const inPlaceText = $derived(filled.text);
+  const inPlaceText = $derived(front.text);
   /** Never silent: a stored colour that can't be read says so in edit mode. */
   const unreadableColour = $derived(filled.invalid);
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
@@ -681,12 +691,12 @@
   /** See-through as it is drawn here: open in place with no room for its tab it is a filled box. */
   const seeThrough = $derived(outlined && !(inPlace && !inTab));
   /** The surface its items lie on, when it has one: its front, or the filled box it is drawn as. */
-  const surface = $derived(seeThrough ? front : filled);
+  const surface = $derived(front);
   /** What its items lie on: its own surface, or what shows through it. */
   const groundInside = $derived<FolderGround>(
     seeThrough && !outlineFilled
       ? ground
-      : { dashboard: false, text: surface.text, behind: surface.themed ? null : colourBehind({ color: surface.fill, opacity: folder.opacity ?? 0.95 }) }
+      : { dashboard: false, text: front.text, picture: ownPicture && autoText, behind: surface.themed ? null : colourBehind({ color: surface.fill, opacity: folder.opacity ?? 0.95 }) }
   );
   setContext(FOLDER_GROUND, () => groundInside);
   /**
@@ -696,6 +706,8 @@
   const besideTab = $derived(outlined && ground.dashboard ? outline.text : ground.text);
   /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */
   const barOnDashboard = $derived(ground.dashboard && (inPlace ? !!inTab : outlined));
+  /** Open in place, its bar (but for a tab) is on what is around it when it has its tab, else on its own surface. */
+  const panelInBar = $derived(inTab ? !!ground.picture : autoText && ownPicture);
   /** "Empty folder" in an outlined folder takes its text's colour. */
   const noteText = $derived(seeThrough ? bodyText : undefined);
   /**
@@ -910,7 +922,9 @@
      drag threshold is a drag of the folder (the header's dragSource), and the drag engine swallows
      that press's click, so a drag never closes; and the close waits out the double-click window
      (titleClick), so a double-click edits instead (its dblclick bubbles to the folder's edit). -->
-{#snippet closeTitle(name: string, onClose: (e: Event) => void)}
+<!-- A name; on a picture its words alone have the panel, never the free room beside them. -->
+{#snippet words(name: string, panel: boolean)}{#if panel}<span class="on-picture">{name}</span>{:else}{name}{/if}{/snippet}
+{#snippet closeTitle(name: string, onClose: (e: Event) => void, panel: boolean)}
   <span
     role="button"
     tabindex="0"
@@ -925,14 +939,15 @@
         e.preventDefault();
         onClose(e);
       }
-    }}><span class="title-text" style:opacity={folderTextOpacity}>{name}</span></span
+    }}><span class="title-text" style:opacity={folderTextOpacity}>{@render words(name, panel)}</span></span
   >
 {/snippet}
-{#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean)}
+{#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean, panel: boolean)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span class="folder-controls" ondblclick={own}>
     <button
       type="button"
+      class:on-picture={panel}
       aria-label={label}
       {title}
       data-folder-minimise={inset ? undefined : folder.id}
@@ -942,7 +957,7 @@
       <Icon icon="mdi:window-minimize" width="18" />
     </button>
     {#if showRestore && !inset}
-      <button type="button" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
+      <button type="button" class:on-picture={panel} aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
         <Icon icon="mdi:window-restore" width="18" />
       </button>
     {/if}
@@ -971,9 +986,9 @@
      box sits inside the folder's top-left corner since Task 134, never in the bar; a bar on the tab keeps room for
      it before this slot, Task 134 part C). At least 24 px wide, the icon
      centred in it. A folder with no icon has no slot. -->
-{#snippet iconSlot(tab: boolean, compact = false)}
+{#snippet iconSlot(tab: boolean, panel: boolean, compact = false)}
   {#if folder.folder.showTitle !== false && hasIcon(folder.icon)}
-    <span class="icon-slot" class:tab-slot={tab} class:compact>
+    <span class="icon-slot" class:tab-slot={tab} class:compact class:on-picture={panel}>
       {@render headerIcon(folder, tab, compact)}
     </span>
   {/if}
@@ -1047,13 +1062,14 @@
     roomPx={contentWidthPx + 16}
     metrics={PAGE_BAR_NAV}
     variant="bar"
+    panel={panelOnFront}
     ondblclick={own}
   />
 {/snippet}
 
 {#snippet pageArea()}
   {#if kids.length === 0}
-    <span class="empty-note open-empty" style:color={noteText}>Empty folder</span>
+    <span class="empty-note open-empty" class:on-picture={panelOnFront} style:color={noteText}>Empty folder</span>
   {:else}
     <div class="page" data-folder-page-content={folder.id}>
       <ContainerView
@@ -1106,7 +1122,7 @@
     class:editable={editing}
     class:dragging
     class:at-max={editing && !!block?.atMax}
-    class:bar-on-dashboard={barOnDashboard}
+    class:bar-on-dashboard={barOnDashboard || panelInBar}
     class:tabbed={!!inTab}
     data-node-id={folder.id}
     data-cut={cut ? '' : undefined}
@@ -1126,7 +1142,7 @@
     style:--nest-cell={`${parent.unitPx}px`}
     style:color={inTab ? besideTab : inPlaceText}
   >
-    <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} line={tabText} />
+    <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} line={tabText} twoTone={panelThrough} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <div
@@ -1150,10 +1166,10 @@
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
-            {@render iconSlot(true)}
-            <span class="tab-name">{@render closeTitle(boxName, minimiseInPlace)}</span>
+            {@render iconSlot(true, panelThrough)}
+            <span class="tab-name">{@render closeTitle(boxName, minimiseInPlace, panelThrough)}</span>
           {:else if editing}
-            {@render iconSlot(true)}
+            {@render iconSlot(true, panelThrough)}
           {/if}
         </div>
       {:else if inner?.paged?.pageBar && arrowsCantFit}
@@ -1163,6 +1179,7 @@
         <button
           type="button"
           class="more-pages"
+          class:on-picture={panelInBar}
           data-more-pages={folder.id}
           data-folder-page={inner.paged.page}
           aria-label={morePagesLabel(boxName, inner.paged.page, inner.paged.pages)}
@@ -1173,17 +1190,17 @@
           ><span class="more-glyph" aria-hidden="true">›</span><span class="more-text" aria-hidden="true">{MORE_PAGES_NOTE}</span></button
         >
       {:else}
-      {@render iconSlot(false, true)}
+      {@render iconSlot(false, panelInBar, true)}
       <span
         class="nested-name"
         class:muted={folder.folder.showTitle === false || !folder.name?.trim()}
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
-        >{@render closeTitle(boxName, minimiseInPlace)}</span
+        >{@render closeTitle(boxName, minimiseInPlace, panelInBar)}</span
       >
       {/if}
       {#if editing && block?.atMax && handleLimits}
         <!-- Its maximum (R3'), in its own tiles; it gives way first when the bar has no room (the handles' names say it). -->
-        <span class="max-readout" data-max-readout={folder.id} use:fitOrHide={`${handleLimits.start.cols}×${handleLimits.start.rows}`} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
+        <span class="max-readout" class:on-picture={panelInBar} data-max-readout={folder.id} use:fitOrHide={`${handleLimits.start.cols}×${handleLimits.start.rows}`} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
           >max {handleLimits.start.cols} × {handleLimits.start.rows}</span
         >
       {/if}
@@ -1211,6 +1228,7 @@
           roomPx={inTab ? inTab.navBudgetPx : innerNavBudget === null ? null : innerNavBudget + NAME_MIN_PX}
           metrics={innerNavMetrics(parent.unitPx)}
           variant="inline"
+          panel={panelInBar}
           data-folder-id={folder.id}
           data-folder-page={inner.paged.page}
           ondblclick={own}
@@ -1221,7 +1239,8 @@
         `Minimise ${boxName}`,
         `Minimise ${boxName} (back to ${named(parentFolder?.name)})`,
         minimiseInPlace,
-        true
+        true,
+        panelInBar
       )}
     </div>
     <div
@@ -1236,7 +1255,7 @@
       style:color={inTab ? bodyText : undefined}
     >
       {#if kids.length === 0}
-        <span class="empty-note open-empty" style:color={noteText}>Empty folder</span>
+        <span class="empty-note open-empty" class:on-picture={panelOnFront} style:color={noteText}>Empty folder</span>
       {:else if inner}
         <div class="page" data-folder-page-content={folder.id} style:width="{inner.widthPx}px">
           <ContainerView
@@ -1329,6 +1348,7 @@
         dashboardId={dashboard.id}
         {miniTab}
         line={tabText}
+        twoTone={panelThrough}
         onSize={(mw, mh) => {
           tileW = mw;
           tileH = mh;
@@ -1350,20 +1370,20 @@
           style:--tab-icon-px="{tabIconPx(miniLabel.fontPx)}px"
         >
           {@render headerIcon(folder, true)}
-          <span class="tab-name collapsed-name" style:opacity={folderTextOpacity}>{folder.name}</span>
+          <span class="tab-name collapsed-name" style:opacity={folderTextOpacity}>{@render words(folder.name, panelThrough)}</span>
         </div>
       {/if}
       <!-- ONE rule with the tiles beside it (TileContent): its name where a tile's is, at the same size and
            weight; the preview (2 x 2 or 3 x 3 icons inside, or its own icon) takes the icon's share. A tab shape's
            content sits inside its body, below the tab. -->
-      <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name" textOpacity={folderTextOpacity}>
+      <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name" namePanel={panelOnFront} textOpacity={folderTextOpacity}>
         {#snippet icon()}
           {#if unreadable}
-            <span class="empty-note unreadable" style:color={noteText}>{small ? "Can't display" : "Can't display this folder's contents"}</span>
+            <span class="empty-note unreadable" class:on-picture={panelOnFront} style:color={noteText}>{small ? "Can't display" : "Can't display this folder's contents"}</span>
           {:else if ownIcon}
             {@render iconBacking(folder, { width: '100%', own: true })}
           {:else if previews.length === 0}
-            <span class="empty-note" style:color={noteText}>{small ? 'Empty' : 'Empty folder'}</span>
+            <span class="empty-note" class:on-picture={panelOnFront} style:color={noteText}>{small ? 'Empty' : 'Empty folder'}</span>
           {:else}
             <!-- A size container: the preview is a 2 x 2 square, or one row of two when the box is too
                  short for 2 x 2 to be readable (a Small tile under its two-line name). -->
@@ -1403,7 +1423,7 @@
     {@render bgFailedLive()}
     {#if showRestore}
       <span class="tile-restore" style:color={outlined ? tabText : undefined}>
-        <button type="button" class="restore-btn" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
+        <button type="button" class="restore-btn" class:on-picture={panelOnFront} aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
           <Icon icon="mdi:window-restore" width="18" />
         </button>
       </span>
@@ -1414,7 +1434,7 @@
   <div
     class="folder open"
     class:tabbed
-    class:bar-on-dashboard={barOnDashboard}
+    class:bar-on-dashboard={barOnDashboard || panelOnFront}
     class:selected
     class:editable={editing}
     class:dragging
@@ -1459,18 +1479,18 @@
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
-            {@render iconSlot(true)}
-            <span class="tab-name">{@render closeTitle(folder.name, minimise)}</span>
+            {@render iconSlot(true, false)}
+            <span class="tab-name">{@render closeTitle(folder.name, minimise, false)}</span>
           {:else if editing}
-            {@render iconSlot(true)}
+            {@render iconSlot(true, false)}
           {/if}
         </div>
         <span class="title-space"></span>
       {:else if showTitle}
-        {@render iconSlot(false)}
-        <h3 use:hoverCard={folderHoverContent(folder)}>{@render closeTitle(folder.name, minimise)}</h3>
+        {@render iconSlot(false, panelOnFront)}
+        <h3 use:hoverCard={folderHoverContent(folder)}>{@render closeTitle(folder.name, minimise, panelOnFront)}</h3>
       {:else}
-        {@render iconSlot(false)}
+        {@render iconSlot(false, panelOnFront)}
         <span class="title-space"></span>
       {/if}
       <!-- A zero-width slot at the end of the title: in edit mode the handle hangs from it over the title's end
@@ -1514,7 +1534,7 @@
         </span>
       {/if}
       <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="inline" reveal />
-      {@render controls(`Minimise ${boxName}`, editing ? `Minimise ${boxName} (sets how it starts)` : `Minimise ${boxName}`, minimise, false)}
+      {@render controls(`Minimise ${boxName}`, editing ? `Minimise ${boxName} (sets how it starts)` : `Minimise ${boxName}`, minimise, false, panelOnFront)}
     </div>
     <!-- data-drop-area: the whole body is a drop target for the folder, not just its items' rows. -->
     <div
@@ -2440,6 +2460,27 @@
   .restore-btn:focus-visible {
     opacity: 1;
     background: rgba(128, 128, 128, 0.25);
+  }
+  /* Straight on a picture (panelOnFront): the theme's panel behind it, at full strength. Colours only, so nothing moves. */
+  .on-picture {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-radius: 0.25rem;
+  }
+  .folder-controls button.on-picture,
+  .restore-btn.on-picture,
+  .max-readout.on-picture,
+  .more-pages.on-picture,
+  .empty-note.on-picture {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    opacity: 1;
+  }
+  .folder-controls button.on-picture:hover,
+  .folder-controls button.on-picture:focus-visible,
+  .restore-btn.on-picture:hover,
+  .restore-btn.on-picture:focus-visible {
+    background: var(--bg-tertiary);
   }
   .folder-controls button:focus-visible,
   .restore-btn:focus-visible {

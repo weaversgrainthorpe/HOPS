@@ -1644,7 +1644,7 @@ describe('folder text colour: one rule with tiles', () => {
     it('with a colour and a picture of its own: what lies on the picture has the theme\'s text, never the text for a colour that is not behind it', async () => {
       const own = { ...OUT, background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } as never };
       const closed = { icon: 'app:github', folder: { ...OUT, open: false, minimisedIcon: 'own' as const } } as never;
-      for (const [textColor, text, line] of [['auto', THEME_TEXT, THEME_TEXT], ['light', WHITE, THEME_TEXT]] as const) {
+      for (const [textColor, text, line] of [['auto', THEME_TEXT, 'var(--ring-over)'], ['light', WHITE, THEME_TEXT]] as const) {
         const { container, unmount } = await renderTab([
           folder('f', [sub('s', [kid('x')], { folder: { ...OUT, open: false } })], { color: '#fde68a', textColor, folder: own }),
           folder('e', [], { color: '#fde68a', textColor, folder: own, placement: { x: 12, y: 0, w: 6, h: 8 } }),
@@ -1705,6 +1705,103 @@ describe('folder text colour: one rule with tiles', () => {
       const note = (id: string) => (el(container, id).querySelector('.empty-note') as HTMLElement).style.color;
       expect([note('f'), note('m'), note('g')]).toEqual([WHITE, WHITE, '']);
     });
+  });
+});
+
+// Task 9.55 (a): no one text colour is readable on every picture, so on Auto what lies on a folder's own picture has a small
+// panel of its own behind it (the class on-picture). Nothing else has one.
+describe('names and controls on a folder\'s own picture', () => {
+  const PIC = { kind: 'picture', picture: 'preset:dark-gradient.jpg' } as never;
+  const SHOW = { kind: 'slideshow', images: ['preset:dark-gradient.jpg', 'preset:network-grid.jpg'] } as never;
+  const OUT = { shape: 'folder-outline' as const };
+  afterEach(() => failedBackgroundPictures.set([]));
+  const KINDS = [
+    ['.page-bar', 'page numbers'], ['.inplace-pages', 'page numbers in a bar'], ['.folder-controls button', 'buttons'], ['.restore-btn', 'Restore'],
+    ['.empty-note', 'empty'], ['.shape-tab', 'name on its tab'], ['h3, .nested-name', 'name in its bar'], ['.collapsed-name', 'closed name'],
+    ['.icon-slot', 'icon']
+  ] as const;
+  /** What of folder `id` itself (not of the folders in it) has a panel. */
+  const panels = (c: HTMLElement, id: string) => {
+    const box = el(c, id);
+    const out = new Set<string>();
+    for (const e of box.querySelectorAll('.on-picture')) {
+      if (e.closest('[data-node-id]') !== box) continue;
+      out.add(KINDS.find(([sel]) => e.closest(sel))?.[1] ?? e.className);
+    }
+    return [...out].sort();
+  };
+  const many = () => Array.from({ length: 60 }, (_, i) => kid(`k${i}`));
+
+  it.each([['a picture', PIC], ['a slideshow', SHOW]])('%s: an open folder\'s controls, and its name where the picture is behind that too', async (_what, background) => {
+    for (const color of [undefined, '#8b5cf6']) {
+      for (const [shape, want] of [
+        ['folder-flat', ['buttons', 'page numbers']], ['folder-outline', ['buttons', 'page numbers']], ['simple-tab', ['buttons', 'page numbers']],
+        ['rounded', ['buttons', 'name in its bar', 'page numbers']]
+      ] as const) {
+        const { container, unmount } = await renderTab([folder('f', many(), { color, folder: { shape, background } })]);
+        expect(panels(container, 'f'), `${shape} ${color}`).toEqual(want);
+        unmount();
+      }
+    }
+  });
+
+  // No size is measured here, so a tab shape's name is on its front too (as on a small one's).
+  it('a closed folder: its name on its front, and "Empty folder"', async () => {
+    for (const [shape, want] of [['rounded', ['closed name', 'empty']], ['folder-flat', ['closed name', 'empty']]] as const) {
+      const { container, unmount } = await renderTab([folder('m', [], { folder: { shape, open: false, background: PIC }, placement: { x: 0, y: 0, w: 12, h: 8 } })]);
+      expect(panels(container, 'm'), shape).toEqual(want);
+      unmount();
+    }
+  });
+
+  it('an outlined folder on that picture: its name and controls have the panel, and its uncoloured line a second tone', async () => {
+    const inner = [sub('s', [kid('x')], { folder: { ...OUT, open: false } }), sub('b', [kid('y')], { color: '#2563eb', folder: { ...OUT, open: false } }), sub('g', [kid('z')], { folder: { shape: 'folder-flat', open: false } })];
+    const f = folder('f', inner, { color: '#8b5cf6', folder: { shape: 'folder-flat', background: PIC } });
+    const shut = await renderTab([f]);
+    expect([panels(shut.container, 's'), panels(shut.container, 'b'), panels(shut.container, 'g')]).toEqual([['closed name'], ['closed name'], []]);
+    const under = (c: HTMLElement, id: string) => el(c, id).querySelectorAll('.line-under').length;
+    expect([under(shut.container, 's') > 0, under(shut.container, 'b'), under(shut.container, 'g')]).toEqual([true, 0, 0]);
+    shut.unmount();
+    openInPlace('d1', 'f', 's');
+    const open = await renderTab([f]);
+    expect(panels(open.container, 's')).toEqual(['buttons', 'name on its tab']);
+    expect((el(open.container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement).style.color).toBe('var(--text-primary)');
+  });
+
+  it('no panel where nothing lies on a picture: none of its own, a picture that can\'t be loaded, or Light or Dark chosen', async () => {
+    const inner = () => [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
+    const none = async (o: object, failed: string[] = []) => {
+      failedBackgroundPictures.set(failed);
+      const { container, unmount } = await renderTab([folder('f', inner(), o as never)]);
+      expect(container.querySelectorAll('.on-picture, .line-under'), JSON.stringify(o)).toHaveLength(0);
+      const text = el(container, 'f').style.color;
+      unmount();
+      return text;
+    };
+    for (const shape of ['rounded', 'folder-flat', 'folder-outline']) {
+      await none({ folder: { shape } });
+      for (const textColor of ['light', 'dark']) await none({ textColor, folder: { shape, background: PIC } });
+      // Its colour stands in for a picture that can't be loaded, so the text is the one for that colour.
+      expect(await none({ color: '#fde68a', folder: { shape, background: PIC } }, ['preset:dark-gradient.jpg'])).toBe('rgb(0, 0, 0)');
+    }
+    // One picture of a slideshow that still loads is a picture.
+    failedBackgroundPictures.set(['preset:dark-gradient.jpg']);
+    const { container } = await renderTab([folder('f', [kid('a')], { folder: { shape: 'rounded', background: SHOW } })]);
+    expect(panels(container, 'f')).toEqual(['buttons', 'name in its bar']);
+  });
+
+  it('a name with no panel has no element of its own for one', async () => {
+    const { container } = await renderTab([folder('f', [kid('a')]), folder('m', [kid('b')], { folder: { open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })]);
+    for (const id of ['a', 'm']) expect(el(container, id).querySelector('.tc-name')!.children, id).toHaveLength(0);
+    expect(el(container, 'f').querySelector('.title-text')!.children).toHaveLength(0);
+  });
+
+  it('the same in edit mode', async () => {
+    for (const draw of [renderTab, renderEditing]) {
+      const { container, unmount } = await draw([folder('f', many(), { folder: { shape: 'rounded', background: PIC } })]);
+      expect(panels(container, 'f')).toEqual(['buttons', 'name in its bar', 'page numbers']);
+      unmount();
+    }
   });
 });
 

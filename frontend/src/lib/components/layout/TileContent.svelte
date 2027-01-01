@@ -37,13 +37,15 @@
     /** The name's own class (a hook for its component: Entry's title, a folder's collapsed-name). */
     nameClass?: string;
     textOpacity?: string;
+    /** The name lies straight on a picture: the theme's panel behind it (Folder's on-picture). */
+    namePanel?: boolean;
     /** A dot (status, or a script's computer) is drawn in the tile's top-right: the name gives way to it. */
     cornerMark?: boolean;
     /** The icon box's content (an icon, the preview, or a short note). */
     icon: Snippet;
   }
 
-  let { name, size: shownSize, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, cornerMark = false, icon }: Props = $props();
+  let { name, size: shownSize, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, namePanel = false, cornerMark = false, icon }: Props = $props();
   /** The text rule a size follows: Small+ takes Small's (two-line name), Medium+ Medium's. */
   const size = $derived(shownSize === 'smallplus' ? 'small' : shownSize === 'mediumplus' ? 'medium' : shownSize === 'small' || shownSize === 'large' ? shownSize : 'medium');
   const wordEm = $derived(longestWordEm(name));
@@ -52,12 +54,14 @@
   const parts = $derived(String(name ?? '').split(/(\s+)/).map((w) => (/^\s+$/.test(w) ? [w] : camelParts(w))));
 </script>
 
+{#snippet words()}{#if size === 'small'}{#each parts as word, i (i)}{#each word as part, j (j)}{#if j > 0}<wbr />{/if}{part}{/each}{/each}{:else}{name}{/if}{/snippet}
+
 <div class="tc-box" style:--tc-top={`${Math.max(0, topPx)}px`} style:--name-word-em={wordEm} style:--name-seg-em={segEm}>
   <div class="tc {size}" class:preview-only={!showName} class:mark={cornerMark}>
     {#if showName}
     <div class="tc-name {nameClass}" style:opacity={textOpacity}>
       <!-- Only a Small name wraps; Chrome breaks at <wbr> even under nowrap, so one-line names get none. -->
-      {#if size === 'small'}{#each parts as word, i (i)}{#each word as part, j (j)}{#if j > 0}<wbr />{/if}{part}{/each}{/each}{:else}{name}{/if}
+      {#if namePanel}<span class="on-picture">{@render words()}</span>{:else}{@render words()}{/if}
     </div>
     {/if}
     <div class="tc-icon">
@@ -155,6 +159,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .on-picture {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-radius: 0.25rem;
   }
   /* Small: the name takes up to two lines, wrapping at spaces and at camel-case boundaries (<wbr>). A word
      that fits once shrunk (to 10 px) is shrunk; one that doesn't is fitted by its widest camel-case part

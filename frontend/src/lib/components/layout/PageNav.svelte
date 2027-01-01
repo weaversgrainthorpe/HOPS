@@ -24,8 +24,10 @@
     roomPx?: number | null;
     metrics: NavMetrics;
     variant: 'bar' | 'inline';
+    /** It lies straight on a picture: each part has the theme's panel behind it (Folder's on-picture). */
+    panel?: boolean;
   }
-  let { page, pages, name, go, holding = () => false, budgetPx = null, roomPx = null, metrics, variant, ...rest }: Props = $props();
+  let { page, pages, name, go, holding = () => false, budgetPx = null, roomPx = null, metrics, variant, panel = false, ...rest }: Props = $props();
 
   /**
    * A page bar too narrow for even ‹ current › at its 28 px buttons draws 24 px ones, touching (PAGE_BAR_COMPACT:
@@ -48,6 +50,7 @@
   {...rest}
   class={variant === 'bar' ? 'page-nav page-bar' : 'page-nav inplace-pages'}
   class:compact
+  class:on-picture={panel}
   aria-label="{name} pages"
   aria-describedby={descId}
   data-nav-parts={parts.length}
@@ -202,6 +205,16 @@
   .page-nav button:focus-visible {
     outline: 2px solid var(--ring-over);
     box-shadow: 0 0 0 5px var(--ring-under);
+  }
+  /* On a picture: the theme's panel behind each part. Colours only, so nothing moves. */
+  .page-nav.on-picture button,
+  .page-nav.on-picture .nav-gap {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+  .page-nav.on-picture button:hover,
+  .page-nav.on-picture button:focus-visible {
+    background: var(--bg-tertiary);
   }
   /* A page bar too narrow for its 28 px buttons (PAGE_BAR_COMPACT): 24 px buttons, touching (each its own
      24 x 24 target), the … one 12 px slot. */

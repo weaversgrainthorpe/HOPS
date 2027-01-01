@@ -60,6 +60,8 @@ export interface MiniFolder {
   text: string;
   /** The colour behind its icons; null: the theme's surface. */
   behind: string | null;
+  /** An outlined one on a picture: its line needs two tones. */
+  onPicture: boolean;
   /** Its own colour, for the plain glyph; null (no colour of its own): the colour around it (currentColor). */
   glyphColour: string | null;
   iconOpacity: string;
@@ -135,6 +137,7 @@ export function miniFolder(f: FolderItem, lists: IconEntryLists = [], ground: Fo
     look,
     text: outline?.text ?? c.text,
     behind: outline ? outline.behind : (f.color ?? null),
+    onPicture: outlined && !!ground.picture,
     glyphColour: c.themed ? null : c.base,
     iconOpacity: String(clamp01(f.iconOpacity, 1)),
     inside

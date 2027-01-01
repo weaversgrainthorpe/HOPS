@@ -280,6 +280,31 @@ describe('marks on a dashboard, in all 16 presets', () => {
     for (const { name, t } of themes) expect(contrastRatio(t['--text-secondary'], t['--bg-secondary']), name).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("what lies on a folder's own picture is at least 4.5 to 1 on a panel of its own, resting and hovered, and nothing on it takes room", () => {
+    for (const [path, selector] of [[FOLDER, '.on-picture'], [FOLDER, '.folder-controls button.on-picture'], ['lib/components/layout/PageNav.svelte', '.page-nav.on-picture button'],
+      ['lib/components/layout/PageNav.svelte', '.page-nav.on-picture .nav-gap'], ['lib/components/layout/TileContent.svelte', '.on-picture']]) {
+      const rule = block(path, selector);
+      expect(rule, selector).toMatch(/background: var\(--bg-secondary\);\s*color: var\(--text-primary\);/);
+      expect(rule, selector).not.toMatch(/padding|margin|border:|width|height|font/);
+      expect(strength(path, selector), selector).toBe(1);
+    }
+    expect(block(FOLDER, '.folder-controls button.on-picture:hover')).toContain('background: var(--bg-tertiary)');
+    expect(block('lib/components/layout/PageNav.svelte', '.page-nav.on-picture button:hover')).toContain('background: var(--bg-tertiary)');
+    for (const { name, t } of themes)
+      for (const panel of ['--bg-secondary', '--bg-tertiary']) expect(contrastRatio(t['--text-primary'], t[panel]), `${name} ${panel}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("an uncoloured outline on a picture has two tones, one of them at least 3 to 1 on any picture", () => {
+    const shape = 'lib/components/layout/FolderShape.svelte';
+    const under = /stroke: var\((--[a-z-]+)\)/.exec(block(shape, '.line-under'))![1];
+    const line = /twoTone \? 'var\((--[a-z-]+)\)'/.exec(read(shape))![1];
+    for (const { name, t } of themes)
+      for (let g = 0; g < 256; g++) {
+        const on = '#' + g.toString(16).padStart(2, '0').repeat(3);
+        expect(Math.max(contrastRatio(t[line], on), contrastRatio(t[under], on)), `${name}, on ${on}`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
   it('an outlined folder\'s text and uncoloured line on the dashboard are at least 4.5 to 1, its fainter page numbers, "…" and "−" too', () => {
     const faint = ['.page-bar button', '.nav-gap'].map((sel) => strength('lib/components/layout/PageNav.svelte', sel));
     const minus = strength('lib/components/layout/Folder.svelte', '.folder-controls button');

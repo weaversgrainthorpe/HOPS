@@ -45,8 +45,10 @@
     edge?: boolean;
     /** An outlined folder with no colour: its line, in the colour of its name (folderColours.outlineLook). */
     line?: string;
+    /** An uncoloured line that lies on a picture: in the two tones of the focus ring, so one of them shows. */
+    twoTone?: boolean;
   }
-  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, widthPx, heightPx, onSize, miniTab = null, edge = false, line = 'currentColor' }: Props = $props();
+  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, widthPx, heightPx, onSize, miniTab = null, edge = false, line = 'currentColor', twoTone = false }: Props = $props();
 
   const uid = $props.id();
   /** The background's mode: a minimised tile's is still. */
@@ -93,7 +95,7 @@
   const paintOpacity = $derived(look.shape === 'folder-outline' ? 1 : opacity * colours.alpha);
   const ownBackground = $derived(!!look.background?.kind);
   const pos = $derived(look.tabPosition === 'centre' || look.tabPosition === 'right' ? look.tabPosition : 'left');
-  const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (colours.themed ? line : colours.base) : 'none');
+  const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (!colours.themed ? colours.base : twoTone ? 'var(--ring-over)' : line) : 'none');
   /** A themed look with no line of its own can match the box around it: a nested box always shows its edge. */
   const nestedEdge = $derived(variant === 'nested' && colours.themed && parts.stroke === 'none');
   const frontFill = $derived(parts.gradient ? `url(#${uid}-g)` : parts.shape === 'simple-tab' ? colours.base : colours.front);
@@ -133,6 +135,11 @@
       {#if parts.shape === 'simple-tab'}
         <path class="panel body" d={parts.silhouette} fill={colours.base} />
       {:else}
+        {#if twoTone && colours.themed && parts.stroke === 'colour'}
+          {#each [parts.back, parts.front] as d, i (i)}
+            <path class="line-under" {d} stroke-width={parts.strokePx + 2} stroke-linejoin="round" />
+          {/each}
+        {/if}
         <path
           class="panel back"
           d={parts.back}
@@ -225,6 +232,10 @@
     stroke: color-mix(in srgb, currentColor 45%, transparent);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
+  }
+  .line-under {
+    fill: none;
+    stroke: var(--ring-under);
   }
   .shape-front {
     position: absolute;

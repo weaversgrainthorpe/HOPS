@@ -184,6 +184,8 @@ export interface FolderGround {
   text: string;
   /** The colour behind an icon there; null: the theme's surface. */
   behind: string | null;
+  /** A picture whose brightness isn't known: `text` is the theme's and needs the theme's panel behind it (on-picture). */
+  picture?: boolean;
 }
 
 /** The key a folder gives its ground under to what is drawn in it (Svelte context: () => FolderGround). */
