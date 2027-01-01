@@ -238,7 +238,9 @@ func TestTheAdminIsToldTheDatabaseIsDamagedWhenTheDashboardsCantBeRead(t *testin
 		"busy, as the store says it": {&store.Failure{What: "couldn't read the dashboard. Reload the page", Err: errors.New("database is locked")},
 			"HOPS couldn't read your saved dashboards: HOPS's database was busy. " + plainerr.TryAgain},
 		"no known cause": {&store.Failure{What: "couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS", Err: errors.New("no such column")},
-			"Couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS."},
+			"HOPS couldn't read your saved dashboards. " + plainerr.TryAgain},
+		"one dashboard stored incomplete": {&store.Failure{What: "couldn't show the dashboard \"Home\": restore a backup"},
+			"Couldn't show the dashboard \"Home\": restore a backup."},
 		"no words of its own": {errors.New("no such column"), "HOPS couldn't read your saved dashboards. " + plainerr.TryAgain},
 	} {
 		if got := tablesReadErr(ctx, c.err, true).body["error"]; got != c.want {
