@@ -225,7 +225,7 @@ describe('AboutModal offline copy', () => {
     render(AboutModal, { onClose: () => {} });
     expect(line().textContent).toContain('Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.');
     const link = within(line()).getByRole('link', { name: 'How to open HOPS with https:// →' });
-    expect(link.getAttribute('href')).toMatch(/DEPLOY\.md#https$/);
+    expect(link.getAttribute('href')).toMatch(/DEPLOY-DETAILS\.md#https$/);
     expect(link.getAttribute('target')).toBe('_blank');
   });
 

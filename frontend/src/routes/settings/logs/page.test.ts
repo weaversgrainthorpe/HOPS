@@ -58,7 +58,7 @@ describe('/settings/logs', () => {
 		await screen.findByRole('log');
 		const lede = document.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ').trim();
 		expect(lede).toBe(
-			'What HOPS has noted since it last started (up to the last 2,000 lines). HOPS hides the passwords and keys it recognises, but one in an unusual place can slip through, so read the log before you share it. The full log is kept on the computer running HOPS: the Installation & Deployment Guide, Logs, says where it is.'
+			'What HOPS has noted since it last started (up to the last 2,000 lines). HOPS hides the passwords and keys it recognises, but one in an unusual place can slip through, so read the log before you share it. The full log is kept on the computer running HOPS: Logs, in Installation & Deployment: the details, says where it is.'
 		);
 	});
 

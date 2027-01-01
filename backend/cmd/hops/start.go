@@ -250,7 +250,7 @@ type byHand struct {
 	thenStart     string
 }
 
-// HOPS's service on a Mac, as `hops install` makes it, and the lines that stop and start it (DEPLOY.md › Mac, under
+// HOPS's service on a Mac, as `hops install` makes it, and the lines that stop and start it (DEPLOY-DETAILS.md › Mac, under
 // Running as a system service). Stopped with that line, it stays off until it is started or the Mac restarts.
 const (
 	macService   = "lan.hops.server"

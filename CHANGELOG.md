@@ -38,7 +38,7 @@ for details.
   what to do. [More](USER_GUIDE.md#checking-the-database)
 - **A new Sample** to explore. [More](USER_GUIDE.md#the-sample)
 - **One command installs and upgrades HOPS on Linux, Windows and a Mac:** it
-  finds your HOPS ([leave it running](DEPLOY.md#step-1-open-a-window-for-typing-commands)
+  finds your HOPS ([leave it running](DEPLOY.md#2-install-or-upgrade)
   if you start it yourself), moves it to the standard place, keeps the
   old one, and puts it back if anything fails. [More](DEPLOY.md#2-install-or-upgrade)
 
@@ -77,7 +77,7 @@ for details.
   dashboard, it says when it was saved.
 - **HOPS starts by itself with Windows and with a Mac.** The install command sets
   that up, so you have no other program to find and no start-up file to write.
-  [More](DEPLOY.md#what-the-install-does-to-your-computer)
+  [More](DEPLOY-DETAILS.md#what-the-install-does-to-your-computer)
 - **A built-in background's name tells you what you will see,** and each one is a
   different picture. 63 of the 96 have a new picture, and 40 have a new name, such
   as *Dark server racks* (was *Network grid*). A dashboard that uses one of these
@@ -144,7 +144,7 @@ for details.
 ### Upgrading
 
 The [Installation & Deployment Guide](DEPLOY.md#2-install-or-upgrade) has the steps,
-and the way back if you need it. Afterwards, sign in again and open Settings: a notice
+and [the details](DEPLOY-DETAILS.md#going-back) have the way back if you need it. Afterwards, sign in again and open Settings: a notice
 at the top says what the upgrade changed in your HOPS, and what to look at.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere

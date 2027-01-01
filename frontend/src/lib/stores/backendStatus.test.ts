@@ -127,7 +127,7 @@ describe('backend status', () => {
 });
 
 // The page can't know what HOPS runs on, so the words name all 3; the server's own (backup_notices.go, restartByHandOn)
-// name one. Both have the same lines, which for Windows and a Mac are DEPLOY.md's.
+// name one. Both have the same lines, which for Windows and a Mac are DEPLOY-DETAILS.md's.
 describe("the dot's words when HOPS can't read its database", () => {
   it('say how to restart HOPS on Linux, Windows and a Mac', () => {
     expect(DATABASE_UNREADABLE).toBe(
@@ -141,7 +141,7 @@ describe("the dot's words when HOPS can't read its database", () => {
   it('are in step with the server\'s, and with the guide', () => {
     const read = (path: string) => readFileSync(resolve(process.cwd(), '..', path), 'utf8');
     const server = read('backend/internal/api/backup_notices.go');
-    const guide = read('DEPLOY.md').split('\n### Running as a system service\n')[1].split('\n### ')[0].split('\n');
+    const guide = read('DEPLOY-DETAILS.md').split('\n## Running as a system service\n')[1].split('\n## ')[0].split('\n');
     for (const line of ['sudo systemctl restart hops', 'Restart-Service HOPSServer', 'sudo launchctl kickstart -k system/lan.hops.server']) {
       expect(DATABASE_UNREADABLE).toContain(line);
       expect(server).toContain(line);

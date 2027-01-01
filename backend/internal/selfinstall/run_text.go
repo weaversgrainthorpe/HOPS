@@ -226,8 +226,8 @@ func (w *work) aboutGoingBack(p *page) {
 		if w.old.Kind == hopsfind.ByHand {
 			off = "is off now"
 		}
-		p.say("%s %s. %s%s The guide says how to go back to it, under Rolling back:", capital(w.oldName()), off, w.wasStarted(), where)
-		p.run(guide)
+		p.say("%s %s. %s%s The guide says how to go back to it, under Going back:", capital(w.oldName()), off, w.wasStarted(), where)
+		p.run(guideGoingBack)
 		old := w.deletable()
 		p.say("What you change in HOPS from now on isn't in the old one.%s", old)
 		if old != "" {
@@ -240,7 +240,7 @@ func (w *work) aboutGoingBack(p *page) {
 	case UpgradeInPlace:
 		p.gap()
 		is, in, next := prose("is kept"), w.l.Kept(), "replaces both"
-		back, at := prose("The guide says how to go back to it, under Rolling back:"), guide
+		back, at := prose("The guide says how to go back to it, under Going back:"), guideGoingBack
 		if w.old.Program != w.l.Program() { // the guide has no steps for this
 			is, in, next = "is still", filepath.Dir(w.old.Program), "replaces the copy, and leaves the old program where it is"
 			back, at = "To go back to it, ask for help here, and say where both of them are:", questions

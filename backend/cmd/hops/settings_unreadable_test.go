@@ -66,7 +66,7 @@ func aContainer(t *testing.T, yes bool) {
 // page has Docker's own line to restart HOPS, and the place in the guide that has the rest.
 func TestSettingsUnreadableAtStart_InDocker(t *testing.T) {
 	aContainer(t, true)
-	theGuideHas(t, "DEPLOY.md", "#### Docker", "docker compose restart")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### With Docker", "docker compose restart")
 	theGuideHas(t, "DEPLOY-DETAILS.md", "### Put a backup back by hand",
 		`docker run --rm --volumes-from hops alpine sh -c "cd /app/data && mkdir before && mv hops.db* before/"`)
 	want := []string{

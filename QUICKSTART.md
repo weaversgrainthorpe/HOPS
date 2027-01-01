@@ -6,7 +6,7 @@ folder, one big tile, and the same page open on your phone.
 
 **HOPS not installed yet?** Install it first: the [Installation & Deployment Guide](DEPLOY.md) has the steps for
 your computer. Then come back. This guide starts with HOPS running and open in your browser; [Open
-it](DEPLOY.md#3-open-it) says which address to type.
+HOPS](DEPLOY.md#3-open-hops) says which address to type.
 
 | Step | What you get | Minutes |
 |---|---|---|
@@ -28,8 +28,8 @@ You sign in to change things. [Addresses and signing
 in](USER_GUIDE.md#addresses-and-signing-in) says what people can do without.
 
 1. Click the **gear** (Settings) at the top right. If HOPS asks for your password,
-   type it. (Is this your first time, or is there no gear? [Open
-   it](DEPLOY.md#3-open-it) has the first sign-in.)
+   type it. (Is this your first time, or is there no gear? [Opening
+   HOPS](DEPLOY-DETAILS.md#opening-hops) has the first sign-in.)
 2. Open **Settings › Dashboards**, if you aren't there already.
 3. Click **New dashboard**. Type the **Name** `My start page`. The
    **Address** under it fills itself in (`/my-start-page`). Click
@@ -143,9 +143,9 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
    columns.
 
 Can't your phone open it? [QR codes](USER_GUIDE.md#qr-codes) says which addresses
-a phone can reach, and [Open it](DEPLOY.md#3-open-it) how to find HOPS's. Open
-HOPS by that address, and show the QR code from there. If it still doesn't open,
-see [The browser can't open HOPS](DEPLOY.md#the-browser-cant-open-hops).
+a phone can reach, and [Find the address
+again](DEPLOY-DETAILS.md#find-the-address-again) how to find HOPS's. Open HOPS by that address, and show the QR code from there. If it still doesn't open,
+see [The browser can't open HOPS](DEPLOY-DETAILS.md#the-browser-cant-open-hops).
 
 That's it: your first dashboard is live.
 

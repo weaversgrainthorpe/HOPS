@@ -363,7 +363,7 @@
   /**
    * How to have Listen on decide again when HOPS was started with --host, for the system it runs on. Restart HOPS on this
    * page isn't the way: it starts HOPS with the same command, --host included. The service that the install command makes on
-   * Windows and a Mac isn't changed by hand (DEPLOY.md), and keeps its --host, so there the address is all that can change.
+   * Windows and a Mac isn't changed by hand (DEPLOY-DETAILS.md), and keeps its --host, so there the address is all that can change.
    */
   function chooseAgain(os: string, host: string): string {
     if (os !== 'windows' && os !== 'darwin')
@@ -375,7 +375,7 @@
     return (
       `If you start HOPS yourself: stop it, remove --host ${host} from the command that starts it, and start it again. Then you can choose here. ` +
       `If the install command made the service ${service}, that service keeps the address. To change it, ${open}, and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ` +
-      `DEPLOY.md has that command, under ${section}. It also upgrades HOPS if there is a newer version.`
+      `DEPLOY-DETAILS.md has that command, under ${section}. It also upgrades HOPS if there is a newer version.`
     );
   }
 

@@ -113,7 +113,7 @@
   <details class="forgot">
     <summary>Forgot password?</summary>
     <!-- The same on every HOPS: the server tells a page that isn't signed in nothing about the computer. The lines are
-         DEPLOY.md › Forgotten password's. -->
+         DEPLOY-DETAILS.md › Forgotten password's. -->
     <p>On the computer that runs HOPS, type the line for how you installed it:</p>
     <ul>
       <li>Linux, with the install command, in a terminal: <code>sudo /opt/hops/hops reset-password</code></li>

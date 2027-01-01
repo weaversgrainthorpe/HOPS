@@ -110,7 +110,7 @@ func TestUnpackBackup_SaysWhatToDoWhenItCouldnt(t *testing.T) {
 }
 
 // The line for the password is one that works where it is typed: `hops` isn't a command after an install, so it has the whole
-// path of the program, for the same person in the same window. The lines are DEPLOY.md's, Forgotten password; HOPS writes a
+// path of the program, for the same person in the same window. The lines are DEPLOY-DETAILS.md's, Forgotten password; HOPS writes a
 // Mac's with the other quotes.
 func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 	aContainer(t, false)
@@ -153,7 +153,7 @@ func TestUnpackBackup_SaysTheLineForThePassword(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", what, out.String(), want)
 		}
 		if c.guide != "" {
-			theGuideHas(t, "DEPLOY.md", "### Forgotten password", c.guide)
+			theGuideHas(t, "DEPLOY-DETAILS.md", "## Forgotten password", c.guide)
 		}
 	}
 }

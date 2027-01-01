@@ -143,9 +143,9 @@ const TryAgain = "Try again; " + IfItKeepsHappening + "."
 // ReloadAgain is the next step after a page couldn't load or read something: reload, and report it if it keeps happening.
 const ReloadAgain = "Reload the page; " + IfItKeepsHappening + "."
 
-// LogFileWhere is where HOPS's log on its own computer is found, said one way (review R27-3): the Installation &
-// Deployment Guide's Logs section has the commands, so no screen shows them. The browser's twin is LOG_FILE_WHERE.
-const LogFileWhere = "the Installation & Deployment Guide, Logs, says where it is"
+// LogFileWhere is where HOPS's log on its own computer is found, said one way (review R27-3): Logs, in Installation &
+// Deployment: the details, has the commands, so no screen shows them. The browser's twin is LOG_FILE_WHERE.
+const LogFileWhere = "Logs, in Installation & Deployment: the details, says where it is"
 
 // LogHasReasonAtStart is where the technical reason is on a start that was refused (review 3.12 W12), where Settings ›
 // Logs can't be opened: HOPS's own log on its computer, which LogFileWhere finds.
@@ -160,7 +160,7 @@ func ReasonAtStart(err error) string {
 }
 
 // ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
-// which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).
+// which Logs, in Installation & Deployment: the details, finds (journalctl, docker logs, the console).
 const ReportWithLogFile = "with HOPS's log: " + LogFileWhere
 
 // IssuesAddress is where a fault in HOPS is reported, for a request made where About HOPS's Report issue isn't the way.

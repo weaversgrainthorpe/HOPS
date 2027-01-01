@@ -287,7 +287,7 @@ export interface RestartWay {
  * where. A systemd service is named as the server reports it, never guessed; otherwise the name is a
  * placeholder with how to find it. A user manager is never offered (restarting it ends a session).
  * On Windows and a Mac the server can't tell how it was started, so the service that the install command makes comes
- * first (its line is DEPLOY.md's, Running as a system service), then one set up by hand, each said as what it is.
+ * first (its line is DEPLOY-DETAILS.md's, Running as a system service), then one set up by hand, each said as what it is.
  */
 export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 	const byHand: RestartWay = { how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' };

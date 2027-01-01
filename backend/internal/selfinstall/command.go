@@ -416,7 +416,7 @@ func NoComputer(err error) string {
 		p.under("%s", reason(err))
 		p.gap()
 		p.say("The guide says how to put HOPS on this computer by hand:")
-		p.run(guide)
+		p.run(guideDetails)
 	}
 	return p.done()
 }

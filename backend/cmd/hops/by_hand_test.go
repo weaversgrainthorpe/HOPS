@@ -15,13 +15,13 @@ import (
 // always did.
 func TestCantStart_WindowsWords(t *testing.T) {
 	win := howByHand("windows")
-	// Each says how to start HOPS again too, as the step often ends with that (R18-6). The lines are DEPLOY.md's.
-	theGuideHas(t, "DEPLOY.md", "#### Windows", "Stop-Service HOPSServer", "Start-Service HOPSServer")
+	// Each says how to start HOPS again too, as the step often ends with that (R18-6). The lines are DEPLOY-DETAILS.md's.
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### Windows", "Stop-Service HOPSServer", "Start-Service HOPSServer")
 	if want := "Stop HOPS the way you installed it (for the Windows service HOPS server: " + winOpen + ", and type Stop-Service HOPSServer; " +
 		"to start that service after that, type Start-Service HOPSServer)"; win.stop != want {
 		t.Errorf("stop:\n got %s\nwant %s", win.stop, want)
 	}
-	theGuideHas(t, "DEPLOY.md", "#### Linux", "sudo systemctl stop hops", "sudo systemctl start hops")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### Linux", "sudo systemctl stop hops", "sudo systemctl start hops")
 	if want := "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops; to start that service after that, type " +
 		"sudo systemctl start hops)"; howByHand("linux").stop != want {
 		t.Errorf("stop:\n got %s\nwant %s", howByHand("linux").stop, want)
@@ -85,10 +85,10 @@ const (
 	macPassword = "; if a line asks for a password, type your Mac's: nothing shows as you type it)"
 )
 
-// On a Mac the "can't start" pages have the lines of DEPLOY.md › Mac (under Running as a system service), and nothing of
+// On a Mac the "can't start" pages have the lines of DEPLOY-DETAILS.md › Mac (under Running as a system service), and nothing of
 // Linux's or Windows's.
 func TestCantStart_MacWords(t *testing.T) {
-	theGuideHas(t, "DEPLOY.md", "#### Mac", macStop, macStart, macRestart)
+	theGuideHas(t, "DEPLOY-DETAILS.md", "### Mac", macStop, macStart, macRestart)
 	mac := howByHand("darwin")
 	if want := "Stop HOPS the way you installed it (for the Mac service lan.hops.server: " + macOpen + ", and type " + macStop +
 		"; to start that service after that, type " + macStart + macPassword; mac.stop != want {

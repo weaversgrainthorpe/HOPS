@@ -1096,24 +1096,24 @@ describe('/settings/global restart, badges and Advanced', () => {
 	});
 
 	// The page's own restart starts HOPS with the same command, --host included, so no text here sends the admin to it. On Linux
-	// the steps are only here, and DEPLOY.md points to them: --host is in the service itself, so it is opened with --full ("systemctl
+	// the steps are only here, and DEPLOY-DETAILS.md points to them: --host is in the service itself, so it is opened with --full ("systemctl
 	// edit" alone opens an empty file for additions; Task 8.74). For Windows and a Mac, whose service has nothing to change, what is
-	// typed is the install command with an option, which is DEPLOY.md's.
+	// typed is the install command with an option, which is DEPLOY-DETAILS.md's.
 	it.each([
 		['linux', 'To choose here, remove --host 127.0.0.1 from the command that starts HOPS, then stop HOPS and start it again. ' +
 			'For a service on Linux: in a terminal on the computer HOPS runs on, type sudo systemctl edit --full hops. In the line that starts with ExecStart, delete --host 127.0.0.1. ' +
 			'Save and close the file, then type sudo systemctl restart hops.',
-			'DEPLOY.md', 'Options: decide before you type the command', 'On Linux, the note on the **Listen on** row says how to take it out of the service.'],
+			'DEPLOY-DETAILS.md', 'Options: decide before you type the command', 'On Linux, the note on the **Listen on** row says how to take it out of the service.'],
 		['windows', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
 			'If the install command made the service HOPS server, that service keeps the address. To change it, open PowerShell as administrator on the computer HOPS runs on ' +
 			'(click Start, type powershell, click Run as administrator on the right, then click Yes), and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ' +
-			'DEPLOY.md has that command, under Options on Windows. It also upgrades HOPS if there is a newer version.',
-			'DEPLOY.md', 'Options on Windows', '`--host 192.168.1.10`'],
+			'DEPLOY-DETAILS.md has that command, under Options on Windows. It also upgrades HOPS if there is a newer version.',
+			'DEPLOY-DETAILS.md', 'Options on Windows', '`--host 192.168.1.10`'],
 		['darwin', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
 			'If the install command made the service lan.hops.server, that service keeps the address. To change it, open Terminal on the computer HOPS runs on ' +
 			'(press Cmd+Space, type terminal and press Return), and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ' +
-			'DEPLOY.md has that command, under Options on a Mac. It also upgrades HOPS if there is a newer version.',
-			'DEPLOY.md', 'Options on a Mac', 'bash -s -- <option>']
+			'DEPLOY-DETAILS.md has that command, under Options on a Mac. It also upgrades HOPS if there is a newer version.',
+			'DEPLOY-DETAILS.md', 'Options on a Mac', 'bash -s -- <option>']
 	])('--host decides: how to choose again when HOPS runs on %s', async (os, how, file, section, inGuide) => {
 		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
 		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { os, hostOverride: '127.0.0.1' } });

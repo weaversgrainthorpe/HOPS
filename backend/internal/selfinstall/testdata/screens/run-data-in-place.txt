@@ -6,7 +6,7 @@ To open it, type this in a web browser:
 If it opens on this computer but not on another one, the firewall of this computer may be
 keeping the others out: let port 8080 through it. The guide has the line to type, under
 Linux's firewall:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#linuxs-firewall
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#linuxs-firewall
 
 A copy of your data from just before this is in /var/lib/hops.previous. Once you have seen
 that everything is there in HOPS, you can delete that copy.

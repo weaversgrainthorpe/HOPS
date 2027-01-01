@@ -40,8 +40,8 @@ Then try again on the other computer. If it still doesn't open there, restart th
 (click the Apple menu, then Restart) and try once more.
 
 Your HOPS is off now. It is still in /Users/sam/hops, and its data in
-/Users/sam/hops/data. The guide says how to go back to it, under Rolling back:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+/Users/sam/hops/data. The guide says how to go back to it, under Going back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#going-back
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
 go back, you can delete the file /Users/sam/hops/hops, the file
 /Users/sam/Library/LaunchAgents/com.example.hops.plist and the folder

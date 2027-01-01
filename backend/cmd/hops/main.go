@@ -575,8 +575,8 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 	}
 }
 
-// dockerSteps are the steps for a HOPS in Docker: Docker's own line to restart it (DEPLOY.md › Running as a system service ›
-// Docker), and where DEPLOY-DETAILS.md has the steps to put a backup back (Put a backup back by hand), which are typed
+// dockerSteps are the steps for a HOPS in Docker: Docker's own line to restart it (DEPLOY-DETAILS.md › Running as a system service ›
+// With Docker), and where DEPLOY-DETAILS.md has the steps to put a backup back (Put a backup back by hand), which are typed
 // outside HOPS's container.
 func dockerSteps() []string {
 	return []string{
@@ -626,7 +626,7 @@ func settingsSteps(goos, dataDir, program string) []string {
 }
 
 // installedMacSteps are the same steps for the HOPS that the install command put on a Mac. The lines that stop and start HOPS
-// are those of DEPLOY.md › Running as a system service › Mac, and the ones that move the old data aside those of
+// are those of DEPLOY-DETAILS.md › Running as a system service › Mac, and the ones that move the old data aside those of
 // DEPLOY-DETAILS.md › Put a backup back by hand. The others are only here: that part of the guide restores the backup in a
 // new HOPS, with clicks. Its data folder opens only with sudo, and what is put in it has to be given to the account HOPS runs as.
 func installedMacSteps(how byHand) []string {

@@ -27,12 +27,14 @@ const releases = "https://github.com/weaversgrainthorpe/HOPS/releases/"
 const guide = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md"
 
 // guideLinuxFirewall is where it has the line that lets HOPS through the firewall of a Linux computer.
-const guideLinuxFirewall = guide + "#linuxs-firewall"
+const guideLinuxFirewall = guideDetails + "#linuxs-firewall"
 
-// guideDetails is the second document, and guideDocker where it has the steps to upgrade a HOPS that runs in Docker.
+// guideDetails is the second document, guideDocker where it has the steps to upgrade a HOPS that runs in Docker, and
+// guideGoingBack where it has the ones to go back to the HOPS from before.
 const (
-	guideDetails = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md"
-	guideDocker  = guideDetails + "#upgrade-with-docker"
+	guideDetails   = "https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md"
+	guideDocker    = guideDetails + "#upgrade-with-docker"
+	guideGoingBack = guideDetails + "#going-back"
 )
 
 // aFolder and anAddress stand in a line for what only the admin can fill in.

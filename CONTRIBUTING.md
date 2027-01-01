@@ -43,7 +43,7 @@ Then, each time:
 This builds a `dev` backend, starts it on port 8080 with its data in `./data`
 (not checked in), and starts the Vite dev server on port 5173, which proxies
 the API to the backend. Open http://localhost:5173 and [sign in as on any new
-HOPS](DEPLOY.md#3-open-it). Both ports can be opened from other computers on your
+HOPS](DEPLOY.md#3-open-hops). Both ports can be opened from other computers on your
 network, so choose a password of your own straight away. Ctrl+C stops both.
 
 To run the two halves yourself:

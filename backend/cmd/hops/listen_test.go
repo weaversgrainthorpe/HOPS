@@ -105,7 +105,7 @@ func TestOpenListenerWithNothingToFallBackTo(t *testing.T) {
 	}
 }
 
-// stopTheOther is what to do about a port another program has, as DEPLOY.md › HOPS won't start says it.
+// stopTheOther is what to do about a port another program has, as DEPLOY-DETAILS.md › HOPS won't start says it.
 const stopTheOther = "Stop the other program, or give that program another port. Then start HOPS."
 
 // Task 9.18 (A18-3): with the last port that worked taken too, what to do is said once; and a reason that no other program
@@ -172,16 +172,16 @@ func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
 		"linux": yourself + "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 			"--host 192.168.1.99. Save and close the file, then type sudo systemctl restart hops.",
 		"windows": yourself + "For the Windows service HOPS server: " + winOpen + ", and type the install command with --host and the new address at its end, or " +
-			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-windows. " + upgrades,
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#options-on-windows. " + upgrades,
 		"darwin": yourself + "For the Mac service lan.hops.server: " + macOpen + ", and type the install command with --host and the new address at its end, or " +
-			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-a-mac. " + upgrades,
+			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#options-on-a-mac. " + upgrades,
 	} {
 		if got := changeHost(goos, "192.168.1.99", false); got != want {
 			t.Errorf("%s:\n got %s\nwant %s", goos, got, want)
 		}
 	}
-	theGuideHas(t, "DEPLOY.md", "#### Options on Windows", "--host 192.168.1.10")
-	theGuideHas(t, "DEPLOY.md", "#### Options on a Mac", "--host 192.168.1.10")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "#### Options on Windows", "--host 192.168.1.10")
+	theGuideHas(t, "DEPLOY-DETAILS.md", "#### Options on a Mac", "--host 192.168.1.10")
 }
 
 // In Docker the address is one of HOPS's container, and --host is in docker-compose.yml: there is no service to change.

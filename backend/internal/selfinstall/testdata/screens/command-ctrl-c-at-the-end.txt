@@ -44,8 +44,8 @@ To open it, type this in a web browser:
 
 Your HOPS 3.1.0 is off now, and doesn't start by itself any more. It was started by the
 service hops. It is still in /home/sam/HOPS, and its data in /home/sam/HOPS/data. The
-guide says how to go back to it, under Rolling back:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+guide says how to go back to it, under Going back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#going-back
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
 go back, you can delete the file /home/sam/HOPS/hops and the folder /home/sam/HOPS/data.
 

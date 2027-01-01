@@ -338,7 +338,7 @@ describe('offline copy wording in About HOPS', () => {
     const line = offlineCopyLine('needs-https', false);
     expect(line.text).toBe('off. Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.');
     expect(line.link?.href).toBe(HTTPS_GUIDE_URL);
-    expect(HTTPS_GUIDE_URL).toMatch(/DEPLOY\.md#https$/);
+    expect(HTTPS_GUIDE_URL).toMatch(/DEPLOY-DETAILS\.md#https$/);
   });
   it('still says a problem as it is while signed in; failures are errors, never calm', () => {
     expect(offlineCopyLine('failed', true).tone).toBe('error');

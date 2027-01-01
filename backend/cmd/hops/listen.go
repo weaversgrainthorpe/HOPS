@@ -112,7 +112,7 @@ func changeHost(goos, host string, container bool) string {
 	service := "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 		"--host <host>. Save and close the file, then type sudo systemctl restart hops."
 	const install = ", and type the install command with --host and the new address at its end, or 0.0.0.0 for every network connection. That command is at " +
-		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#%s. It also upgrades HOPS if there is a newer version."
+		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#%s. It also upgrades HOPS if there is a newer version."
 	switch goos {
 	case "windows":
 		service = "For the Windows service HOPS server: " + howByHand(goos).terminal + fmt.Sprintf(install, "options-on-windows")
@@ -124,7 +124,7 @@ func changeHost(goos, host string, container bool) string {
 }
 
 // howToListen is what to do after HOPS couldn't listen, for errs. HOPS's port is a setting inside HOPS, which can't open, so for a
-// port that another program has it is that program's that is changed (DEPLOY.md › HOPS won't start).
+// port that another program has it is that program's that is changed (DEPLOY-DETAILS.md › HOPS won't start).
 func howToListen(errs ...error) string {
 	for _, err := range errs {
 		if api.ListenProblem(0, err) == api.ListenProblem(0, syscall.EADDRINUSE) { // it knows Windows's own number for it too

@@ -97,11 +97,10 @@ What protects the admin side:
     page](USER_GUIDE.md#other-files-on-the-page) says how to add it to the list,
     which cleans it, and how to delete the old file.
   - **The data from before an upgrade,** kept so that you can go back: [What the install
-    does](DEPLOY.md#what-the-install-does-to-your-computer) says how long. It is a folder
-    beside [HOPS's data folder](DEPLOY.md#the-data-folder), with `.previous` at the end of
+    does](DEPLOY-DETAILS.md#what-the-install-does-to-your-computer) says how long. It is a folder
+    beside [HOPS's data folder](DEPLOY-DETAILS.md#the-data-folder), with `.previous` at the end of
     its name. If the command moved your HOPS from another folder, it is the data in that
-    folder. With Docker, it is the copy you made yourself: [Upgrade to a newer
-    version](DEPLOY.md#upgrade-to-a-newer-version) says when to delete it.
+    folder. With Docker, it is the copy you made yourself: [Upgrading](DEPLOY-DETAILS.md#upgrading) says when to delete it.
 
   HOPS never uses an old password when it restores a backup, and the sign-ins in a
   backup from a HOPS older than 3.2.0 don't work in this one, which has secret keys
@@ -121,7 +120,7 @@ What protects the admin side:
   limit is one of the [Global settings](USER_GUIDE.md#global-settings).
 - **When HOPS can't start safely,** visitors see only that it isn't
   available. The reason is shown only after you sign in: see [HOPS isn't available
-  right now](DEPLOY.md#hops-isnt-available-right-now).
+  right now](DEPLOY-DETAILS.md#hops-isnt-available-right-now).
 - **Logs.** In HOPS, only the admin can read the log. [Logs](USER_GUIDE.md#logs) says
   why to read a log before you share it. If you [send it to a
   syslog server](USER_GUIDE.md#send-logs-to-a-syslog-server), choose TLS: UDP and
@@ -152,7 +151,7 @@ What protects the computer HOPS runs on:
 
 - **Few rights for HOPS itself.** The install command needs administrator
   rights to set HOPS up. HOPS itself then runs under [an account of its
-  own](DEPLOY.md#what-the-install-does-to-your-computer) that nobody can sign in
+  own](DEPLOY-DETAILS.md#what-the-install-does-to-your-computer) that nobody can sign in
   with. On Linux, that account can change only HOPS's data folder. In Docker, HOPS
   doesn't run as root. The Proxmox
   script puts HOPS in an unprivileged container with no root password.
@@ -167,7 +166,7 @@ What protects the computer HOPS runs on:
   computer's other accounts can open it, and how to close it.
 - **Whoever runs the computer runs HOPS.** Anyone with administrator rights
   on HOPS's computer can [reset the admin
-  password](DEPLOY.md#forgotten-password).
+  password](DEPLOY-DETAILS.md#forgotten-password).
 
 What protects the network HOPS sits on:
 

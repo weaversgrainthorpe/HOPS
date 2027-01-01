@@ -789,7 +789,7 @@ func TestRun_WhatIsKeptNeedNotBeDeleted(t *testing.T) {
 // The guide has no steps for going back to an old program outside the standard place: that is asked about, on every system.
 func TestWork_GoingBackToAProgramElsewhere(t *testing.T) {
 	const ask = " To go back to it, ask for help here, and say where both of them are: https://github.com/weaversgrainthorpe/HOPS/issues What you change in HOPS from now on"
-	const steps = "The guide says how to go back to it, under Rolling back:"
+	const steps = "The guide says how to go back to it, under Going back:"
 	for _, on := range []System{Linux, Mac, Windows} {
 		l := Layout{Root: t.TempDir(), On: on}
 		for program, elsewhere := range map[string]bool{l.Program(): false, l.at("/hops/hops"): true} {

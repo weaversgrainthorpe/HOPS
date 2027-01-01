@@ -119,7 +119,7 @@ HOPS runs on one computer, best one that stays on. Everything else in your
 home (computers, phones, tablets) opens it in a web browser, with nothing to
 install on them.
 
-Most computers will do: [Where HOPS runs](DEPLOY.md#where-hops-runs) in the
+Most computers will do: [What you need](DEPLOY.md#1-what-you-need) in the
 Installation & Deployment Guide says which ones.
 
 ### Which computer will HOPS run on?
@@ -135,10 +135,10 @@ best:
 - **Docker**, if you already use it
 
 The [Installation & Deployment Guide](DEPLOY.md) takes you through it in order,
-with the systems side by side: [what to know before you
-start](DEPLOY.md#1-before-you-start), [the install
+with the systems side by side: [what you
+need](DEPLOY.md#1-what-you-need), [the install
 command](DEPLOY.md#2-install-or-upgrade), and how to [open HOPS and sign
-in](DEPLOY.md#3-open-it).
+in](DEPLOY.md#3-open-hops).
 
 **Next:** you have HOPS, showing its Sample dashboard. Now make one of your
 own: [Fill your first dashboard](#3-fill-your-first-dashboard) →
@@ -172,8 +172,8 @@ copy on another computer, in case this one breaks:
 [Backups](USER_GUIDE.md#backups) in the User Guide says how.
 
 **Starting and stopping.** HOPS starts by itself. To stop it, start it or check it
-yourself, see [Running as a system service](DEPLOY.md#running-as-a-system-service) in
-the Installation & Deployment Guide.
+yourself, see [Running as a system service](DEPLOY-DETAILS.md#running-as-a-system-service) in
+Installation & Deployment: the details.
 
 **Next:** [Going further](#going-further) →
 
@@ -211,20 +211,20 @@ takes you through your first one.
 ## Already using HOPS?
 
 - **How do I upgrade?** [Install or upgrade](DEPLOY.md#2-install-or-upgrade) in the Installation &
-  Deployment Guide has the steps for your computer, and [Rolling
-  back](DEPLOY.md#rolling-back-to-the-version-you-had) is the way back if you need
+  Deployment Guide has the steps for your computer, and [Going
+  back](DEPLOY-DETAILS.md#going-back) is the way back if you need
   it. Your dashboards come with you: [what an upgrade
-  keeps](DEPLOY.md#step-4-wait-for-the-last-lines) has the details.
+  keeps](DEPLOY-DETAILS.md#wait-for-the-last-lines) has the details.
 - **What's new?** The [Changelog](CHANGELOG.md) lists what is new, better and gone in
   each version, and what to check after you upgrade.
 
 ## If something goes wrong
 
 - **HOPS doesn't open, or a page says why it can't:**
-  [If something goes wrong](DEPLOY.md#6-if-something-goes-wrong) in the Installation &
-  Deployment Guide goes by what you see.
+  [If something goes wrong](DEPLOY-DETAILS.md#if-something-goes-wrong) in Installation &
+  Deployment: the details goes by what you see.
 - **I've forgotten the password:** [Forgotten
-  password](DEPLOY.md#forgotten-password) has the line to type for each system.
+  password](DEPLOY-DETAILS.md#forgotten-password) has the line to type for each system.
 
 ### Network Discovery and security software
 
@@ -278,8 +278,8 @@ The [User Guide](USER_GUIDE.md) explains each one in full, with every
 |-------|---------------|
 | [Zero to Dashboard Hero](QUICKSTART.md) | Your first dashboard, step by step |
 | [User Guide](USER_GUIDE.md) | Every feature explained, with a Guided tour at the end |
-| [Installation & Deployment Guide](DEPLOY.md) | Installing and upgrading on your computer, stopping and starting, a forgotten password |
-| [Installation & Deployment: the details](DEPLOY-DETAILS.md) | Docker, and the cases most people never need: going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
+| [Installation & Deployment Guide](DEPLOY.md) | Installing, upgrading and opening HOPS on your computer |
+| [Installation & Deployment: the details](DEPLOY-DETAILS.md) | Everything else: what to do when something goes wrong, a forgotten password, stopping and starting, options, Docker, going back, HTTPS and reverse proxies, moving HOPS, uninstalling |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Roadmap](ROADMAP.md) | Ideas under consideration |
 

@@ -209,7 +209,7 @@ else
 fi
 [[ $(uname -m) == x86_64 ]] || fail "This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind." \
   "On a 64-bit ARM processor, make a Debian container yourself and install HOPS in it. The guide says how:" \
-  "  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#hops-in-a-container-you-already-have"
+  "  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#hops-in-a-container-you-already-have"
 (( dry )) || command -v curl >/dev/null 2>&1 || fail "curl isn't installed on this server, and this script downloads HOPS with it." \
   "To install it, type this, then run the same command again:" "  apt install curl"
 

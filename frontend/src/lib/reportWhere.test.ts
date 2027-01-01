@@ -103,10 +103,10 @@ describe('where to report a problem', () => {
   // where Settings › Logs can't be opened (signing in failed).
   it('where the log file is, and the request that names it, are the same words on both sides', () => {
     const go = readFileSync(GO, 'utf8');
-    expect(LOG_FILE_WHERE).toBe('the Installation & Deployment Guide, Logs, says where it is');
+    expect(LOG_FILE_WHERE).toBe('Logs, in Installation & Deployment: the details, says where it is');
     expect(REPORT_WITH_LOG_FILE).toBe(`with HOPS's log: ${LOG_FILE_WHERE}`);
     expect(IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE).toBe(
-      `if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is`
+      `if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with HOPS's log: Logs, in Installation & Deployment: the details, says where it is`
     );
     expect(goConst(go, 'LogFileWhere')).toBe(LOG_FILE_WHERE);
     expect(goConst(go, 'IfItKeepsHappeningWithLogFile')).toBe(IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE);

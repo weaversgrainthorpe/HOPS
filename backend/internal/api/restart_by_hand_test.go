@@ -11,9 +11,9 @@ import (
 )
 
 // The words for restarting HOPS without its pages, on each system HOPS is made for. The lines for Windows and a Mac are
-// DEPLOY.md's, under Running as a system service, and name the service that `hops install` makes.
+// DEPLOY-DETAILS.md's, under Running as a system service, and name the service that `hops install` makes.
 func TestRestartByHand_OnEachSystem(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "DEPLOY-DETAILS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,9 +24,9 @@ func TestRestartByHand_OnEachSystem(t *testing.T) {
 	}{
 		"linux": {selfinstall.Linux, "sudo systemctl restart hops)", "sudo systemctl restart hops", ""},
 		"windows": {selfinstall.Windows, `open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes), and type Restart-Service HOPSServer)`,
-			"Restart-Service HOPSServer", "#### Windows"},
+			"Restart-Service HOPSServer", "### Windows"},
 		"darwin": {selfinstall.Mac, "open Terminal (press Cmd+Space, type terminal and press Return), and type sudo launchctl kickstart -k system/lan.hops.server; if it asks for a password, type your Mac's: nothing shows as you type it)",
-			"sudo launchctl kickstart -k system/lan.hops.server", "#### Mac"},
+			"sudo launchctl kickstart -k system/lan.hops.server", "### Mac"},
 	} {
 		if got := restartByHandOn(goos); got != lead+c.want {
 			t.Errorf("%s:\n got %s\nwant %s", goos, got, lead+c.want)
@@ -40,7 +40,7 @@ func TestRestartByHand_OnEachSystem(t *testing.T) {
 		_, in, _ := strings.Cut(string(b), "\n"+c.section+"\n")
 		in, _, _ = strings.Cut(in, "\n##")
 		if !strings.Contains(in, "\n"+c.line+"\n") {
-			t.Errorf("DEPLOY.md, %q, doesn't have the line %s", c.section, c.line)
+			t.Errorf("DEPLOY-DETAILS.md, %q, doesn't have the line %s", c.section, c.line)
 		}
 	}
 	if restartByHand != restartByHandOn(runtime.GOOS) {

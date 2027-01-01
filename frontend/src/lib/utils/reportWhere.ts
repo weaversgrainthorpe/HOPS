@@ -38,7 +38,7 @@ export const DATA_FOLDER_CHECK_SENTENCE = `C${DATA_FOLDER_CHECK.slice(1)}`;
  * Where HOPS's log on its own computer is found, said one way (review R27-3): the Installation & Deployment Guide's Logs
  * section has the commands, so no screen shows them. The server's twin is plainerr.LogFileWhere (reportWhere.test.ts).
  */
-export const LOG_FILE_WHERE = 'the Installation & Deployment Guide, Logs, says where it is';
+export const LOG_FILE_WHERE = 'Logs, in Installation & Deployment: the details, says where it is';
 
 /**
  * Where HOPS's log is, for a report asked for on the can't-start page, where Settings › Logs can't be opened (review

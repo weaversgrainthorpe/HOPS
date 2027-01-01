@@ -34,7 +34,7 @@ export interface OfflineCopyLine {
 }
 
 /** Where the deployment guide explains opening HOPS with https:// (USER_GUIDE's offline-copy section points there too). */
-export const HTTPS_GUIDE_URL = 'https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#https';
+export const HTTPS_GUIDE_URL = 'https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#https';
 
 /**
  * What About HOPS says about the offline copy. A signed-in admin's browser keeps no copy of the

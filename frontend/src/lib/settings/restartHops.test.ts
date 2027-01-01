@@ -170,9 +170,9 @@ describe('restartAndWait (the shared Restart HOPS flow)', () => {
 	});
 });
 
-/** What DEPLOY.md, Running as a system service, says for one system. */
+/** What DEPLOY-DETAILS.md, Running as a system service, says for one system. */
 const guideSection = (heading: string) =>
-	readFileSync(resolve(process.cwd(), '../DEPLOY.md'), 'utf8').split('\n### Running as a system service\n')[1].split('\n### ')[0].split(`\n${heading}\n`)[1].split('\n#### ')[0];
+	readFileSync(resolve(process.cwd(), '../DEPLOY-DETAILS.md'), 'utf8').split('\n## Running as a system service\n')[1].split('\n## ')[0].split(`\n${heading}\n`)[1].split('\n### ')[0];
 
 describe('otherRestartWays', () => {
 	const text = (ws: { how: string; command: string; note?: string }[]) => ws.map((w) => `${w.how}: ${w.command} ${w.note ?? ''}`).join('\n');
@@ -208,7 +208,7 @@ describe('otherRestartWays', () => {
 			for (const w of otherRestartWays({ os }).slice(0, 2)) expect(otherRestartWays({})).toContainEqual(w);
 		}
 	});
-	// The lines are DEPLOY.md's, under Running as a system service. HOPS can't tell on Windows or a Mac how it was started, so
+	// The lines are DEPLOY-DETAILS.md's, under Running as a system service. HOPS can't tell on Windows or a Mac how it was started, so
 	// each way says whose it is.
 	it('Windows: the service the install command makes, then the older one with NSSM, then a window', () => {
 		const admin = 'click Start, type powershell, click Run as administrator on the right, then click Yes';
@@ -221,7 +221,7 @@ describe('otherRestartWays', () => {
 			},
 			{ how: 'Started by hand in PowerShell or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
 		]);
-		expect(guideSection('#### Windows')).toContain('\nRestart-Service HOPSServer\n');
+		expect(guideSection('### Windows')).toContain('\nRestart-Service HOPSServer\n');
 	});
 	it('a Mac: the service the install command makes, then a launchd job of your own, then a window', () => {
 		expect(otherRestartWays({ os: 'darwin' })).toEqual([
@@ -237,7 +237,7 @@ describe('otherRestartWays', () => {
 			},
 			{ how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' }
 		]);
-		expect(guideSection('#### Mac')).toContain('\nsudo launchctl kickstart -k system/lan.hops.server\n');
+		expect(guideSection('### Mac')).toContain('\nsudo launchctl kickstart -k system/lan.hops.server\n');
 	});
 });
 

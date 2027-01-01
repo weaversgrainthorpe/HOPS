@@ -13,7 +13,7 @@ import (
 // Review R24-4 (fix round 26; R29 7: what to do must be doable and useful): since the Details folds went (owner,
 // 2026-12-08), a failure's cause is only in HOPS's log, so every request for a report says where that is, one way: with
 // Settings open, ReportWithLogs (what Settings › Logs shows, until HOPS next restarts); on the can't-start page, where
-// Settings isn't open, ReportWithLogFile (HOPS's log, which the Installation & Deployment Guide's Logs section finds),
+// Settings isn't open, ReportWithLogFile (HOPS's log, which Logs, in Installation & Deployment: the details, finds),
 // and never Settings › Logs.
 
 // reportsWhoseLineIsTheCause: a report whose own words are all the project needs, so it promises no log (which may
@@ -78,7 +78,7 @@ func reportsWithoutTheirCause(path string, src []byte) []string {
 			continue
 		}
 		whole := strings.Join(parts, " ")
-		says := strings.Contains(whole, "Settings › Logs") || strings.Contains(whole, "Installation & Deployment Guide, Logs")
+		says := strings.Contains(whole, "Settings › Logs") || strings.Contains(whole, "Logs, in Installation & Deployment: the details")
 		for _, n := range logPointers {
 			says = says || strings.Contains(whole, n)
 		}
@@ -103,7 +103,7 @@ func TestEveryReportSaysWhereItsCauseIs(t *testing.T) {
 	if ReportWithLogs != " in "+ReportWhere+", with what Settings › Logs shows (until HOPS next restarts)" {
 		t.Errorf("ReportWithLogs = %q", ReportWithLogs)
 	}
-	if ReportWithLogFile != "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is" {
+	if ReportWithLogFile != "with HOPS's log: Logs, in Installation & Deployment: the details, says where it is" {
 		t.Errorf("ReportWithLogFile = %q", ReportWithLogFile)
 	}
 	root := filepath.Join("..", "..")

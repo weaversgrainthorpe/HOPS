@@ -47,8 +47,8 @@ besides that of Windows, as in Bitdefender, let C:\Program Files\HOPS\hops.exe t
 too.
 
 Your HOPS 3.1.0 is off now. You started it yourself. It is still in C:\hops, and its data
-in C:\hops\data. The guide says how to go back to it, under Rolling back:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+in C:\hops\data. The guide says how to go back to it, under Going back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#going-back
 What you change in HOPS from now on isn't in the old one. Once you are sure that you won't
 go back, you can delete the file C:\hops\hops-windows-amd64.exe and the folder
 C:\hops\data.

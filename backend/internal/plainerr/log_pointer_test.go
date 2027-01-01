@@ -38,7 +38,7 @@ var otherPointer = regexp.MustCompile(`(?i)Settings › Logs (says|has|lists|nam
 var reportByHand = regexp.MustCompile(`with what Settings › Logs shows`)
 
 // logCommands are the commands that show HOPS's log on its computer: no page of HOPS shows them (review R27-3); the
-// Installation & Deployment Guide's Logs section has them (LogFileWhere). A page can't know how its HOPS was installed.
+// Logs section of Installation & Deployment: the details has them (LogFileWhere). A page can't know how its HOPS was installed.
 var logCommands = regexp.MustCompile(`journalctl|docker logs`)
 
 // installCommand is the folder of `hops install`. It is typed in a terminal on HOPS's own computer and has just made

@@ -41,7 +41,7 @@ Then try again on the other computer. If it still doesn't open there, restart th
 
 Your HOPS 3.1.0 is kept in /Library/Application Support/HOPS/previous, and a copy of your
 data from just before this in /Library/Application Support/HOPS/data.previous. The guide
-says how to go back to it, under Rolling back:
-  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md
+says how to go back to it, under Going back:
+  https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#going-back
 What you change in HOPS from now on isn't in that copy. You don't have to delete the old
 program or that copy: the next upgrade replaces both.

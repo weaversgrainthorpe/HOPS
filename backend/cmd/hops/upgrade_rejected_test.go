@@ -185,7 +185,7 @@ func TestTheRejectionOfUnknownDataSaysWhatToDo(t *testing.T) {
 		t.Fatalf("the page points at what it can't do: %q", shown)
 	}
 	for _, want := range []string{"HOPS couldn't read your saved dashboards", "Start the HOPS you had before again: it still opens your data.",
-		"Please report it at https://github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is."} {
+		"Please report it at https://github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: Logs, in Installation & Deployment: the details, says where it is."} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the page lacks %q: %q", want, shown)
 		}

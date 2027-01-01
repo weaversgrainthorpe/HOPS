@@ -331,7 +331,7 @@ echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA Sam's laptop" > "$work/sams.pub"
 if runit quote_key 0 --yes --url $U --ssh-key "$work/sams.pub"; then
   has quote_key log "^pct create 105 .*--ssh-public-keys $work/sams\\.pub$" && ok "a key with a ' in its comment is used"; fi
 if STUB_MACHINE=aarch64 runit arm 1 --yes --url $U; then
-  says arm "$NOTHING" '^This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind\.$' 'DEPLOY\.md#hops-in-a-container-you-already-have$'; fi
+  says arm "$NOTHING" '^This script only works on a Proxmox server with an Intel or AMD processor, and this one has another kind\.$' 'DEPLOY-DETAILS\.md#hops-in-a-container-you-already-have$'; fi
 ROOT="^This script has to be run by root, and this window is signed in as somebody else\\.$"
 if STUB_UID=1000 runit not_root 1 --yes --url $U; then says not_root "$NOTHING" "$ROOT" '^Sign in to the Proxmox web page as root, '; fi
 # An ordinary account doesn't find Proxmox's commands: they are in /usr/sbin.
