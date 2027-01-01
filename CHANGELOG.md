@@ -10,11 +10,8 @@ Guide](DEPLOY.md#2-install-or-upgrade).
 
 ## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
 
-3.2.0 lets a tile run a script on one of your computers, lets you tick many
-tiles, folders and tabs and act on them in one step, and opens a folder
-inside a folder where it sits. Icons, backgrounds, lists, dialogs and
-messages work the same way everywhere, and every picture is kept in HOPS.
-The [User Guide](USER_GUIDE.md) explains each one.
+Below is a summary of the changes in 3.2.0. See the [User Guide](USER_GUIDE.md)
+for details.
 
 ### What's new
 
@@ -47,53 +44,64 @@ The [User Guide](USER_GUIDE.md) explains each one.
 
 ### What's better
 
-- **Folders open where they sit** and keep the size you gave them; what
-  doesn't fit goes on the next page. [More](USER_GUIDE.md#folders-inside-folders)
-- **One way to choose an icon or a background,** and every built-in icon,
-  Iconoir's now included, works with no internet. [More](USER_GUIDE.md#icons)
-- **Discovery recognises more, quicker,** and keeps your latest scan.
-  [More](USER_GUIDE.md#network-discovery)
-- **Status checks say why** a tile is down, a tile can have its own rules,
-  and **Check all links now** finds dead links straight away. [More](USER_GUIDE.md#status-checks)
-- **Status checks leave out a password or key** typed into a tile's address.
-  The tile still opens the address as you typed it. [More](USER_GUIDE.md#status-checks)
-- **Backups:** one number to set, pins for the ones you want to keep,
-  and each one checked. Restoring now works on Windows, and HOPS stays on
-  the port it is on. [More](USER_GUIDE.md#backups)
-- **Exports carry their pictures,** and an import says what to look at
-  first. [More](USER_GUIDE.md#import-and-export)
-- **Only one browser edits a dashboard at a time;** another can take over
-  without losing your changes. [More](USER_GUIDE.md#while-a-dashboard-is-being-edited)
-- **Phones show your dashboards** at your tiles' sizes. [More](USER_GUIDE.md#phones-tablets-and-touch)
-- **The same look and words everywhere.**
-- **Signing in asks only for the password.** HOPS has one admin, so there is
-  no user name to type.
-- **The saved copy says when it was taken,** for example *This is a saved
-  copy from 14:05, and may be out of date*, when HOPS can't be reached.
-- **On Windows, HOPS is a service of Windows itself,** with nothing else to
-  install. [More](DEPLOY.md#what-the-install-does-to-your-computer)
-- **On a Mac, HOPS starts with the Mac,** under an account of its own, as
-  it does on Linux.
+- **Opening a folder inside a folder no longer hides or moves what is around it.**
+  It opens among its neighbours, so you still see them, and the rest of the
+  dashboard stays where it is. What doesn't fit goes on the next page. [More](USER_GUIDE.md#folders-inside-folders)
+- **Once you know one screen, you know the next.** Choosing an icon, a background
+  or a theme, searching a long list, and reading a date or an error now work
+  the same way from screen to screen.
+- **Your icons show even with no internet.** Every built-in icon is now inside
+  HOPS, so your browser asks no other website for one. [More](USER_GUIDE.md#icons)
+- **Less to add by hand.** Discovery finds things it used to miss, such as your
+  router and slow computers. It lists less that is no use to you, and says why
+  it left something out. [More](USER_GUIDE.md#network-discovery)
+- **When a tile is down, you see why.** Its dot says what is wrong and what to
+  check. A tile can have its own rules, for fewer false alarms, and **Check all
+  links now** finds dead links today, not after a week. [More](USER_GUIDE.md#status-checks)
+- **Your passwords and keys travel less.** A status check leaves out any that
+  HOPS recognises in a tile's address. The tile still opens the address as you
+  typed it. [More](USER_GUIDE.md#status-checks)
+- **You know a backup is good before you need it.** HOPS checks each one as it
+  makes it. Pin the ones you want to keep for good, and set one number for the
+  rest. [More](USER_GUIDE.md#backups)
+- **You can restore a backup on Windows,** where it used to fail. On every
+  system, HOPS now stays on the same port after a restore.
+- **After an import, you see first what needs you.** What needs nothing
+  from you is listed last. [More](USER_GUIDE.md#import-and-export)
+- **You find out before you start that a dashboard is being edited elsewhere,**
+  not when you try to save. You can take over, and the other browser can keep its
+  changes as a new dashboard. [More](USER_GUIDE.md#while-a-dashboard-is-being-edited)
+- **On a phone, the tiles you made big stay big.** [More](USER_GUIDE.md#phones-tablets-and-touch)
+- **One thing less to type:** signing in asks only for the password.
+- **You can tell how old a saved copy is.** When HOPS shows you a saved copy of a
+  dashboard, it says when it was saved.
+- **HOPS starts by itself with Windows and with a Mac.** The install command sets
+  that up, so you have no other program to find and no start-up file to write.
   [More](DEPLOY.md#what-the-install-does-to-your-computer)
-- **Built-in backgrounds are named for what they show, and every photo's source and
-  licence is listed.** 63 of the 96 have a new picture, and 40 have a new name, such as
-  *Dark server racks* (was *Network grid*). A dashboard that uses one of these keeps its
-  background, and shows the new picture.
+- **A built-in background's name tells you what you will see,** and each one is a
+  different picture. 63 of the 96 have a new picture, and 40 have a new name, such
+  as *Dark server racks* (was *Network grid*). A dashboard that uses one of these
+  keeps its background, and shows the new picture.
   [Where each photo comes from](THIRD_PARTY_NOTICES.md#background-photos)
-- **HOPS opens only by names it knows,** so a website you visit can't use
-  your browser to reach it. [More](USER_GUIDE.md#other-names-for-hops)
-- **Security fixes** from a full security review: a size limit on every
-  request, less shown to people not signed in, a HOPS helper that is harder
-  to tamper with, and Go 1.27.5. Upgrading is recommended.
-- **Fixes,** among them: imports from Homer, Dashy and Heimdall bring more
-  across and list what they leave out, an edit left open in another browser
-  can't save over a restore, a dialog no longer closes, losing what you
-  typed, when you let go of the mouse outside it, when HOPS can't open
-  its database it says so on a page, where it used to stay off without a
-  word, when HOPS starts as new but your backups from before are still in
-  its data folder it says so and how to restore one, and in Docker **New
-  scan** asks for your home network's addresses, where it used to suggest
-  Docker's own.
+- **A website you visit can't use your browser to get at HOPS,** because HOPS
+  opens only by names it knows. If you open it by a name of your own, such as a
+  reverse proxy's, you may have to add that name once. [More](USER_GUIDE.md#other-names-for-hops)
+- **HOPS is safer on your own network.** A huge request can no longer tie it up,
+  and people who aren't signed in see less of what is behind your
+  dashboards. Upgrading is recommended.
+
+**Fixed:**
+
+- Imports from Homer, Dashy and Heimdall bring more across, so you have less to do
+  again, and they list what they leave out.
+- A dialog no longer closes, losing what you typed, when you let go of the mouse
+  outside it.
+- When HOPS can't open its database, a page says so. Before, the browser just
+  couldn't connect.
+- When HOPS starts as new but your old backups are still there, it says so, and how
+  to restore one.
+- In Docker, **New scan** asks for your home network's addresses. It used to suggest
+  Docker's own, so the scan found nothing of yours.
 
 ### What's gone
 
