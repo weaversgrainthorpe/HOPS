@@ -375,8 +375,10 @@
   const tabText = $derived(outlined ? outline.text : filled.text);
   /** An outlined folder whose background fills its front: what is on it is on a surface, as in a filled folder. */
   const outlineFilled = $derived(outlined && !!folder.folder.background?.kind);
+  /** What its front is: its fill, or an outlined folder's own background, whose line's colour is not behind anything there. */
+  const front = $derived(outlineFilled ? deriveFolderColours(null, folder.textColor) : filled);
   /** The text on its front panel. */
-  const bodyText = $derived(outlineFilled ? filled.text : tabText);
+  const bodyText = $derived(outlineFilled ? front.text : tabText);
   /**
    * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
    * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
@@ -464,7 +466,7 @@
    * `own`: its large own icon, on its front panel.
    */
   const iconSurfaceOf = (f: FolderItem, backing: boolean, own = false): IconSurface => ({
-    color: seeThrough && !(own && outlineFilled) ? outline.behind : filled.fill,
+    color: !seeThrough ? filled.fill : own && outlineFilled ? front.fill : outline.behind,
     opacity: seeThrough ? 1 : (f.opacity ?? 0.95),
     iconBgColor: backing ? f.iconBgColor : null,
     iconBgOpacity: Number(iconOpacityOf(f))
@@ -678,11 +680,13 @@
   const arrowsCantFit = $derived(barLayout.arrowsCantFit);
   /** See-through as it is drawn here: open in place with no room for its tab it is a filled box. */
   const seeThrough = $derived(outlined && !(inPlace && !inTab));
+  /** The surface its items lie on, when it has one: its front, or the filled box it is drawn as. */
+  const surface = $derived(seeThrough ? front : filled);
   /** What its items lie on: its own surface, or what shows through it. */
   const groundInside = $derived<FolderGround>(
     seeThrough && !outlineFilled
       ? ground
-      : { dashboard: false, text: filled.text, behind: filled.themed ? null : colourBehind({ color: filled.fill, opacity: folder.opacity ?? 0.95 }) }
+      : { dashboard: false, text: surface.text, behind: surface.themed ? null : colourBehind({ color: surface.fill, opacity: folder.opacity ?? 0.95 }) }
   );
   setContext(FOLDER_GROUND, () => groundInside);
   /** What its bar draws lies straight on the dashboard's dark layer: its red and amber marks are filled there. */

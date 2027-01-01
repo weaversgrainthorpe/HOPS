@@ -1623,6 +1623,26 @@ describe('folder text colour: one rule with tiles', () => {
       expect(shutLook(container, 's')).toEqual([THEME_TEXT, [THEME_TEXT]]);
     });
 
+    it('with a colour and a picture of its own: what lies on the picture has the theme\'s text, never the text for a colour that is not behind it', async () => {
+      const own = { ...OUT, background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } as never };
+      const closed = { icon: 'app:github', folder: { ...OUT, open: false, minimisedIcon: 'own' as const } } as never;
+      for (const [textColor, text, line] of [['auto', THEME_TEXT, THEME_TEXT], ['light', WHITE, THEME_TEXT]] as const) {
+        const { container, unmount } = await renderTab([
+          folder('f', [sub('s', [kid('x')], { folder: { ...OUT, open: false } })], { color: '#fde68a', textColor, folder: own }),
+          folder('e', [], { color: '#fde68a', textColor, folder: own, placement: { x: 12, y: 0, w: 6, h: 8 } }),
+          folder('m', [], { ...(closed as object), color: '#fde68a', textColor, folder: { ...own, open: false, minimisedIcon: 'own' }, placement: { x: 18, y: 0, w: 6, h: 8 } })
+        ]);
+        expect(openLook(container, 'f')).toEqual([text, WHITE, ['#fde68a']]);
+        expect((el(container, 'e').querySelector('.empty-note') as HTMLElement).style.color).toBe(text);
+        expect(faceText(container, 'm')).toBe(text);
+        // The test page is in the dark theme: the version of its icon for a dark background.
+        expect((el(container, 'm').querySelector('[data-own-icon] img') as HTMLImageElement).getAttribute('src')).toContain('/github-light.svg');
+        // A folder's Light is for its own text and what lies on its picture.
+        expect(shutLook(container, 's')).toEqual(textColor === 'light' ? [WHITE, ['#ffffff']] : [text, [line]]);
+        unmount();
+      }
+    });
+
     it('its miniature in a closed folder follows what that folder is', async () => {
       for (const [look, line] of [[{ folder: OUT }, '#ffffff'], [{ color: '#fde68a' }, '#000000'], [{}, THEME_TEXT]] as const) {
         const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('x')], { folder: OUT })], { ...look, folder: { ...('folder' in look ? look.folder : {}), open: false } })]);
