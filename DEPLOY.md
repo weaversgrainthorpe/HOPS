@@ -31,9 +31,10 @@ the [Changelog](CHANGELOG.md).
   other Linux distributions (Fedora, AlmaLinux, Linux Mint and so on), as HOPS is one self-contained program that
   uses nothing from the distribution but systemd. Do you run HOPS on one of these? Please [tell us](https://github.com/weaversgrainthorpe/HOPS/issues): if
   something goes wrong, and just as much if it works.
-- **Docker is a choice, not a need.** If you don't use Docker already, install HOPS straight on the computer: it is
-  simpler, nothing is lost by it, and [Network Discovery finds more](USER_GUIDE.md#running-hops-in-docker) than it
-  normally does in Docker. HOPS in Docker has no install command: Docker's own lines install and upgrade it.
+- **Docker** is a good choice if you already use it and are familiar with it. Docker's own commands install and upgrade
+  HOPS, so there is no HOPS install command to run. If you don't already use Docker, we suggest installing HOPS
+  straight on the computer instead: there is less to learn, and [Network Discovery finds
+  more](USER_GUIDE.md#running-hops-in-docker) that way.
 - **Only want a look first?** You can [run HOPS without installing it](DEPLOY-DETAILS.md#binary-download).
 
 ### What you need
