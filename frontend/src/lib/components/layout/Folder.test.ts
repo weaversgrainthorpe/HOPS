@@ -1817,6 +1817,14 @@ describe('names and controls on a folder\'s own picture', () => {
     }
   });
 
+  it('in the preview of a closed folder with a picture, an outlined folder\'s edge has its second tone on Auto only', async () => {
+    const inner = (['auto', 'light', 'dark'] as const).map((textColor) => sub(textColor, [kid(`k${textColor}`)], { textColor, folder: { ...OUT, open: false } }));
+    const { container } = await renderTab([folder('f', inner, { folder: { shape: 'rounded', open: false, background: PIC } })]);
+    const mini = (id: string) => container.querySelector(`[data-mini-id="${id}"]`)!;
+    expect(['auto', 'light', 'dark'].map((id) => mini(id).querySelectorAll('.line-under').length > 0)).toEqual([true, false, false]);
+    expect([...new Set([...mini('dark').querySelectorAll('path.panel')].map((p) => p.getAttribute('stroke')))]).toEqual(['#000000']);
+  });
+
   it('no panel where nothing lies on a picture: none of its own, a picture that can\'t be loaded, or Light or Dark chosen', async () => {
     const inner = () => [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
     const none = async (o: object, failed: string[] = []) => {
