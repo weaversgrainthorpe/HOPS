@@ -1747,7 +1747,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 	});
 });
 
-test('the scripts folder says what to type, and is read out with its box (Task 9.65)', async () => {
+it('the scripts folder says what to type, and is read out with its box (Task 9.65)', async () => {
 	render(Page);
 	await startAdding();
 	await openOptions();
