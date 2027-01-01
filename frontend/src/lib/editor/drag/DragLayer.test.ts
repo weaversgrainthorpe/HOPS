@@ -214,6 +214,8 @@ describe('marks on a dashboard, in all 16 presets', () => {
     ["the canvas's own focus ring", 'lib/components/Dashboard.svelte', '.canvas-panel.editing:focus-visible'],
     ["the focus ring of the tab bar's arrows", 'lib/components/tabbar/TabRail.svelte', '.rail-arrow:focus-visible::after'],
     ['a cut item', 'app.css', '[data-cut]'],
+    ["a tick box's focus ring", 'lib/components/editor/TickBox.svelte', '.tick-box:focus-visible'],
+    ["an edit handle's focus ring", 'lib/components/editor/EditHandle.svelte', '.edit-handle:focus-visible'],
     ["the focus ring of an open folder's name", 'lib/components/layout/Folder.svelte', '.title-close:focus-visible'],
     ["the focus ring of an open folder's buttons", 'lib/components/layout/Folder.svelte', '.folder-controls button:focus-visible'],
     ["the focus ring of a folder's page buttons", 'lib/components/layout/PageNav.svelte', '.page-nav button:focus-visible'],

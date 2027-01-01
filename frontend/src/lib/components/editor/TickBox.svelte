@@ -389,9 +389,11 @@
   .tick-box:hover:not(.checked) {
     border-color: var(--accent-solid);
   }
+  /* The two tones of a tile's ring: one shows on any folder's colour and on the dashboard's dark layer. */
   .tick-box:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--ring-under);
   }
   /* Inside the item's top-left corner (left and top: tickBadgeSpot), above everything in its item. */
   .tick-box.corner {

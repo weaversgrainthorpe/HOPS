@@ -137,9 +137,11 @@
     color: var(--on-accent);
     border-color: var(--accent-solid);
   }
+  /* The two tones of a tile's ring: one shows on any folder's colour and on the dashboard's dark layer. */
   .edit-handle:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--ring-over);
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--ring-under);
   }
   /* Shown on the host's hover or keyboard focus (the host is the handle's parent) — only the
      INNERMOST item's: a folder hides its handle while an item inside it is hovered / focused. */
