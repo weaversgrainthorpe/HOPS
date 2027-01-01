@@ -967,14 +967,14 @@
 <!-- Edit mode only: a look that can't be drawn as stored says so — never a silent swap. -->
 <!-- A folder's own icon: on a tab shape a small icon on the tab, else the (optionally backed) icon beside the
      name. Nothing for an untitled folder or one with no icon. Reused wherever a folder draws its icon. -->
-{#snippet headerIcon(f: FolderItem, tab: boolean, compact = false)}
+{#snippet headerIcon(f: FolderItem, tab: boolean, compact = false, panel = false)}
   {@const d = drawnOf(f)}
   {#if f.folder.showTitle !== false && hasIcon(f.icon)}
     {#if tab}
       {#if d.address}
-        <img use:chosenIconOnError={d.address} src={iconSrc(d.address, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
+        <img use:chosenIconOnError={d.address} src={iconSrc(d.address, iconOnOf(f, false))} alt="" class="tab-icon" class:on-picture={panel} style:opacity={iconOpacityOf(f)} />
       {:else if d.name}
-        <Icon icon={drawnIconName(d.name)} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
+        <Icon icon={drawnIconName(d.name)} width="16" class={panel ? 'tab-icon on-picture' : 'tab-icon'} style="opacity: {iconOpacityOf(f)}" />
       {/if}
     {:else}
       {@render iconBacking(f, { width: compact ? '18' : '24', imgClass: 'folder-icon-img' })}
@@ -1004,6 +1004,7 @@
     class="folder-icon-backing"
     class:own-icon={o.own}
     class:has-bg={f.iconBgColor}
+    class:on-picture={o.own && panelOnFront && !f.iconBgColor}
     style:background-color={f.iconBgColor}
     style:opacity={iconOpacityOf(f)}
     data-own-icon={o.own ? '' : undefined}
@@ -1369,7 +1370,7 @@
           style:font-size="{miniLabel.fontPx}px"
           style:--tab-icon-px="{tabIconPx(miniLabel.fontPx)}px"
         >
-          {@render headerIcon(folder, true)}
+          {@render headerIcon(folder, true, false, panelThrough)}
           <span class="tab-name collapsed-name" style:opacity={folderTextOpacity}>{@render words(folder.name, panelThrough)}</span>
         </div>
       {/if}
@@ -2463,6 +2464,11 @@
   }
   /* Straight on a picture (panelOnFront): the theme's panel behind it, at full strength. Colours only, so nothing moves. */
   .on-picture {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-radius: 0.25rem;
+  }
+  .shape-tab :global(.tab-icon.on-picture) {
     background: var(--bg-secondary);
     color: var(--text-primary);
     border-radius: 0.25rem;

@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '#lib/generated/wire.ts';
 import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { addIcon } from '@iconify/svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import FolderShape from './FolderShape.svelte';
@@ -207,6 +208,15 @@ describe('minimised', () => {
     shapeH = 120;
     const u = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false, showTitle: false } })]);
     expect(el(u.container, 'm').querySelector('[data-folder-mini-tab]')).toBeNull();
+  });
+  it('an outlined one on a folder\'s picture: the icon in its tab has the theme\'s panel, as its name has; not with Light or Dark chosen', async () => {
+    addIcon('mdi:home', { body: '<path d="M0 0h1v1z"/>', width: 24, height: 24 });
+    shapeH = 120;
+    const inner = (['auto', 'dark'] as const).flatMap((textColor) => ['app:github', 'mdi:home'].map((icon) => sub(`${textColor}${icon.slice(0, 3)}`, kids(1, `${textColor}${icon.slice(0, 3)}`), { icon, textColor, folder: { shape: 'folder-outline', open: false } })));
+    const { container } = await renderTab([folder('f', inner, { placement: { x: 0, y: 0, w: 24, h: 24 }, folder: { shape: 'rounded', background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } } })]);
+    const has = (id: string) => ['.tab-icon', '.tab-name span'].map((sel) => el(container, id).querySelector(`[data-folder-mini-tab] ${sel}`)?.classList.contains('on-picture') ?? null);
+    expect([has('autoapp'), has('automdi')]).toEqual([[true, true], [true, true]]);
+    expect([has('darkapp'), has('darkmdi')]).toEqual([[false, null], [false, null]]);
   });
   it('a Rounded tile at every size: its name above the 2 x 2 preview (one rule with the tiles; no Small-only layout)', async () => {
     for (const [h, size] of [[48, 'small'], [120, 'medium'], [250, 'large']] as const) {

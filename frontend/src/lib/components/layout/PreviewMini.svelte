@@ -36,6 +36,8 @@
   const ownIconEntries = iconEntriesGetter();
   /** What the closed folder it is drawn in lies on or is filled with. */
   const groundHere = getContext<(() => FolderGround) | undefined>(FOLDER_GROUND);
+  /** The closed folder's picture is straight behind what is drawn here: an icon on it has the theme's panel (Folder's on-picture). */
+  const onPicture = $derived(!!groundHere?.().picture);
   const m = $derived(miniItem(node, entryLists(ownIconEntries(), $config), groundHere?.() ?? dashboardGround($themeBackdrop)));
   /** The shape's nominal box: the SVG scales to the cell (it is square), so only the proportions count. */
   const BOX = 100;
@@ -131,17 +133,17 @@
       <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge line={m.text} twoTone={m.onPicture} /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
-          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}</span>
+          <span class="mini-own" class:has-bg={m.inside.iconBgColor} class:on-picture={m.onPicture && !m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, { ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, m.text)}</span>
         {:else}
           <span class="mini-items" data-mini-items={m.inside.items.length}>
-            {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it, folderSurface(m), m.text)}</span>{/each}
+            {#each m.inside.items as it (it.id)}<span class="mini-item" class:on-picture={m.onPicture}>{@render glyph(it, folderSurface(m), m.text)}</span>{/each}
           </span>
         {/if}
       </span>
     {/if}
     <!-- The plain glyph in the folder's own colour: an empty folder, and any folder in a cell too small for more. -->
     <!-- Its fill is the folder's colour (or, with none, the colour around it); its edge the colour around it. -->
-    <span class="mini-glyph" data-mini-glyph style:--glyph-fill={m.glyphColour ?? 'currentColor'}><Icon icon={FOLDER_ICON} width="100%" /></span>
+    <span class="mini-glyph" class:on-picture={onPicture} data-mini-glyph style:--glyph-fill={m.glyphColour ?? 'currentColor'}><Icon icon={FOLDER_ICON} width="100%" /></span>
   </span>
 {/if}
 
@@ -259,6 +261,11 @@
     display: flex;
     min-width: 0;
     min-height: 0;
+  }
+  .on-picture {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-radius: 12%;
   }
   /* The plain glyph: filled with the folder's colour, edged in the colour around it (3:1, as a mini tile's edge). */
   .mini-glyph :global(path) {

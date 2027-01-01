@@ -282,7 +282,8 @@ describe('marks on a dashboard, in all 16 presets', () => {
 
   it("what lies on a folder's own picture is at least 4.5 to 1 on a panel of its own, resting and hovered, and nothing on it takes room", () => {
     for (const [path, selector] of [[FOLDER, '.on-picture'], [FOLDER, '.folder-controls button.on-picture'], ['lib/components/layout/PageNav.svelte', '.page-nav.on-picture button'],
-      ['lib/components/layout/PageNav.svelte', '.page-nav.on-picture .nav-gap'], ['lib/components/layout/TileContent.svelte', '.on-picture']]) {
+      ['lib/components/layout/PageNav.svelte', '.page-nav.on-picture .nav-gap'], ['lib/components/layout/TileContent.svelte', '.on-picture'],
+      ['lib/components/layout/PreviewMini.svelte', '.on-picture'], [FOLDER, '.shape-tab :global(.tab-icon.on-picture)']]) {
       const rule = block(path, selector);
       expect(rule, selector).toMatch(/background: var\(--bg-secondary\);\s*color: var\(--text-primary\);/);
       expect(rule, selector).not.toMatch(/padding|margin|border:|width|height|font/);

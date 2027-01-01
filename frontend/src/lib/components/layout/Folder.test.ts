@@ -1825,6 +1825,38 @@ describe('names and controls on a folder\'s own picture', () => {
     expect([...new Set([...mini('dark').querySelectorAll('path.panel')].map((p) => p.getAttribute('stroke')))]).toEqual(['#000000']);
   });
 
+  it('an icon drawn straight on the picture: the large own one, and those in the preview', async () => {
+    const own = { minimisedIcon: 'own' as const, open: false };
+    const big = async (o: object, folderPart: object) => {
+      const { container, unmount } = await renderTab([folder('m', [kid('a')], { ...o, folder: { shape: 'rounded', background: PIC, ...own, ...folderPart } } as never)]);
+      const has = el(container, 'm').querySelector('[data-own-icon]')!.classList.contains('on-picture');
+      unmount();
+      return has;
+    };
+    for (const icon of ['app:github', 'mdi:star', '']) expect(await big({ icon }, {}), icon).toBe(true);
+    expect(await big({ icon: 'mdi:star', color: '#8b5cf6' }, { shape: 'folder-outline' })).toBe(true);
+    // Its own icon background is behind it, no picture is, or Light or Dark is chosen.
+    for (const [o, f] of [[{ iconBgColor: '#336699' }, {}], [{}, { background: undefined }], [{ textColor: 'light' }, {}], [{ textColor: 'dark' }, {}]]) expect(await big({ icon: 'mdi:star', ...o }, f!), JSON.stringify([o, f])).toBe(false);
+
+    const o = (id: string, kids: any[], extra: any = {}, f: any = {}) => sub(id, kids, { ...extra, folder: { ...OUT, open: false, ...f } });
+    const inner = [
+      o('items', [kid('a'), kid('b')]), o('own', [], { icon: 'app:github' }, own), o('backed', [], { icon: 'mdi:star', iconBgColor: '#336699' }, own), o('chosen', [kid('c')], { textColor: 'dark' }),
+      sub('filled', [kid('d')], { color: '#8b5cf6', folder: { shape: 'folder-flat', open: false } }), o('empty', []), kid('tile')
+    ];
+    const preview = async (look: object) => {
+      const { container, unmount } = await renderTab([folder('f', inner, { ...look, folder: { shape: 'rounded', open: false, minimisedIcon: 'contents9', ...(look as any).folder } } as never)]);
+      const out = Object.fromEntries(inner.map(({ id }) => [id, [...container.querySelectorAll(`[data-mini-id="${id}"] .on-picture`)].map((e) => e.className.split(' ')[0])]));
+      unmount();
+      return out;
+    };
+    // Each folder's plain glyph stands in for it in a cell too small for more, so it has one whatever the folder is.
+    const glyph = 'mini-glyph';
+    expect(await preview({ folder: { background: PIC } })).toEqual({
+      items: ['mini-item', 'mini-item', glyph], own: ['mini-own', glyph], backed: [glyph], chosen: [glyph], filled: [glyph], empty: [glyph], tile: []
+    });
+    for (const look of [{}, { textColor: 'light', folder: { background: PIC } }]) expect(Object.values(await preview(look)).flat()).toEqual([]);
+  });
+
   it('no panel where nothing lies on a picture: none of its own, a picture that can\'t be loaded, or Light or Dark chosen', async () => {
     const inner = () => [sub('s', [kid('x')], { folder: { ...OUT, open: false } })];
     const none = async (o: object, failed: string[] = []) => {
