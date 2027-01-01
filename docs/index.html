@@ -183,6 +183,10 @@
 
     /* ----- Subtle background polish ----- */
     .hero { background: radial-gradient(1100px 460px at 50% -80px, rgba(79,140,255,0.10), transparent 60%); }
+    .why-grid.fours { grid-template-columns: repeat(4, 1fr); }
+    .why-grid.twos { grid-template-columns: repeat(2, 1fr); margin-bottom: 28px; }
+    @media (max-width: 1000px) { .why-grid.fours { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .why-grid.fours, .why-grid.twos { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -191,11 +195,11 @@
     <div class="container nav">
       <div class="brand">HOPS <span class="badge">v3.2.0</span></div>
       <nav class="nav-links">
-        <a href="#features">Why HOPS</a>
         <a href="#does">What it does</a>
+        <a href="#features">Is it for you?</a>
         <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md">What's new</a>
         <a href="#screenshots">Screenshots</a>
-        <a href="#install">Install</a>
+        <a href="#install">Get started</a>
         <a href="compare.html">Which dashboard?</a>
         <a href="https://github.com/weaversgrainthorpe/HOPS">GitHub</a>
       </nav>
@@ -207,7 +211,7 @@
       <div class="container">
         <div class="eyebrow">HOPS — Home Operations Portal System</div>
         <h1>A homelab dashboard without the complexity.</h1>
-        <p class="lede">HOPS is a self-hosted homepage for your homelab: tiles that open your router, NAS, Proxmox, media server and everything else you run. You build it by clicking and dragging in the browser, never in a config file. One program, its own database, nothing else to install.</p>
+        <p class="lede">One page that opens everything you run at home: tiles for your router, NAS, Proxmox, media server and everything else. You build it by clicking and dragging in the browser. There are no config files to write.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Quick Start →</a>
           <a class="btn btn-ghost" href="https://github.com/weaversgrainthorpe/HOPS">View on GitHub</a>
@@ -221,43 +225,71 @@
       </div>
     </section>
 
-    <section id="features">
+    <section id="does">
       <div class="container">
-        <h2>Why HOPS?</h2>
-        <p class="section-lede">There are already plenty of homelab dashboards out there. If you're happy with yours, stick with it. HOPS exists because none of them quite matched what I wanted: everything set in the GUI, a single file to install, and enough power to organise a big homelab without a config file in sight. Already on Homer, Dashy or Heimdall? HOPS can import your existing setup, so trying it doesn't mean starting over.</p>
+        <h2 style="margin-bottom:24px">What it does for you</h2>
+        <div class="why-grid fours">
+          <div class="why-card">
+            <h3>Everything in one place</h3>
+            <p>No addresses and port numbers to remember: click a tile, and it opens. Or type part of a name, and <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#search">HOPS finds it</a>.</p>
+          </div>
+          <div class="why-card">
+            <h3>Laid out the way you think</h3>
+            <p>Make a dashboard for the homelab, one for the family and one for the kitchen tablet, each with its own tabs, <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#folders-inside-folders">folders</a>, notes and <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backgrounds">background</a>. Pick a theme you like for all of them.</p>
+          </div>
+          <div class="why-card">
+            <h3>Quick to fill</h3>
+            <p>HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#network-discovery">scans your network</a> and offers a tile for what it finds. It can also read a <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#sites-from-a-file">saved file of your browser&#39;s bookmarks</a>, and <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#import">your setup</a> from Homer, Dashy or Heimdall.</p>
+          </div>
+          <div class="why-card">
+            <h3>You see what is up</h3>
+            <p>A small dot on the tiles you choose shows <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#status-checks">whether each one answers</a>, and tells you why when it doesn't.</p>
+          </div>
+          <div class="why-card">
+            <h3>More than links</h3>
+            <p>Click a tile to restart Plex, update containers or check a disk: HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#remote-script-tiles">runs your own script</a> on that computer, and shows you what it prints.</p>
+          </div>
+          <div class="why-card">
+            <h3>At home, away and on your phone</h3>
+            <p>A tile can have <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#home-and-away">a second address</a> for when you're out, and <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#qr-codes">a QR code</a> opens a dashboard on your phone.</p>
+          </div>
+          <div class="why-card">
+            <h3>Hard to break</h3>
+            <p>Nothing changes until you click Save, and you can undo as you go. HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backups">backs itself up</a>, and you can go back to an earlier backup in Settings.</p>
+          </div>
+          <div class="why-card">
+            <h3>Yours alone</h3>
+            <p>No account, nothing sent about you to anyone, and it works with no internet. Thousands of <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#icons">icons</a> are built in.</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="does">
+    <section id="features">
       <div class="container">
-        <h2>What it does</h2>
-        <p class="section-lede">In short. The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md"><b>User Guide</b></a> explains each one in full, and the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md"><b>Changelog</b></a> says what is new in each version.</p>
-        <div class="why-grid">
+        <h2>Is HOPS for you?</h2>
+        <p class="section-lede">There are already plenty of homelab dashboards available: Homer, Dashy, Heimdall, Homepage, Organizr, Homarr, and more. If you're already using one and happy with it, stick with it. Seriously. <a href="compare.html">Which homelab dashboard suits you?</a> says who each one is for.</p>
+        <p class="section-lede">I created HOPS because none of them matched what I wanted:</p>
+        <div class="why-grid twos">
           <div class="why-card">
-            <h3>Build your dashboards</h3>
-            <p>Click and drag in <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#the-editor">the editor</a> to make several dashboards, each with its own tabs, tiles, notes, and folders inside folders. Undo and redo as you go, and click Save when you are done.</p>
+            <h3>100% GUI editing</h3>
+            <p>Click, drag, and configure everything in the browser. No YAML. No JSON. No HTML. No "simple" config files that you forget the location of. Anything that can be set or changed is in HOPS itself. If you enjoy hand-crafting config files, HOPS isn't for you.</p>
           </div>
           <div class="why-card">
-            <h3>Make them yours</h3>
-            <p>Themes, colours, <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backgrounds">backgrounds</a> and slideshows, and thousands of built-in <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#icons">icons</a> that work with no internet, or pictures of your own.</p>
+            <h3>One file</h3>
+            <p>A single binary plus a SQLite database. No runtime, no dependencies.</p>
           </div>
           <div class="why-card">
-            <h3>Fill them quickly</h3>
-            <p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#network-discovery">Scan your network</a> for what's already running, check <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#sites-from-a-file">the sites in your bookmarks</a>, <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#import">bring in what you had</a> in Homer, Dashy or Heimdall, or <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#add-to-hops-bookmark">add the page you are looking at</a>. A scan is a head start, not magic, and nothing goes on a dashboard until you choose it.</p>
+            <h3>Multiplatform</h3>
+            <p>The same HOPS, the same power and the same features on the platform you prefer. Deploy it how you want to, not how a tool forces you to: Linux, Windows, Mac, a virtual machine, Proxmox or Docker.</p>
           </div>
           <div class="why-card">
-            <h3>Use them every day</h3>
-            <p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#search">Search</a> every dashboard, open your tiles from the keyboard, and see what is up from quiet <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#status-checks">status checks</a>, with a list of <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#dead-links">the links that have died</a>. Open HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#phones-tablets-and-touch">on your phone</a> from a <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#qr-codes">QR code</a>, and give a tile <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#home-and-away">a second address</a> for when you're away from home.</p>
-          </div>
-          <div class="why-card">
-            <h3>Run scripts from a tile</h3>
-            <p>Click a tile to <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#remote-script-tiles">restart a service or check a disk</a> on another computer, and watch what it prints. HOPS holds no keys or passwords for your computers: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/SECURITY.md#the-hops-helpers-security-model">how that keeps them safe</a>.</p>
-          </div>
-          <div class="why-card">
-            <h3>Leave it running</h3>
-            <p>Anyone who can reach HOPS can look without signing in, but changing anything needs your password, and you can <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#a-dashboards-own-settings">hide a dashboard</a> from everyone else. HOPS <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#backups">backs itself up</a>, and sends nothing about you to anyone.</p>
+            <h3>Power and flexibility without complexity</h3>
+            <p>A simple one-page set of links? Of course. Multiple dashboards, tabs, folders inside folders, backgrounds, themes, status checks, and a network scan that helps find the services you already run? Also there. All in the browser, with one look and feel. It's your dashboard: it should look how you want it to.</p>
           </div>
         </div>
+        <p class="section-lede step-next">HOPS won't be for everyone. That's fine. But if you've been frustrated editing YAML indentation at 11pm, or wished you could just <em>click</em> to add a new bookmark, give it a try. Already on Homer, Dashy or Heimdall? HOPS can import your existing setup, so trying it doesn't mean starting over.</p>
+        <p class="section-lede"><b>What it isn't:</b> a monitoring system (it has no alerts, graphs or history), or a place with user accounts. One person looks after it, and everyone else at home just opens it.</p>
       </div>
     </section>
 
@@ -308,44 +340,13 @@
 
     <section id="install">
       <div class="container">
-        <h2>Install</h2>
-        <p class="section-lede">HOPS runs on one computer that stays on, and every other computer, phone and tablet in your home opens it in a web browser. Most computers will do: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#1-what-you-need">What you need</a> in the Installation &amp; Deployment Guide says which ones.</p>
-
-        <h3 class="step">Which computer will HOPS run on?</h3>
-        <p class="section-lede">You get the same HOPS on all of these, so choose whichever suits the way you like to do things. Each link takes you to the steps for that computer.</p>
-        <div class="install-grid">
-          <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#2-install-or-upgrade">A Linux computer or Raspberry Pi</a></h3>
-            <p class="hint">Or a Linux virtual machine.</p>
-          </div>
-          <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#2-install-or-upgrade">A Proxmox server</a></h3>
-            <p class="hint">In a new container made for you, or in one you already have.</p>
-          </div>
-          <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#2-install-or-upgrade">A Windows computer</a></h3>
-          </div>
-          <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#2-install-or-upgrade">A Mac</a></h3>
-          </div>
-          <div class="install-card">
-            <h3><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#docker">Docker</a></h3>
-            <p class="hint">If you already use it.</p>
-          </div>
-        </div>
-        <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#3-open-hops">Open HOPS</a> →</p>
-
-        <h3 class="step">Fill your first dashboard</h3>
+        <h2>Get started</h2>
+        <p class="section-lede">HOPS runs on Linux, Windows, a Mac, a Raspberry Pi (as small as the Zero 2 W), Proxmox or Docker. It is the same HOPS on all of them.</p>
         <div class="why-grid">
-          <div class="why-card"><h3>Show me how</h3><p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Zero to Dashboard Hero</a> builds your first dashboard with you. Best if you are new to HOPS.</p></div>
-          <div class="why-card"><h3>Find what I have</h3><p>HOPS looks round your home network and offers a tile for each service it finds: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#starting-a-scan">Starting a scan</a>.</p></div>
-          <div class="why-card"><h3>Bring in what I have</h3><p>From Homer, Dashy or Heimdall: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#import">Import</a>. From your bookmarks or your reverse proxy's settings: <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md#sites-from-a-file">Sites from a file</a>.</p></div>
+          <div class="why-card"><h3>1. Install it</h3><p>The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md">Installation &amp; Deployment Guide</a> takes about 5 minutes. It also upgrades a HOPS you already have.</p></div>
+          <div class="why-card"><h3>2. Make your first dashboard</h3><p><a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Zero to Dashboard Hero</a> does it with you, step by step.</p></div>
+          <div class="why-card"><h3>3. Go further</h3><p>The <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md">User Guide</a> explains every feature.</p></div>
         </div>
-        <p class="section-lede step-next"><b>Next:</b> <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#4-afterwards">Looking after it</a> →</p>
-        <ul class="notes">
-          <li><b>Already using HOPS?</b> Your dashboards come with you when you upgrade. <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#2-install-or-upgrade">How to upgrade</a>.</li>
-          <li><b>Want more control?</b> For starting and stopping HOPS, and going back to an older version, see <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md">Installation &amp; Deployment: the details</a>. To open HOPS by a name, or with HTTPS, see <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY-DETAILS.md#reverse-proxy">Reverse proxy</a>.</li>
-        </ul>
       </div>
     </section>
   </main>
