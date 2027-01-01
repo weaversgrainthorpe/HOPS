@@ -28,6 +28,13 @@ describe("the page shown when HOPS's scripts can't draw one", () => {
 		expect(doc.querySelector('p a')!.textContent).toBe(ISSUES_ADDRESS);
 	});
 
+	it('says what is wrong, that nothing has changed, and what to do', () => {
+		const doc = new DOMParser().parseFromString(card, 'text/html');
+		expect(flat(doc.querySelector('.not-loaded')!.textContent!)).toBe(
+			"Part of HOPS couldn't be loaded. Nothing on your dashboards has changed. Click Retry. If it keeps happening, check that HOPS is running, that this browser is up to date, and that nothing in it, such as an ad blocker, is blocking HOPS. If it still happens, please report it at github.com/weaversgrainthorpe/HOPS/issues."
+		);
+	});
+
 	it("doesn't show a status or a technical message", () => {
 		expect(src('error.html')).not.toMatch(/%sveltekit\./);
 	});
