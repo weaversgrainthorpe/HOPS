@@ -392,18 +392,19 @@ func tablesReadErr(ctx context.Context, err error, signedIn bool) *apiError {
 		return newAPIError(http.StatusInternalServerError, unopened.Plain())
 	}
 	const lead = "HOPS couldn't read your saved dashboards"
-	logRaw(lead, err, "detail", storeDetail(err))
 	cause := err
 	var f *store.Failure
 	switch {
 	case dbcheck.MeansDamage(err):
+		logRaw(lead, err, "detail", storeDetail(err))
 		return newAPIError(http.StatusInternalServerError, damagedReadText)
 	case errors.As(err, &f) && f.Err == nil:
+		logRaw(lead, err, "detail", storeDetail(err))
 		return newAPIError(http.StatusInternalServerError, sentence(f.Plain())) // names the dashboard and what to do
 	case f != nil:
 		cause = f.Err // its own words are the plain ones, which name no cause
 	}
-	return newAPIError(http.StatusInternalServerError, plainFailure(lead, cause))
+	return plainAPIError(http.StatusInternalServerError, lead, cause, "detail", storeDetail(err))
 }
 
 // picturesPrefix is where HOPS serves the admin's own pictures, each named by its fingerprint: a
