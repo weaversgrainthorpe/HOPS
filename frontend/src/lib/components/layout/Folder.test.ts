@@ -1879,6 +1879,23 @@ describe('names and controls on a folder\'s own picture', () => {
     expect(panels(container, 'f')).toEqual(['buttons', 'name in its bar']);
   });
 
+  // An outlined folder's front had the theme's text on the folder's colour here: near-white on yellow in a dark theme.
+  it('a picture that can\'t be loaded, on a folder with a colour: all on its front has the text for that colour', async () => {
+    failedBackgroundPictures.set(['preset:dark-gradient.jpg']);
+    for (const shape of ['rounded', 'folder-flat', 'folder-outline'] as const)
+      for (const [color, want] of [['#fde68a', 'rgb(0, 0, 0)'], ['#1e3a8a', 'rgb(255, 255, 255)']] as const) {
+        const look = (open: boolean, x: number) => ({ color, folder: { shape, open, background: PIC }, placement: { x, y: 0, w: 6, h: 8 } });
+        const { container, unmount } = await renderTab([
+          folder('f', [sub('s', [kid('x')], { folder: { ...OUT, open: false } })], look(true, 0)), folder('e', [], look(true, 6)), folder('m', [], look(false, 12))
+        ]);
+        const text = (e: Element) => { let n: HTMLElement | null = e as HTMLElement; while (n && !n.style.color) n = n.parentElement; return n!.style.color; };
+        const at = (id: string, sel: string) => text(el(container, id).querySelector(sel)!);
+        expect({ page: at('f', '.page'), inner: at('s', '.collapsed-name'), empty: at('e', '.empty-note'), closed: at('m', '.collapsed-name'), closedEmpty: at('m', '.empty-note') }, `${shape} ${color}`)
+          .toEqual({ page: want, inner: want, empty: want, closed: want, closedEmpty: want });
+        unmount();
+      }
+  });
+
   it('a name with no panel has no element of its own for one', async () => {
     const { container } = await renderTab([folder('f', [kid('a')]), folder('m', [kid('b')], { folder: { open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })]);
     for (const id of ['a', 'm']) expect(el(container, id).querySelector('.tc-name')!.children, id).toHaveLength(0);
