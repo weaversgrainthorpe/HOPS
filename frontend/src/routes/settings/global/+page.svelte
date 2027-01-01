@@ -368,13 +368,13 @@
   function chooseAgain(os: string, host: string): string {
     if (os !== 'windows' && os !== 'darwin')
       return `To choose here, remove --host ${host} from the command that starts HOPS, then stop HOPS and start it again. For a service on Linux: in a terminal on the computer HOPS runs on, type sudo systemctl edit --full hops. In the line that starts with ExecStart, delete --host ${host}. Save and close the file, then type sudo systemctl restart hops.`;
-    const [service, open, option, section] =
+    const [service, open, section] =
       os === 'windows'
-        ? ['HOPS server', 'open PowerShell as administrator on the computer HOPS runs on (click Start, type powershell, click Run as administrator on the right, then click Yes)', '-Host', 'Options on Windows']
-        : ['lan.hops.server', 'open Terminal on the computer HOPS runs on (press Cmd+Space, type terminal and press Return)', '--host', 'Options on a Mac'];
+        ? ['HOPS server', 'open PowerShell as administrator on the computer HOPS runs on (click Start, type powershell, click Run as administrator on the right, then click Yes)', 'Options on Windows']
+        : ['lan.hops.server', 'open Terminal on the computer HOPS runs on (press Cmd+Space, type terminal and press Return)', 'Options on a Mac'];
     return (
       `If you start HOPS yourself: stop it, remove --host ${host} from the command that starts it, and start it again. Then you can choose here. ` +
-      `If the install command made the service ${service}, that service keeps the address. To change it, ${open}, and type the install command with ${option} and another address at its end, such as 0.0.0.0 for every network connection. ` +
+      `If the install command made the service ${service}, that service keeps the address. To change it, ${open}, and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ` +
       `DEPLOY.md has that command, under ${section}. It also upgrades HOPS if there is a newer version.`
     );
   }

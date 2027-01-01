@@ -1106,9 +1106,9 @@ describe('/settings/global restart, badges and Advanced', () => {
 			'DEPLOY.md', 'Options: decide before you type the command', 'On Linux, the note on the **Listen on** row says how to take it out of the service.'],
 		['windows', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
 			'If the install command made the service HOPS server, that service keeps the address. To change it, open PowerShell as administrator on the computer HOPS runs on ' +
-			'(click Start, type powershell, click Run as administrator on the right, then click Yes), and type the install command with -Host and another address at its end, such as 0.0.0.0 for every network connection. ' +
+			'(click Start, type powershell, click Run as administrator on the right, then click Yes), and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ' +
 			'DEPLOY.md has that command, under Options on Windows. It also upgrades HOPS if there is a newer version.',
-			'DEPLOY.md', 'Options on Windows', '`-Host 192.168.1.10`'],
+			'DEPLOY.md', 'Options on Windows', '`--host 192.168.1.10`'],
 		['darwin', 'If you start HOPS yourself: stop it, remove --host 127.0.0.1 from the command that starts it, and start it again. Then you can choose here. ' +
 			'If the install command made the service lan.hops.server, that service keeps the address. To change it, open Terminal on the computer HOPS runs on ' +
 			'(press Cmd+Space, type terminal and press Return), and type the install command with --host and another address at its end, such as 0.0.0.0 for every network connection. ' +

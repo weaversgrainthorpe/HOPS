@@ -171,7 +171,7 @@ func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
 	for goos, want := range map[string]string{
 		"linux": yourself + "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 			"--host 192.168.1.99. Save and close the file, then type sudo systemctl restart hops.",
-		"windows": yourself + "For the Windows service HOPS server: " + winOpen + ", and type the install command with -Host and the new address at its end, or " +
+		"windows": yourself + "For the Windows service HOPS server: " + winOpen + ", and type the install command with --host and the new address at its end, or " +
 			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-windows. " + upgrades,
 		"darwin": yourself + "For the Mac service lan.hops.server: " + macOpen + ", and type the install command with --host and the new address at its end, or " +
 			"0.0.0.0 for every network connection. That command is at https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#options-on-a-mac. " + upgrades,
@@ -180,7 +180,7 @@ func TestOpenListenerWithAHostThisComputerDoesntHave(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", goos, got, want)
 		}
 	}
-	theGuideHas(t, "DEPLOY.md", "#### Options on Windows", "-Host 192.168.1.10")
+	theGuideHas(t, "DEPLOY.md", "#### Options on Windows", "--host 192.168.1.10")
 	theGuideHas(t, "DEPLOY.md", "#### Options on a Mac", "--host 192.168.1.10")
 }
 

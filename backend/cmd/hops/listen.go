@@ -111,13 +111,13 @@ func changeHost(goos, host string, container bool) string {
 	}
 	service := "For a service on Linux, in a terminal: type sudo systemctl edit --full hops. In the line that starts with ExecStart, change or delete " +
 		"--host <host>. Save and close the file, then type sudo systemctl restart hops."
-	const install = ", and type the install command with %s and the new address at its end, or 0.0.0.0 for every network connection. That command is at " +
+	const install = ", and type the install command with --host and the new address at its end, or 0.0.0.0 for every network connection. That command is at " +
 		"https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#%s. It also upgrades HOPS if there is a newer version."
 	switch goos {
 	case "windows":
-		service = "For the Windows service HOPS server: " + howByHand(goos).terminal + fmt.Sprintf(install, "-Host", "options-on-windows")
+		service = "For the Windows service HOPS server: " + howByHand(goos).terminal + fmt.Sprintf(install, "options-on-windows")
 	case "darwin":
-		service = "For the Mac service " + macService + ": " + howByHand(goos).terminal + fmt.Sprintf(install, "--host", "options-on-a-mac")
+		service = "For the Mac service " + macService + ": " + howByHand(goos).terminal + fmt.Sprintf(install, "options-on-a-mac")
 	}
 	return strings.ReplaceAll("Use one of this computer's addresses instead. Or take --host <host> out: Listen on in HOPS's Settings then decides where HOPS answers. "+
 		"If you start HOPS yourself, change the command that starts it, "+plainerr.ThenStartAgain+". "+service, "<host>", hopsfind.Shown(host))
