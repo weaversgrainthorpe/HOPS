@@ -225,9 +225,10 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 			from, err := netip.ParseAddr(remoteAddrIP(req.RemoteAddr))
 			from = from.Unmap().WithZone("")
 			if err == nil && !from.IsLoopback() && isOwnAddress(from) {
-				return fmt.Sprintf("You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. That address "+
-					"stops working after the restart with \"This computer only\". On that computer, open http://127.0.0.1:%d and choose it there; a reverse proxy has "+
-					"to use that address first too. Nothing was changed.", serving.Port)
+				return fmt.Sprintf("You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. With "+
+					"\"This computer only\", that address stops working after the restart. On that computer, open http://127.0.0.1:%d and choose it there. If you "+
+					"use a reverse proxy, first change it to that address for HOPS. (A proxy running in a Docker container usually can't use it: keep Every "+
+					"network connection for it.) Nothing was changed.", serving.Port)
 			}
 			if err != nil || !from.IsLoopback() {
 				return "You're using HOPS from another device, which couldn't reach HOPS after the restart with \"This computer only\". " +

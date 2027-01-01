@@ -226,9 +226,10 @@ func TestThisComputerOnlyFromItsOwnNetworkAddress(t *testing.T) {
 	rt, router, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	rt.SetServing(Serving{Port: 9090, Listen: settings.ListenAll})
 	c := newClient(t, router)
-	const own = "You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. That address stops " +
-		"working after the restart with \"This computer only\". On that computer, open http://127.0.0.1:9090 and choose it there; a reverse proxy has to use " +
-		"that address first too. Nothing was changed."
+	const own = "You opened HOPS by a network address of the computer it runs on, or through a reverse proxy there that uses one. With " +
+		"\"This computer only\", that address stops working after the restart. On that computer, open http://127.0.0.1:9090 and choose it there. If you use " +
+		"a reverse proxy, first change it to that address for HOPS. (A proxy running in a Docker container usually can't use it: keep Every network " +
+		"connection for it.) Nothing was changed."
 	for from, want := range map[string]string{
 		"192.168.1.10:50000":   own,
 		"[fe80::1%eth0]:50000": own,
