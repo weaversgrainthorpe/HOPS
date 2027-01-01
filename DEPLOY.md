@@ -23,7 +23,8 @@ Everything else (options, Docker's steps, going back, removing HOPS, and what to
 - **A 64-bit processor and a 64-bit operating system.** 32-bit environments, such as the original Pi Zero and Zero W,
   can't run HOPS.
 - **An account with administrator rights** on that computer, and **an internet connection** while it installs.
-- **Port 8080 free,** if HOPS is new there. You can change the port afterwards, in HOPS.
+- **Port 8080 free,** if HOPS is new there. You can change the port afterwards, in HOPS. With
+  Docker, you change it in [Docker's own file](DEPLOY-DETAILS.md#customising-the-port).
 
 Docker is a good choice if you already use it. If you don't, we suggest one of the others.
 
@@ -60,7 +61,7 @@ bash hops-proxmox.sh
 ```
 
 **3. Read what it will do, then type `y` and press Enter.** Nothing is changed before that. On Proxmox, choose
-**Install**.
+**Install**, or type `y` if it asks `[y/N]`.
 
 **4. Write down the address it shows at the end.** It looks like this:
 
@@ -68,8 +69,9 @@ bash hops-proxmox.sh
 http://192.168.1.10:8080
 ```
 
-**Upgrading?** If you start your HOPS yourself in a window, leave it running, so that the command finds it. Your old
-HOPS and a copy of its data are kept, so you can [go back](DEPLOY-DETAILS.md#going-back).
+**Upgrading?** If you start your HOPS yourself in a window, leave it running, so that the command finds it. On
+Windows, close the **Services** window, **Task Manager** and **Event Viewer** first, if any is open. Your old HOPS and a
+copy of its data are kept, so you can [go back](DEPLOY-DETAILS.md#going-back).
 
 **It stopped, or said something you didn't expect?** See [If something goes
 wrong](DEPLOY-DETAILS.md#if-something-goes-wrong).
