@@ -178,13 +178,14 @@ describe('HelpModal', () => {
       'In this tab replaces it.',
       'Inside HOPS shows the page in a window over the dashboard, handy for a quick look.',
       'Ask each time lets you choose on every click.',
-      // The owner's addendum (fix round 26), word for word: where HOPS says a site won't open inside it.
+      // The owner's addendum (fix round 26), word for word: where HOPS says a site won't open inside it; the ones it
+      // couldn't check too (owner, 2027-01-01).
       "In the tile's dialog: when Inside HOPS is chosen, HOPS asks the site and says under When clicked, open if it won't open there, or if HOPS couldn't check.",
-      'In Check all links now (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won\'t open there are listed, with Locate.',
+      'In Check all links now (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won\'t open there, or that HOPS couldn\'t check, are listed, with Locate.',
       'In the Inside HOPS window: if it stays blank, click Open in a new tab at its top.'
     ]);
     const link = textOf(entry(body, 'Where a link opens'));
-    expect(link).toContain("Some sites don't let other pages show them, so Inside HOPS shows a blank window for them. HOPS tells you which:");
+    expect(link).toContain("Some sites don't let other pages show them, so Inside HOPS shows a blank window for them. Some browsers also show a blank window for a site that uses http:// when you open HOPS with https://. HOPS tells you which:");
     expect(link).toMatch(/For a site that won't open inside HOPS, set When clicked, open to In a new tab or In this tab\.$/);
     expect(link).not.toContain('Some sites refuse');
     const thorough = bullets(entry(body, 'How thorough a scan should be'));

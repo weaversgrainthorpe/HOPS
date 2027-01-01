@@ -169,8 +169,6 @@ steps for your computer, and the way back. It works from 2.x, 3.0.0, 3.0.1 and 3
 - Folders that were open inside other folders are closed. They look the same, as 3.1.0
   never showed them open.
 - Folders with more than one page have new page buttons (« ‹ 1 2 3 ›).
-- A folder's old colour background is now the folder's own colour, unless it already
-  had one.
 - The icon category *Found on your network* is now *Discovered*, and the background
   category *Uploaded* is now *Uploads*, unless you had renamed them. A category of
   yours with the same name as another gets a number added, such as *Other apps 3.1*.

@@ -145,7 +145,7 @@
             </div>
             <div class="shortcut">
               <div class="keys">
-                <kbd>Escape</kbd>
+                <kbd>Esc</kbd>
               </div>
               <div class="desc">Close a dialog, or untick everything (the same as Untick all)</div>
             </div>
@@ -167,7 +167,7 @@
             <div class="feature">
               <Icon icon="mdi:drag" width="24" />
               <div>
-                <strong>Drag & Drop</strong>
+                <strong>Drag and drop</strong>
                 <p>Drag tiles and folders anywhere: into folders, out of them, or onto another tab's name. Hold a tile over another tile to make a folder of the two. Drag tabs to reorder them.</p>
               </div>
             </div>
@@ -298,9 +298,11 @@
                 <p>Keep one dashboard for each job (home, media, network…), each at its own address. Add one with <strong>New dashboard</strong> on Settings › Dashboards. Each dashboard's row has buttons to:</p>
                 <ul>
                   <li>edit it</li>
+                  <li>put its tabs in order</li>
                   <li>duplicate it</li>
                   <li>export it</li>
                   <li>show its QR code</li>
+                  <li>open it</li>
                   <li>delete it</li>
                 </ul>
                 <p>The dashboard at the top of the list is the one HOPS opens first (for visitors, and on a phone, the first one that isn't <strong>Admin only</strong>). To change the order:</p>
@@ -335,10 +337,10 @@
                   <li><strong>Inside HOPS</strong> shows the page in a window over the dashboard, handy for a quick look.</li>
                   <li><strong>Ask each time</strong> lets you choose on every click.</li>
                 </ul>
-                <p>Some sites don't let other pages show them, so <strong>Inside HOPS</strong> shows a blank window for them. HOPS tells you which:</p>
+                <p>Some sites don't let other pages show them, so <strong>Inside HOPS</strong> shows a blank window for them. Some browsers also show a blank window for a site that uses http:// when you open HOPS with https://. HOPS tells you which:</p>
                 <ul>
                   <li>In the tile's dialog: when <strong>Inside HOPS</strong> is chosen, HOPS asks the site and says under <strong>When clicked, open</strong> if it won't open there, or if HOPS couldn't check.</li>
-                  <li>In <strong>Check all links now</strong> (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won't open there are listed, with <strong>Locate</strong>.</li>
+                  <li>In <strong>Check all links now</strong> (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won't open there, or that HOPS couldn't check, are listed, with <strong>Locate</strong>.</li>
                   <li>In the Inside HOPS window: if it stays blank, click <strong>Open in a new tab</strong> at its top.</li>
                 </ul>
                 <p>For a site that won't open inside HOPS, set <strong>When clicked, open</strong> to <strong>In a new tab</strong> or <strong>In this tab</strong>.</p>
@@ -412,7 +414,7 @@
               <div>
                 <strong>Already have a list of your sites?</strong>
                 <ul>
-                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks up to 1,000 addresses from a file you already have (any more are listed under Not checked), such as exported browser bookmarks (only each bookmark's address is read) or your reverse proxy's settings, the same way a scan does: sites on your home network and on the internet. HOPS reads each page's name and icon (the icon is saved in HOPS only when you add the site), except from an internet site whose security certificate isn't valid: its row is named by its address and says so. Each address that answers with a page is a result of its own; addresses that open the same page share one. Words that only look like a site's name (a setting's name such as server.port, a blocked name in a hosts file) aren't read, and an address on a port that is never a web page (such as nas.lan:22) isn't checked. An address that means the computer the file was written on (such as 127.0.0.1 or localhost) is never opened, and a site turned off in your proxy's settings isn't checked: each is listed under Not checked, with why. Choose the file, then click <strong>Check file</strong>; the results show on Settings › Discovery.</li>
+                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks up to 1,000 addresses from a file you already have (any more are listed under Not checked), such as exported browser bookmarks (only each bookmark's address is read; one HOPS can't check is listed by its name) or your reverse proxy's settings, the same way a scan does: sites on your home network and on the internet. HOPS reads each page's name and icon (the icon is saved in HOPS only when you add the site), except from an internet site whose security certificate isn't valid: its row is named by its address and says so. Each address that answers with a page is a result of its own; addresses that open the same page share one. Words that only look like a site's name (a setting's name such as server.port, a blocked name in a hosts file) aren't read, and an address on a port that is never a web page (such as nas.lan:22) isn't checked. An address that means the computer the file was written on (such as 127.0.0.1 or localhost) is never opened, and a site turned off in your proxy's settings isn't checked: each is listed under Not checked, with why. Choose the file, then click <strong>Check file</strong>; the results show on Settings › Discovery.</li>
                   <li>If you also open your sites by name through your own domain, type it in <strong>Your domain</strong> on the New scan page. A result then uses its name there instead of its bare address when HOPS finds the same app at both; the others keep their address.</li>
                 </ul>
               </div>
@@ -671,7 +673,7 @@
               <Icon icon="mdi:image-off-outline" width="24" />
               <div>
                 <strong>Pictures HOPS couldn't add</strong>
-                <p>HOPS shows only pictures it holds itself. When a dashboard you import, a backup you restore, or your data from before an upgrade points at an icon or background on another website, HOPS adds its own copy; when it can't, a tile shows HOPS's plain icon, a folder or tab has no icon, and a background shows what's behind it. Settings › Database › <strong>Removed pictures</strong> lists each one with why and where it's used. To put it back:</p>
+                <p>HOPS shows only pictures it holds itself. When a dashboard you import, a backup you restore, or your data from before an upgrade points at an icon or background on another website, HOPS adds its own copy; when it can't, a tile shows HOPS's plain icon, a folder or tab has no icon, and a background shows what's behind it. Settings › Database › <strong>Removed pictures</strong> lists each one with why and where it's used, and any picture of yours whose file was missing or couldn't be used. To put it back:</p>
                 <ul>
                   <li>Add the picture with <strong>From address</strong> on Settings › Icons or Settings › Backgrounds.</li>
                   <li>Choose it in each place listed (<strong>Locate</strong> takes you there).</li>

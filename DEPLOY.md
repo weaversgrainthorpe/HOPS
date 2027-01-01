@@ -61,12 +61,14 @@ HOPS starts as soon as it is installed, and again whenever the computer starts. 
 changed. In a Proxmox container, it is as under Linux, inside the container. With Docker, everything is inside
 Docker.
 
-**If a HOPS is already on the computer,** the same command upgrades it. It looks for your HOPS, and shows you what it
-found. It copies your data first and keeps the old program, so that you can go back. You don't have to delete those: the
-next upgrade replaces both. If your HOPS was in another folder, the new one goes in HOPS's own folders, and the old one
-stays where it was with its data, turned off, until you delete it. Do that once you are sure that you won't go back:
-[SECURITY.md](SECURITY.md#the-security-model-in-brief) says why. If the upgrade doesn't work, the command puts the old
-one back by itself and says why.
+**If a HOPS is already on the computer,** the same command upgrades it. It looks for your HOPS,
+and shows you what it found. It copies your data first and keeps the old program, so that you can
+go back. You don't have to delete those: the next upgrade replaces both. If your HOPS was in
+another folder, the new one goes in HOPS's own folders, and the old one stays where it was with
+its data, turned off, until you delete it. (If only its data was in another folder, the data stays
+there, and the old program is kept in `/opt/hops/previous`.) Do that once you are sure that you
+won't go back: [SECURITY.md](SECURITY.md#the-security-model-in-brief) says why. If the upgrade
+doesn't work, the command puts the old one back by itself and says why.
 
 ### Options: decide before you type the command
 

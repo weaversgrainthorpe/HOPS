@@ -186,12 +186,12 @@ What protects the network HOPS sits on:
 - **Network scans stay at home.** Discovery refuses to scan addresses on the
   internet. [Starting a scan](USER_GUIDE.md#starting-a-scan) says which networks count as
   yours.
-- **Security certificates mostly aren't checked.** Status checks, Network
-  Discovery's scans, the fill-in of a tile's Name and Icon, and pictures
-  copied from an address don't check the other site's security certificate,
-  for internet addresses too, because home services (Proxmox, UniFi, TrueNAS
-  and the like) mostly have home-made ones. So HOPS can't tell whether the site
-  that answers is the real one.
+- **Certificates of sites at home aren't checked.** Home services (Proxmox,
+  UniFi, TrueNAS and the like) mostly have home-made ones, so HOPS can't tell
+  whether the site that answers is the real one. Status checks don't check an
+  internet site's certificate either. Everything HOPS copies from the internet
+  is checked: a tile's Name and Icon, and a picture from an address. When that
+  site's certificate isn't valid, HOPS uses nothing from it and says so.
 - **HOPS leaves a password or key out of the addresses it asks by itself.**
   Status checks, the check of all links for
   [dead ones](USER_GUIDE.md#dead-links), the question HOPS asks when a tile is
@@ -217,10 +217,11 @@ What protects the network HOPS sits on:
   does this, and [Add to HOPS](USER_GUIDE.md#add-to-hops-bookmark) does the same.
 - **Scripts on your other computers** run through a helper: see [The HOPS helper's
   security model](#the-hops-helpers-security-model).
-- **Sites from a file reads addresses only.** [What HOPS does with
-  it](USER_GUIDE.md#what-hops-does-with-it) says what it keeps of the file and of each
-  address, and what it opens. The file you chose is the list of places
-  to contact, on your home network or on the internet, all through the guard above.
+- **Sites from a file looks only for addresses.** [What HOPS does with
+  it](USER_GUIDE.md#what-hops-does-with-it) says what it keeps of the file and of
+  each address, what it opens, and what to take out of the file first. The file you
+  chose is the list of places to contact, on your home network or on the internet,
+  all through the guard above.
 - **An internet site in that file can't lead HOPS into your home.** HOPS doesn't
   follow its redirects, or fetch its icon, to the computer HOPS runs on, to a
   private address, or to any network that computer is connected to, including the
