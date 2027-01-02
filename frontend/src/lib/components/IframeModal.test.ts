@@ -50,4 +50,21 @@ describe('Inside HOPS window', () => {
     await fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(screen.getByTitle('NAS'));
   });
+
+  // Task 9.97 (F8): Tab from the last thing in the page went on to the dashboard the window covers.
+  it('Tab out of the end of the page goes round to Close; the marker that does it is unseen and unannounced', () => {
+    render(IframeModal, { url: 'https://nas.example.lan/', title: 'NAS', onClose: vi.fn(), onNewTab: vi.fn() });
+    const frame = screen.getByTitle('NAS');
+    const end = screen.getByRole('dialog').querySelector<HTMLElement>('[data-trap-end]')!;
+    expect(frame.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(end.getAttribute('aria-hidden')).toBe('true');
+    expect(end.textContent).toBe('');
+    end.focus();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /close/i }));
+  });
+
+  it('no marker when no page is shown', () => {
+    render(IframeModal, { url: 'ftp://files.example.lan/', title: 'Files', onClose: vi.fn(), onNewTab: vi.fn() });
+    expect(screen.getByRole('dialog').querySelector('[data-trap-end]')).toBeNull();
+  });
 });
