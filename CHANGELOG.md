@@ -28,8 +28,11 @@ for details.
 - **Admin only dashboards,** seen only by you, signed in. [More](USER_GUIDE.md#a-dashboards-own-settings)
 - **One time zone, picked on a map,** so every screen shows the same
   time. [More](USER_GUIDE.md#dates-and-times)
-- **Restart HOPS**, **Listen on** and **Port HOPS answers on** in
-  Settings, and your logs sent to a syslog server. [More](USER_GUIDE.md#global-settings)
+- **Your logs in one place:** if you collect logs on a NAS, a firewall or a
+  log server, HOPS can send its own there too (syslog, encrypted if you
+  like). [More](USER_GUIDE.md#send-logs-to-a-syslog-server)
+- **Restart HOPS**, **Listen on** and **Port HOPS answers on** are now in
+  Settings. [More](USER_GUIDE.md#global-settings)
 - **Check now** tells you when a newer HOPS is out; HOPS never checks by
   itself. [More](USER_GUIDE.md#newer-versions)
 - **`--version`** on the command line shows which version a HOPS program is,
