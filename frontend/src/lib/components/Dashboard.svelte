@@ -36,8 +36,9 @@
   import { liveTabSelection, tabTicking, tickTab, toggleTab } from '#lib/stores/nodeSelection.ts';
   import { writeLastViewed } from '#lib/utils/addToHops.ts';
   import { editorDialog, openDialog, openMenu, menuPointFor, showTabRequest } from '#lib/editor/editorUi.ts';
+  import { onPanelMenu, onPanelPress } from '#lib/editor/containerMenu.ts';
   import DragLayer from '#lib/editor/drag/DragLayer.svelte';
-  import { tabSource } from '#lib/editor/drag/dragController.ts';
+  import { pressMenu, tabSource } from '#lib/editor/drag/dragController.ts';
   import {
     addTabWith, editTab, findIn, setOpen, tabFields
   } from '#lib/editor/editorActions.ts';
@@ -949,11 +950,14 @@
         onReach={onToolbarReach}
       />
       {#if draftTab}
-        <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
+        <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too; and for the tab's menu. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="canvas-panel editing"
           data-drop-area=""
           bind:this={editPanelEl}
+          oncontextmenu={onPanelMenu}
+          use:pressMenu={{ enabled: true, onMenu: (x, y, t) => onPanelPress(editPanelEl, x, y, t) }}
           style:--overlay-opacity={overlayOpacity}
           style:--overlay-blur="{overlayBlur}px"
         >

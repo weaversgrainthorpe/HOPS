@@ -92,6 +92,7 @@
   import PageNav from './PageNav.svelte';
   import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '#lib/layout/pageNav.ts';
   import { toast } from '#lib/stores/toast.ts';
+  import { textSize, textSizeConfigs } from '#lib/stores/textSize.ts';
   import { backgroundPicturesOf, failedBackgroundPictures, failedFor } from '#lib/stores/backgroundErrors.ts';
   import { NOTE_TEXT, backgroundNote } from '#lib/layout/barNoteTexts.ts';
   import {
@@ -505,7 +506,7 @@
   const contentWidthPx = $derived(openContent?.widthPx ?? 0);
   /** Where the open folder's tab and its name sit (the same rect FolderShape draws). */
   const topTab = $derived(
-    tabbed && !item ? folderTabRect(folder.folder.shape, folder.folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder, { tabPosition: folder.folder.tabPosition })) : null
+    tabbed && !item ? folderTabRect(folder.folder.shape, folder.folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder, { tabPosition: folder.folder.tabPosition, textScale: textSizeConfigs[$textSize]?.scale })) : null
   );
   /** A drag holding folders open (openInPlace's drag layer): the page it shows here is the drag's, never remembered. */
   const layerPage = $derived($dragLayer?.dashboardId === dashboard.id ? $dragLayer.pages[folder.id] : undefined);

@@ -9,13 +9,13 @@
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
   import NodePlaceholder from './NodePlaceholder.svelte';
-  import { pointToCell } from '#lib/layout/geometry.ts';
   import { coveredNodes, selectedNodes, toggleNode } from '#lib/stores/nodeSelection.ts';
   import { cutIds } from '#lib/stores/nodeClipboard.ts';
   import { openDialog, openMenu, menuPointFor, ownsTarget } from '#lib/editor/editorUi.ts';
   import type { ContainerRef } from '#lib/editor/treeOps.ts';
   import { drag, dragSource, pressMenu } from '#lib/editor/drag/dragController.ts';
   import { displaySize } from '#lib/editor/editorActions.ts';
+  import { openContainerMenu } from '#lib/editor/containerMenu.ts';
   import { dropContainer } from '#lib/editor/drag/hitTest.ts';
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
@@ -63,12 +63,7 @@
     openMenu({ ...pt, target: { kind: 'node', id } });
   }
   function containerMenuAt(el: HTMLElement, x: number, y: number, fromPointer: boolean) {
-    let cell: { x: number; y: number } | undefined;
-    if (fromPointer && effective === 'grid') {
-      const r = el.getBoundingClientRect();
-      cell = pointToCell(metrics, x - r.left, y - r.top);
-    }
-    openMenu({ x, y, target: { kind: 'container', ref, ...(cell ? { cell } : {}) } });
+    openContainerMenu(el, { ref, metrics, layout: effective }, x, y, fromPointer);
   }
   /** Touch long-press on this container's own empty space (not an item in it) opens its menu. */
   function emptyPress(el: HTMLElement | null) {

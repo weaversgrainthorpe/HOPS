@@ -115,6 +115,12 @@ describe('editorActions', () => {
     expect(at).toEqual([p(4, 0), p(6, 0)]);
   });
 
+  // Task 9.97 (F1): the tab's menu opens at its right edge too, where no whole tile starts.
+  it('a place at the right edge: the tile goes there, as far right as it fits, not to the top of the tab', () => {
+    const at = placementsFor(draft(), { tabId: 't1' }, [{ kind: 'link', size: 'medium' }] as never, { x: 47, y: 30 });
+    expect(at).toEqual([{ x: 44, y: 30, w: 4, h: 4 }]);
+  });
+
   it('tiles need a name and an address HOPS can open (notes need none), refused in the tile dialog\'s own words (A26-10)', () => {
     for (const url of ['javascript:alert(1)', 'not an address', 'http//nas.lan', '']) {
       const why = tileProblem({ name: 'x', link: { url, statusCheck: false } });

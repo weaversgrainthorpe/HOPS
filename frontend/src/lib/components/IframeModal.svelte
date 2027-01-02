@@ -66,6 +66,9 @@
     <div class="iframe-container">
       {#if frameSrc}
         <iframe src={frameSrc} title={title} sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
+        <!-- Tab from the last thing in the page lands here, and goes round to Close (focusTrap). -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <span class="page-end" tabindex="0" aria-hidden="true" data-trap-end></span>
       {:else}
         <p class="frame-refused" role="alert">This tile's address can't be shown here: only web addresses (http:// or https://) can open inside HOPS. Edit the tile and set "When clicked, open" to In a new tab.</p>
       {/if}
@@ -119,6 +122,13 @@
     position: relative;
     overflow: hidden;
     border-radius: 0 0 0.75rem 0.75rem;
+  }
+
+  /* Takes no room beside the page, so nothing scrolls to it. */
+  .page-end {
+    position: absolute;
+    top: 0;
+    left: 0;
   }
 
   .blank-hint {

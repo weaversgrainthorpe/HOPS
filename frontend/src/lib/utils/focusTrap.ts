@@ -83,7 +83,15 @@ export function createFocusTrap(container: HTMLElement, options: FocusTrapOption
   let previouslyFocused: HTMLElement | null = null;
 
   function getFocusableElements(): HTMLElement[] {
-    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTORS));
+    return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTORS)).filter((el) => !el.hasAttribute('data-trap-end'));
+  }
+
+  /**
+   * A page shown inside (an iframe) keeps its own keys, so Tab from its last control can't be seen here: the browser moves
+   * on to what comes after it. The dialog puts an empty `data-trap-end` element there, and focus that reaches it goes round.
+   */
+  function handleFocusin(event: FocusEvent) {
+    if (event.target instanceof HTMLElement && event.target.hasAttribute('data-trap-end')) getFocusableElements()[0]?.focus();
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -116,6 +124,7 @@ export function createFocusTrap(container: HTMLElement, options: FocusTrapOption
 
     // Add the keydown listener
     container.addEventListener('keydown', handleKeydown);
+    container.addEventListener('focusin', handleFocusin);
 
     // Focus the first focusable element or the container itself
     const focusableElements = getFocusableElements();
@@ -144,6 +153,7 @@ export function createFocusTrap(container: HTMLElement, options: FocusTrapOption
 
   function deactivate() {
     container.removeEventListener('keydown', handleKeydown);
+    container.removeEventListener('focusin', handleFocusin);
 
     // Restore focus to the previously focused element
     if (previouslyFocused && previouslyFocused.focus) {

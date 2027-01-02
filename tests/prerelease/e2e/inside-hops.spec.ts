@@ -20,7 +20,7 @@ test.beforeAll(async () => {
   site = createServer((req, res) => {
     if (req.url === '/deny') res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Content-Type', 'text/html');
-    res.end('<!doctype html><title>Test site</title><p>Test site</p>');
+    res.end(`<!doctype html><title>Test site</title><p>Test site</p>${req.url === '/fields' ? '<input id="one"><input id="two">' : ''}`);
   });
   await new Promise<void>((ok) => site.listen(0, '127.0.0.1', ok));
   base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
@@ -212,3 +212,35 @@ for (const [w, h] of [[1280, 720], [1024, 768], [390, 844]] as const) {
     }
   });
 }
+
+// Task 9.97 (F8): the page inside belongs to another site, so HOPS can't see its keys; Tab from its last field went on to
+// the dashboard the window covers.
+test('Tab and Shift+Tab stay in the Inside HOPS window, going round through the page in it', async ({ page, context }) => {
+  const p = `insidetab${Date.now().toString(36)}`;
+  const d = await seedDashboard(page, context, `Inside ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: `${p}-t1`, name: 'Main', items: [
+    { id: `${p}-fields`, kind: 'link', name: 'Fields', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 }, link: { statusCheck: false, url: `${base}/fields`, openMode: 'iframe' } }
+  ] }]);
+  made.push(d.id);
+  await page.goto(d.path);
+  await dismissRemovedPictures(page);
+  await page.getByRole('button', { name: 'Open Fields' }).click();
+  const win = page.getByRole('dialog');
+  const site = page.frameLocator('iframe[title="Fields"]');
+  const close = win.getByRole('button', { name: 'Close' });
+  await expect(site.locator('#two')).toBeVisible();
+  await expect(close).toBeFocused();
+  for (let round = 0; round < 2; round++) {
+    await page.keyboard.press('Tab');
+    await expect(win.getByRole('button', { name: 'Open in a new tab' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(site.locator('#one')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(site.locator('#two')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+  }
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await win.evaluate((el) => el.contains(document.activeElement)), `Shift+Tab ${i + 1} stays in the window`).toBe(true);
+  }
+});

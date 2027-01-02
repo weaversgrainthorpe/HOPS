@@ -254,6 +254,41 @@ test.describe('editor in a real browser', () => {
     expect(errors).toEqual([]);
   });
 
+  // Task 9.97 (F1): below the tiles, and on a tab with nothing on it, a right-click gave the browser's own menu.
+  test('right-click on the empty part of a tab, below its tiles, is the tab\'s menu, and Add tile here adds it there', async ({ page, context }) => {
+    const f = await importFixture(page, context);
+    await page.setViewportSize({ width: 1366, height: 1000 });
+    const errors = await openEditing(page, f);
+    await tabButton(page, 'Two').click();
+    await expect(node(page, f.id('t1'))).toBeVisible();
+    const at = { x: 600, y: 600 };
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(page.getByRole('menuitem').first()).toHaveText('Add tile here');
+    await page.getByRole('menuitem', { name: 'Add tile here' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.locator('input#name').fill('Low tile');
+    await dlg.locator('input#url').fill('https://low.example.lan/');
+    await dlg.getByRole('button', { name: /^Create|^Save$/ }).click();
+    await expect(dlg).toBeHidden();
+    await flourishesDone(page);
+    const low = (await page.locator('.tab-canvas [data-node-id]', { hasText: 'Low tile' }).boundingBox())!;
+    // Its corner is in the cell that was clicked (a cell is under 30 px at this width).
+    expect(Math.abs(low.x - at.x)).toBeLessThan(30);
+    expect(Math.abs(low.y - at.y)).toBeLessThan(30);
+
+    // A tab with nothing on it: both tiles deleted.
+    for (const name of ['Low tile', 'Tango']) {
+      await page.locator('.tab-canvas [data-node-id]', { hasText: name }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect(page.locator('.tab-canvas [data-node-id]', { hasText: name })).toHaveCount(0);
+    }
+    await expect(page.getByTestId('empty-tab')).toBeVisible();
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Add tile here' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
+
   test('context menu Move or copy to… and Delete work for a tile and a folder', async ({ page, context }) => {
     const f = await importFixture(page, context);
     const errors = await openEditing(page, f);

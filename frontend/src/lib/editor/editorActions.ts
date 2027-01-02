@@ -181,7 +181,9 @@ export function placementsFor(
         }
       }
     } else if (i === 0 && cell) {
-      const cand: GridBox = { x: Math.floor(cell.x), y: Math.floor(cell.y), w: Math.min(w, r.columns), h };
+      const cw = Math.min(w, r.columns);
+      // At the tab's right edge it goes as far right as it fits.
+      const cand: GridBox = { x: Math.min(Math.floor(cell.x), r.columns - cw), y: Math.floor(cell.y), w: cw, h };
       if (cellIsFree(work, cand)) at = cand;
     }
     if (!at) {

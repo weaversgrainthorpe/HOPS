@@ -83,7 +83,8 @@ export function miniTabPx(tileHeightPx: number): number {
  */
 export const TAB_FONT_PX = 14;
 export const TAB_PAD_PX = 9.6;
-export const TAB_ICON_ROOM_PX = 24 + 4.8;
+const TAB_ICON_GAP_PX = 4.8;
+export const TAB_ICON_ROOM_PX = 24 + TAB_ICON_GAP_PX;
 /**
  * A minimised tab's label (.shape-tab.mini-tab), in em of its font: 0.6em padding each side, and its icon
  * (tabIconPx) with 0.25em after it.
@@ -115,6 +116,8 @@ export interface TabWantOptions {
   tabPosition?: unknown;
   /** A minimised tab's name size (miniTabLabel.fontPx): its padding and gap are in em of it. */
   fontPx?: number;
+  /** An open folder's tab: the text size's scale (textSizeConfigs). Its name, padding and gap are in rem, so they grow with it. */
+  textScale?: number;
   /** How text is measured (the shared canvas; a test injects its own). */
   measure?: TextMeasure;
 }
@@ -128,15 +131,18 @@ export function tabWantPx(name: string, withIcon: boolean, opts: TabWantOptions 
   const n = (name ?? '').trim();
   if (!n) return 0;
   const mini = opts.fontPx !== undefined && Number.isFinite(opts.fontPx) && opts.fontPx > 0;
-  const px = mini ? (opts.fontPx as number) : TAB_FONT_PX;
+  // Never less than at Medium text: at Small the tab keeps Medium's width.
+  const scale = mini ? 1 : Math.max(1, opts.textScale ?? 1);
+  const px = mini ? (opts.fontPx as number) : TAB_FONT_PX * scale;
   const measured = (opts.measure ?? measureTextPx)(n, px, 600);
   const text = measured !== null && measured >= 0 ? measured : [...n].length * px * EST_EM_PER_CHAR;
   if (mini) return Math.ceil(text + 2 * MINI_PAD_EM * px + (withIcon ? tabIconPx(px) + MINI_GAP_EM * px : 0));
   // An open folder's tab (the option given, its value stored or not): a folder with no position stored is a left
   // tab, as tabPositionOf draws it, so it asks for the tick box's room too (Task 5.A8b, W6: "Ser…").
   const left = 'tabPosition' in opts && tabPositionOf(opts.tabPosition) === 'left';
-  const start = left ? tabStartPadPx(TAB_EDGE_PX) : TAB_PAD_PX;
-  return Math.ceil(text + start + TAB_PAD_PX + (withIcon ? TAB_ICON_ROOM_PX : 0));
+  const pad = TAB_PAD_PX * scale;
+  const start = left ? Math.max(pad, tabStartPadPx(TAB_EDGE_PX)) : pad;
+  return Math.ceil(text + start + pad + (withIcon ? TAB_ICON_ROOM_PX + TAB_ICON_GAP_PX * (scale - 1) : 0));
 }
 
 /** Rounded rectangle path in [x0, x0+w] × [y0, y0+h] with radius r. */

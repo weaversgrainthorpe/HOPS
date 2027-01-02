@@ -34,6 +34,32 @@ describe('focusTrap initial focus', () => {
 	});
 });
 
+// Task 9.97 (F8): HOPS can't see the keys pressed in a page shown inside a window, so an end marker after it takes the Tab
+// that leaves the page.
+describe('an end marker after a page shown inside', () => {
+  const opened = async () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<button id="x">×</button><iframe id="f"></iframe><span id="end" tabindex="0" data-trap-end></span>';
+    document.body.appendChild(el);
+    const t = focusTrap(el);
+    await frame();
+    return { el, t, at: (id: string) => el.querySelector<HTMLElement>(id)! };
+  };
+  it('the focus that reaches it goes round to the first control', async () => {
+    const { t, at } = await opened();
+    at('#end').focus();
+    expect(document.activeElement).toBe(at('#x'));
+    t.destroy();
+  });
+  it('it is never a stop of its own: Shift+Tab from the first control goes to the page', async () => {
+    const { t, at } = await opened();
+    at('#x').focus();
+    at('#x').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(at('#f'));
+    t.destroy();
+  });
+});
+
 describe('fieldsIn: the first field of a part (a dialog\'s body)', () => {
 	const opened = async (body: string, initialFocus?: string) => {
 		const el = document.createElement('div');
