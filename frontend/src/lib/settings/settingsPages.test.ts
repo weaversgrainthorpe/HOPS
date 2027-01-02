@@ -132,9 +132,11 @@ describe('every settings route is checked', () => {
 });
 
 describe('sub-list naming rule', () => {
-  for (const [section, pages] of [['Dashboards', DASHBOARD_PAGES], ['Discovery', DISCOVERY_PAGES], ['Database', DATABASE_PAGES]] as const) {
+  // The first line repeats the section's name, except Database's: it says what the page does (owner, 2027-01-02).
+  for (const [section, pages, first] of [['Dashboards', DASHBOARD_PAGES, 'Dashboards'], ['Discovery', DISCOVERY_PAGES, 'Discovery'], ['Database', DATABASE_PAGES, 'Check database']] as const) {
     it(`${section}: the first sub-item is the section's own page; the others don't repeat its name`, () => {
-      expect(pages[0].label).toBe(section);
+      expect(pages[0].label).toBe(first);
+      expect(settingsPageTitle(pages[0].href)).toBe(section); // the page's own title stays the section's
       expect(SECTIONS.find((s) => s.label === section)!.href).toBe(pages[0].href);
       const stem = section.replace(/s$/, '').toLowerCase();
       for (const p of pages.slice(1)) expect(p.label.toLowerCase(), p.label).not.toContain(stem);

@@ -57,7 +57,7 @@ export const DASHBOARD_PAGES: SettingsPage[] = [
 // Database's pages, the same way (Task 195): Check database, then the pictures HOPS removed because it
 // couldn't copy them in (the admin notice after an update, a restore or an import links there).
 export const DATABASE_PAGES: SettingsPage[] = [
-  { href: '/settings/database', label: 'Database' },
+  { href: '/settings/database', label: 'Check database' },
   { href: '/settings/database/removed-pictures', label: 'Removed pictures' }
 ];
 
@@ -66,10 +66,11 @@ const OTHER_PAGES: Array<{ match: RegExp; title: string }> = [
   { match: /^\/settings\/discovery\/new\/?$/, title: 'New discovery scan' }
 ];
 
-/** The title of the settings page at `path`: its sidebar label, else its own name, else "Settings". */
+/** The title of the settings page at `path`: its sidebar label (a section's own, not its first sub-item's), else its
+ *  own name, else "Settings". */
 export function settingsPageTitle(path: string): string {
   const p = path.length > 1 ? path.replace(/\/$/, '') : path;
-  const listed = [...DISCOVERY_PAGES, ...DASHBOARD_PAGES, ...DATABASE_PAGES, ...SECTIONS].find((s) => s.href === p);
+  const listed = [...SECTIONS, ...DISCOVERY_PAGES, ...DASHBOARD_PAGES, ...DATABASE_PAGES].find((s) => s.href === p);
   if (listed) return listed.label;
   const other = OTHER_PAGES.find((o) => o.match.test(p));
   if (other) return other.title;
