@@ -42,10 +42,8 @@ doc_versions[README.md]=$(grep -oE '\*\*Version [0-9]+\.[0-9]+\.[0-9]+\*\*' "$RE
 doc_versions[DEPLOY.md]=$(grep -oE '\*\*Version [0-9]+\.[0-9]+\.[0-9]+\*\*' "$REPO_DIR/DEPLOY.md" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 doc_versions[USER_GUIDE.md]=$(grep -oE '\(v[0-9]+\.[0-9]+\.[0-9]+\)' "$REPO_DIR/USER_GUIDE.md" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 doc_versions[docs/index.html]=$(grep -oE 'class="badge">v[0-9]+\.[0-9]+\.[0-9]+' "$REPO_DIR/docs/index.html" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
-# The website states it twice more: in the page's own data (what search engines read), and on the badge of the
-# page about other dashboards.
+# The website states it once more: in the page's own data (what search engines read).
 doc_versions["docs/index.html softwareVersion"]=$(grep -oE '"softwareVersion": *"[0-9]+\.[0-9]+\.[0-9]+"' "$REPO_DIR/docs/index.html" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
-doc_versions[docs/compare.html]=$(grep -oE 'class="badge">v[0-9]+\.[0-9]+\.[0-9]+' "$REPO_DIR/docs/compare.html" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 # The log-output example in DEPLOY-DETAILS.md must match the current version.
 doc_versions["DEPLOY-DETAILS.md log example"]=$(grep -oE 'version="HOPS v[0-9]+\.[0-9]+\.[0-9]+"' "$REPO_DIR/DEPLOY-DETAILS.md" 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "MISSING")
 # The docker pin is optional (the v3 guide uses :latest); when one is written, it must match.

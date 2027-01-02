@@ -283,7 +283,7 @@ check "everything is there: git uses scripts/hooks" hooks_set
 
 echo "== check-versions.sh fails when any place that states the version disagrees, or no longer states it"
 STATES=(VERSION backend/internal/version/version.go frontend/package.json README.md DEPLOY.md DEPLOY-DETAILS.md
-        USER_GUIDE.md QUICKSTART.md docs/index.html docs/compare.html)
+        USER_GUIDE.md QUICKSTART.md docs/index.html)
 versions_tree() { # this repository's own files that state the version, and the script
   new_tree scripts/check-versions.sh
   local f; for f in "${STATES[@]}"; do mkdir -p "$TREE/$(dirname "$f")"; cp "$REPO/$f" "$TREE/$f"; done
@@ -298,10 +298,6 @@ check "every place agrees: it says so" says "Versions aligned"
 versions_tree; other docs/index.html '"softwareVersion": *"'; run 20 ./scripts/check-versions.sh
 check "the website's own data has another version: it ends with 1" test "$rc" = 1
 check "the website's own data has another version: it names the place" says "docs/index.html softwareVersion = 0.0.1"
-
-versions_tree; other docs/compare.html 'class="badge">v'; run 20 ./scripts/check-versions.sh
-check "the badge on the page about other dashboards has another version: it ends with 1" test "$rc" = 1
-check "the badge on the page about other dashboards has another version: it names the place" says "docs/compare.html = 0.0.1"
 
 versions_tree; other docs/index.html 'class="badge">v'; run 20 ./scripts/check-versions.sh
 check "the website's badge has another version: it ends with 1" test "$rc" = 1

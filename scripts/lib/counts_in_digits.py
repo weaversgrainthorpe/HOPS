@@ -10,7 +10,7 @@ What it reads (HOPS's user-facing words):
   - the guides: README, QUICKSTART, USER_GUIDE, DEPLOY, DEPLOY-DETAILS (prose only: code blocks and `code` are
     left out);
   - CHANGELOG.md's unreleased entry only (a released entry is history and is left as it was written);
-  - the site, docs/index.html and docs/compare.html: the text a visitor reads and the alt, title and aria-label
+  - the site, docs/index.html: the text a visitor reads and the alt, title and aria-label
     words (its <script>, <style>, comments, <pre> and <code> left out).
 
 What it flags:
@@ -54,7 +54,7 @@ SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|PRAGMA|ALTER|WHERE)\b")
 
 GUIDES = ["README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md", "DEPLOY-DETAILS.md"]
 CHANGELOG = "CHANGELOG.md"
-SITE = ["docs/index.html", "docs/compare.html"]
+SITE = ["docs/index.html"]
 CODE_DIRS = ("frontend/src/", "backend/internal/", "helper/")
 CODE_EXTS = (".go", ".ts", ".js", ".mjs", ".svelte")
 TEST_FILE = re.compile(r"(_test\.go|\.(test|spec)\.[cm]?[jt]sx?)$|/test-support/|/testdata/|/src/test/|"
@@ -281,8 +281,6 @@ MUST_FLAG = [
     ("in the unreleased changelog entry", "CHANGELOG.md", "# Changelog\n\n## [3.2.0] - Unreleased\n\n- Keeps ten backups.\n"),
     ("a count in words on the site", "docs/index.html",
      "<!doctype html>\n<html><body>\n<h3>Five sizes, a finer grid</h3>\n</body></html>\n"),
-    ("a count in words in the site's other page", "docs/compare.html",
-     "<!doctype html>\n<html><body>\n<p>All five are good.</p>\n</body></html>\n"),
     ("a big number in a picture's words on the site", "docs/index.html",
      '<!doctype html>\n<html><body>\n<img src="a.png" alt="About 1000 icons">\n</body></html>\n'),
 ]
