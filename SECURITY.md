@@ -12,7 +12,8 @@
 If you find a security vulnerability in HOPS, please report it privately.
 **Do not open a public GitHub issue.**
 
-Instead, please email: **security@weaversgrainthorpe.com**
+Instead, on [HOPS's GitHub page](https://github.com/weaversgrainthorpe/HOPS), open the **Security and quality** tab and
+click **Report a vulnerability**. You need to be signed in to GitHub. Only you and the maintainer see it.
 
 Include as much of the following as you can:
 

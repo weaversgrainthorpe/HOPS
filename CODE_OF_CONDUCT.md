@@ -59,9 +59,8 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-**security@weaversgrainthorpe.com**.
-All complaints will be reviewed and investigated promptly and fairly.
+reported to GitHub. Open the GitHub profile of the person it is about, click
+**Block or Report** below their details on the left, and then **Report abuse**.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
