@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -307,6 +308,24 @@ func TestANameWithAHomeAddressIsOpenedAtHomeOnly(t *testing.T) {
 	}
 	if n := conns.Load(); n != 0 {
 		t.Errorf("its internet address was opened %d times", n)
+	}
+
+	// An address HOPS never connects to beside them, wherever it comes, changes nothing of that (Task 9.95, B-1).
+	never := netip.MustParseAddr("169.254.10.1")
+	for i := range 3 {
+		withNever := func(ctx context.Context, name string) ([]netip.Addr, error) {
+			ips, err := both(ctx, name)
+			return slices.Insert(ips, i, never), err
+		}
+		useAll3(t, "https://"+at, withNever).wantAllWork(t, "with an address HOPS never connects to")
+		useAll3(t, "http://"+onPort("nas.example.com", dead), withNever).wantNothingUsed(t, "with one, home address not answering")
+	}
+	if n := conns.Load(); n != 0 {
+		t.Errorf("with an address HOPS never connects to, its internet address was opened %d times", n)
+	}
+	// Nothing but such addresses: all are kept, so the dial still refuses the name as it did.
+	if all := []netip.Addr{never, netip.MustParseAddr("169.254.10.2")}; !slices.Equal(atHome(all), all) {
+		t.Errorf("only addresses HOPS never connects to: %v, want both", atHome(all))
 	}
 
 	// Only internet addresses: checked, as before.

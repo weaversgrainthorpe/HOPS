@@ -444,10 +444,14 @@ func netguardDial(lookup netguard.LookupFunc) dialFunc {
 }
 
 // atHome is the addresses of one name that HOPS opens: only the home ones when it has any (zoneOfName's rule, as Sites
-// from a file opens it: a NAS with a home and an internet address stays home), else all. A name with an address HOPS
-// never connects to keeps every one: the dial refuses it.
+// from a file opens it: a NAS with a home and an internet address stays home), else all. The ones HOPS never connects to
+// are left out first, as the dial leaves them out; a name with no others keeps them, so the dial refuses it.
 func atHome(ips []netip.Addr) []netip.Addr {
-	if len(ips) < 2 || slices.ContainsFunc(ips, netguard.Blocked) {
+	open := slices.DeleteFunc(slices.Clone(ips), netguard.Blocked)
+	if len(open) == 0 {
+		return ips
+	}
+	if ips = open; len(ips) < 2 {
 		return ips
 	}
 	fr := newFileResolver()
