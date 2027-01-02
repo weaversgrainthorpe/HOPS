@@ -33,7 +33,7 @@ import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict, addPictureEntry,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft, discardParked,
-	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast,
+	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, abandon,
 	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
 import { selectedNodes } from './nodeSelection';
@@ -1068,6 +1068,41 @@ describe('undoToast: what counts as a later change', () => {
 			}
 			info.mockRestore();
 		});
+});
+
+// Task 9.98 (F2): a message's Undo is there only while it can undo. Leaving edit mode, or editing another
+// dashboard, takes the button away; the message itself stays its time out.
+describe('undoToast: the Undo button goes when its editing ends', () => {
+	const shown = () => get(toast).find((t) => t.message === 'Renamed');
+	function renamed() {
+		begin('d');
+		const before = draft();
+		expect(apply('Rename', setName('renamed'))).toBe(true);
+		undoToast('Renamed', before);
+		expect(shown()?.action?.label).toBe('Undo');
+	}
+	it('Save, then leaving edit mode: the message stays, without Undo', async () => {
+		renamed();
+		const fresh = JSON.parse(JSON.stringify({ ...doc(), dashboards: [{ ...draft(), revision: 8 }, doc().dashboards[1]] })) as TreeConfig;
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
+		expect(await save()).toBe('saved');
+		expect(shown()?.action?.label).toBe('Undo'); // still editing: as before
+		expect(await end()).toBe(true);
+		expect(shown()).toBeTruthy();
+		expect(shown()?.action).toBeUndefined();
+	});
+	it('editing starts again on the same dashboard: the old message offers no Undo', () => {
+		renamed();
+		abandon();
+		begin('d');
+		expect(shown()?.action).toBeUndefined();
+	});
+	it('another message\'s button (not an Undo) is left alone', () => {
+		renamed();
+		toast.add({ type: 'success', message: 'Copied', action: { label: 'Open', onClick: () => {} } });
+		abandon();
+		expect(get(toast).find((t) => t.message === 'Copied')?.action?.label).toBe('Open');
+	});
 });
 
 describe('cross-dashboard move: Undo only while safe (decision 5)', () => {

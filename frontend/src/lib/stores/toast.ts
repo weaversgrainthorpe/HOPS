@@ -47,6 +47,11 @@ function createToastStore() {
     update(toasts => toasts.filter(t => t.id !== id));
   }
 
+  /** Takes a toast's button away (what it offered is no longer possible); its message stays its time out. */
+  function dropAction(id: string) {
+    update(toasts => toasts.map(t => (t.id === id && t.action ? { ...t, action: undefined } : t)));
+  }
+
   // Pause the dismiss countdown while the user is hovering or focused
   // on the toast. Pairs with resume() — we clear the timer entirely and
   // restart it on resume with the original duration. Simpler than the
@@ -74,6 +79,7 @@ function createToastStore() {
     subscribe,
     add,
     remove,
+    dropAction,
     pause,
     resume,
     clear,

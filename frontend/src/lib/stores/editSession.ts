@@ -85,7 +85,21 @@ let edits = 0;
  */
 function setState(next: EditSession | null, o: { edit: boolean }): void {
   if (o.edit) edits++;
+  const was = get(state)?.dashboardId;
   state.set(next);
+  // Undo works only in the editing its change was made in: when that ends, so does every message's Undo button.
+  if (was !== undefined && next?.dashboardId !== was) {
+    for (const id of undoToasts) toast.dropAction(id);
+    undoToasts.clear();
+  }
+}
+
+/** The messages shown with an Undo button while this dashboard is edited (toastWithUndo). */
+const undoToasts = new Set<string>();
+
+/** THE success message with an Undo button: the button goes when edit mode is left or another dashboard is edited. */
+export function toastWithUndo(message: string, duration: number, onUndo: () => void): void {
+  undoToasts.add(toast.add({ type: 'success', message, duration, action: { label: 'Undo', onClick: onUndo } }));
 }
 
 /** How many changes Undo can step back. Older ones are dropped, and the user is told. */
@@ -655,7 +669,8 @@ export function undo(): void {
  * that change is still the latest one: no apply, undo, redo or discard since (`edits`). Comparing
  * draft objects is not enough, as undo and apply reuse them: after Ctrl+Z and another change the
  * top of the stack is `before` again. A save does not count, so Undo survives one. Otherwise it
- * says so (never a silent no-op, never undoing a different change).
+ * says so (never a silent no-op, never undoing a different change). The button itself goes when the editing ends
+ * (toastWithUndo).
  */
 export function undoToast(message: string, before: TreeDashboard, duration = 8000): void {
   const s = get(state);
@@ -663,18 +678,10 @@ export function undoToast(message: string, before: TreeDashboard, duration = 800
   const dashboardId = s?.dashboardId;
   // Only when the change just applied is the latest step (its "before" is on top of the undo stack).
   const fresh = !!s && s.undo[s.undo.length - 1] === before;
-  toast.add({
-    type: 'success',
-    message,
-    duration,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        const st = get(state);
-        if (fresh && st && st.dashboardId === dashboardId && edits === stamp) undo();
-        else toast.info('That change was already undone, or other changes came after it. Use Undo in the toolbar (Ctrl+Z) to step back through your changes.');
-      }
-    }
+  toastWithUndo(message, duration, () => {
+    const st = get(state);
+    if (fresh && st && st.dashboardId === dashboardId && edits === stamp) undo();
+    else toast.info('That change was already undone, or other changes came after it. Use Undo in the toolbar (Ctrl+Z) to step back through your changes.');
   });
 }
 

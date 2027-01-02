@@ -26,7 +26,7 @@ vi.mock('#lib/editor/showCopies.ts', async () => {
 
 import * as api from '#lib/utils/api.ts';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
-import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '#lib/stores/editSession.ts';
+import { apply, crossMoveUndoable, dirty, redo, abandon, session, sessionBusy, undo, undoCrossMove } from '#lib/stores/editSession.ts';
 import { transferSelection, setSizeForSelection } from '#lib/editor/selectionActions.ts';
 import { TRANSFER_TIMEOUT_MS } from '#lib/editor/editorActions.ts';
 import { selectedNodes, tickNode } from '#lib/stores/nodeSelection.ts';
@@ -247,6 +247,16 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     await Promise.resolve();
     expect(api.undoTransfer).toHaveBeenCalledTimes(1);
     expect(info).toHaveBeenCalledWith('That move was already undone.');
+  });
+
+  it('the move\'s message loses its Undo when edit mode is left (Task 9.98): it could only be refused', async () => {
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a', 'b'], 'lm') });
+    expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(true);
+    const said = () => toasts().find((t) => t.message.startsWith('Moved the 2 tiles to'));
+    expect(said()?.action?.label).toBe('Undo');
+    abandon();
+    expect(said()).toBeTruthy();
+    expect(said()?.action).toBeUndefined();
   });
 
   it('after a move the selection clears and keyboard focus goes to the nearest item that stayed', async () => {

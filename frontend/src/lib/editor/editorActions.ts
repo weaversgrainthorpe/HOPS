@@ -25,7 +25,7 @@ import { noteFitRows } from '#lib/layout/noteFit.ts';
 import { lastCellPx } from '#lib/layout/canvasWidth.ts';
 import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '#lib/stores/config.ts';
-import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
+import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, toastWithUndo, editLeaseToken, type CrossMove } from '#lib/stores/editSession.ts';
 import { countedIds, theseItems } from './selection';
 import { transferNodes, ConflictError, EditLeaseError, noClearAnswer, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '#lib/utils/api.ts';
 import { logError, errorReason } from '#lib/utils/errors.ts';
@@ -1070,7 +1070,7 @@ function transferDone(
         ...sides
       };
     recordCrossMove(m);
-    toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
+    toastWithUndo(success, 10000, () => void undoCrossMove(m));
   } else if (opts.undoable && req.mode === 'move') {
     // Asked for, but the copies to put back weren't held: never a silently missing Undo.
     toast.success(`${success} (This move can't be undone: this page had an older copy of the dashboard.)`);
