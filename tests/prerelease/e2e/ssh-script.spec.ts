@@ -2,8 +2,8 @@ import { test, expect, type Page, type BrowserContext, type Request } from './fi
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken, closeContext, readDashboard, seedDashboard, pairComputer, removeComputer } from '../helpers';
-import type { Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
+import { getCsrfToken, closeContext, readDashboard, saveDashboard, seedDashboard, pairComputer, removeComputer } from '../helpers';
+import type { Dashboard as WireDashboard, Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
 
 // Remote script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
@@ -414,6 +414,36 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 			await expect(toastWith(p, '"Private"')).toHaveCount(0);
 		} finally {
 			await closeContext(anon);
+		}
+	});
+
+	// Task 9.99: the window said "Lost contact." and that the run had ended or HOPS had restarted. Neither was so.
+	test('signed out, with a run\'s window open: the admin limits the tile, deletes it, or makes the dashboard Admin only: "Not shown any more."', async ({ browser }) => {
+		const ways: [string, (d: WireDashboard) => Partial<WireDashboard>][] = [
+			['Limited later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, script: { ...i.script!, signedInOnly: true } })) })) })],
+			['Deleted later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: [] })) })],
+			['Admin only later', () => ({ adminOnly: true })],
+		];
+		for (const [name, change] of ways) {
+			const own = await importDash(page, ctx, [scriptTile(`t-${name.split(' ')[0].toLowerCase()}`, name, computerId, 'wait', 0)]);
+			const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+			try {
+				const p = await anon.newPage();
+				await p.goto(own.path);
+				await p.getByRole('button', { name: `Run ${name}` }).click();
+				const dlg = popup(p, name);
+				await expect(dlg.getByRole('log', { name: 'Output' })).toContainText('waiting');
+				await saveDashboard(page, ctx, own.id, change(await readDashboard(page, own.id)), name);
+				const bar = 'Not shown any more. The admin has changed what visitors can see here. The script may still be running.';
+				await expect(dlg.getByTestId('run-state')).toHaveText(bar);
+				// The page's next looks at what runs (every 5 s) say nothing else.
+				for (let i = 0; i < 2; i++) await p.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/runs');
+				await expect(dlg.getByTestId('run-state')).toHaveText(bar);
+				await p.screenshot({ path: test.info().outputPath(`${name}.png`) });
+			} finally {
+				await closeContext(anon);
+				await deleteDash(page, ctx, own.id);
+			}
 		}
 	});
 

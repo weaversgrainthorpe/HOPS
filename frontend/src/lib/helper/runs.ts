@@ -78,6 +78,8 @@ export interface Shown {
 	link?: { href: string; text: string };
 	/** HOPS no longer has the run (it isn't asked about again). */
 	vanished?: boolean;
+	/** HOPS has the run, and shows it to visitors no more (NOT_SHOWN). */
+	hidden?: boolean;
 }
 
 export interface TileRun {
@@ -230,7 +232,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'failed-to-start':
 			return { tone: 'bad', word: "Couldn't run.", rest: run.error?.message ?? '' };
 		case 'lost':
-			return { tone: 'warn', word: 'Lost contact.', rest: run.error?.message ?? '' };
+			return { tone: 'warn', word: run.error?.hidden ? 'Not shown any more.' : 'Lost contact.', rest: run.error?.message ?? '' };
 	}
 	const e = run.end;
 	if (!e) return { tone: 'run', word: '', rest: '' };
@@ -278,7 +280,7 @@ function sentence(s: string, script = ''): string {
  * label gains): finished; failed (it failed, timed out, was lost, couldn't start, or this page lost
  * it); quiet (stopped before it finished, still running somewhere this page can't follow, or no run at all).
  */
-export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | undefined): 'finished' | 'failed' | 'quiet' {
+export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused' | 'error'> | undefined): 'finished' | 'failed' | 'quiet' {
 	if (!run) return 'quiet';
 	switch (run.phase) {
 		case 'ended':
@@ -287,7 +289,7 @@ export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | und
 		case 'failed-to-start':
 			return 'failed';
 		case 'lost':
-			return run.refused ? 'quiet' : 'failed';
+			return run.refused || run.error?.hidden ? 'quiet' : 'failed';
 		default:
 			return 'quiet';
 	}
@@ -384,6 +386,16 @@ export function vanishedShown(name: string, run: { bootId?: string; startedAt: n
 	return restarted;
 }
 
+/**
+ * A visitor's page followed a run that HOPS no longer shows to visitors: its tile was limited to people signed in or
+ * deleted, or its dashboard was made Admin only. One message for all 3 (owner, 2027-01-02).
+ */
+const NOT_SHOWN: Shown = {
+	message: 'The admin has changed what visitors can see here. The script may still be running.',
+	vanished: true,
+	hidden: true
+};
+
 /** Stream refusals that last a while: asked again only after a wait. */
 const REFUSALS = new Set(['too-many-streams', 'too-many-viewers']);
 
@@ -477,7 +489,18 @@ export function createRuns(deps: RunsDeps): Runs {
 		s.add(runId);
 		setFollowing(s);
 	}
+	/** When HOPS last listed each run this page follows as running (by this page's clock). */
+	const lastListed = new Map<string, number>();
+	/** A run this page follows that HOPS says it doesn't have, or has left out of its list. */
+	function gone(r: TileRun, answerBoot: string | undefined, ranAgain = false): Shown {
+		const sameStart = !!r.bootId && r.bootId === answerBoot;
+		const lastKnown = Math.max(r.startedAt, lastListed.get(r.runId ?? '') ?? 0);
+		// HOPS keeps an ended run 10 minutes, so one it had a moment ago is being kept from this visitor.
+		if (!deps.signedIn() && sameStart && !ranAgain && deps.now() - lastKnown <= KEPT_MS) return NOT_SHOWN;
+		return { ...vanishedShown(r.name, r, answerBoot, deps.now(), ranAgain), vanished: true };
+	}
 	function unfollow(runId: string) {
+		lastListed.delete(runId);
 		const s = following();
 		if (s.delete(runId)) setFollowing(s);
 	}
@@ -656,8 +679,10 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (code === 'sign-in-needed' && deps.signedIn()) deps.sessionExpired?.();
 			const err =
 				code === 'run-unknown'
-					? { ...vanishedShown(r.name, r, (e.error as RunError).bootId, deps.now()), vanished: true }
-					: shownFor(e.error, r, deps.signedIn(), 'follow');
+					? gone(r, (e.error as RunError).bootId)
+					: code === 'sign-in-needed' && !deps.signedIn()
+						? NOT_SHOWN
+						: shownFor(e.error, r, deps.signedIn(), 'follow');
 			lose(r, err);
 		});
 		streams.set(key, () => {
@@ -814,7 +839,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				}
 			}
 			const ranAgain = found.some((ri) => `${dashboardId}/${ri.tileId}` === r.key);
-			lose(r, { ...vanishedShown(r.name, r, answerBoot, deps.now(), ranAgain), vanished: true });
+			lose(r, gone(r, answerBoot, ranAgain));
 		}
 		for (const ri of found) {
 			const key = `${dashboardId}/${ri.tileId}`;
@@ -827,6 +852,7 @@ export function createRuns(deps: RunsDeps): Runs {
 			// A run this page has (running or just ended): HOPS's list names its computer, for the pop-up.
 			if (local && local.runId === ri.runId && ri.computerName && local.computer !== ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 			if (ri.state === 'running') {
+				lastListed.set(ri.runId, deps.now());
 				if (isActive(local) || busy.has(key)) continue;
 				// Its end overtook this list: HOPS wrote it while the run was still going.
 				if (local?.runId === ri.runId && local.phase === 'ended') continue;
