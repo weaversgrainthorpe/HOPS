@@ -407,3 +407,22 @@ test.describe('a touch long-press on a minimised folder in edit mode', () => {
     await expect(face).toBeVisible();
   });
 });
+
+// Task 9.97 (F3): a folder's tab was as wide as its name at Medium text, so at Large and Extra large "Other" was "Ot…", "O…".
+for (const size of ['medium', 'large', 'xlarge'] as const) {
+  test(`an open folder's name is whole on its tab at ${size} text when the folder has the room`, async ({ page, context }) => {
+    await context.addInitScript((s) => localStorage.setItem('hops_text_size', s), size);
+    const shapes = ['folder-flat', 'folder-paper', 'folder-open', 'folder-outline', 'folder-cartoon', 'simple-tab'] as const;
+    const f = await plainDash(page, context, `Tabs ${size}`, (p) => shapes.map((shape, i) => ({
+      kind: 'folder', id: `${p}-f${i}`, name: i % 2 ? 'Watch and read' : 'Other', icon: 'mdi:folder',
+      placement: { x: (i % 3) * 16, y: Math.floor(i / 3) * 10, w: 15, h: 9 },
+      folder: { open: true, shape, tabPosition: (['left', 'centre', 'right'] as const)[i % 3], showTitle: true, stopsStatusChecks: false, items: [] }
+    })));
+    await page.goto(f.path);
+    for (let i = 0; i < shapes.length; i++) {
+      const name = page.locator(`[data-folder-tab="${f.id(`f${i}`)}"] .title-text`);
+      await expect(name).toBeVisible();
+      await expect.poll(() => name.evaluate((t) => t.scrollWidth <= t.clientWidth), { message: `${shapes[i]}: the name is whole` }).toBe(true);
+    }
+  });
+}

@@ -150,6 +150,21 @@ describe('tab label width', () => {
       expect(folderTabRect('folder-flat', 'left', { widthPx: w, heightPx: 200 }, want)!.widthPx).toBeCloseTo(TAB_MAX_SHARE * w, 6);
     }
   });
+  // Task 9.97 (F3): the name is drawn in rem, so it grows with Large and Extra large text; its tab didn't.
+  it('at a larger text size an open tab grows with its name and padding; the tick room and icon slot are px', () => {
+    const at: TextMeasure = (_t, px) => px * 3;
+    for (const s of [1.125, 1.25]) {
+      expect(tabWantPx('Other', true, { measure: at, tabPosition: 'left', textScale: s }))
+        .toBe(Math.ceil(14 * s * 3 + (TICK_ROOM_PX - TAB_EDGE_PX) + 9.6 * s + 24 + 4.8 * s));
+      expect(tabWantPx('Other', false, { measure: at, tabPosition: 'right', textScale: s })).toBe(Math.ceil(14 * s * 3 + 2 * 9.6 * s));
+    }
+  });
+  it('at Medium text, and Small, an open tab asks for exactly what it always did', () => {
+    for (const pos of ['left', 'centre', 'right'])
+      for (const icon of [true, false])
+        for (const s of [1, 0.875])
+          expect(tabWantPx('Evening', icon, { measure, tabPosition: pos, textScale: s })).toBe(tabWantPx('Evening', icon, { measure, tabPosition: pos }));
+  });
   it('a minimised tab measures its name at its own font, with its em padding and its scaled icon', () => {
     calls.length = 0;
     expect(tabWantPx('Music', false, { measure, fontPx: 10 })).toBe(Math.ceil(40 + 2 * 0.6 * 10));
