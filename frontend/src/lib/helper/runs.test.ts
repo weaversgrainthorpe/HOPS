@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import { formatDuration, formatMinutes } from '#lib/utils/dateTime.ts';
-import { createRuns, endText, runStatus, tileInfo, vanishedShown, type OtherEnd, type RunsDeps, type TileRun } from './runs';
+import { createRuns, endText, runOutcome, runStatus, tileInfo, vanishedShown, type OtherEnd, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { TileItem } from '#lib/types/index.ts';
 import type { Script } from '#lib/generated/wire.ts';
@@ -1093,6 +1093,81 @@ describe('fix round 1', () => {
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r2', tileId: 't1' })]);
 		await r.refresh('d1');
 		expect(f.toasts.map((t) => t.text)).toEqual(['HOPS restarted while "Restart Plex" ran; its end wasn\'t seen.']);
+	});
+
+	// Task 9.99 (F5): a visitor watching a run whose tile the admin limits or deletes, or whose dashboard is made Admin only,
+	// was told "Lost contact." and that the run had ended or HOPS had restarted. Neither was so.
+	const HIDDEN = 'The admin has changed what visitors can see here. The script may still be running.';
+	const notShown = { tone: 'warn', word: 'Not shown any more.', rest: HIDDEN };
+	const visitorFollows = async () => {
+		f.signOut();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile(), 'd1'));
+		await r.refresh('d1');
+		await r.run(tileInfo(tile(), 'd1')); // opens its window
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+		return r;
+	};
+	it.each([
+		['the tile is for people signed in now', new RunError('sign-in-needed')],
+		['the tile is deleted, or its dashboard is Admin only now', new RunError('run-unknown', { bootId: 'boot-1' })]
+	])('9.99: a visitor\'s open window, when %s, says it isn\'t shown any more, and goes on saying it', async (_n, error) => {
+		const r = await visitorFollows();
+		f.streams.get('r1')!({ type: 'error', error });
+		await settle();
+		expect(runStatus(get(r.runs)[KEY])).toEqual(notShown);
+		f.deps.activeRuns.mockResolvedValue([]);
+		await r.refresh('d1');
+		expect(runStatus(get(r.runs)[KEY])).toEqual(notShown);
+		expect(runOutcome(get(r.runs)[KEY])).toBe('quiet'); // nothing failed: the tile doesn't say so
+		expect(f.toasts).toEqual([]);
+	});
+
+	it('9.99: with the window closed, a visitor is told once, in a message that names the tile', async () => {
+		const r = await visitorFollows();
+		r.closePopup();
+		f.deps.activeRuns.mockResolvedValue([]);
+		await r.refresh('d1');
+		await r.refresh('d1');
+		expect(f.toasts.map((t) => t.text)).toEqual([`"Restart Plex": ${HIDDEN}`]);
+	});
+
+	it('9.99: a run of over 10 minutes that was listed until just now has not ended unseen either', async () => {
+		const r = await visitorFollows();
+		f.clock.t += 20 * 60_000;
+		await r.refresh('d1');
+		f.clock.t += 5_000;
+		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-1' }) });
+		await settle();
+		expect(runStatus(get(r.runs)[KEY])).toEqual(notShown);
+	});
+
+	it('9.99: a visitor still hears that HOPS restarted, that the run ended long ago, and that the tile ran again', async () => {
+		let r = await visitorFollows();
+		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-2' }) });
+		await settle();
+		expect(runStatus(get(r.runs)[KEY])).toMatchObject({ word: 'Lost contact.', rest: 'HOPS restarted while "Restart Plex" ran; its end wasn\'t seen.' });
+		const ended = '"Restart Plex" ended while this page wasn\'t following it; its result is no longer kept.';
+		r = await visitorFollows();
+		f.clock.t += 15 * 60_000; // the laptop slept
+		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-1' }) });
+		await settle();
+		expect(runStatus(get(r.runs)[KEY])).toMatchObject({ word: 'Lost contact.', rest: ended });
+		r = await visitorFollows();
+		r.closePopup();
+		f.toasts.length = 0;
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r2', tileId: 't1' })]);
+		await r.refresh('d1');
+		expect(f.toasts.map((t) => t.text)).toEqual([ended]);
+	});
+
+	it('9.99: shown to visitors again, the run is followed again', async () => {
+		const r = await visitorFollows();
+		f.streams.get('r1')!({ type: 'error', error: new RunError('sign-in-needed') });
+		await settle();
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toMatchObject({ runId: 'r1', phase: 'running' });
 	});
 
 	it('m3: a restart longer than the stream\'s reconnects: the next answer from a new start of HOPS says it restarted', async () => {
