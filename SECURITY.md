@@ -283,8 +283,9 @@ These are the limits, and the trade-offs that were looked at and kept on
 purpose, so you know what you are trusting:
 
 - **Whoever can sign in to HOPS can run any script in that folder,** by making a
-  tile for it. [Why it works this way](USER_GUIDE.md#why-it-works-this-way) says which
-  scripts to put there.
+  tile for it. [You are responsible for your
+  scripts](USER_GUIDE.md#you-are-responsible-for-your-scripts) says what to check before you
+  put one there.
 - **Install and update lines, and on Windows the uninstall line too, run code from HOPS as
   administrator.** Run them only from a HOPS you trust. Over plain `http://` someone on
   the network could change what they run, and read the key that lets the computer connect.

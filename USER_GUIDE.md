@@ -997,6 +997,23 @@ It works through the **HOPS helper**, a small program you install once on
 each computer that should run scripts. The helper connects out to HOPS
 and runs a script only when one of your tiles asks for it.
 
+### You are responsible for your scripts
+
+> **The admin is responsible for what the scripts do. HOPS is not.**
+>
+> HOPS runs the script you choose and shows what it prints. It doesn't read,
+> test or judge the script, it can't tell a safe script from a harmful one,
+> and it can't undo what a script has done.
+
+As the admin, before you give a script a tile:
+
+- **Read it**, every line, above all if you didn't write it.
+- **Try it by hand** on the computer it will run on.
+- **Be sure you're happy for others to run it.** Anyone who can sign in to
+  your HOPS can run any script in a HOPS actions folder, by making a tile for
+  it. **Who can run it**, under [Making a tile](#making-a-tile), says who else
+  can run a tile you made.
+
 ### Adding a computer
 
 **Settings › HOPS helpers** starts with how it works, in 3 steps: add a
@@ -1424,8 +1441,8 @@ and **Factory reset**, [*Also affected*](#to-restart-hops) names it.
 
 ### Example scripts
 
-Test each script by hand first, as the account the helper runs as ([Why it works
-this way](#why-it-works-this-way) says why). Here are some starting points. Anything in
+Test each script by hand first, as the account the helper runs as ([You are
+responsible for your scripts](#you-are-responsible-for-your-scripts) says why). Here are some starting points. Anything in
 `<angle brackets>` is for you to change, brackets included. [Who the scripts run
 as](#who-the-scripts-run-as) says why some use `BatchMode=yes` or `-batch`.
 
@@ -1507,14 +1524,6 @@ network could do. So do one of these:
   computer](#adding-a-computer) says, under **Options**, when one works.
 
 ### Why it works this way
-
-HOPS doesn't read, test or judge your scripts: it only runs them and shows what they print.
-What a script does, and that it is safe, is up to whoever wrote it. Read any script you
-didn't write, and try it by hand, before you give it a tile.
-
-**Put only scripts in a HOPS actions folder that you're happy for others to run.** Anyone who
-can sign in to your HOPS can run any script there, by making a tile for it. **Who can run
-it**, under [Making a tile](#making-a-tile), says who else can run a tile you made.
 
 HOPS holds no key or password to your other computers. [The HOPS helper's security
 model](SECURITY.md#the-hops-helpers-security-model) says how that works, what it protects you
