@@ -4017,14 +4017,14 @@ see [Layouts](#layouts).
 
 | Section | Address |
 |---------|---------|
-| **Dashboards** (with **Add to HOPS bookmark**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
+| **Dashboards** (with **Manage dashboards**, **Add to HOPS bookmark**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Backgrounds** | `/settings/backgrounds` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Discovery**, **Sites from a file**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
+| **Discovery** (with **Perform discovery**, **Sites from a file**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
-| **Database** (with **Removed pictures**) | `/settings/database` |
+| **Database** (with **Check database**, **Removed pictures**) | `/settings/database` |
 | **Logs** | `/settings/logs` |
 | **Password** | `/settings/password` |
 | **Factory reset** | `/settings/reset` |

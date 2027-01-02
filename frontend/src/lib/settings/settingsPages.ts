@@ -37,7 +37,7 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
 // The Discovery page also covers /new (New scan, which has a back link instead); /[id], an old scan's address, only
 // sends you to the Discovery page.
 export const DISCOVERY_PAGES: SettingsPage[] = [
-  { href: '/settings/discovery', label: 'Discovery' },
+  { href: '/settings/discovery', label: 'Perform discovery' },
   // Next to the scans: a file's addresses are checked as a scan of their own ("From your file").
   { href: '/settings/discovery/file', label: 'Sites from a file' },
   { href: '/settings/discovery/detectors', label: 'Detectors' },
@@ -47,7 +47,7 @@ export const DISCOVERY_PAGES: SettingsPage[] = [
 // Dashboards' pages, the same way. The list page is /settings/dashboards itself (a row's Tab order
 // is a dialog over it, Task 147).
 export const DASHBOARD_PAGES: SettingsPage[] = [
-  { href: '/settings/dashboards', label: 'Dashboards' },
+  { href: '/settings/dashboards', label: 'Manage dashboards' },
   { href: '/settings/dashboards/add-to-hops', label: 'Add to HOPS bookmark' },
   { href: '/settings/dashboards/dead-links', label: 'Dead links' },
   { href: '/settings/dashboards/duplicates', label: 'Duplicates' },

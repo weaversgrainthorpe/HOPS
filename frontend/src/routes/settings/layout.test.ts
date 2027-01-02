@@ -466,9 +466,9 @@ describe('discovery sub-pages', () => {
 describe('settings shell, Discovery pages', () => {
 	const subList = () => screen.queryByRole('list', { name: 'Discovery pages' });
 	const cases: Array<[string, string]> = [
-		['/settings/discovery', 'Discovery'],
-		['/settings/discovery/new', 'Discovery'],
-		['/settings/discovery/abc123', 'Discovery'],
+		['/settings/discovery', 'Perform discovery'],
+		['/settings/discovery/new', 'Perform discovery'],
+		['/settings/discovery/abc123', 'Perform discovery'],
 		['/settings/discovery/diagnostics', 'Diagnostics'],
 		['/settings/discovery/detectors', 'Detectors'],
 		['/settings/discovery/file', 'Sites from a file']
@@ -484,7 +484,7 @@ describe('settings shell, Discovery pages', () => {
 			expect(list.closest('li')!.querySelector('a.side-item')!.textContent?.trim()).toBe('Discovery');
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-				['Discovery', '/settings/discovery'],
+				['Perform discovery', '/settings/discovery'],
 				['Sites from a file', '/settings/discovery/file'],
 				['Detectors', '/settings/discovery/detectors'],
 				['Diagnostics', '/settings/discovery/diagnostics']
@@ -508,7 +508,7 @@ describe('settings shell, Discovery pages', () => {
 describe('settings shell, Dashboards pages', () => {
 	const subList = () => screen.queryByRole('list', { name: 'Dashboards pages' });
 	const cases: Array<[string, string]> = [
-		['/settings/dashboards', 'Dashboards'],
+		['/settings/dashboards', 'Manage dashboards'],
 		['/settings/dashboards/add-to-hops', 'Add to HOPS bookmark'],
 		['/settings/dashboards/dead-links', 'Dead links'],
 		['/settings/dashboards/duplicates', 'Duplicates'],
@@ -524,7 +524,7 @@ describe('settings shell, Dashboards pages', () => {
 			expect(list.closest('li')!.querySelector('a.side-item')!.textContent?.trim()).toBe('Dashboards');
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-				['Dashboards', '/settings/dashboards'],
+				['Manage dashboards', '/settings/dashboards'],
 				['Add to HOPS bookmark', '/settings/dashboards/add-to-hops'],
 				['Dead links', '/settings/dashboards/dead-links'],
 				['Duplicates', '/settings/dashboards/duplicates'],

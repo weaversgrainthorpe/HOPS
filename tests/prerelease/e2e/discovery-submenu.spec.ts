@@ -7,7 +7,7 @@ import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 
 const ITEMS = [
   // Each label is the page's own title (W4).
-  { label: 'Discovery', href: '/settings/discovery' },
+  { label: 'Perform discovery', href: '/settings/discovery' },
   { label: 'Sites from a file', href: '/settings/discovery/file' },
   { label: 'Detectors', href: '/settings/discovery/detectors' },
   { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
@@ -30,12 +30,12 @@ test.describe('Discovery sub-menu (desktop)', () => {
   });
 
   const PAGES = [
-    { path: '/settings/discovery', current: 'Discovery' },
+    { path: '/settings/discovery', current: 'Perform discovery' },
     { path: '/settings/discovery/diagnostics', current: 'Diagnostics' },
     { path: '/settings/discovery/detectors', current: 'Detectors' },
     { path: '/settings/discovery/file', current: 'Sites from a file' },
-    { path: '/settings/discovery/new', current: 'Discovery' },
-    { path: '/settings/discovery/SCAN', current: 'Discovery' },
+    { path: '/settings/discovery/new', current: 'Perform discovery' },
+    { path: '/settings/discovery/SCAN', current: 'Perform discovery' },
   ];
 
   for (const pg of PAGES) {
@@ -123,7 +123,7 @@ test.describe('Discovery sub-menu (the narrowest Settings, 720)', () => {
     await subList(page).getByRole('link', { name: 'Detectors', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery\/detectors$/);
     await expect(subList(page).getByRole('link', { name: 'Detectors', exact: true })).toHaveAttribute('aria-current', 'location');
-    await subList(page).getByRole('link', { name: 'Discovery', exact: true }).click();
+    await subList(page).getByRole('link', { name: 'Perform discovery', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery$/);
   });
 
