@@ -28,7 +28,8 @@ type rig struct {
 	reg   *Registry
 	runs  *Runs
 	clk   *clock
-	id    string // pgdev's helper id
+	now   map[string]TileRef // tiles set otherwise now than open to everyone, by tile id
+	id    string             // pgdev's helper id
 	conn  *Conn
 }
 
@@ -76,10 +77,37 @@ func newRig(t *testing.T) *rig {
 	const id = "h-pgdev"
 	comps := &fakeComputers{m: map[string]Computer{id: {ID: id, Name: "pgdev"}}}
 	reg := NewRegistry()
-	runs := NewRuns(comps, reg)
-	clk := &clock{t: t0}
-	runs.Now = clk.now
-	return &rig{comps: comps, reg: reg, runs: runs, clk: clk, id: id, conn: reg.Connect(id)}
+	g := &rig{comps: comps, reg: reg, clk: &clock{t: t0}, now: map[string]TileRef{}, id: id}
+	g.runs = NewRuns(comps, reg, g.tilesNow)
+	g.runs.Now = g.clk.now
+	g.conn = reg.Connect(id)
+	return g
+}
+
+// tilesNow answers as the tables would: every run's tile is there and open to everyone, unless g.now says otherwise. It
+// takes the runs' lock, so a read made while it is held would hang the test.
+func (g *rig) tilesNow(dashboardID string) (map[string]TileRef, error) {
+	g.runs.mu.Lock()
+	defer g.runs.mu.Unlock()
+	out := map[string]TileRef{}
+	for _, ru := range g.runs.runs {
+		if ru.dashboardID == dashboardID {
+			out[ru.tileID] = TileRef{ShowOutput: true}
+			if t, set := g.now[ru.tileID]; set {
+				out[ru.tileID] = t
+			}
+		}
+	}
+	return out, nil
+}
+
+// visible is Visible, its tiles read.
+func (g *rig) visible(dashboardID string, by Caller) []RunInfo {
+	l, err := g.runs.Visible(dashboardID, by)
+	if err != nil {
+		panic(err)
+	}
+	return l
 }
 
 func (g *rig) tile(n string) TileRef {
@@ -161,11 +189,11 @@ func TestRunsStartByTileSendsTheTilesAction(t *testing.T) {
 		t.Errorf("second start queued %+v", c)
 	default:
 	}
-	v := g.runs.Visible("home", Caller{})
+	v := g.visible("home", Caller{})
 	if len(v) != 1 || v[0].RunID != id || v[0].TileID != "t1" || v[0].State != StateRunning || v[0].Computer != g.id || v[0].ComputerName != "pgdev" {
 		t.Errorf("Visible = %+v", v)
 	}
-	if len(g.runs.Visible("other", Caller{})) != 0 {
+	if len(g.visible("other", Caller{})) != 0 {
 		t.Error("another dashboard sees it")
 	}
 }
@@ -195,7 +223,7 @@ func TestRunsRefusals(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Start waited for an offline computer")
 	}
-	if len(g.runs.Visible("home", Caller{SignedIn: true})) != 0 {
+	if len(g.visible("home", Caller{SignedIn: true})) != 0 {
 		t.Error("a refused run is listed")
 	}
 
@@ -225,10 +253,10 @@ func TestRunsSignedInOnlyGate(t *testing.T) {
 	if _, _, _, err := g.runs.Subscribe(id, anon, 0); Code(err) != CodeSignIn {
 		t.Errorf("signed-out events: %v", err)
 	}
-	if v := g.runs.Visible("home", anon); len(v) != 0 {
+	if v := g.visible("home", anon); len(v) != 0 {
 		t.Errorf("signed-out list shows %+v", v)
 	}
-	if v := g.runs.Visible("home", Caller{SignedIn: true}); len(v) != 1 {
+	if v := g.visible("home", Caller{SignedIn: true}); len(v) != 1 {
 		t.Errorf("signed-in list %+v", v)
 	}
 }
@@ -277,7 +305,7 @@ func TestRunsTotalCapBusy(t *testing.T) {
 	if d == "" {
 		t.Fatal("no room after a run ended")
 	}
-	for _, v := range g.runs.Visible("home", Caller{}) {
+	for _, v := range g.visible("home", Caller{}) {
 		if v.RunID == a {
 			t.Error("the ended run wasn't made room for")
 		}
@@ -288,7 +316,7 @@ func TestRunsEndedKeptTenMinutesThenGoneAndReplaced(t *testing.T) {
 	g := newRig(t)
 	id := g.start(t, g.tile("t1"))
 	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "hello"), end(id, 2, "finished")})
-	v := g.runs.Visible("home", Caller{})
+	v := g.visible("home", Caller{})
 	if len(v) != 1 || v[0].State != "finished" || v[0].End == nil || v[0].End.DurationMs != 5 {
 		t.Fatalf("Visible %+v", v)
 	}
@@ -300,11 +328,11 @@ func TestRunsEndedKeptTenMinutesThenGoneAndReplaced(t *testing.T) {
 		t.Errorf("replay past the end %s", got)
 	}
 	g.clk.add(10*time.Minute - time.Second)
-	if len(g.runs.Visible("home", Caller{})) != 1 {
+	if len(g.visible("home", Caller{})) != 1 {
 		t.Fatal("gone before 10 minutes")
 	}
 	g.clk.add(time.Second)
-	if len(g.runs.Visible("home", Caller{})) != 0 {
+	if len(g.visible("home", Caller{})) != 0 {
 		t.Fatal("kept past 10 minutes")
 	}
 	if _, _, _, err := g.runs.Subscribe(id, Caller{}, 0); Code(err) != CodeNoRun {
@@ -315,7 +343,7 @@ func TestRunsEndedKeptTenMinutesThenGoneAndReplaced(t *testing.T) {
 	first := g.start(t, g.tile("t2"))
 	g.runs.Accept(g.id, []ReportEvent{end(first, 1, "failed")})
 	second := g.start(t, g.tile("t2"))
-	v = g.runs.Visible("home", Caller{})
+	v = g.visible("home", Caller{})
 	if len(v) != 1 || v[0].RunID != second {
 		t.Errorf("after the next run %+v", v)
 	}
@@ -340,7 +368,7 @@ func TestRunsResendDropsDuplicates(t *testing.T) {
 func TestRunsUnknownAndForeignEvents(t *testing.T) {
 	g := newRig(t)
 	g.runs.Accept(g.id, []ReportEvent{out("from-before-restart", 7, "x"), end("from-before-restart", 8, "finished")})
-	if v := g.runs.Visible("home", Caller{SignedIn: true}); len(v) != 0 {
+	if v := g.visible("home", Caller{SignedIn: true}); len(v) != 0 {
 		t.Errorf("unknown run listed %+v", v)
 	}
 	id := g.start(t, g.tile("t1"))
@@ -359,7 +387,7 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	lost := g.start(t, g.tile("lost"))
 	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "half way")}) // it did run
 	g.runs.Hello(g.id, nil, gen1)                                // same link: neither judged
-	if v := g.runs.Visible("home", Caller{}); v[0].State != StateRunning || v[1].State != StateRunning {
+	if v := g.visible("home", Caller{}); v[0].State != StateRunning || v[1].State != StateRunning {
 		t.Fatalf("judged on its own link: %+v", v)
 	}
 
@@ -368,7 +396,7 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 	fresh := g.start(t, g.tile("fresh")) // queued on the new link before the hello came
 	g.runs.Hello(g.id, []string{kept}, gen2)
 	states := map[string]RunInfo{}
-	for _, v := range g.runs.Visible("home", Caller{}) {
+	for _, v := range g.visible("home", Caller{}) {
 		states[v.RunID] = v
 	}
 	if states[kept].State != StateRunning || states[fresh].State != StateRunning {
@@ -398,7 +426,7 @@ func TestRunsHelloAfterAMacsHelperRestartedSaysItCantTell(t *testing.T) {
 	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "half way")})
 	g.conn = g.reg.Connect(g.id)
 	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
-	v := g.runs.Visible("home", Caller{})[0]
+	v := g.visible("home", Caller{})[0]
 	want := "The helper on \"imac\" restarted during this run, so HOPS can't tell whether the script finished. " +
 		"It may still be running: look on that computer."
 	if v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
@@ -415,7 +443,7 @@ func TestRunsHelloWithoutARunThatSentNothingSaysItCantTell(t *testing.T) {
 	g.start(t, g.tile("t1")) // queued on the dying link
 	g.conn = g.reg.Connect(g.id)
 	g.runs.Hello(g.id, nil, g.reg.Hello(g.id, 1))
-	v := g.runs.Visible("home", Caller{})[0]
+	v := g.visible("home", Caller{})[0]
 	if want := "\"pgdev\" sent nothing back during this run, so HOPS can't tell whether the script started. Look on that computer."; v.State != StatusNoAnswer || v.End == nil || v.End.Reason != want {
 		t.Errorf("state %q, end %+v; want %s, %q", v.State, v.End, StatusNoAnswer, want)
 	}
@@ -433,7 +461,7 @@ func TestRunsStopWithNoWordSaysItCantTell(t *testing.T) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		v := g.runs.Visible("home", Caller{})
+		v := g.visible("home", Caller{})
 		if v[0].State == StatusNoAnswer {
 			// HOPS doesn't know why there was no answer, so it says neither that the helper restarted nor that the script
 			// stopped (Task 6.2, R3-5): a computer that dropped off the network runs it on.
@@ -453,7 +481,7 @@ func TestRunsStopWithNoWordSaysItCantTell(t *testing.T) {
 	id2 := g.start(t, g.tile("t2"))
 	g.runs.Stop(id2, Caller{})
 	g.runs.Accept(g.id, []ReportEvent{end(id2, 1, "stopped")})
-	for _, v := range g.runs.Visible("home", Caller{}) {
+	for _, v := range g.visible("home", Caller{}) {
 		if v.RunID == id2 && v.State != "stopped" {
 			t.Errorf("state %s", v.State)
 		}
@@ -480,7 +508,7 @@ func TestRunsHelperGoneSaysItCantTell(t *testing.T) {
 	id := g.start(t, g.tile("t1"))
 	g.reg.Disconnect(g.conn)
 	deadline := time.Now().Add(5 * time.Second)
-	for g.runs.Visible("home", Caller{})[0].State == StateRunning {
+	for g.visible("home", Caller{})[0].State == StateRunning {
 		if time.Now().After(deadline) {
 			t.Fatal("never ended")
 		}
@@ -489,7 +517,7 @@ func TestRunsHelperGoneSaysItCantTell(t *testing.T) {
 	if got := lines(replay(t, g, id, 0)); got != "end:no-answer" {
 		t.Errorf("replay %s", got)
 	}
-	ri := g.runs.Visible("home", Caller{})[0]
+	ri := g.visible("home", Caller{})[0]
 	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran, so HOPS can't tell whether the script finished. Look on that computer.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
 		t.Errorf("reason %+v, want %q", ri.End, want)
 	}
@@ -500,7 +528,7 @@ func TestRunsHelperRemovedSaysItCantTell(t *testing.T) {
 	g := newRig(t)
 	g.start(t, g.tile("t1"))
 	g.runs.HelperRemoved(g.id)
-	ri := g.runs.Visible("home", Caller{})[0]
+	ri := g.visible("home", Caller{})[0]
 	if want := "\"pgdev\" was removed from HOPS during this run, so HOPS can't tell whether the script finished. Look on that computer."; ri.State != StatusNoAnswer || ri.End == nil || ri.End.Reason != want {
 		t.Errorf("state %q, end %+v; want %s, %q", ri.State, ri.End, StatusNoAnswer, want)
 	}
@@ -567,7 +595,7 @@ func TestRunsConcurrentStartOneRun(t *testing.T) {
 	if a.err != nil || b.err != nil || a.id != b.id || a.existing == b.existing {
 		t.Errorf("starts %+v %+v", a, b)
 	}
-	if len(g.runs.Visible("home", Caller{})) != 1 {
+	if len(g.visible("home", Caller{})) != 1 {
 		t.Error("two runs")
 	}
 }
@@ -867,5 +895,48 @@ func TestComputerStatesUnknownAndNoComputer(t *testing.T) {
 	}
 	if b, _ := json.Marshal(states["bare"]); string(b) != `{"state":"unknown","computer":""}` {
 		t.Errorf("no computer is written %s", b)
+	}
+}
+
+// Task 9.95, H1: a change of the tile while a viewer's ask is reading it is never missed: the tile is read again, and the
+// lines a signed-out viewer hadn't taken go with the cut. A signed-in viewer is left alone, and nothing is read for it.
+func TestATileChangedWhileItIsReadIsReadAgain(t *testing.T) {
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	admin := Caller{SignedIn: true}
+	_, live, cancel, err := g.runs.Subscribe(id, Caller{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	_, liveAdmin, cancelAdmin, err := g.runs.Subscribe(id, admin, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelAdmin()
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "not taken yet")})
+
+	reads := 0
+	g.runs.tilesNow = func(dashboardID string) (map[string]TileRef, error) {
+		reads++
+		tiles, err := g.tilesNow(dashboardID)
+		if reads == 1 { // saved just after this read
+			g.now["t1"] = TileRef{SignedInOnly: true, ShowOutput: true}
+			g.runs.TilesChanged()
+		}
+		return tiles, err
+	}
+	if _, _, _, err := g.runs.Subscribe(id, Caller{}, 0); Code(err) != CodeSignIn || reads != 2 {
+		t.Errorf("signed out: %v after %d reads, want %s after 2", err, reads, CodeSignIn)
+	}
+	if e, open := <-live; open {
+		t.Errorf("the open viewer was sent %+v after the change", e)
+	}
+	g.runs.Accept(g.id, []ReportEvent{out(id, 2, "after")})
+	if a, b := <-liveAdmin, <-liveAdmin; a.Seq != 1 || b.Seq != 2 {
+		t.Errorf("the signed-in viewer got %+v, %+v", a, b)
+	}
+	if l := g.visible("home", admin); len(l) != 1 || g.runs.Stop(id, admin) != nil || reads != 2 {
+		t.Errorf("signed in: list %+v, %d reads, want 2 still", l, reads)
 	}
 }

@@ -123,6 +123,7 @@ func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data [
 		slog.Warn("import: couldn't give the reply more time", "component", "import", "error", err)
 	}
 	im, notes, format, err := converters.Import(req.Context(), r.storeDB, r.pictureStore(), data, opts)
+	r.helperRuns.TilesChanged()
 	if err != nil {
 		writeAPIError(w, importTablesRefusal(err))
 		return

@@ -337,8 +337,9 @@ func droppedWords(dropped []store.Dropped) string {
 // answerAfterTablesWrite adds what every write's answer carries: the dashboards as they are now (`layout`, the
 // wire form GET /api/config sends a signed-in admin), and a warning made of notes plus the backup HOPS didn't
 // take before this change (tenet 9: said every time). A layout that can't be read after the commit is said:
-// the change was saved, the page reloads to see it.
+// the change was saved, the page reloads to see it. First of all, what visitors may see of script runs follows the change.
 func (r *Router) answerAfterTablesWrite(req *http.Request, resp map[string]interface{}, notes []string) {
+	r.helperRuns.TilesChanged()
 	if s := backupWarning(req); s != "" {
 		notes = append(notes, s)
 	}

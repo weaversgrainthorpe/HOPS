@@ -209,7 +209,12 @@ func (r *Router) handleRuns(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, []helpers.RunInfo{})
 			return
 		}
-		writeJSON(w, r.helperRuns.Visible(dash, by))
+		runs, err := r.helperRuns.Visible(dash, by)
+		if err != nil {
+			writeRunError(w, err, by.SignedIn)
+			return
+		}
+		writeJSON(w, runs)
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -266,6 +271,20 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 		ref.StopAfterMinutes = int64(*sc.StopAfterMinutes)
 	}
 	return ref, true
+}
+
+// scriptTilesNow is a dashboard's remote script tiles as they are set now, for what a viewer may see of their runs
+// (helpers.TilesNow): one small read a request, and one for each open stream of a viewer when the dashboards change.
+func (r *Router) scriptTilesNow(dashboardID string) (map[string]helpers.TileRef, error) {
+	found, err := store.ScriptTilesOf(context.Background(), r.storeDB, dashboardID)
+	if err != nil || found.AdminOnly {
+		return nil, err
+	}
+	tiles := make(map[string]helpers.TileRef, len(found.Tiles))
+	for _, t := range found.Tiles {
+		tiles[t.ID] = helpers.TileRef{DashboardID: dashboardID, TileID: t.ID, SignedInOnly: t.Script.SignedInOnly, ShowOutput: t.Script.ShowOutput}
+	}
+	return tiles, nil
 }
 
 // runTablesUnreadable: the tables couldn't be read for a run's start or check.
@@ -479,10 +498,14 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 	for {
 		replay, live, cancel, err := r.helperRuns.Subscribe(id, by, last)
 		if err != nil {
-			if !started {
+			var refused *helpers.Error
+			switch {
+			case !started:
 				writeRunError(w, err, by.SignedIn)
+			case !errors.As(err, &refused):
+				slog.Error("script run stream: can't read the run's tile; a viewer's stream ends", "component", "helpers", "error", storeDetail(err))
 			}
-			return // gone while followed: the stream just ends, and the browser asks again
+			return // gone or closed to them while followed: the stream just ends, and the browser asks again
 		}
 		if !started {
 			h := w.Header()
@@ -505,7 +528,7 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 			select {
 			case e, open := <-live:
 				if !open {
-					break live // cut off for falling behind (or ended): subscribe again
+					break live // cut off for falling behind, or the dashboards changed (or ended): subscribe again
 				}
 				if err := send(e); err != nil || e.Kind == "end" {
 					_ = rc.Flush()

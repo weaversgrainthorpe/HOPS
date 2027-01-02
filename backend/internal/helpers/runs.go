@@ -223,8 +223,10 @@ type Runs struct {
 
 	computers Computers
 	reg       *Registry
+	tilesNow  TilesNow
 
 	mu              sync.Mutex
+	tilesGen        uint64 // counts TilesChanged
 	runs            map[string]*run
 	byTile          map[string]*run
 	unknownByHelper map[string]*unknownTally // output dropped since the last summary line, by helper
@@ -239,12 +241,17 @@ type unknownTally struct {
 	lastLog time.Time
 }
 
-// NewRuns returns a broker that looks computers up in computers and sends
-// commands through reg. It also takes reg's OnGone.
-func NewRuns(computers Computers, reg *Registry) *Runs {
+// TilesNow reads a dashboard's remote script tiles as they are set now, by tile id: none for a dashboard HOPS doesn't have
+// or that is Admin only.
+type TilesNow func(dashboardID string) (map[string]TileRef, error)
+
+// NewRuns returns a broker that looks computers up in computers, reads the
+// tiles through tilesNow and sends commands through reg. It also takes reg's
+// OnGone.
+func NewRuns(computers Computers, reg *Registry, tilesNow TilesNow) *Runs {
 	r := &Runs{
 		RunCap: DefaultRunCap, TotalCap: DefaultTotalCap, Keep: DefaultKeep, StopLost: DefaultStopLost,
-		Now: time.Now, computers: computers, reg: reg,
+		Now: time.Now, computers: computers, reg: reg, tilesNow: tilesNow,
 		runs: map[string]*run{}, byTile: map[string]*run{}, unknownByHelper: map[string]*unknownTally{},
 	}
 	reg.OnGone = r.helperGone
@@ -493,19 +500,86 @@ func (r *Runs) pruneLocked() {
 	}
 }
 
+// lockWithTiles locks r.mu and returns dashboardID's tiles as they are set now, for openTo. They are read with r.mu free,
+// and read again when they changed meanwhile (TilesChanged). Signed in: nothing is read. On an error r.mu isn't locked.
+func (r *Runs) lockWithTiles(dashboardID string, by Caller) (map[string]TileRef, error) {
+	r.mu.Lock()
+	for !by.SignedIn {
+		gen := r.tilesGen
+		r.mu.Unlock()
+		tiles, err := r.tilesNow(dashboardID)
+		if err != nil {
+			return nil, err
+		}
+		r.mu.Lock()
+		if r.tilesGen == gen {
+			return tiles, nil
+		}
+	}
+	return nil, nil
+}
+
+// openTo is whether by may see and stop the run (nil), and whether its output is theirs to see. For a signed-out caller
+// the stricter of the tile's settings at the run's start and now (tiles) counts, so a change closes an older run and never
+// opens one; a tile that has gone leaves a run HOPS doesn't have, to them.
+func (ru *run) openTo(by Caller, tiles map[string]TileRef) (output bool, refused error) {
+	if by.SignedIn {
+		return true, nil
+	}
+	tile, there := tiles[ru.tileID]
+	switch {
+	case ru.signedInOnly || tile.SignedInOnly:
+		return false, &Error{Code: CodeSignIn}
+	case !there:
+		return false, &Error{Code: CodeNoRun}
+	}
+	return ru.showOutput && tile.ShowOutput, nil
+}
+
+// TilesChanged is called after every change to the dashboards: each signed-out viewer is cut off, without the lines it
+// hasn't taken yet, and subscribes again, which reads its tile as it is set now. So no output line needs a read.
+func (r *Runs) TilesChanged() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tilesGen++
+	for _, ru := range r.runs {
+		for s := range ru.subs {
+			if s.by.SignedIn {
+				continue
+			}
+			delete(ru.subs, s)
+			for waiting := true; waiting; {
+				select {
+				case <-s.ch:
+				default:
+					waiting = false
+				}
+			}
+			close(s.ch)
+		}
+	}
+}
+
 // Stop asks the run's helper to stop it. A run that already ended is fine
 // (nothing to do). If no event comes for StopLost after the stop, HOPS stops
 // following the run (StatusNoAnswer).
 func (r *Runs) Stop(runID string, by Caller) error {
-	r.mu.Lock()
+	dashboardID, held := r.DashboardOf(runID)
+	if !held {
+		return &Error{Code: CodeNoRun}
+	}
+	tiles, err := r.lockWithTiles(dashboardID, by)
+	if err != nil {
+		return err
+	}
 	defer r.mu.Unlock()
 	r.pruneLocked()
 	ru := r.runs[runID]
 	if ru == nil {
 		return &Error{Code: CodeNoRun}
 	}
-	if ru.signedInOnly && !by.SignedIn {
-		return &Error{Code: CodeSignIn}
+	if _, refused := ru.openTo(by, tiles); refused != nil {
+		return refused
 	}
 	if ru.end != nil {
 		return nil
@@ -546,14 +620,21 @@ func (r *Runs) DashboardOf(runID string) (string, bool) {
 }
 
 // Visible lists the runs on a dashboard the caller may see: a signed-in-only
-// tile's runs are left out for a signed-out caller.
-func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {
-	r.mu.Lock()
+// tile's runs are left out for a signed-out caller (openTo). An error: the
+// tiles couldn't be read.
+func (r *Runs) Visible(dashboardID string, by Caller) ([]RunInfo, error) {
+	tiles, err := r.lockWithTiles(dashboardID, by)
+	if err != nil {
+		return nil, err
+	}
 	defer r.mu.Unlock()
 	r.pruneLocked()
 	out := []RunInfo{}
 	for _, ru := range r.runs {
-		if ru.dashboardID != dashboardID || (ru.signedInOnly && !by.SignedIn) {
+		if ru.dashboardID != dashboardID {
+			continue
+		}
+		if _, refused := ru.openTo(by, tiles); refused != nil {
 			continue
 		}
 		info := RunInfo{RunID: ru.id, TileID: ru.tileID, Action: ru.action, Computer: ru.helperID,
@@ -564,7 +645,7 @@ func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {
 		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.Before(out[j].StartedAt) })
-	return out
+	return out, nil
 }
 
 // RunningScript is a script running now, as the questions before a restart, a restore and a factory reset name it.
@@ -601,21 +682,30 @@ func (r *Runs) Running() []RunningScript {
 // marker first if lines the caller hasn't had were dropped, and the end if
 // it ended, which is always given) and, for a run still going, a channel
 // of live events. The channel is closed when the run ends or the caller
-// falls subQueue events behind (it should subscribe again from its last
-// Seq). cancel must be called when done. A signed-out caller of a run whose
-// tile hides its output gets only the end (no lines, no trimmed marker).
+// falls subQueue events behind, or is signed out and the dashboards changed
+// (TilesChanged): it should subscribe again from its last Seq. cancel must be
+// called when done. A signed-out caller of a run whose tile hides its output
+// gets only the end (no lines, no trimmed marker).
 func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event, live <-chan Event, cancel func(), err error) {
-	r.mu.Lock()
+	dashboardID, held := r.DashboardOf(runID)
+	if !held {
+		return nil, nil, nil, &Error{Code: CodeNoRun}
+	}
+	tiles, err := r.lockWithTiles(dashboardID, by)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	defer r.mu.Unlock()
 	r.pruneLocked()
 	ru := r.runs[runID]
 	if ru == nil {
 		return nil, nil, nil, &Error{Code: CodeNoRun}
 	}
-	if ru.signedInOnly && !by.SignedIn {
-		return nil, nil, nil, &Error{Code: CodeSignIn}
+	output, refused := ru.openTo(by, tiles)
+	if refused != nil {
+		return nil, nil, nil, refused
 	}
-	endOnly := !ru.showOutput && !by.SignedIn
+	endOnly := !output
 	kept := ru.events[ru.head:]
 	replay = make([]Event, 0, len(kept)+2)
 	if !endOnly {

@@ -370,7 +370,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub. useStore
 	// makes it on hops.db.
 	r.helperReg = helpers.NewRegistry()
-	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg) // the computers are the tables' (useStore)
+	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg, r.scriptTilesNow) // the computers and tiles are the tables' (useStore)
 	r.helperBundle = helperbundle.Current(version.String())
 	switch r.helperBundle.State {
 	case helperbundle.Absent:

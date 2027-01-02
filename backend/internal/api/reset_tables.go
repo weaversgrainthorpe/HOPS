@@ -24,6 +24,7 @@ func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 		}
 		return nil
 	}})
+	r.helperRuns.TilesChanged()
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {

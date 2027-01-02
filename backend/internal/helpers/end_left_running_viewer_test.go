@@ -48,7 +48,7 @@ func endsShown(t *testing.T, status, reason string, by Caller) []*EndInfo {
 	for _, e := range again {
 		out = append(out, e.End)
 	}
-	for _, ri := range g.runs.Visible("home", by) {
+	for _, ri := range g.visible("home", by) {
 		out = append(out, ri.End)
 	}
 	if len(out) != 3 {

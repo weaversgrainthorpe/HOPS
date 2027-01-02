@@ -473,10 +473,16 @@ func TestRunsEndedRunKeptThenReplaced(t *testing.T) {
 // the stream ends.
 func (g *helperRig) followSignedIn(runID string) <-chan string {
 	g.t.Helper()
+	return g.follow(runID, "hops_session="+g.session)
+}
+
+// follow is followSignedIn for any browser: cookie is what it sends ("": a visitor's).
+func (g *helperRig) follow(runID, cookie string) <-chan string {
+	g.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	g.t.Cleanup(cancel)
 	req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+runID+"/events", nil)
-	req.Header.Set("Cookie", "hops_session="+g.session)
+	req.Header.Set("Cookie", cookie)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		g.t.Fatal(err)

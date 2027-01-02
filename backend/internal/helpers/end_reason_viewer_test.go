@@ -59,13 +59,13 @@ func TestASignedOutViewerSeesNoFolderOrLogPathInARunsEnd(t *testing.T) {
 				for _, e := range evs {
 					anonEnds = append(anonEnds, e.End)
 				}
-				for _, ri := range g.runs.Visible("home", anon) {
+				for _, ri := range g.visible("home", anon) {
 					anonEnds = append(anonEnds, ri.End)
 				}
 				for _, e := range replay(t, g, id, 0) {
 					adminEnds = append(adminEnds, e.End)
 				}
-				for _, ri := range g.runs.Visible("home", admin) {
+				for _, ri := range g.visible("home", admin) {
 					adminEnds = append(adminEnds, ri.End)
 				}
 				if len(anonEnds) != 3 || len(adminEnds) != 3 {
@@ -97,7 +97,7 @@ func TestASignedOutViewerSeesNoFolderOrLogPathInARunsEnd(t *testing.T) {
 	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "x")})
 	g.runs.Hello(g.id, nil, 0)
 	for _, by := range []Caller{{SignedIn: false}, {SignedIn: true}} {
-		l := g.runs.Visible("home", by)
+		l := g.visible("home", by)
 		if len(l) != 1 || l[0].RunID != id || l[0].End == nil || l[0].End.Reason != lostReason("pgdev") {
 			t.Errorf("signed in %v: %+v, want HOPS's own lost reason", by.SignedIn, l)
 		}
@@ -111,7 +111,7 @@ func TestAnEndWithoutAStatusSaysWhatToDo(t *testing.T) {
 	id := g.start(t, g.tile("t1"))
 	g.runs.Accept(g.id, []ReportEvent{{RunID: id, Seq: 1, Kind: "end", End: &EndInfo{}}})
 	const want = "The HOPS helper said the script ended, but not how, so HOPS can't say whether it worked. Check on that computer whether it did its job."
-	l := g.runs.Visible("home", Caller{SignedIn: true})
+	l := g.visible("home", Caller{SignedIn: true})
 	if len(l) != 1 || l[0].End == nil || l[0].End.Status != "failed" || l[0].End.Reason != want {
 		t.Errorf("end %+v, want failed with %q", l, want)
 	}
