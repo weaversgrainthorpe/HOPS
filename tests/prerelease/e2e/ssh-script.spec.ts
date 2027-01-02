@@ -418,13 +418,13 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 	});
 
 	// Task 9.99: the window said "Lost contact." and that the run had ended or HOPS had restarted. Neither was so.
-	test('signed out, with a run\'s window open: the admin limits the tile, deletes it, or makes the dashboard Admin only: "Not shown any more."', async ({ browser }) => {
-		const ways: [string, (d: WireDashboard) => Partial<WireDashboard>][] = [
-			['Limited later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, script: { ...i.script!, signedInOnly: true } })) })) })],
-			['Deleted later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: [] })) })],
-			['Admin only later', () => ({ adminOnly: true })],
-		];
-		for (const [name, change] of ways) {
+	const LATER: [string, string, (d: WireDashboard) => Partial<WireDashboard>][] = [
+		['limits the tile', 'Limited later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, script: { ...i.script!, signedInOnly: true } })) })) })],
+		['deletes the tile', 'Deleted later', (d) => ({ tabs: d.tabs.map((t) => ({ ...t, items: [] })) })],
+		['makes the dashboard Admin only', 'Admin only later', () => ({ adminOnly: true })],
+	];
+	for (const [what, name, change] of LATER) {
+		test(`signed out, with a run's window open, the admin ${what}: "Not shown any more."`, async ({ browser }) => {
 			const own = await importDash(page, ctx, [scriptTile(`t-${name.split(' ')[0].toLowerCase()}`, name, computerId, 'wait', 0)]);
 			const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } });
 			try {
@@ -444,8 +444,8 @@ test.describe.serial('Remote script tiles run on their computer through HOPS', (
 				await closeContext(anon);
 				await deleteDash(page, ctx, own.id);
 			}
-		}
-	});
+		});
+	}
 
 	// Batch 5 A8i (owner, 2026-12-23): the output box had one height at every window size, so in a short window the
 	// script window scrolled as well as the output: two scrollbars, both in the browser's white on a dark theme.
