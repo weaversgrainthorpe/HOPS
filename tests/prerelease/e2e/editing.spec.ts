@@ -261,6 +261,12 @@ test.describe('editor in a real browser', () => {
     const errors = await openEditing(page, f);
     await tabButton(page, 'Two').click();
     await expect(node(page, f.id('t1'))).toBeVisible();
+    // The tab slides in after the switch: the place clicked is measured once it stands still.
+    await page.locator('.tab-canvas').evaluate((el) => {
+      const sliding = [];
+      for (let e: Element | null = el; e; e = e.parentElement) sliding.push(...e.getAnimations());
+      return Promise.all(sliding.map((x) => x.finished.catch(() => undefined)));
+    });
     const at = { x: 600, y: 600 };
     await page.mouse.click(at.x, at.y, { button: 'right' });
     await expect(page.getByRole('menuitem').first()).toHaveText('Add tile here');
@@ -279,7 +285,8 @@ test.describe('editor in a real browser', () => {
     // A tab with nothing on it: both tiles deleted.
     for (const name of ['Low tile', 'Tango']) {
       await page.locator('.tab-canvas [data-node-id]', { hasText: name }).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await page.getByRole('dialog', { name: /Delete/ }).getByRole('button', { name: 'Delete' }).click();
       await expect(page.locator('.tab-canvas [data-node-id]', { hasText: name })).toHaveCount(0);
     }
     await expect(page.getByTestId('empty-tab')).toBeVisible();
