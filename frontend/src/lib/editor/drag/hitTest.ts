@@ -115,6 +115,11 @@ export function registerContainer(el: Element, info: ContainerInfo): void {
   registry.set(el, info);
 }
 
+/** The geometry a container element was drawn with, while it is drawn. */
+export function registeredContainer(el: Element): ContainerInfo | undefined {
+  return registry.get(el);
+}
+
 export function unregisterContainer(el: Element): void {
   registry.delete(el);
 }

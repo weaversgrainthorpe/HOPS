@@ -575,6 +575,82 @@ describe('Dashboard edit mode (the editor shell)', () => {
     expect(req.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 20, y: 0 } });
   });
 
+  // Task 9.97 (F1): the tab's grid is only as tall as its tiles, so below them, and on an empty tab, a right-click gave
+  // the browser's own menu.
+  const rectAt = (left: number, top: number, width: number, height: number) => () =>
+    ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON() {} }) as DOMRect;
+  async function editPanel(items?: TreeItem[]) {
+    const dashboard = items ? { ...legacy, tabs: legacy.tabs.map((t) => (t.id === 't1' ? { ...t, items } : t)) } : legacy;
+    config.set({ ...get(config)!, dashboards: [dashboard] } as any);
+    const r = render(Dashboard, { dashboard });
+    enterEdit();
+    await tick();
+    const panel = r.container.querySelector('.canvas-panel.editing') as HTMLElement;
+    const grid = panel.querySelector('[data-container-id="t1"]') as HTMLElement;
+    grid.getBoundingClientRect = rectAt(32, 100, 1440, items ? 0 : 120);
+    return { ...r, panel, grid };
+  }
+
+  it("right-click below the tiles, or beside them, opens the tab's menu at that place", async () => {
+    const { panel } = await editPanel();
+    expect(await fireEvent.contextMenu(panel, { clientX: 32 + 20 * 30 + 10, clientY: 100 + 15 * 30 + 10 })).toBe(false); // not the browser's
+    expect(get(editorMenu)).toEqual({ x: 642, y: 560, target: { kind: 'container', ref: { tabId: 't1' }, cell: { x: 20, y: 15 } } });
+    await tick();
+    expect(screen.getByRole('menuitem', { name: 'Add tile here' })).toBeInTheDocument();
+    editorMenu.set(null);
+    await fireEvent.contextMenu(panel.querySelector('.toolbar-spacer')!, { clientX: 5, clientY: 700 }); // the left edge
+    expect(get(editorMenu)?.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 0, y: 20 } });
+  });
+
+  it("right-click on a tab with nothing on it yet opens the tab's menu, on its words too", async () => {
+    const { panel } = await editPanel([]);
+    await fireEvent.contextMenu(panel, { clientX: 332, clientY: 400 });
+    expect(get(editorMenu)?.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 10, y: 10 } });
+    editorMenu.set(null);
+    await fireEvent.contextMenu(screen.getByTestId('empty-tab'), { clientX: 332, clientY: 130 });
+    expect(get(editorMenu)?.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 10, y: 1 } });
+  });
+
+  it('press and hold below the tiles opens it on touch; on a tile the press stays the tile\'s own', async () => {
+    const { panel, container } = await editPanel();
+    const touch = (type: string, x: number, y: number) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }), { pointerType: 'touch', pointerId: 7 });
+    vi.useFakeTimers();
+    try {
+      panel.dispatchEvent(touch('pointerdown', 642, 560));
+      vi.advanceTimersByTime(450);
+      window.dispatchEvent(touch('pointerup', 642, 560));
+      expect(get(editorMenu)?.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 20, y: 15 } });
+      editorMenu.set(null);
+      // A short tap opens nothing.
+      panel.dispatchEvent(touch('pointerdown', 642, 560));
+      vi.advanceTimersByTime(100);
+      window.dispatchEvent(touch('pointerup', 642, 560));
+      expect(get(editorMenu)).toBeNull();
+      cellOf(container, 'm1').dispatchEvent(touch('pointerdown', 40, 110));
+      vi.advanceTimersByTime(450);
+      window.dispatchEvent(touch('pointerup', 40, 110));
+      expect(get(editorMenu)?.target).toEqual({ kind: 'node', id: 'm1' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("not outside edit mode, and not on the tab bar or the editing toolbar", async () => {
+    const { container } = render(Dashboard, { dashboard: legacy });
+    await tick();
+    expect(await fireEvent.contextMenu(container.querySelector('.canvas-panel')!, { clientX: 300, clientY: 400 })).toBe(true);
+    expect(get(editorMenu)).toBeNull();
+    enterEdit();
+    await tick();
+    for (const sel of ['.dashboard-header', '.edit-toolbar']) {
+      const el = container.querySelector(sel);
+      expect(el, sel).not.toBeNull();
+      await fireEvent.contextMenu(el!, { clientX: 300, clientY: 400 });
+      expect(get(editorMenu), sel).toBeNull();
+    }
+  });
+
   it('the tab dialog edits the draft only (no request), and the tab bar shows the draft', async () => {
     render(Dashboard, { dashboard: legacy });
     enterEdit();
