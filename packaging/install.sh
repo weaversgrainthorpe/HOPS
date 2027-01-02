@@ -114,7 +114,7 @@ line_to_type() {
 
 # ---- how it ends ----
 
-# shellcheck disable=SC2317  # these 2 are called by the traps
+# shellcheck disable=SC2317,SC2329  # these 2 are called by the traps
 clean_up() {
   local code=$?
   if [ -n "$folder" ]; then rm -rf "$folder" 2>/dev/null; fi
@@ -124,7 +124,7 @@ clean_up() {
 # A signal that comes while hops install runs is for that, and it is waited for: after Ctrl+C it puts everything back, and
 # when the window is closed it goes on to its end. (bash runs this when the program that it waits for has ended. Because
 # it is a handler, and not '', that program still gets the signal.)
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 signalled() {
   if [ "$running" = 1 ]; then return; fi
   if [ "$1" != 129 ]; then printf '\n%s\n' "Stopped. Nothing was changed." >&2; fi

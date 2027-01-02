@@ -3,11 +3,13 @@ package main
 import (
 	"database/sql"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopsfind"
+	"github.com/weaversgrainthorpe/HOPS/internal/selfinstall"
 )
 
 // The can't-start page for settings HOPS couldn't read: its steps are the by-hand restore HOPS documents
@@ -27,6 +29,16 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 		"4. In " + dir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dir + " and rename it hops.db.",
 		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password --data " + hopsfind.ShellQuote(dir) + " and note the temporary password it prints.",
 		"6. Start HOPS and sign in with it. HOPS asks you to choose a new password.",
+	}
+	noProgram := "run hops reset-password --data "
+	if runtime.GOOS == "windows" { // the same 6 steps, typed in PowerShell, with the HOPS server service's own commands
+		const asAdmin = "open PowerShell as administrator (click Start, type powershell, click \"Run as administrator\" on the right, then click Yes)"
+		want[0] = "1. Restart HOPS the way you installed it (for the Windows service HOPS server: " + asAdmin + ", and type Restart-Service HOPSServer). A database that was busy for a moment reads fine at the next start."
+		want[1] = strings.Replace(want[1], "First stop HOPS,", "First stop HOPS (Stop-Service HOPSServer),", 1)
+		want[2] = strings.NewReplacer("open a terminal", asAdmin, "run "+hops, "run & '"+hops+"'", " If a line is refused for lack of rights, type sudo and a space before it.", "").Replace(want[2])
+		want[4] = "5. A backup holds no admin password. In the same terminal, run & '" + hops + "' reset-password --data " + selfinstall.Windows.Word(dir) + " and note the temporary password it prints."
+		want[5] = "6. Start HOPS (Start-Service HOPSServer) and sign in with it. HOPS asks you to choose a new password."
+		noProgram = "run & 'hops' reset-password --data "
 	}
 	if len(u.Steps) != len(want) {
 		t.Fatalf("steps: %q", u.Steps)
@@ -49,7 +61,7 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 		t.Errorf("lead: %s", u.Lead)
 	}
 	// With no known program path the steps name the program plainly.
-	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, "run hops reset-password --data ") {
+	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, noProgram) {
 		t.Errorf("no program path: %s", s)
 	}
 }

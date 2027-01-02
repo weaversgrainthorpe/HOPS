@@ -70,7 +70,7 @@ fail() {
   exit 1
 }
 
-# shellcheck disable=SC2317  # called from the ERR trap
+# shellcheck disable=SC2317,SC2329  # called from the ERR trap
 on_err() {
   if (( BASH_SUBSHELL )); then exit 1; fi # in a $( ): the script itself comes here next, and says it once
   fail "This script stopped at something that it didn't expect." \
@@ -353,11 +353,11 @@ if (( is_pve )); then
       "Run the command again with another number for $what. The one that this script chooses by itself is free."
   fi
   named --template-storage "Template storage"
-  tmpl_storages | grep -qx -- "$tstore" \
+  tmpl_storages | grep -x -- "$tstore" >/dev/null \
     || fail "Proxmox has no active storage \"$tstore\" that can hold container templates." \
       "To see the ones that can, type:" "  pvesm status -content vztmpl" "Then run the command again with the name of one of them for $what."
   named --storage "Disk storage"
-  ct_storages | grep -qx -- "$storage" \
+  ct_storages | grep -x -- "$storage" >/dev/null \
     || fail "Proxmox has no active storage \"$storage\" that can hold the disk of a container." \
       "To see the ones that can, type:" "  pvesm status -content rootdir" "Then run the command again with the name of one of them for $what."
   ip link show "$bridge" >/dev/null 2>&1 || fail "This server has no network bridge \"$bridge\"." "$BRIDGES" "$AGAIN"

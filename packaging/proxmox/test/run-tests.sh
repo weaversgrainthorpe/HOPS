@@ -245,8 +245,8 @@ fi
 # A terminal but no whiptail (a real Proxmox host lacked it): a plain y/N question.
 if command -v script >/dev/null; then
   mkdir -p "$work/nowt"
-  for f in /usr/bin/* /bin/*; do
-    b=$(basename "$f"); [[ $b == whiptail || -e $work/nowt/$b ]] || ln -s "$f" "$work/nowt/$b"
+  for f in /usr/bin/* /bin/*; do # -L, not -e: a computer may have a link there that leads nowhere
+    b=$(basename "$f"); [[ $b == whiptail || -L $work/nowt/$b ]] || ln -s "$f" "$work/nowt/$b"
   done
   asktty() { # asktty <name> <answer> [<address>]
     : > "$work/$1.log"

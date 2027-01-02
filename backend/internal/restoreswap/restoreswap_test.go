@@ -932,7 +932,12 @@ func TestARefusalShowsNoRawErrors(t *testing.T) {
 			if u.What != c.what+plainerr.LogHasReasonAtStart {
 				t.Errorf("the page says %q, want %q", u.What, c.what+plainerr.LogHasReasonAtStart)
 			}
-			if !strings.Contains(u.Msg, "injected") && !strings.Contains(u.Msg, "is a directory") {
+			reason := strings.Contains(u.Msg, "injected") || strings.Contains(u.Msg, "is a directory")
+			var readErr *os.PathError
+			if _, e := os.ReadFile(RestoreJournalPath(dbPath)); errors.As(e, &readErr) && !errors.Is(e, os.ErrNotExist) {
+				reason = strings.Contains(u.Msg, readErr.Err.Error()) // Windows has its own words for reading a folder
+			}
+			if !reason {
 				t.Errorf("the log has no technical reason: %q", u.Msg)
 			}
 			if u.Steps[0] != c.first {

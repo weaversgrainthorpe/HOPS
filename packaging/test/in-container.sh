@@ -28,7 +28,7 @@ bad() { echo "FAIL: $1"; failn=$((failn + 1)); judged=1; if [[ -e $T/out ]]; the
 # verdict: each case passes or fails, also when a plain grep of its own was what failed.
 verdict() { (( judged )) || bad "$name: a check of this case failed"; }
 # clean makes ready for the next case.
-clean() { verdict; judged=0; rm -f "$T/github" "$T/hops-does" "$T/old-hops-was-run" "$T"/bin/* "$T/out"; : > "$T/requests"; : > "$T/called"; }
+clean() { verdict; judged=0; rm -f "$T/github" "$T/hops-does" "$T/old-hops-was-run" "${T:?}"/bin/* "$T/out"; : > "$T/requests"; : > "$T/called"; }
 
 # try <exit code> <option>... runs install.sh with those options, with the output in $T/out.
 try() {

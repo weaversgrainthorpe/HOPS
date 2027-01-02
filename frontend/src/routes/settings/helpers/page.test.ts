@@ -110,7 +110,7 @@ async function removeIt(name: string) {
 	await manage(name, 'Remove from HOPS');
 	await answer(true);
 }
-const addedDay = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const addedDay = (at: string) => formatDate(at, 'date'); // HOPS's own date style, whatever language this computer is set to
 const startAdding = async () => fireEvent.click(await screen.findByRole('button', { name: 'Add a computer' }));
 const addressField = () => screen.getByLabelText('Address computers use for HOPS') as HTMLInputElement;
 async function openOptions() {
