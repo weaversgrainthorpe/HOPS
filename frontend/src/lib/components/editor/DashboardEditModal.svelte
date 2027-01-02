@@ -40,6 +40,7 @@
   import { ConflictError } from '#lib/utils/api.ts';
   import { dashboardNameProblem, dashboardPathProblem } from '#lib/utils/dashboardPath.ts';
   import { editTitle } from '#lib/utils/editTitle.ts';
+  import { firstField } from '#lib/utils/focusTrap.ts';
 
   type SectionId = 'name' | 'header' | 'background' | 'settings';
 
@@ -122,6 +123,8 @@
       const row = panel.querySelector(`[id="lbl-${focusSetting}"]`)?.closest('.row');
       if (!row) return false;
       row.scrollIntoView({ block: 'center' });
+      // The cursor goes there too: else the dialog's first field takes it a moment later, which scrolls back to the top.
+      firstField(row)?.focus({ preventScroll: true });
       row.classList.add('asked-for');
       return true;
     };

@@ -119,6 +119,22 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(screen.getByRole('dialog', { name: 'Edit dashboard: Sample' })).toBe(dlg);
 	});
 
+	// Task 9.96: the dialog gives its first field the cursor a moment after it opens, which scrolled back to the top.
+	it('opened for one setting: the cursor is in that setting, and stays there', async () => {
+		HTMLElement.prototype.scrollIntoView = () => {};
+		onTestFinished(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
+		render(DashboardEditModal, {
+			props: { dashboardId: 'd1', header: HEADER, background: BACKGROUND, onClose: () => {}, initialSection: 'settings', focusSetting: 'animatedFolderBackgrounds' }
+		});
+		const row = await waitFor(() => {
+			const el = document.querySelector<HTMLElement>('.row.asked-for');
+			expect(el).not.toBeNull();
+			return el!;
+		});
+		await new Promise((r) => setTimeout(r, 60));
+		expect(row.contains(document.activeElement)).toBe(true);
+	});
+
 	// Task 9.23 (R23-1): from any section, Save goes back to the colour code that can't be used and says why.
 	it('Save with a colour code typed that is not one: stays open on Background with why, and nothing is applied', async () => {
 		const onClose = vi.fn();
