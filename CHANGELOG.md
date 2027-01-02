@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **To install or upgrade HOPS today,** follow the [Installation & Deployment
 Guide](DEPLOY.md#2-install-or-upgrade).
 
-## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
+## [3.2.0] - 2027-01-02 — Run scripts from a tile, tick many at once, and folders that open where they are
 
 Below is a summary of the changes in 3.2.0. See the [User Guide](USER_GUIDE.md)
 for details.
