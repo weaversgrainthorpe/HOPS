@@ -229,7 +229,7 @@ export function resizeUnchanged(d: TreeDashboard, t: ResizeTarget): boolean {
 }
 
 /**
- * Store exactly `t` as one undo step ('Resize …'). Returns the label when it changed the draft,
+ * Store exactly `t` as one undo step ('Resize …'). Returns the message to say ('Resized …') when it changed the draft,
  * '' when there was nothing to change, and null when it was refused (apply has said why).
  */
 export function commitResize(t: ResizeTarget): string | null {
@@ -243,7 +243,10 @@ export function commitResize(t: ResizeTarget): string | null {
     return null;
   }
   if (resizeUnchanged(d, t)) return '';
-  const label = `Resize "${named(findIn(d, t.id)?.name)}"`;
+  // The undo step's name (as 'Set size'), and the message said of it (as 'Moved "Name"', 'Deleted "Name"').
+  const nm = named(findIn(d, t.id)?.name);
+  const label = `Resize "${nm}"`;
+  const said = `Resized "${nm}"`;
   const tiles = t.tiles;
   if (tiles) {
     if (!apply(label, (dd) => updateNode(dd, t.id, { folder: { maxTiles: { cols: tiles.cols, rows: tiles.rows } } } as Partial<TreeItem>))) return null;
@@ -260,9 +263,9 @@ export function commitResize(t: ResizeTarget): string | null {
     const nd = currentDraft();
     const at = nd ? locate(nd, t.id) : undefined;
     if (nd && at && at.folderChain.length > 0) revealItemPage(nd.id, at.folderChain, t.id);
-    return label;
+    return said;
   }
-  return apply(label, (dd) => resizeNode(dd, t.id, t.at.w, t.at.h, t.push)) ? label : null;
+  return apply(label, (dd) => resizeNode(dd, t.id, t.at.w, t.at.h, t.push)) ? said : null;
 }
 
 /**

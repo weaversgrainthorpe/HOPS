@@ -818,8 +818,8 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   claimFlourish(t.kind === 'resize' ? [t.id] : t.kind === 'merge' ? [...state.ids, t.targetTileId] : state.ids);
 
   if (t.kind === 'resize') {
-    const label = commitResize(t); // '' = the same size: no change, no undo step
-    if (label) announce(label, before);
+    const said = commitResize(t); // '' = the same size: no change, no undo step
+    if (said) announce(said, before);
     return;
   }
 

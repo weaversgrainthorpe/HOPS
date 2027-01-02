@@ -127,7 +127,7 @@ describe('a wide shaped note through the editor\'s actions', () => {
   it('Undo after making a note wide gives back its square; Redo the wide box again', () => {
     const t = resizeTarget(draft(), 'n', 24, 4, 25);
     if (t.kind !== 'resize') throw new Error(t.reason);
-    expect(commitResize(t)).toBe('Resize "About"');
+    expect(commitResize(t)).toBe('Resized "About"');
     const wide = structuredClone(nodeIn(draft(), 'n')!.placement!);
     expect(wide.w).toBe(24);
     expect(get(session)!.undo).toHaveLength(1);

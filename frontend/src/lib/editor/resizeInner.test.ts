@@ -148,7 +148,7 @@ describe('commitResize of a folder inside a folder: one undo step', () => {
     const d = draft();
     const t = innerResizeTarget(d, 'in', handles(nodeIn(d, 'in') as FolderItem), -2, -1);
     if (t.kind !== 'resize') throw new Error(t.reason);
-    expect(commitResize(t)).toBe('Resize "IN"');
+    expect(commitResize(t)).toBe('Resized "IN"');
     expect((nodeIn(draft(), 'in') as FolderItem).folder.maxTiles).toEqual({ cols: 2, rows: 2 });
     // Nothing else changed: its parent keeps its placement.
     expect((nodeIn(draft(), 'f1') as FolderItem).placement).toEqual(p(0, 2, 16, 10));
@@ -164,13 +164,13 @@ describe('commitResize of a folder inside a folder: one undo step', () => {
     const d = draft();
     const t = innerResizeTarget(d, 'in', handles(nodeIn(d, 'in') as FolderItem), 40, 40);
     if (t.kind !== 'resize') throw new Error(t.reason);
-    expect(commitResize(t)).toBe('Resize "IN"');
+    expect(commitResize(t)).toBe('Resized "IN"');
     expect(get(toast).at(-1)?.message).toBe('"IN" now shows at most 7 × 4 tiles; it grows to that as you add tiles.');
     toast.clear();
     const d2 = draft();
     const t2 = innerResizeTarget(d2, 'in', handles(nodeIn(d2, 'in') as FolderItem), -40, -40); // 1 x 1: 5 items fill it
     if (t2.kind !== 'resize') throw new Error(t2.reason);
-    expect(commitResize(t2)).toBe('Resize "IN"');
+    expect(commitResize(t2)).toBe('Resized "IN"');
     expect(get(toast)).toHaveLength(0);
   });
   it('the default 4 x 3 asked for a folder that stores none changes nothing', () => {
