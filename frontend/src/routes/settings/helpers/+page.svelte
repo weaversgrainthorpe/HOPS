@@ -116,9 +116,9 @@
   let moveSavedFirst = $state<Record<string, string>>({});
   // The address save in flight: a second Save (or a command) waits for it instead of sending another.
   let addressSaveRun: Promise<boolean> | null = null;
-  // The address before this page changed it, and when each computer set up then had paired: it still uses that address
-  // until it pairs again (its "HOPS has a new address" command).
-  let movedFrom = $state<{ address: string; pairedAt: Record<string, string> } | null>(null);
+  // By computer id, set when this page changes the address: the address the computer was using then, and when it had
+  // paired. It still uses that address until it pairs again (its "HOPS has a new address" command).
+  let usedAddress = $state<Record<string, { address: string; pairedAt: string }>>({});
   // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
@@ -151,10 +151,9 @@
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
   // The computers still to be moved to HOPS's new address (one whose helper is uninstalled has nothing to move).
-  let toMove = $derived(
-    movedFrom ? (computers ?? []).filter((c) => !removed[c.id] && c.id in movedFrom!.pairedAt && computerState(c, hopsVersion) !== 'uninstalled') : []
-  );
-  let notMoved = $derived(toMove.filter((c) => movedFrom!.pairedAt[c.id] === c.pairedAt));
+  let toMove = $derived((computers ?? []).filter((c) => !removed[c.id] && c.id in usedAddress && computerState(c, hopsVersion) !== 'uninstalled'));
+  let notMoved = $derived(toMove.filter((c) => usedAddress[c.id].pairedAt === c.pairedAt && usedAddress[c.id].address !== savedAddress));
+  let oldAddresses = $derived([...new Set(notMoved.map((c) => usedAddress[c.id].address))]);
   let noComputers = $derived(computers !== null && computers.length === 0);
   // Computers with the same name (any case) and system: each but the most recently added gets a note naming
   // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
@@ -384,8 +383,10 @@
       const before = savedAddress;
       const saved = await setHelperAddress(address);
       if (before && saved !== before && computers?.length) {
-        const from = notMoved.length ? movedFrom!.address : before;
-        movedFrom = saved === from ? null : { address: from, pairedAt: Object.fromEntries(computers.map((c) => [c.id, c.pairedAt])) };
+        // One that hasn't paired since an earlier change uses the address from before that one.
+        usedAddress = Object.fromEntries(
+          computers.map((c) => [c.id, usedAddress[c.id]?.pairedAt === c.pairedAt ? usedAddress[c.id] : { address: before, pairedAt: c.pairedAt }])
+        );
       }
       savedAddress = saved;
       moveCodes = {};
@@ -764,12 +765,12 @@
     <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." retryLabel="Retry the computers" onretry={loadComputers} />
   {/if}
 
-  {#if movedFrom && notMoved.length && savedAddress}
+  {#if notMoved.length && savedAddress}
     <p class="banner warn moved" role="status">
-      <!-- Some moved already: the ones left are named. -->
-      HOPS has a new address: "{savedAddress}". {notMoved.length === toMove.length
-        ? `Computers already set up still use "${movedFrom.address}".`
-        : `Still using "${movedFrom.address}": ${notMoved.map((c) => `"${c.name}"`).join(', ')}.`} If HOPS isn't reachable
+      <!-- Some moved already, or they use different old addresses: the ones left are named. -->
+      HOPS has a new address: "{savedAddress}". {notMoved.length === toMove.length && oldAddresses.length === 1
+        ? `Computers already set up still use "${oldAddresses[0]}".`
+        : oldAddresses.map((a) => `Still using "${a}": ${notMoved.filter((c) => usedAddress[c.id].address === a).map((c) => `"${c.name}"`).join(', ')}.`).join(' ')} If HOPS isn't reachable
       there any more, choose Manage › HOPS has a new address on {notMoved.length === toMove.length ? 'each computer' : notMoved.length === 1 ? 'that computer' : 'each of them'}: it keeps the computer and its tiles.
     </p>
   {/if}

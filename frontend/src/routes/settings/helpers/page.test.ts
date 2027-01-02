@@ -1549,6 +1549,70 @@ describe('/settings/helpers: Add a computer', () => {
 		}
 	});
 
+	// Task 9.95, A1: after 2 changes in one visit, each computer is said to use the address it was last set up with.
+	describe('the address changed twice in one visit, one computer moved in between', () => {
+		const A = 'http://hops.example.lan:8080';
+		const B = 'http://hops.example.lan:9090';
+		const C = 'http://hops.example.lan:7070';
+		const winbox = (over: Partial<Computer> = {}) => computer({ id: 'b2', name: 'winbox', os: 'windows', ...over });
+		const banner = () => screen.queryByText(/HOPS has a new address: /)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+		async function saveAddress(a: string) {
+			if (!screen.queryByLabelText('Address computers use for HOPS')) {
+				if (!row('winbox').querySelector('code[data-line="move"]')) await manage('winbox', 'HOPS has a new address');
+				await fireEvent.click(await within(row('winbox')).findByRole('button', { name: 'Change' }));
+			}
+			await fireEvent.input(addressField(), { target: { value: a } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Save the address' }));
+			await waitFor(() => expect(api.setHelperAddress).toHaveBeenLastCalledWith(a));
+			await waitFor(() => expect(row('winbox').querySelector('code[data-line="move"]')?.textContent).toContain(`${a}/`));
+		}
+		/** Both computers use A; HOPS moves to B, and pgdev is moved there. */
+		async function movedOne() {
+			api.getHelperComputers.mockResolvedValue([computer({}), winbox()]);
+			render(Page);
+			await screen.findByRole('listitem', { name: 'pgdev' });
+			await saveAddress(B);
+			await waitFor(() => expect(banner()).toContain(`Computers already set up still use "${A}".`));
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox()]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(banner()).toContain(`Still using "${A}": "winbox".`));
+		}
+		beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+		afterEach(() => void vi.useRealTimers());
+
+		it('to a third address: each old address is named with the computers that use it', async () => {
+			await movedOne();
+			await saveAddress(C);
+			await waitFor(() => expect(banner()).toContain(`HOPS has a new address: "${C}". `));
+			expect(banner()).toContain(`Still using "${B}": "pgdev". Still using "${A}": "winbox".`);
+			expect(banner()).toContain('choose Manage › HOPS has a new address on each computer:');
+			expect(banner()).not.toContain('Computers already set up');
+		});
+
+		it('back to the first address: the one moved in between is named, the other is right again', async () => {
+			await movedOne();
+			await saveAddress(A);
+			await waitFor(() => expect(banner()).toContain(`HOPS has a new address: "${A}". Still using "${B}": "pgdev". If`));
+			expect(banner()).toContain('choose Manage › HOPS has a new address on that computer:');
+			// Moved back too: nothing left to say.
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(Date.now()) }), winbox()]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(banner()).toBeNull());
+		});
+
+		it('there and back with no computer moved: nothing is said, and a third change names the address they use', async () => {
+			api.getHelperComputers.mockResolvedValue([computer({}), winbox()]);
+			render(Page);
+			await screen.findByRole('listitem', { name: 'pgdev' });
+			await saveAddress(B);
+			await waitFor(() => expect(banner()).toContain(`Computers already set up still use "${A}".`));
+			await saveAddress(A);
+			await waitFor(() => expect(banner()).toBeNull());
+			await saveAddress(C);
+			await waitFor(() => expect(banner()).toContain(`HOPS has a new address: "${C}". Computers already set up still use "${A}".`));
+		});
+	});
+
 	// A33-4: any button that saves the address drops the new-address commands (they name the old one); the open one is
 	// made again whichever button it was, never left at "Getting a command…".
 	it('HOPS has a new address, open while Add a computer saves another address: its command is made again', async () => {
