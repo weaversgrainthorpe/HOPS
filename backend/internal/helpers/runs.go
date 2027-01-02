@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,6 +30,10 @@ const (
 	// StateRunning is RunInfo.State for a run that hasn't ended.
 	StateRunning = "running"
 )
+
+// helperStatuses are the end statuses a helper gives (its runner's Status constants: helper/internal/runner/runner.go).
+// The helper is a program of its own, so this is a copy; a test holds the two the same.
+var helperStatuses = []string{"finished", "failed", "stopped", "timed-out", "could-not-start", "missing-action"}
 
 // Error codes Start, Stop and Subscribe return (as *Error). The browser
 // wording for each lives with the API (script_runs.go).
@@ -780,6 +785,11 @@ func (r *Runs) Accept(helperID string, events []ReportEvent) {
 			r.addLineLocked(ru, Event{Seq: ev.Seq, Kind: ev.Kind, Line: cutLine(ev.Line)})
 		case "end":
 			end := ev.End
+			if end != nil && end.Status != "" && !slices.Contains(helperStatuses, end.Status) {
+				slog.Warn("script run: the helper ended it with a status HOPS doesn't know; it counts as failed",
+					"component", "helpers", "run", ru.id, "helper", helperID, "status", trunc(end.Status, 32))
+				end = nil
+			}
 			if end == nil || end.Status == "" {
 				end = &EndInfo{Status: "failed", Reason: "The HOPS helper said the script ended, but not how, so HOPS can't say whether it worked. Check on that computer whether it did its job.",
 					DurationMs: r.Now().Sub(ru.started).Milliseconds()}
