@@ -3753,6 +3753,7 @@ joins that one.
 
 The notice sums it up, for example *HOPS restored the backup from 5 Dec 2026, 06:23:11 on 6 Dec
 2026, 09:15: 2 things to look at*, or *nothing for you to do*. Click **Show the report** in it.
+When there is nothing to list, **Show the report** isn't there, only **Download**.
 
 Its 2 headings, its **Download** and the copy that HOPS saves are as for [the upgrade's
 report](#upgrading-from-300-301-or-310). Under *You may want to look at* it names, for example,
