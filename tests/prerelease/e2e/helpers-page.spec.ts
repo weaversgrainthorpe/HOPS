@@ -67,6 +67,13 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	const newPc = page.getByRole('listitem', { name: 'new-pc' });
 	const note = newPc.getByTestId('just-connected');
 	await expect(note).toContainText('"new-pc" is connected. Scripts run there as sam.', { timeout: 15_000 });
+	// Its × is at the note's top right, in line with its first line (Task 9.98).
+	const noteBox = (await note.boundingBox())!;
+	const first = (await note.locator('.okmsg').boundingBox())!;
+	const noteClose = (await note.getByRole('button', { name: 'Close', exact: true }).boundingBox())!;
+	expect(Math.abs(noteBox.x + noteBox.width - (noteClose.x + noteClose.width)), 'from the right edge').toBeLessThan(16);
+	expect(Math.abs(noteClose.y + noteClose.height / 2 - (first.y + first.height / 2)), 'beside the first line').toBeLessThan(16);
+	expect(first.x + first.width, 'the first line stops before the ×').toBeLessThanOrEqual(noteClose.x + 1);
 	await expect(note).toContainText('Next: put your scripts in /home/sam/HOPS actions on "new-pc".');
 	await expect(newPc).toHaveClass(/just-connected/);
 	await expect(note).toBeInViewport();

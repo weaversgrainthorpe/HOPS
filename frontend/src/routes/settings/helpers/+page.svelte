@@ -1110,15 +1110,17 @@
         <div class="wbody">
           {#if connected}
             <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
-            <PanelClose onclick={stopAdding} />
-            {#if everConnected}
-              <p class="okmsg" role="status"><b>"{connected.name}" was connected.</b></p>
-              <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
-            {:else}
-              <p class="notice" role="status">"{connected.name}" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
-            {/if}
-            <div class="buttons">
-              <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+            <div class="connected-note">
+              <PanelClose onclick={stopAdding} />
+              {#if everConnected}
+                <p class="okmsg" role="status"><b>"{connected.name}" was connected.</b></p>
+                <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+              {:else}
+                <p class="notice" role="status">"{connected.name}" was added, then removed from HOPS before its helper connected. If you didn't remove it, the install probably failed: look at what it said on that computer. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+              {/if}
+              <div class="buttons">
+                <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+              </div>
             </div>
           {:else if code && !codeExpired}
             <p class="row small waiting" role="status">
@@ -1240,9 +1242,20 @@
     border-color: var(--color-success);
     box-shadow: 0 0 0 1px var(--color-success);
   }
+  /* Blocks, not a grid, so its × floats at its top right, as on every other panel (PanelClose). Its first line stops
+     beside the ×, never under it. */
   .connected-note {
-    display: grid;
-    gap: 0.5rem;
+    display: flow-root;
+  }
+  .connected-note > :global(:not([data-panel-close]) + *) {
+    margin-top: 0.5rem;
+  }
+  .connected-note > .okmsg {
+    display: flow-root;
+  }
+  /* The words wrap beside the spinner, never under it. */
+  .connected-note > .waiting {
+    flex-wrap: nowrap;
   }
   .computer-head {
     display: flex;
@@ -1551,6 +1564,7 @@
     font-size: var(--font-small);
   }
   .spin {
+    flex: none;
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 50%;
