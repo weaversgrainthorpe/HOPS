@@ -979,9 +979,9 @@ def scan_history(rng: str, opts, repo: Path = REPO) -> Outcome:
     rules = [("home-network-address", HOME_NET)] + pats + ATTRIBUTION
     # G1: the same parser, over a planted log, must catch both kinds, and name the file, first.
     canary = ("commit 1234567890abcdef\n    a message\ndiff --git a/README.md b/README.md\n+++ b/README.md\n+on 10."
-              + "10.3.3\n\ncommit abcdef1234567890\n    🤖 Generated with Claude Code\n")
+              + "10.3.3\n-on 10." + "10.3.4\n\ncommit abcdef1234567890\n    🤖 Generated with Claude Code\n")
     got = history_findings(canary, rules)
-    if {x.cat for x in got} != {"home-network-address", "attribution-line"} or \
+    if len(got) != 2 or {x.cat for x in got} != {"home-network-address", "attribution-line"} or \
             not any("README.md" in x.file for x in got):
         return Outcome(couldnt="GUARD BROKEN: the history scan missed a planted breach")
     # Then the whole scan, over a throwaway repository with one of each breach that only a commit or a tag shows.
@@ -1025,6 +1025,8 @@ def history_findings(text: str, rules) -> list[Finding]:
         m = re.match(r"^\+\+\+ b/(.+)$", line) or re.match(r"^diff --git .* \"?b/(.+?)\"?$", line)
         if m:
             cur = without_private(m.group(1).rstrip("\t"), rules)
+        elif cur != "(message)" and line[:1] in ("-", " "):
+            continue            # taken out or left as it was: public already, or caught where it was added
         for cat, pat in rules:
             # An attribution line is a rule about commit MESSAGES; a change may quote one (this guard does).
             if cat == "attribution-line" and cur != "(message)":
