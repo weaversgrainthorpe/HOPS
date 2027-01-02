@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// Detectors as rows (design §2.11; plan phase 1.7; decision 9).
+// Detectors as rows (phase 1.7).
 
 func someBuiltInDetector(t *testing.T) string {
 	t.Helper()
@@ -78,7 +78,7 @@ func TestADetectorOfYoursRoundTripsAsRows(t *testing.T) {
 	if !reflect.DeepEqual(got[0], want) {
 		t.Errorf("after a second save:\n got %+v\nwant %+v", got[0], want)
 	}
-	// The built-in icon's and category's thin rows went with their last use (decision 2).
+	// The built-in icon's and category's thin rows went with their last use.
 	if n := count(t, db, `SELECT count(*) FROM icons`); n != 0 {
 		t.Errorf("%d icon rows left, want 0", n)
 	}
@@ -117,7 +117,7 @@ func TestADetectorThatBreaksARuleWritesNothing(t *testing.T) {
 	}
 }
 
-// Decision 9: a built-in you changed is stored whole, with the built-in it came from and that built-in's
+// A built-in you changed is stored whole, with the built-in it came from and that built-in's
 // fingerprint, so "out of date" shows when a release changes the built-in.
 func TestAChangedBuiltInIsStoredWholeAndMarked(t *testing.T) {
 	ctx := context.Background()

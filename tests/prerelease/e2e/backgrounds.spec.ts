@@ -9,7 +9,7 @@ import type { Background, Folder, Item as WireItem, Placement } from '../../../f
 let seq = 0;
 let made: { id: string } | null = null;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid (a Medium tile is 4 x 4
+// The wire form, seeded through seedDashboard: a tab's 48-column grid (a Medium tile is 4 x 4
 // cells, placed by its corner); folder contents ordered, unplaced. A background points at its picture by key.
 /** A tile inside a folder: no placement. */
 const kid = (id: string, name: string): WireItem => ({

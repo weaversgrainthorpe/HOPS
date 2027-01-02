@@ -19,7 +19,7 @@ func cookieNamed(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 	return nil
 }
 
-// Task 5.A4b §0.1: the safe-mode page's two cookies follow HOPS's own rule for Secure (api.SecureBehind, passed in
+// Task 5.A4b: the safe-mode page's two cookies follow HOPS's own rule for Secure (api.SecureBehind, passed in
 // as Options.Secure; with none, the connection's own TLS): plain HTTP gets no Secure, HTTPS does, for the form
 // token when the page is shown, the sign-in when it is made, and the sign-in's clearing at Sign out. The form
 // token is HttpOnly as well: the page runs no script (its CSP is default-src 'none') and the token reaches the

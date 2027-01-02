@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// The export file (design §4.4, decision 17): one JSON file that mirrors the model. It carries the dashboards'
+// The export file: one JSON file that mirrors the model. It carries the dashboards'
 // trees, the icon and background entries they use (with their names and categories), the categories those
 // entries are in, and the bytes of every picture of yours among them, by fingerprint. A built-in is written by
 // its key only, never its picture. The "yours:<id>" pointers in the file (in the trees, the entries and the

@@ -245,8 +245,8 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
         `"${named(n.name)}" is too small to open on a tab: it needs more room to show what's in it. Nothing was moved.`
       );
     }
-    // On a tab it has no most per page (only a folder inside a folder has one): left out, as a save would drop it
-    // (decision 4).
+    // On a tab it has no most per page (only a folder inside a folder has one): left out, as a save would drop it.
+    //
     const { maxTiles: _inner, ...part } = n.folder;
     return { ...n, folder: { ...part, open: false }, placement: p };
   }
@@ -613,7 +613,7 @@ function newFolderInPlace(d: TreeDashboard, anchorId: string, members: string[],
   const folder: FolderItem = {
     kind: 'folder', id: folderId, name: 'New folder', size,
     folder: {
-      // Its items each keep their own size, so it has no one size for them (decision 4: a save drops a value its
+      // Its items each keep their own size, so it has no one size for them (a save drops a value its
       // other choices hide; "kept while empty" is an empty folder's only).
       open: false, itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
       stopsStatusChecks: false, items: members.map((id) => arrivingInFolder(findNode(d, id)))
@@ -923,7 +923,7 @@ export function firstFreeCell(items: TreeItem[], w: number, h: number): GridBox 
  * so the result never overlaps and an item is never sent to the bottom of the tab when a gap
  * directly below the displacer can be made. Ids in `fixed` (a group drop's already-placed items)
  * never move; `target` must not overlap a fixed item (the caller refuses that: a fixed item is
- * never pushed, so such an overlap would stay). Ruling K. Twin of the server's pushAside
+ * never pushed, so such an overlap would stay). Twin of the server's pushAside
  * (backend/internal/configdoc/foldergrow.go: the upgrade's B3 and the import fallback); shared cases:
  * backend/internal/configdoc/testdata/push_below_cases.json.
  */

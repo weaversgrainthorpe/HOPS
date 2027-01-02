@@ -275,7 +275,7 @@ func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 		t.Fatalf("a good tile with an icon refused: %q %v", p, err)
 	}
 	row.Edits.Icon, row.Edits.IconOpacity = "none", nil
-	// The check off: its rules aren't the tile's (decision 4).
+	// The check off: its rules aren't the tile's.
 	row.Edits.StatusCheck = &off
 	if it, _, _ = resultTile(row, "large"); it.Link.StatusCheck || it.Link.TimeoutSeconds != nil || it.Link.MustContain != "" ||
 		len(it.Link.UpCodes) != 0 {

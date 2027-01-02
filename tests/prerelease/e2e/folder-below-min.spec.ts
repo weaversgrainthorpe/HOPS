@@ -10,7 +10,7 @@ import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib
 
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// The wire form, seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const kid = (id: string, name: string): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
@@ -107,7 +107,7 @@ test('edit mode: the warning says it in plain words, no grid sizes; "Make this f
   expect([m.placement.w, m.placement.h]).toEqual([6, 8]);
 });
 
-// Task 41 ruling 2: a Duplicate of a folder stored below its minimum is made big enough for what's in it as it is
+// Task 41: a Duplicate of a folder stored below its minimum is made big enough for what's in it as it is
 // made, and says so; the original keeps its saved size; Save is not refused (a save refuses a NEW folder below
 // its minimum). The folder is stored below its minimum straight in the database (storeFolderBox), as an older
 // HOPS left it: every write path refuses or enlarges one.

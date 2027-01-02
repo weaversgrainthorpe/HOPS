@@ -20,7 +20,7 @@ import (
 //   - the settings written into the data folder before the first start (the one bootstrap HOPS has before its GUI is
 //     up: the test harness writes the port, time zone and sign-in limit into an empty hops.db as the old app_settings
 //     rows): each is kept as if saved on Settings › Global settings, by the setting's own check (one at its default
-//     is stored as not chosen, as the upgrade's decision 6 stores it), and their old table goes. One the check
+//     is stored as not chosen, as the upgrade stores it), and their old table goes. One the check
 //     refuses, or HOPS doesn't know, refuses the whole install: never quietly dropped or changed;
 //   - the fresh admin (admin, the password to change at the first sign-in), as the upgrade makes it;
 //   - the Sample 3.2 and Admin tools 3.2 dashboards, put as every Sample add puts them (putSampleTx), and with them
@@ -117,7 +117,7 @@ func freshInstallTx(ctx context.Context, tx *sql.Tx, add *Adder, release string,
 	for _, s := range seeds {
 		col, arg, err := checkedSetting(s.key, s.value)
 		if d, _ := definitionFor(s.key); err == nil && sameSetting(d, s.value, d.Default) {
-			arg = nil // at its default: not chosen, so HOPS's default applies (and a later release's), as decision 6
+			arg = nil // at its default: not chosen, so HOPS's default applies (and a later release's), as in the upgrade
 		}
 		if err == nil {
 			err = writeSettingIn(ctx, tx, s.key, col, arg)

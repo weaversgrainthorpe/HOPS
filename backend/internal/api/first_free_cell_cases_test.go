@@ -9,7 +9,7 @@ import (
 )
 
 // testdata/first_free_cell_cases.json is THE first-free-place rule's shared cases: the browser's
-// copy (frontend/src/lib/editor/treeOps.ts firstFreeCell) runs the same file (decision 16).
+// copy (frontend/src/lib/editor/treeOps.ts firstFreeCell) runs the same file.
 func TestFreeSpacePlace_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/first_free_cell_cases.json")
 	if err != nil {

@@ -24,7 +24,7 @@ const freshNow = int64(1_800_000_000_000)
 
 // settingsFirstSeeds are what tests/prerelease/start-test-server.sh writes into an empty hops.db before the first start,
 // and one at its default (the Normal log level, in capitals): stored as not chosen, so HOPS's default applies, as the
-// conversion's decision 6 stores it.
+// conversion stores it.
 const settingsFirstSeeds = `CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME);
 INSERT INTO app_settings (key, value) VALUES ('server.port', '18123');
 INSERT INTO app_settings (key, value) VALUES ('time.zone', 'Europe/London');

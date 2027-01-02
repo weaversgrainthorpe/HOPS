@@ -15,7 +15,7 @@ function keepsPage(p: Page, bare: Page, cell: number): boolean {
 
 /**
  * THE page model of an open folder on a tab, with its notes (Folder.svelte draws it). The box is drawn at
- * its saved size in view and edit mode alike (batch D, Ruling D; Task 38: the same pages and the same items
+ * its saved size in view and edit mode alike (batch D; Task 38: the same pages and the same items
  * in both modes). Its notes' strip comes off its page, worked out again until the strip it reserves holds
  * its notes (each note says what is drawn on that page).
  *

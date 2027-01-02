@@ -34,7 +34,7 @@ func created(t *testing.T) *sql.DB {
 	return db
 }
 
-// wantTables is design §2 (rework-design-2026-11-28), typed out by hand from the design, not from
+// wantTables is the schema, typed out by hand from the design, not from
 // the code, so a column the code gets wrong (missing, extra, misnamed, wrong type or order) fails.
 // Discovery's scan tables and the detectors came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to
 // phase 1.7"; "Yes, with the scan tables in 1.7").
@@ -42,16 +42,16 @@ func created(t *testing.T) *sql.DB {
 // (tile_status.error_detail, removed_pictures.detail and scan.failure_detail went); the cause is written to HOPS's log
 // when it happens.
 var wantTables = map[string]string{
-	// §2.1
+	// Dashboards
 	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
 		"new_item_size TEXT, header_left TEXT, header_left_text TEXT, header_title TEXT, header_title_text TEXT, " +
 		"status_checks_enabled INTEGER, status_interval_minutes INTEGER, status_timeout_seconds INTEGER, " +
 		"edit_idle_minutes INTEGER, animated_folder_backgrounds INTEGER",
-	// §2.2
+	// Tabs
 	"tabs": "id TEXT, dashboard_id TEXT, position INTEGER, name TEXT, icon_choice TEXT, icon_id INTEGER, " +
 		"icon_backing TEXT, colour TEXT, opacity REAL, text_opacity REAL, icon_opacity REAL, text_colour TEXT, " +
 		"stops_status_checks INTEGER",
-	// §2.3
+	// Tiles and folders
 	"items": "id TEXT, kind TEXT, tab_id TEXT, parent_folder_id TEXT, position INTEGER, x INTEGER, y INTEGER, " +
 		"size TEXT, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, icon_backing TEXT, " +
 		"colour TEXT, opacity REAL, text_opacity REAL, icon_opacity REAL, text_colour TEXT",
@@ -65,7 +65,7 @@ var wantTables = map[string]string{
 		"droops INTEGER, tape TEXT, tail TEXT, fold TEXT, wide_w INTEGER, wide_h INTEGER",
 	"script_tiles": "item_id TEXT, kind TEXT, helper_id TEXT, script_name TEXT, show_output INTEGER, " +
 		"when_clicked TEXT, stop_after_minutes INTEGER, signed_in_only INTEGER",
-	// §2.4
+	// Pictures and categories
 	"picture_files": "sha256 TEXT, media_type TEXT, bytes INTEGER, added_at INTEGER",
 	"icons": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, " +
 		"added_by TEXT, added_at INTEGER", // colour gone (Task 5.A3c, owner 2026-12-20)
@@ -74,15 +74,15 @@ var wantTables = map[string]string{
 	"icon_categories":       categoryColumns,
 	"background_categories": categoryColumns,
 	"discovery_categories":  categoryColumns,
-	// §2.5
+	// Backgrounds
 	"background_choices": "id INTEGER, dashboard_id TEXT, tab_id TEXT, folder_id TEXT, kind TEXT, colour TEXT, " +
 		"picture_id INTEGER, opacity REAL, fit TEXT, overlay_opacity REAL, overlay_blur INTEGER, " +
 		"slide_seconds INTEGER, transition TEXT, transition_seconds REAL",
 	"slideshow_pictures": "choice_id INTEGER, position INTEGER, picture_id INTEGER",
-	// §2.6
+	// Status results
 	"tile_status": "item_id TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
 		"http_code INTEGER, failing_since_at INTEGER, sent_to TEXT",
-	// §2.7
+	// Settings
 	"settings": "id INTEGER, server_port INTEGER, server_listen TEXT, log_level TEXT, " +
 		"login_rate_limit_per_min INTEGER, session_lifetime_hours INTEGER, session_idle_hours INTEGER, " +
 		"edit_idle_minutes INTEGER, status_checks_enabled INTEGER, status_interval_minutes INTEGER, " +
@@ -98,7 +98,7 @@ var wantTables = map[string]string{
 	"trusted_proxies":     "cidr TEXT",
 	"host_names":          "name TEXT", // Other names for HOPS (Task 5.A5c, owner 2026-12-20)
 	"syslog_certificates": "position INTEGER, pem TEXT",
-	// §2.8
+	// Backups and health
 	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, before_change TEXT, " +
 		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT, " +
 		"picture_set_id INTEGER",
@@ -110,24 +110,24 @@ var wantTables = map[string]string{
 	"backup_picture_names": "backup_id INTEGER, path TEXT, picture_sha256 TEXT",
 	"db_health": "id INTEGER, last_full_check_at INTEGER, last_full_check TEXT, damaged_at INTEGER, " +
 		"damaged_found_by TEXT, damage_detail TEXT",
-	// §2.9
+	// Notices
 	"notices":      "id INTEGER, kind TEXT, subject TEXT, raised_at INTEGER, count INTEGER, about_at INTEGER, detail TEXT",
 	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, kind TEXT, detail TEXT",
-	// phase 2.4, controller's ruling NC1 (2026-11-29): the listing's lines as typed facts
+	// phase 2.4 (2026-11-29): the listing's lines as typed facts
 	"upgrade_changes": "notice_id INTEGER, seq INTEGER, kind TEXT, place_kind TEXT, place_id TEXT, place_name TEXT, " +
 		"place_dashboard TEXT, place_tab TEXT, place_folder TEXT, place_part TEXT, field TEXT, reason TEXT, shows_now TEXT, " +
 		"old_value TEXT, old_kind TEXT, new_value TEXT, new_kind TEXT, count INTEGER, detail TEXT, shortened INTEGER, about_at INTEGER",
 	// Task R3.6b: what a folder made bigger pushed down, named on its line
 	"upgrade_change_moved": "notice_id INTEGER, seq INTEGER, position INTEGER, item_id TEXT, name TEXT, kind TEXT, x INTEGER, y INTEGER",
 	"once_done":            "name TEXT, done_at INTEGER",
-	// §2.10
+	// Facts, the admin and sign-ins
 	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since_at INTEGER",
 	"admin":          "id INTEGER, username TEXT, password_hash TEXT, must_change_password INTEGER",
 	"sessions":       "token_hash BLOB, created_at INTEGER, last_used_at INTEGER, expires_at INTEGER",
 	"server_secrets": "name TEXT, value BLOB, created_at INTEGER",
 	"version_check": "id INTEGER, last_try_at INTEGER, last_try TEXT, failure_detail TEXT, latest_version TEXT, " +
 		"latest_url TEXT, latest_known_at INTEGER",
-	// §2.12, with added_at and last_seen_at (owner, 2026-11-28: "Keep "added" (Recommended)", "Keep "last seen"
+	// Helpers, with added_at and last_seen_at (owner, 2026-11-28: "Keep "added" (Recommended)", "Keep "last seen"
 	// (Recommended)")
 	"helpers": "id TEXT, name TEXT, secret_hash BLOB, added_at INTEGER, paired_at INTEGER, last_seen_at INTEGER, " +
 		"last_hello_at INTEGER, " +
@@ -136,13 +136,13 @@ var wantTables = map[string]string{
 		"uninstalled_at INTEGER", // Task 5.B1b, W3
 	"helper_codes":     "hash BLOB, expires_at INTEGER, used_at INTEGER",
 	"helper_move_keys": "helper_id TEXT, public_key BLOB",
-	// §2.13
+	// Removed pictures
 	"picture_removals": "id INTEGER, happened_at INTEGER, event TEXT, file_name TEXT, copied_icons INTEGER, " +
 		"copied_backgrounds INTEGER",
 	"removed_pictures": "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT",
 	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT, dashboard_id TEXT, " +
 		"tab_id TEXT, item_id TEXT, row_table TEXT, row_id INTEGER",
-	// §2.11 (phase 1.7, with the controller's rulings of 2026-11-28: A–H)
+	// Discovery (phase 1.7, as settled on 2026-11-28)
 	"scan": "id INTEGER, source TEXT, ranges TEXT, intensity TEXT, domain_tried TEXT, state TEXT, started_at INTEGER, " +
 		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, " +
 		"time_limit_minutes INTEGER, warnings_lost INTEGER, run_token INTEGER, file_found INTEGER, file_not_read INTEGER, " +
@@ -253,8 +253,8 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 			t.Errorf("table %s columns:\n got: %s\nwant: %s", name, got, want)
 		}
 	}
-	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29); 55: upgrade_change_moved (Task R3.6b);
-	// 56: backup_picture_names (Task R3.6b, the controller's ruling on S9: an old backup's file is never rewritten);
+	// 54: upgrade_changes (phase 2.4, 2026-11-29); 55: upgrade_change_moved (Task R3.6b);
+	// 56: backup_picture_names (Task R3.6b: an old backup's file is never rewritten);
 	// 57: host_names (Task 5.A5c, owner 2026-12-20: Other names for HOPS); 58: backup_pictures became
 	// backup_picture_sets and backup_set_pictures (Task 5.A7b, owner 2026-12-21: "2 - yes, fix it").
 	if len(wantTables) != 58 {
@@ -322,7 +322,7 @@ func TestSettingsStartAsOneEmptyRow(t *testing.T) {
 	if err := db.QueryRow(`SELECT count(*) FROM settings`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("settings rows: %d, %v; want 1", n, err)
 	}
-	// Every setting empty: every one at its default (design §2.7).
+	// Every setting empty: every one at its default.
 	cols := strings.Split(wantTables["settings"], ", ")
 	for _, c := range cols[1:] {
 		name := strings.Fields(c)[0]

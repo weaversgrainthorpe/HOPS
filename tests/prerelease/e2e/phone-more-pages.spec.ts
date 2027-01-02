@@ -21,7 +21,7 @@ test.afterEach(async ({ page, context }) => {
 	}
 });
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a 48 x 60 open Box on the tab holding a chain of
+// The wire form, seeded through seedDashboard: a 48 x 60 open Box on the tab holding a chain of
 // minimised folders, each inside the one before.
 const link = (id: string, name: string): WireItem => ({ id, kind: 'link', name, icon: 'mdi:server', size: 'medium',
 	link: { url: 'https://synthetic.example.lan/', openMode: 'newtab', statusCheck: false } });

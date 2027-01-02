@@ -16,7 +16,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; name?: string; placement?: unknown; folder?: { open?: boolean; items?: AnyNode[] } };
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });

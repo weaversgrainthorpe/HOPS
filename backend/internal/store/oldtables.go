@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// The old tables → the new model (design §5.2 steps 1 and 3; plan phase 2.2). A database a released HOPS
+// The old tables → the new model (phase 2.2). A database a released HOPS
 // (2.x, 3.0, 3.1) made holds, beside its dashboards document (phase 2.1), its
 // settings, icons and their categories, detectors, dismissed notices and one-time records, and the admin in
 // tables of its own form. Only tables a release had are read (owner, 2026-11-29). ReadOldTables reads them, each by
@@ -26,13 +26,13 @@ import (
 // and writes, all in its one transaction.
 //
 // Not read: config (the dashboards document: phase 2.1's converter), config_archive (owner: "Drop them"),
-// Discovery's scans (decision 8: cleared, and said), last_run_version (phase 2.4's version check), server_secrets
+// Discovery's scans (cleared, and said), last_run_version (phase 2.4's version check), server_secrets
 // (HOPS's own secret keys are never carried: the first 3.2 start makes new ones, because backups made before 3.2
 // hold the old ones; owner, 2026-11-17: everyone is signed out, once, at the upgrade).
 // The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
-// An OldForm is which HOPS made the old database, as phase 2.4 finds it (design §5.1): it decides the
-// defaults of decision 6 and which tables are expected.
+// An OldForm is which HOPS made the old database, as phase 2.4 finds it: it decides the
+// old defaults and which tables are expected.
 type OldForm string
 
 const (
@@ -103,7 +103,7 @@ var oldTableWords = map[string]string{
 // oldRow is one row as read: each column's value as SQLite gave it (int64, float64, string, []byte or nil).
 type oldRow map[string]any
 
-// OldTables is what the old tables hold, read into memory (design §5.2 step 3).
+// OldTables is what the old tables hold, read into memory.
 type OldTables struct {
 	Form   OldForm
 	rows   map[string][]oldRow // by table; a table that isn't there has no key
@@ -274,7 +274,7 @@ func (r oldRow) yes(col string) bool {
 
 // OldConverted is what Write did.
 type OldConverted struct {
-	// Changes is every change made, as facts (the upgrade's listing, design §5.3).
+	// Changes is every change made, as facts (the upgrade's listing).
 	Changes []Change
 	// StatusTrackingSince is when status tracking begins: the upgrade's time, since the old status results
 	// aren't carried (owner, 2026-11-29, NC1: "Start fresh, and say so"); data_facts.status_tracking_since_at,
@@ -447,7 +447,7 @@ func (c *oldConv) moment(s, table, name string) int64 {
 }
 
 // notCarried says what isn't carried (R2): the sign-ins (everyone signs in again), Discovery's scans
-// (decision 8) and the status results (NC1: checks start again).
+// and the status results (checks start again).
 func (c *oldConv) notCarried() {
 	if n := c.d.counts["scans"]; n > 0 {
 		c.note(Change{Kind: ChangeScansCleared, Count: n})

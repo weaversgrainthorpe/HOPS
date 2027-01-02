@@ -8,7 +8,7 @@ import (
 )
 
 // testdata/download_name_cases.json is THE name of a downloaded file: the browser's downloadName
-// (frontend/src/lib/utils/download.ts) runs the same file (decision 16).
+// (frontend/src/lib/utils/download.ts) runs the same file.
 func TestDownloadName_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/download_name_cases.json")
 	if err != nil {

@@ -8,7 +8,7 @@ import (
 )
 
 // Phase 3.3: Discovery's Add refuses a site that is already a tile on any dashboard, in the save's transaction
-// (design §2.11, R15: "Added" is worked out live), and writes nothing; a new address is added.
+// (R15: "Added" is worked out live), and writes nothing; a new address is added.
 func TestSaveDashboardAddingRefusesASiteAlreadyATile(t *testing.T) {
 	db, _, b := two(t)
 	before := dump(t, db)

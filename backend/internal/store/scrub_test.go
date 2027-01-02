@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The scrub's new list (design §4.5; R17; decision 10; plan phase 1.6): what a backup never holds.
+// The scrub's new list (R17; phase 1.6): what a backup never holds.
 
 func TestEveryTableHasItsScrubRule(t *testing.T) {
 	tables, err := Schema()

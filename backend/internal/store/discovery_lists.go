@@ -5,12 +5,12 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// Discovery's choice lists (design §2.11; plan phase 1.7). A list Discovery's code already keeps as Go
+// Discovery's choice lists (phase 1.7). A list Discovery's code already keeps as Go
 // constants is used from there, not copied; the lists that were sentences until now (left-out reasons, scan
 // failures, gateway problems, file-entry reasons, the reasons an address gave no answer) are written here
 // first, one kind for each sentence today's code writes, and worded by code when shown (discovery_words.go;
 // owner, item 5: "Store the fact, word it when shown"). Scan warning kinds grow with every release, so they
-// have no CHECK list: HOPS's code checks them (decision 12, warningKinds).
+// have no CHECK list: HOPS's code checks them (warningKinds).
 var (
 	// ScanSources: a network scan or a check of a file (today told twice, by intensity 'file' and cidr
 	// 'from-file').

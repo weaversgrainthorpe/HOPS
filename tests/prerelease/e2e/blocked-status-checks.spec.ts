@@ -8,7 +8,7 @@ import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib
 // dashboards only, deleted afterwards; the global setting is put back.
 
 const PAGE = '/settings/dashboards/blocked-status-checks';
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// The wire form, seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements; a tab or folder whose status checks are Disabled stops them (stopsStatusChecks).
 async function setup(page: Page, context: BrowserContext, names: string[]) {
   const p = `bs${Date.now().toString(36)}`;

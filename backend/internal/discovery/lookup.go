@@ -734,7 +734,7 @@ func lookupClientNoRedirectTLS(dial dialFunc, cfg *tls.Config) *http.Client {
 	}
 }
 
-// verifiedTLS is the certificate rule of an internet site (owner ruling N1, 2026-12-12): its certificate must be
+// verifiedTLS is the certificate rule of an internet site (owner ruling 2026-12-12): its certificate must be
 // valid for its name, by this computer's certificate authorities (internetRoots in tests).
 func verifiedTLS() *tls.Config {
 	return &tls.Config{RootCAs: internetRoots, MinVersion: tls.VersionTLS12}
@@ -747,7 +747,7 @@ func certNotValid(err error) bool {
 	return errors.As(err, &certErr)
 }
 
-// internetRoots: the certificate authorities an internet site's certificate is checked against (owner ruling N1,
+// internetRoots: the certificate authorities an internet site's certificate is checked against (owner ruling,
 // 2026-12-12); nil is this computer's own. Only tests set it, to an authority made on this computer.
 var internetRoots *x509.CertPool
 

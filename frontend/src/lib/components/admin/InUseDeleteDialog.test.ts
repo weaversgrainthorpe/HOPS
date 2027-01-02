@@ -82,7 +82,7 @@ describe('InUseDeleteDialog: Locate closes the question after revealing the plac
 	});
 });
 
-// Phase 3.8 a5 (owner ruling 1.8): a helper computer a tile uses can't be removed. The question names the places, says
+// A helper computer a tile uses can't be removed. The question names the places, says
 // what to do instead of what removing does, and has no delete button.
 describe('InUseDeleteDialog: refused (no delete)', () => {
 	it('lists the places, says what to do and how many more, and has only Cancel', async () => {

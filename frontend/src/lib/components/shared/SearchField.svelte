@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * THE search box for a list (UI rulebook 28): a type="search" box labelled
+   * THE search box for a list: a type="search" box labelled
    * "Search", whose placeholder lists what is searched and ends with "…". The list's no-match line
    * (EmptyState) has the Clear button and puts focus back here (`bind:input`).
    *
-   * Beside it, the number found (owner ruling, rulebook 47): whenever the search, a category or a filter
+   * Beside it, the number found (owner ruling): whenever the search, a category or a filter
    * chip narrows the list, "Found n of m", read out politely as it changes. Give `found` and `total`.
    */
   import { formatCount } from '#lib/utils/formatCount.ts';

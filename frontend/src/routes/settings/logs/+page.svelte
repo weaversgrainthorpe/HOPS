@@ -149,7 +149,7 @@
   <div class="buttons">
     <!-- Its own icon: mdi:refresh means Retry (consistency audit 3 CA3-16). -->
     <Button variant="secondary" size="small" icon="mdi:sync" onclick={() => void load()} loading={loading}>Refresh</Button>
-    <!-- A tick box with its On / Off word (rulebook 23). -->
+    <!-- A tick box with its On / Off word. -->
     <span class="toggle">
       <span id="logs-auto-refresh">Auto-refresh every 5 seconds</span>
       <label><input type="checkbox" bind:checked={autoRefresh} aria-labelledby="logs-auto-refresh" /> {autoRefresh ? 'On' : 'Off'}</label>

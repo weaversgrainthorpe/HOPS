@@ -17,7 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
-// The pictures part of Check database (design §4.7; rulings "missing picture files", owner 2026-11-27:
+// The pictures part of Check database (owner 2026-11-27:
 // "Check database finds it (Recommended)", and "built-ins read from HOPS"): what the database can't
 // know by itself. Check database (CheckDatabase) and the start-up check show these; they are the
 // store's findings, each with its plain words and where it is used.

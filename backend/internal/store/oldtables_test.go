@@ -192,7 +192,7 @@ func rowSetting(t *testing.T, db *sql.DB, col string) any {
 const adminRow = `INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', '$2a$10$abcdefghijklmnopqrstuv', 0)`
 
 // Each released schema, filled as that release fills itself, converts: the admin kept, every setting at its
-// default stored empty (decision 6), no copy of an untouched built-in kept, Discovery's scans cleared and
+// default stored empty, no copy of an untouched built-in kept, Discovery's scans cleared and
 // said, the sign-ins said, and every change worded.
 func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 	for _, r := range releases {
@@ -277,7 +277,7 @@ func TestAScanOfAReleasedHOPSLeavesNoOldWarning(t *testing.T) {
 	}
 }
 
-// Decision 6, per release: HOPS 2 seeded an 8 MB icon limit, so 8 MB in HOPS 2 data is "not chosen" (listed
+// Old defaults, per release: HOPS 2 seeded an 8 MB icon limit, so 8 MB in HOPS 2 data is "not chosen" (listed
 // with the old and the new value); 3.0 had already moved that default to 2 MB, so 8 MB in 3.x data is the
 // admin's own and kept. A value at no release's default is chosen everywhere.
 func TestOldSettingAtItsReleasesDefaultIsNotChosen(t *testing.T) {
@@ -570,7 +570,7 @@ func TestOldMissingTables(t *testing.T) {
 	}
 }
 
-// Built-in copies are kept only where the admin changed them (design §5.2 step 3): a renamed built-in
+// Built-in copies are kept only where the admin changed them: a renamed built-in
 // category and a changed generic icon become thin rows with the changes (said); an app icon moved to another
 // category likewise; untouched ones become nothing; yours become yours; an icon of yours with a picture file
 // is handed on to phase 2.3 with its category.
@@ -644,7 +644,7 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 	}
 }
 
-// Detectors: yours and a built-in you changed are stored whole (decision 9) with their ports and signatures
+// Detectors: yours and a built-in you changed are stored whole with their ports and signatures
 // as rows; a changed built-in is given 3.1.0's fingerprint (today's rule), or none when that isn't known; a
 // list HOPS can't read drops the detector, a port that isn't one is left out, each said.
 func TestOldDetectors(t *testing.T) {
@@ -731,7 +731,7 @@ func TestOldStatusStartsFresh(t *testing.T) {
 	}
 }
 
-// The old notices (design §9, settled here): 3.0's upload move, never dismissed, is said with what it moved;
+// The old notices: 3.0's upload move, never dismissed, is said with what it moved;
 // dismissed, it isn't; a released one-time record becomes a once_done name.
 func TestOldNotices(t *testing.T) {
 	moved := `INSERT INTO settings_once (id, detail) VALUES ('upload-defaults-v3', '[{"key":"upload.max_bytes_icon","from":8388608,"to":2097152}]')`

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE results of an upload (UI rulebook 27): a bordered card with a bold summary, one line per
+   * THE results of an upload: a bordered card with a bold summary, one line per
    * thing to say, and Dismiss. Two forms, one look:
    *  - files (Settings › Icons, Settings › Backgrounds): `results` + `noun`; the summary is
    *    `uploadSummary`, one line per file (a failed one in the error colour, with why). It is an alert

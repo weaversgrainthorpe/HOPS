@@ -86,7 +86,7 @@ func TestCheckFindsFilesWithNoRow(t *testing.T) {
 	}
 }
 
-// A built-in key this HOPS doesn't have is found, with where it is used (design §2.4), in the icons,
+// A built-in key this HOPS doesn't have is found, with where it is used, in the icons,
 // the backgrounds and the category lists.
 func TestCheckFindsUnknownBuiltIns(t *testing.T) {
 	db, p, _, _ := usedSetup(t)

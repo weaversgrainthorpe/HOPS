@@ -657,7 +657,7 @@
     });
   });
   /**
-   * A tab-shape folder open in place keeps its tab (Jonathan, 2026-11-09; reverses Ruling D): its name on
+   * A tab-shape folder open in place keeps its tab (Jonathan, 2026-11-09): its name on
    * its tab in the row its bar had, its controls in the rest of that row (layout/inPlaceTab). Null: it
    * draws its bar — a shape with no tab, or a row too narrow for its ‹ › (the more-pages note).
    */
@@ -1528,7 +1528,7 @@
           {/if}
         </span>
       {:else if model?.barWarn}
-        <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves (N1) — in edit mode only: in view mode it is not drawn (display: none) and the name has it (owner ruling 2026-11-20, "Full name when viewing"). -->
+        <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves — in edit mode only: in view mode it is not drawn (display: none) and the name has it (owner ruling 2026-11-20, "Full name when viewing"). -->
         <span class="bar-box-notes bar-notes-room" aria-hidden="true">
           <span class="bar-mark"><Icon icon="mdi:alert-circle-outline" width="16" /></span>
           {#if model.barFix}<span class="bar-fix bar-fix-room"><Icon icon="mdi:arrow-expand" width="14" /></span>{/if}
@@ -2095,7 +2095,7 @@
   .bar-box-notes button:hover {
     background: var(--btn-secondary-hover);
   }
-  /* On a tab its chrome is whole cells (ruling E, geometry.NESTED_CHROME_CELLS): one cell across — a 1px
+  /* On a tab its chrome is whole cells (geometry.NESTED_CHROME_CELLS): one cell across — a 1px
      border and half a cell less 1px of padding each side — and one cell down — its bar (3/4 of a cell,
      with the top border), then padding and the bottom border in the last quarter. So the room it needs
      is the same number of cells at every screen width. Its text never goes below 11px: at the narrowest
@@ -2630,7 +2630,7 @@
     flex: none;
     min-width: 24px;
   }
-  /* A folder open in place on a tab's cells: its bar's chrome is whole cells (ruling E), so its icon's slot keeps
+  /* A folder open in place on a tab's cells: its bar's chrome is whole cells, so its icon's slot keeps
      the icon's own width (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its tick box is
      inside its top-left corner (Task 134), a whole 24 px target; the folder's menu also has Tick / Untick (Task 117,
      NodeContextMenu). */

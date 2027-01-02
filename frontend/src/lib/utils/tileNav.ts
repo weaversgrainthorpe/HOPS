@@ -59,7 +59,7 @@ export function navigateTiles(direction: string, root: ParentNode = document): b
 
 /**
  * Whether a script may scroll smoothly: the Animations setting the root layout puts on <html data-motion>
- * (UI rulebook 60): Always yes, Off no, On unless the device asks for reduced motion.
+ * Always yes, Off no, On unless the device asks for reduced motion.
  */
 function smoothAllowed(): boolean {
 	if (typeof document === 'undefined') return false;

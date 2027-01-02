@@ -244,7 +244,7 @@ func (o *Orchestrator) leaveOut(scanID string, l scanfacts.LeftOut) {
 // picture), and answers its id (0: not saved). If it can't be saved, the scan says so on its results page
 // (never only in the log): the row would otherwise be missing with no word about it. A row no detector gave an
 // icon gets the shipped icon named after its public site, if one ships (siteIcon), unless its security certificate
-// isn't valid: such a row gets no icon at all (owner ruling N1).
+// isn't valid: such a row gets no icon at all (owner ruling 2026-12-12).
 func (o *Orchestrator) saveResult(scanID string, r scanfacts.NewResult, icon FoundIcon) int64 {
 	if r.Icon == "" && !r.CertNotValid {
 		r.Icon = siteIcon(r.URL)

@@ -234,7 +234,7 @@ describe('mergeIntoNewFolder', () => {
   it('on the tab: a Medium folder, its items at their own size, [target, dragged] at the target\'s position', () => {
     const r = mergeIntoNewFolder(dash(), ['L'], 'a', ALL);
     const f = node(root(r.dashboard), r.folderId) as FolderItem;
-    expect(f).toMatchObject({ kind: 'folder', size: 'medium', folder: { open: false, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false } }); // decision 4: a folder made with its items at their own size keeps no one size for them
+    expect(f).toMatchObject({ kind: 'folder', size: 'medium', folder: { open: false, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false } }); // a folder made with its items at their own size keeps no one size for them
     expect(f.folder.items).toEqual([expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'L' })]);
     expect(f.folder.items.every((c) => !('placement' in c))).toBe(true);
     expect('layout' in f).toBe(false);
@@ -268,7 +268,7 @@ describe('mergeIntoNewFolder', () => {
       const kids = folderIn(r.dashboard, 'P').folder.items;
       expect(kids.map((n) => n.id)).toEqual(['i1', r.folderId]);
       const f = kids[1] as FolderItem;
-      expect(f).toMatchObject({ kind: 'folder', size: cs, folder: { open: false, showTitle: true, stopsStatusChecks: false } }); // decision 4: a folder made with its items at their own size keeps no one size for them
+      expect(f).toMatchObject({ kind: 'folder', size: cs, folder: { open: false, showTitle: true, stopsStatusChecks: false } }); // a folder made with its items at their own size keeps no one size for them
       expect(f.folder.items.map((n) => n.id)).toEqual(['i2', 'B']);
       expect('placement' in f).toBe(false);
       // Each member keeps its own size; the dragged tile leaves the tab.
@@ -454,7 +454,7 @@ describe('tab-level helpers', () => {
   it('a folder is no longer grown to fit its contents: it resizes down to bar + padding + one item + page bar', () => {
     // Medium contents (geometry.folderMinCells): 4 cells + the 18 px padding at the narrowest cell
     // wide (6), and 4 cells + 4 rows for the 40 px bar, 24 px tab allowance, 18 px padding and 32 px
-    // page bar high (8): 3.1's 3 x 4 doubled — plus one cell each way, as f1 holds a folder (ruling E:
+    // page bar high (8): 3.1's 3 x 4 doubled — plus one cell each way, as f1 holds a folder (
     // room for it open with a row of its tiles) — and across, never narrower than that folder's title
     // bar (11 cells, NESTED_BAR_MIN_CELLS) and the padding: 13.
     expect(resizedPlacement(dash(), 'f1', 1, 1)).toEqual({ x: 0, y: 12, w: 13, h: 9 });
@@ -612,7 +612,7 @@ describe('mergeIntoNewFolder: New item size', () => {
     const r = mergeIntoNewFolder(two({ newItemSize: 'large' }), ['c'], 'a', ids);
     const f = findFolder(r.dashboard, r.folderId);
     expect(f.size).toBe('large');
-    expect(f.folder.contentSize).toBeUndefined(); // decision 4: a folder made with its items at their own size keeps no one size for them
+    expect(f.folder.contentSize).toBeUndefined(); // a folder made with its items at their own size keeps no one size for them
     expect(f.folder.itemSizing).toBe('own');
     expect(boxOf(f as never)).toMatchObject({ w: 24, h: 16 });
   });

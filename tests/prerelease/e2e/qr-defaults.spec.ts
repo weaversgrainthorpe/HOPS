@@ -197,7 +197,7 @@ c.commit()
 		try {
 			// Owner, 2026-12-05 ("Lines in the list"): the move is a line of the upgrade's list, in its one notice behind
 			// "Show the list", with the same facts: which limit moved, from what to what, and that the limits the admin
-			// had changed were left (the icon limit has no line of its own). R3.6c (Ruling R29): the reader's words,
+			// had changed were left (the icon limit has no line of its own). Ruling R29: the reader's words,
 			// where first, then what to do; the one settings line says the admin's own were kept. Round 29: the list is
 			// the upgrade's one report, behind "Show the report".
 			const notice = page.locator('.server-notice').filter({ hasText: 'HOPS upgraded your data to' });

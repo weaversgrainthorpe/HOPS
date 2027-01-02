@@ -9,7 +9,7 @@ import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire'
 let seq = 0;
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard. A tile's place is given in 3.1's 24-column
+// The wire form, seeded through seedDashboard. A tile's place is given in 3.1's 24-column
 // cells and doubled onto the 48-column grid; a tile is placed by its corner (its size sets its span).
 const tile = (id: string, name: string, x: number, y: number, size: WireItem['size'] = 'medium'): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size, placement: { x: 2 * x, y: 2 * y },

@@ -70,7 +70,7 @@
 		revealNavigation(r ? r.id : null);
 	});
 
-	// THE motion switch (UI rulebook 60): the Animations setting on the root element, read by app.css's one
+	// THE motion switch: the Animations setting on the root element, read by app.css's one
 	// motion rule. The global setting when HOPS has sent it (Settings pages), else the copy every dashboard
 	// carries; not known yet: On (animate unless the device asks for reduced motion).
 	const motionMode = $derived(

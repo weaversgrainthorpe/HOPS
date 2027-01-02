@@ -134,7 +134,7 @@ describe('withNameLabel', () => {
 		expect(root.querySelector('rect[data-qr-label-bg]')!.getAttribute('fill')).toBe('#ffffff');
 	});
 
-	// Task 5.A4b §6: the QR code is the one {@html} in HOPS (QRCodeModal shows the picture inline). Its address is
+	// Task 5.A4b: the QR code is the one {@html} in HOPS (QRCodeModal shows the picture inline). Its address is
 	// only ever drawn as the code's squares, never as text or markup, so nothing a dashboard's path holds reaches the
 	// page as markup.
 	it('draws the address only as squares: no text, script or handler from it reaches the picture', async () => {

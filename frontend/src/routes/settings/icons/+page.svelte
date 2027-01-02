@@ -41,7 +41,7 @@
   const shipped = $derived(
     sources.length ? { app: countOf('app'), mdi: countOf('mdi'), simple: countOf('simple-icons'), fa: countOf('font-awesome'), iconoir: countOf('iconoir') } : null
   );
-  // A set the answer doesn't count (one HOPS couldn't read is left out of the list) is said by name (R3.4 review B15).
+  // A set the answer doesn't count (one HOPS couldn't read is left out of the list) is said by name.
   const SET_NAMES = { app: 'app icons', mdi: 'Material Design icons', simple: 'Simple Icons', fa: 'Font Awesome icons', iconoir: 'Iconoir icons' } as const;
   const uncounted = $derived(
     shipped ? (Object.keys(SET_NAMES) as (keyof typeof SET_NAMES)[]).filter((k) => shipped[k] === undefined).map((k) => SET_NAMES[k]) : []

@@ -23,7 +23,7 @@ const insetOf = (s: Shape) => ({ left: 9, top: s === 'rounded' ? 49 : 73, right:
 let seq = 0;
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra

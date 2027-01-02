@@ -55,7 +55,7 @@ func TestTheUpgradeWritesNoNamesIntoAnOldBackupAndKeepsWhichPictureEachNameWasIn
 	in.mustUpgrade()
 
 	// The user's file holds what it held (only its sign-ins go: the owner's "Yes, clean them"), and no names are
-	// written into it (the controller's ruling on S9).
+	// written into it.
 	file := in.path("backups/" + oldStartup)
 	if after, _, _, _ := backupFileDump(t, file); after != before {
 		t.Fatalf("the upgrade changed what the user's backup file holds:\nbefore:\n%s\nafter:\n%s", before, after)

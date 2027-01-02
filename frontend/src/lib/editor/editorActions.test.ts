@@ -155,7 +155,7 @@ describe('editorActions', () => {
     const inF1 = (nodeIn(draft(), 'f1') as FolderItem).folder.items;
     expect(inF1).toHaveLength(2);
     expect(inF1[1].id).not.toBe('b');
-    // the one copy is selected alone, not multi-select (decision 1)
+    // the one copy is selected alone, not multi-select
     expect([...get(selectedNodes)]).toEqual([inF1[1].id]);
     expect(get(ticking)).toBe(false);
   });

@@ -114,7 +114,7 @@ test('GET /api/icons returns the one icon list with each row\'s pointer, name an
   const r = await request.get('/api/icons');
   expect(r.status()).toBe(200);
   const body = await r.json();
-  // The one list (rework 3.4): a page of rows with the total. The frontend depends on the per-row shape;
+  // The one list: a page of rows with the total. The frontend depends on the per-row shape;
   // a regression dropping any of these keys would break the icon picker (the pointer it saves, the
   // name it shows, the Built-in mark).
   expect(Array.isArray(body.rows)).toBeTruthy();

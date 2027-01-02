@@ -264,7 +264,7 @@ describe('EntryEditModal address lookup', () => {
   });
 });
 
-// Phase 3.4 (the R3.2b step 12 carry-over, controller ruling 2026-12-01): a page's own icon is offered again, shown
+// A page's own icon is offered again, shown
 // as it will be used, and saved as one of your icons only when the tile is saved (a cancelled dialog saves nothing).
 // The tile holds the answer's pointer (`yours:<id>`), and the answer's entry is added to the draft's icons as sent.
 describe("EntryEditModal and the page's own icon", () => {
@@ -523,7 +523,7 @@ describe("EntryEditModal and the page's own icon", () => {
     expect((onSave.mock.calls[0][0] as TileItem).icon).toBe('none');
   });
 
-  // R3.7b (b17 owed): a Discovery row's Edit… (forRow) never takes a looked-up page's own picture, so it never says
+  // A Discovery row's Edit… (forRow) never takes a looked-up page's own picture, so it never says
   // the picture is added to Discovered when the tile is saved; it says to pick an icon instead.
   it("a Discovery row's Edit…: the page's own icon isn't offered, and the line says to pick one", async () => {
     const onSave = vi.fn();

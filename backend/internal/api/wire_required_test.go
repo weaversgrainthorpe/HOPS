@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The required-field principle (controller's ruling, 2026-12-01, after review step 17 finding 2): every field the read
+// The required-field principle: every field the read
 // always sends is `wire:"required"`, so a save that leaves it out is refused by name; a field the read leaves out at
 // its default stays optional, absent meaning that default. Three lists must agree, field for field, on every type of
 // the dashboard's tree:

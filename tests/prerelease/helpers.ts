@@ -4,7 +4,7 @@ import { ADMIN_TEST_PASSWORD } from './constants';
 // The editing width's media query, the product's own (Task 109: 719 px and narrower can't edit), so a change to
 // the 720 px rule is followed here too.
 import { EDIT_QUERY } from '../../frontend/src/lib/stores/phoneScreen';
-// The wire form the server reads and saves (data rework §4.1), generated from the Go lists.
+// The wire form the server reads and saves, generated from the Go lists.
 import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Item as WireItem, type Tab as WireTab } from '../../frontend/src/lib/generated/wire';
 import readCases from '../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
 import { execFileSync } from 'node:child_process';
@@ -28,7 +28,7 @@ export function uniqueName(prefix: string): string {
 
 /**
  * A 1×1 PNG of its own each time it is called. HOPS keeps one copy of a picture uploaded twice (an upload of a
- * picture already there is the entry already there, rework 3.4), so a test that uploads several pictures, or that
+ * picture already there is the entry already there), so a test that uploads several pictures, or that
  * must not meet another test's leftover, gives each a different picture.
  */
 let uniquePngs = 0;
@@ -552,8 +552,8 @@ export function folderButtonName(name: string, n: number): RegExp {
 }
 
 /**
- * The background picker's picture list is Settings › Backgrounds' own list in choose mode (Task 68b; since rework
- * 3.4 the one list, PictureList): find a picture by its name with the list's Search, then click its Choose (or Add
+ * The background picker's picture list is Settings › Backgrounds' own list in choose mode (Task 68b; it is
+ * the one list, PictureList): find a picture by its name with the list's Search, then click its Choose (or Add
  * to slideshow).
  */
 export async function choosePicture(picker: Locator, name: string): Promise<void> {
@@ -595,7 +595,7 @@ export async function seedDashboard(
 /**
  * Saves `change` into the dashboard `id` as the editor saves it: reads it whole (readDashboard), leaves out what
  * only the read sends, and PUTs it back in the current form at the revision it read. A refused save fails the test,
- * saying why; so does a save that drops part of it (decision 4: a fixture that loses part of itself is broken, never
+ * saying why; so does a save that drops part of it (a fixture that loses part of itself is broken, never
  * quietly used). Returns the dashboard as it was read. `label` names it in a failure (its id when not given).
  */
 export async function saveDashboard(

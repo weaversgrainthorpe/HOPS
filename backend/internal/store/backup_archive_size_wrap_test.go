@@ -44,7 +44,7 @@ func rezipDeclaring(t *testing.T, entries map[string][]byte, declared map[string
 	return buf.Bytes()
 }
 
-// Task 5.A4b §0.2: an archive whose entries declare sizes that add up past what a 64-bit count holds (so the sum
+// Task 5.A4b: an archive whose entries declare sizes that add up past what a 64-bit count holds (so the sum
 // wraps round to a small number) is refused as too large, in the words an honest oversized archive gets; nothing
 // is stored and nothing is left behind.
 func TestAnArchiveWhoseDeclaredSizesWrapIsRefusedAsTooLarge(t *testing.T) {

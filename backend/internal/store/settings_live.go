@@ -112,7 +112,7 @@ func (l *LiveSettings) Int(key string) int { return l.Snapshot().Int(key) }
 // Bool is a yes/no setting's value in effect.
 func (l *LiveSettings) Bool(key string) bool { return l.Snapshot().Bool(key) }
 
-// SyslogOn: sending to a syslog server is On exactly when a server is set (decision 4).
+// SyslogOn: sending to a syslog server is On exactly when a server is set.
 func (l *LiveSettings) SyslogOn() bool { return l.Snapshot().SyslogOn() }
 
 // TrustedProxies is the trusted proxy addresses in use (the caller's own copy).

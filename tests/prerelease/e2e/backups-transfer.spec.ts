@@ -133,7 +133,7 @@ print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in ra
 `, file, session], { encoding: 'utf8' });
 		const r = JSON.parse(out);
 		// No sign-in, no server secret, and no admin row at all: the admin password is never in a backup (Task 187),
-		// and since the data rework a backup holds nothing about the admin.
+		// and a backup holds nothing about the admin.
 		expect(r.counts).toEqual({ sessions: 0, server_secrets: 0, admin: 0 });
 		expect(r.dashboards, 'the dashboards are in it').toBeGreaterThan(0);
 		expect(r.token, 'the session cookie value is not in the file').toBe(false);

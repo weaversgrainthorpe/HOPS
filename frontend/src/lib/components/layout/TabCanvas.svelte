@@ -147,7 +147,7 @@
   });
   const plan = $derived(planCanvas(width));
   // The root's sizes: one source (geometry.containerMetrics), recomputed per width change only. On a phone
-  // the tab is phoneColumns cells across (ruling 7; Task 7: phones keep sizes).
+  // the tab is phoneColumns cells across (Task 7: phones keep sizes).
   const metrics = $derived(plan.kind === 'stacked' ? phoneMetrics(width) : containerMetrics(ROOT_COLUMNS, rootBoxWidthPx(plan)));
   // Editing on a phone (stacked plan, once measured): the toolbar says resizing needs more room.
   const stacked = $derived(width > 0 && plan.kind === 'stacked');

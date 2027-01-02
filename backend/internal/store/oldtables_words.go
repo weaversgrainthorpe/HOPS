@@ -16,7 +16,7 @@ import (
 // row's name, sizes in MB, lengths of time in the one wording, choices by their words; never a key or a
 // table's name).
 const (
-	// ChangeSettingDefault: a setting at its old default now follows HOPS's (decision 6): Old the old
+	// ChangeSettingDefault: a setting at its old default now follows HOPS's: Old the old
 	// default, New today's (they differ: the ones that don't are counted in ChangeSettingsAtDefault).
 	ChangeSettingDefault = "setting-default"
 	// ChangeSettingsAtDefault: the one settings line (owner, 2026-12-05, line 2): Count how many settings were at a
@@ -46,7 +46,7 @@ const (
 	ChangeEntryDropped = "entry-dropped"
 	// ChangeEntryFixed: an old entry kept with a value it held left out or changed (Reason: which).
 	ChangeEntryFixed = "entry-fixed"
-	// ChangeScansCleared: Discovery's earlier scans cleared (decision 8; Count how many).
+	// ChangeScansCleared: Discovery's earlier scans cleared (Count how many).
 	ChangeScansCleared = "scans-cleared"
 	// ChangeNotCarried: what an old table held and HOPS works out again (Field the table, Count its rows).
 	ChangeNotCarried = "not-carried"

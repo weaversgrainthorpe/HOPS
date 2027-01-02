@@ -1192,7 +1192,7 @@
     cursor: progress;
   }
 
-  /* Too narrow to edit (Task 109): a disabled control (rulebook 18) that says why on hover and focus. A
+  /* Too narrow to edit (Task 109): a disabled control that says why on hover and focus. A
      disabled button never changes on hover. */
   .edit-too-narrow {
     opacity: var(--disabled-opacity);

@@ -524,7 +524,7 @@
     }
   }
 
-  // Inside HOPS (R3.6-IH): some sites don't let other pages show them, and the window then stays blank with nothing
+  // Inside HOPS: some sites don't let other pages show them, and the window then stays blank with nothing
   // to say why. When Inside HOPS is chosen (or the address is left while it is), HOPS asks the site once and reads its
   // answer: it opens, it doesn't (say so, and what to choose instead), or HOPS couldn't check (and why). Never blocks
   // saving. Saved before the answer came (or without one): the answer comes as a notice when it needs attention.
@@ -733,7 +733,7 @@
     // For note tiles, clear out the link-only fields so the saved record
     // is clean (no stale URL / open mode / status check left behind from a
     // previous link form). A note's icon is its own (optional, batch T): kept.
-    // A note's own part (decision 4: the dialog keeps every choice whatever the shape, so Speech bubble and back keeps
+    // A note's own part (the dialog keeps every choice whatever the shape, so Speech bubble and back keeps
     // the pin; saved with a shape that doesn't use one, the server drops it and says so). The defaults are stored as
     // no key: Rounded (`plain`), Push pin, red, Brass, Top, Left, Centre, Straight, Right. A link or remote script tile
     // has no note part (fieldsForType).
@@ -1252,7 +1252,7 @@
               </div>
             </fieldset>
           {:else}
-            <!-- THE colour picker tiles and folders use (rulebook 26). Its group is named "Pin colour" by its own
+            <!-- THE colour picker tiles and folders use. Its group is named "Pin colour" by its own
                  (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
             <div class="look-option" data-pin-colour-choice>
               <span class="look-label" aria-hidden="true">Pin colour</span>

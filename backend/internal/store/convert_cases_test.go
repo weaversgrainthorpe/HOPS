@@ -214,7 +214,7 @@ func TestConvertFadeIsCrossfade(t *testing.T) {
 	}
 }
 
-// Decision 4: values another choice hides are dropped, each listed with where and why.
+// Values another choice hides are dropped, each listed with where and why.
 func TestConvertHiddenValues(t *testing.T) {
 	got := mustConvert(t, doc3(t,
 		link("a", "0", "")+", "+
@@ -273,7 +273,7 @@ func TestConvertDashboardAddresses(t *testing.T) {
 }
 
 // A dashboard's own setting HOPS couldn't use followed the global in the released HOPS, so it is
-// removed, never clamped; "on" is the one spelling of "follow" (decision 7), not a change.
+// removed, never clamped; "on" is the one spelling of "follow", not a change.
 func TestConvertDashboardSettings(t *testing.T) {
 	got := mustConvert(t, doc3(t, "", `"settings": {"statusChecksEnabled": true, "statusCheckIntervalMinutes": 5000,
 		"statusCheckTimeoutSeconds": 30, "editIdleTimeoutMinutes": "ten", "animatedFolderBackgrounds": false}`), nil)

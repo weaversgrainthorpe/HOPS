@@ -93,7 +93,7 @@
     }
   }
 
-  // The search (SearchField, rulebook 28): name, category or a port.
+  // The search (SearchField): name, category or a port.
   let query = $state('');
   let searchBox = $state<HTMLInputElement>();
   const matchesQuery = (d: ListedDetector) => {

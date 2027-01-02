@@ -16,7 +16,7 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Assemble reads one dashboard, whole, from its rows (design §4.2): about eight queries, each reading
+// Assemble reads one dashboard, whole, from its rows: about eight queries, each reading
 // only that dashboard's rows, all in one read-only transaction so a save in between can't give a
 // mixed view. Reading never writes (R27). A dashboard that isn't there is ErrNoDashboard; a damaged
 // one (an item without its kind's row, say) is a *Failure naming the item, never a quiet gap.
@@ -526,5 +526,5 @@ func optFloat(v sql.NullFloat64) *float64 {
 }
 
 // picturesAddress is where HOPS serves a picture of yours: /pictures/<sha256>.<ext> (by fingerprint, so a changed
-// picture has a new address and no browser keeps an old one: design §4.6).
+// picture has a new address and no browser keeps an old one).
 func picturesAddress(sha, media string) string { return "/pictures/" + fileName(sha, media) }

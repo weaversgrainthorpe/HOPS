@@ -205,7 +205,7 @@ for (const mode of ['dark', 'light'] as const) {
         await page.locator('[aria-label="Enter edit mode"]').click();
         await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
         const scope = await openLevel(page, level, d.id('f'));
-        // From address, in the background list (Settings › Backgrounds' one list, in choose mode: rework 3.4).
+        // From address, in the background list (Settings › Backgrounds' one list, in choose mode).
         const list = scope.locator('[data-picture-kind="background"]');
         await list.getByRole('button', { name: 'From address' }).click();
         const form = list.getByTestId('background-from-address');

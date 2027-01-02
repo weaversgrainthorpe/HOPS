@@ -138,7 +138,7 @@ const INHERIT: Record<BackgroundLevel, InheritWording> = {
 };
 
 /**
- * The words under each option (one `.hint` each, UI rulebook 4). Each says what the renderers
+ * The words under each option (one `.hint` each). Each says what the renderers
  * (BackgroundLayer, Dashboard's canvas panel) really do: Fill is `background-size: 100% 100%`, the
  * overlay is a dark layer plus a blur of the picture behind the tiles' panel.
  */

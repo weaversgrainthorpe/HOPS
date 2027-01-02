@@ -159,7 +159,7 @@ func TestExportOneDashboardPinned(t *testing.T) {
 		t.Fatalf("the export of one dashboard isn't the pinned file %s:\n got %s", path, b)
 	}
 	// The top level is the file's markers and its content, no others (HOPS 2.2.1 takes any JSON with a top-level
-	// "dashboards" as its own); the content is exactly the design's lists (§4.4).
+	// "dashboards" as its own); the content is exactly these lists.
 	keysOf := func(raw []byte) []string {
 		var m map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &m); err != nil {
@@ -259,7 +259,7 @@ func TestExportOnlyUsedEntriesAndCategories(t *testing.T) {
 	}
 }
 
-// A built-in is written by its key only: no picture, no bytes (decision 17).
+// A built-in is written by its key only: no picture, no bytes.
 func TestExportBuiltInsByKeyOnly(t *testing.T) {
 	f := newExportFixture(t)
 	got := f.export(t, ExportScope{DashboardID: "d"})

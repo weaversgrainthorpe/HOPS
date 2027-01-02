@@ -11,11 +11,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The old app_settings → the one settings row and its two lists (design §2.7; the
+// The old app_settings → the one settings row and its two lists (the
 // owner's answers: one typed row, only what was chosen stored, syslog cleared with the server, the log level
 // in small letters, trusted proxies by address).
 //
-//   - Decision 6 ("Equal to old default = not chosen"): a value equal to the default of the release that
+//   - "Equal to old default = not chosen": a value equal to the default of the release that
 //     wrote it (releasedSettingDefaults) is stored empty, so HOPS's default (and
 //     a later release's better one) applies. Each one whose default has changed is listed with the old and
 //     the new value; the rest are counted in one line.

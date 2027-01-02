@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// One-row facts, the admin, sign-ins, secrets and the version check (design §2.10).
+// One-row facts, the admin, sign-ins, secrets and the version check.
 
 func TestDataFactsAreOneRow(t *testing.T) {
 	db := created(t)

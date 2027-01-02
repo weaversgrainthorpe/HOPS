@@ -10,7 +10,7 @@
    *
    * The shell is the icon picker's (IconPickerModal): the shared Modal, its title icon and the × at the
    * top right, and a body that scrolls. Every change is saved as it is made (Add category, Edit…'s
-   * Save, Delete), so there is nothing to Cancel and no footer button (UI rulebook 30). Edit category,
+   * Save, Delete), so there is nothing to Cancel and no footer button. Edit category,
    * the delete questions and the icon editor open over it, as nested dialogs do elsewhere (each is
    * portalled after it, so it is on top). Closing it is the page's cue to read its lists again
    * (`onclose`), so the Category filter and every row's category show a change at once; it can't be closed while a

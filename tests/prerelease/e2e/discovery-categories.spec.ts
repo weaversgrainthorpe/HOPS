@@ -175,8 +175,8 @@ test("the icon editor's Save, pressed while the suggestions are still loading, s
 
 // Task 82 and Task 87: icon and background categories can have icons too (optional), added and edited exactly as above. An icon
 // category and a background category may share a name (the lists are independent). An upload made in a
-// category's icon editor lands in Uploads in Settings › Icons, with no question, and becomes its icon. Since rework
-// 3.4 the icon and background categories are the category tables: GET answers {categories, max}, each category by
+// category's icon editor lands in Uploads in Settings › Icons, with no question, and becomes its icon. The
+// icon and background categories are the category tables: GET answers {categories, max}, each category by
 // its ref with its icon as an entry (ref "" when it has none); yours are deleted by pointer.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -270,7 +270,7 @@ for (const kind of ['icon', 'background'] as const) {
     edit = page.getByRole('dialog', { name: 'Edit category' });
     await edit.getByRole('button', { name: /Choose an icon/ }).click();
     const iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
-    // The one upload line everywhere (R3.4 review ruling B5).
+    // The one upload line everywhere.
     await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText(`Uploaded "${picName}" to`)).toBeVisible();

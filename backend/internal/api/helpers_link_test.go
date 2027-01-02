@@ -990,7 +990,7 @@ func (g *helperRig) putTableTile(id, computer string) {
 	}
 }
 
-// Remove from HOPS (owner ruling 1.8: no Remove anyway): while remote script tiles in the tables run on a computer it
+// Remove from HOPS (owner's ruling: no Remove anyway): while remote script tiles in the tables run on a computer it
 // is refused (409 in-use), naming the tiles, force=1 or not; with none it is removed.
 func TestHelperRemoveInUseIsRefusedNamingTheTiles(t *testing.T) {
 	g := newHelperRig(t)

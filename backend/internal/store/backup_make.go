@@ -24,7 +24,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// Making a backup on the new tables (design §4.5; plan phase 3.6a). A backup is a copy of the database
+// Making a backup on the new tables (phase 3.6a). A backup is a copy of the database
 // (copyKept: every table, without the rows the scrub empties), scrubbed (scrub.go), checked, compressed, and recorded:
 // its row in backups and its picture set are written in the same step as the file is put in place. If the row can't be
 // written the file is deleted and the failure said, so a file never stands without its facts except after
@@ -36,7 +36,7 @@ import (
 // BackupsFolder is the backups' folder, in the data folder.
 const BackupsFolder = "backups"
 
-// The names of backup files (decision 13: the file name carries the UTC time the backup was made, written once
+// The names of backup files (the file name carries the UTC time the backup was made, written once
 // from made_at and never read back). After the time comes a word for why it was made, as every release has
 // named them, so a backups folder reads the same before and after the upgrade; it is never read back either.
 const (
@@ -377,7 +377,7 @@ func (s *BackupService) makeLabelled(ctx context.Context, reason, upgradeTo, cha
 			BeforeChange: change, MadeWithoutCheck: unchecked, Bytes: info.Size(), ContentSHA256: content}, pictures)
 	}
 	if err != nil {
-		// No file without its facts (design §4.5): the file goes, and the failure says so. If it can't be deleted
+		// No file without its facts: the file goes, and the failure says so. If it can't be deleted
 		// either, that is said too, and Settings › Backups lists it as a file with no row, with Delete.
 		var f *Failure
 		if !errors.As(err, &f) {

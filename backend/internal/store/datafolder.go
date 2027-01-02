@@ -21,7 +21,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The data folder → the new model (design §2.4, §2.8, §2.13, §5.2 steps 3, 4 and 7; plan phase 2.3). A
+// The data folder → the new model (phase 2.3). A
 // released HOPS (2.x, 3.0, 3.1) keeps, beside its database, files that are working data: the
 // backgrounds list (backgrounds.json), your pictures (icons/, backgrounds/), the attic of deleted pictures
 // that backups still need (attic/<kind>/<sha256> and its index.json), the pictures that came with an added
@@ -30,7 +30,7 @@ import (
 // is in the database … either moved into the db or removed") takes them all into the database; pictures
 // stay files, each once, in pictures/<sha256>.<ext>.
 //
-// Three steps, so file work never needs rolling back (design §5.2 step 4):
+// Three steps, so file work never needs rolling back:
 //   - ReadDataFolder reads the folder, given its path (nothing hard-wired), fingerprinting every file. It
 //     writes nothing. A folder or file that is there but can't be read, and a list or index that can't be
 //     read, is a failure naming it (R2: never "nothing there").

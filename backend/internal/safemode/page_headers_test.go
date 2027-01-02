@@ -30,7 +30,7 @@ func wantPageHeaders(t *testing.T, what string, h http.Header, page bool) {
 	}
 }
 
-// Task 5.A4b §6: the can't-start page (with its sign-in form) and the updating page carry the main app's frame,
+// Task 5.A4b: the can't-start page (with its sign-in form) and the updating page carry the main app's frame,
 // referrer, sniffing and permissions rules on every answer: the page, its JSON, its probe picture, and the
 // sign-in's answers. Another site can't frame the sign-in.
 func TestSafeModeAndUpdatingPagesCarryThePageHeaders(t *testing.T) {

@@ -528,7 +528,7 @@ func TestAnAddWhoseContentCantBeReadIsRefusedSayingSo(t *testing.T) {
 }
 
 // A damaged download of a backup HOPS lists is refused as damaged, never as "already has it": the file's own checks
-// come before the duplicate check (the controller's ruling on review N1, 2026-12-05).
+// come before the duplicate check.
 func TestADamagedCopyOfAListedBackupIsRefusedAsDamaged(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()

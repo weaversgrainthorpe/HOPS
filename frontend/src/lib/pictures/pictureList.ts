@@ -15,7 +15,7 @@ export const BUILT_IN_TAG = 'Built-in';
 const ORIGIN: Record<string, string> = { upload: 'Uploaded', discovery: 'Discovered', address: 'From an address' };
 
 /**
- * A row's mark: Built-in with its set's name ("Built-in · Dashboard Icons": R3.4 fifth-builder ruling c; the Source
+ * A row's mark: Built-in with its set's name ("Built-in · Dashboard Icons": the Source
  * list's name for the row's source, never said twice when that is "Built-in" itself), or for one of yours how it came in.
  */
 export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>, setName = ''): string {
@@ -33,7 +33,7 @@ export function setNameOf(row: Pick<PictureRow, 'builtIn' | 'source'>, sources: 
 
 /**
  * What an add says (an upload, From address): the one HOPS used when the picture was already there (the server's
- * notice names it), else `added`. The one wording of "already there" (R3.4 review B8).
+ * notice names it), else `added`. The one wording of "already there".
  */
 export function addedText(a: Pick<PictureAdded, 'reused' | 'notice' | 'entry' | 'sameName'>, added = `Added as "${a.entry.name ?? ''}"`): string {
 	if (a.reused) return a.notice ?? `Already one of yours, as "${a.entry.name ?? ''}"`;

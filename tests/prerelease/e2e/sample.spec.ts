@@ -7,7 +7,7 @@ import { refuseOutsideHops } from './outsideHops';
 // offline bundle or the packaged Dashboard Icons, every picture packaged — so a fresh install never
 // shows a broken image or an empty icon slot. Notes and the one tile set to No icon have none.
 
-// GET /api/config's dashboards in the new wire form (the data rework, phase 3.1: design §4.1): tabs hold items, a
+// GET /api/config's dashboards in the new wire form: tabs hold items, a
 // folder holds its items, every item has its kind.
 type SampleNode = { kind?: string; size?: string; items?: SampleNode[]; folder?: SampleNode; tabs?: SampleNode[] };
 // Every tile anywhere in a dashboard (all tabs, nested folders).

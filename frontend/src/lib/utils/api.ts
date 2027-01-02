@@ -1021,7 +1021,7 @@ export async function saveDashboard(
     // was upgraded can never store an old form.
     body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision, ...(opts.from ? { from: opts.from } : {}) }),
   }), (r) => typeof r?.revision === 'number', MAYBE_SAVED);
-  // What the save left out is HOPS's own words (decision 4).
+  // What the save left out is HOPS's own words.
   const warning = typeof resp.warning === 'string' ? resp.warning : '';
   return { revision: resp.revision, ...(warning ? { warning } : {}), ...freshOf(resp) };
 }
@@ -1395,7 +1395,7 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
 
 /**
  * A picture write's warning (that the backup HOPS takes before each change couldn't be made: tenet 9), shown as a
- * dashboards write shows its (showSaveWarning's look: a warning toast that stays). R3.4 review S6.
+ * dashboards write shows its (showSaveWarning's look: a warning toast that stays).
  */
 function sayPictureWarning<T extends { warning?: string } | null | undefined>(r: T): T {
   if (r && typeof r.warning === 'string' && r.warning) toast.warning(r.warning, 0);
@@ -1615,7 +1615,7 @@ export class ComputerInUseError extends Error {
 
 /**
  * DELETE /api/helpers/{id}: forgets a computer (its credential stops working). The server checks which tiles run
- * on it first and refuses (ComputerInUseError, naming them) while any do. There is no Remove anyway (owner ruling 1.8).
+ * on it first and refuses (ComputerInUseError, naming them) while any do. There is no Remove anyway.
  */
 export async function removeHelperComputer(id: string): Promise<void> {
   await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}`, { method: 'DELETE' });

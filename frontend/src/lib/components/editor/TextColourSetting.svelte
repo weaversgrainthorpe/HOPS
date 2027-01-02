@@ -24,7 +24,7 @@
 </script>
 
 <fieldset class="text-colour" data-text-colour aria-labelledby="{name}-legend">
-  <!-- Decision 5 (phase 3.2b step 14): Auto is the default, stored absent; the same Reset as the sliders (RangeField). -->
+  <!-- Auto is the default, stored absent; the same Reset as the sliders (RangeField). -->
   <div class="choice-head">
     <span class="label"><span id="{name}-legend">Text colour</span>: <span class="choice-value" data-text-colour-value>{value === 'auto' ? 'Default' : value === 'light' ? 'Light' : 'Dark'}</span></span>
     <ActionButton action="reset" small disabled={value === 'auto'} onclick={() => (value = 'auto')} ariaLabel="Reset to default: text colour" />

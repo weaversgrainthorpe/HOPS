@@ -24,12 +24,12 @@
     uploading?: boolean;
     disabled?: boolean;
     onfiles: (files: File[]) => void;
-    /** The icon: mdi:upload (default); mdi:import for an import, mdi:folder-open-outline for Select file
-     *  (rulebook 27, 58). */
+    /** The icon: mdi:upload (default); mdi:import for an import, mdi:folder-open-outline for Select
+     *  file. */
     icon?: 'mdi:upload' | 'mdi:import' | 'mdi:folder-open-outline';
     /** A test hook on the file input (data-testid). */
     testid?: string;
-    /** The id of the hint under the button (UI rulebook 4: linked with aria-describedby). */
+    /** The id of the hint under the button (linked with aria-describedby). */
     describedby?: string;
   }
 

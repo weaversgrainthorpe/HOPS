@@ -389,7 +389,7 @@ describe("another zone's time (the Time zone row and its map)", () => {
 	});
 });
 
-// THE words for a length of time, run by the server's tests too (decision 16):
+// THE words for a length of time, run by the server's tests too:
 // backend/internal/hopstime/testdata/duration_cases.json.
 describe('formatDuration: the shared cases (duration_cases.json)', () => {
 	it("gives the server's words for every case", () => {

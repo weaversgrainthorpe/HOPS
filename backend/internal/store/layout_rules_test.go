@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The layout rules the database can't hold (design §2.3), copied from configdoc/verify.go onto the
+// The layout rules the database can't hold, copied from configdoc/verify.go onto the
 // model (phase 1.3c): each refused in words naming the item.
 func TestLayoutRules(t *testing.T) {
 	cases := []struct {
@@ -177,7 +177,7 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 	}
 	// Each case also goes THROUGH the check and the save (owner, 2026-11-28, "Kept while empty"): the
 	// folder on a tab at exactly its minimum box is accepted, unless one of its folders keeps one size
-	// for items that each have their own while it has items (decision 4); stored and read back, its
+	// for items that each have their own while it has items; stored and read back, its
 	// minimum is still the case's.
 	db := created(t)
 	var ids int

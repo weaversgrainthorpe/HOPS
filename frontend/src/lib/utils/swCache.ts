@@ -55,7 +55,7 @@ export function isCacheableApiPath(pathname: string): boolean {
 }
 
 /**
- * A picture of yours, named by its fingerprint (`/pictures/<sha256>.<ext>`, design §4.6): a replaced picture has a
+ * A picture of yours, named by its fingerprint (`/pictures/<sha256>.<ext>`): a replaced picture has a
  * new address, so the bytes at this one never change.
  */
 const FINGERPRINTED_PICTURE = /^\/pictures\/[0-9a-f]{64}\.[a-z0-9]+$/;

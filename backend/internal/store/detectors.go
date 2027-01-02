@@ -16,10 +16,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// Detectors as rows (design §2.11; plan phase 1.7). A built-in detector is read from the running HOPS; the
-// database holds a thin row for one that a result points at (decision 2) or that you switched off without
-// changing it (its key, Off: review F1 (a), owner 2026-12-12 "off really means off"), the whole of one you changed with
-// the built-in it came from and that built-in's fingerprint (decision 9: "Stored whole, marked"), and yours.
+// Detectors as rows (phase 1.7). A built-in detector is read from the running HOPS; the
+// database holds a thin row for one that a result points at or that you switched off without
+// changing it (its key, Off: owner 2026-12-12 "off really means off"), the whole of one you changed with
+// the built-in it came from and that built-in's fingerprint ("Stored whole, marked"), and yours.
 // Their ports and their nine rule lists are rows (today eleven JSON columns).
 //
 // Wired since phase 3.7b (b12): Settings › Discovery › Detectors and every scan read and write detectors here; the
@@ -159,7 +159,7 @@ VALUES (1, ?, ?, ?, ?)`, at, at, d.Name, d.Confidence)
 	return id, err
 }
 
-// SaveChangedBuiltIn stores your changed copy of the built-in detector key, whole (decision 9). The first save
+// SaveChangedBuiltIn stores your changed copy of the built-in detector key, whole. The first save
 // stamps the built-in's fingerprint now; saving the copy again keeps the fingerprint it had, so a copy that is
 // out of date stays out of date (editing an unrelated field is not a review of the built-in's change: today's
 // rule, review 1 finding 3) until Keep mine (KeepChangedBuiltIn) or Reset. A thin row the built-in already has (a
@@ -662,7 +662,7 @@ func pointerOf(choice, key string, id sql.NullInt64) string {
 }
 
 // detectorRow is the row id for a result's detector ref: "yours:<id>" (it must be there), or a built-in key
-// (its thin row is added on first use, decision 2; HOPS's own code names it, as the orchestrator does).
+// (its thin row is added on first use; HOPS's own code names it, as the orchestrator does).
 func detectorRow(ctx context.Context, q querier, ref string, at int64) (int64, bool, error) {
 	var id int64
 	if mine, ok := parseYours(ref); ok {

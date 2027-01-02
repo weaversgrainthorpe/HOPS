@@ -10,7 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
-// Task 5.A4b §1: the version check's own client (DefaultClient, the one main.go uses) dials through HOPS's outbound
+// Task 5.A4b: the version check's own client (DefaultClient, the one main.go uses) dials through HOPS's outbound
 // guard. Its address is fixed (LatestReleaseURL, never typed by anyone), but a redirect or a name that resolved to
 // a refused address would still be refused before any connection. Nothing here leaves this computer.
 func TestDefaultClientDialsThroughTheGuard(t *testing.T) {

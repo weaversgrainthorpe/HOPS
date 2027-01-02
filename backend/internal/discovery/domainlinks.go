@@ -1,6 +1,6 @@
 package discovery
 
-// Your domain (Task 138, design/specs/2026-11-23-your-domain-links-design.md).
+// Your domain (Task 138).
 //
 // When a network scan is started with Your domain (typed on Settings › Discovery › New scan,
 // Task 140; the scan keeps it, ScanParams.Domain), it tries, for

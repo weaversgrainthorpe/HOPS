@@ -165,7 +165,7 @@ describe('mergeIntoNewFolder', () => {
     const r = mergeIntoNewFolder(d, ['b', 'a'], 'c', new Set(allNodeIds(d)));
     const f = byId(rootOf(r.dashboard), r.folderId) as FolderItem;
     expect(f).toMatchObject({ kind: 'folder', name: 'New folder', folder: { open: false, itemSizing: 'own', shape: 'folder-flat', showTitle: true, stopsStatusChecks: false }, size: 'medium' });
-    expect(f.folder.contentSize).toBeUndefined(); // decision 4: a folder made with its items at their own size keeps no one size for them
+    expect(f.folder.contentSize).toBeUndefined(); // a folder made with its items at their own size keeps no one size for them
     expect(boxOf(f as never)).toEqual({ x: 24, y: 8, w: 12, h: 8 }); // the default open box of a Medium folder
     expect(f.folder.items.map((c) => c.id)).toEqual(['c', 'b', 'a']);
     expect(f.folder.items.every((c) => !('placement' in c))).toBe(true);
@@ -326,7 +326,7 @@ describe('resizeNode', () => {
     const d = dash();
     const r = resizeNode(d, 'f1', 16, 2);
     // geometry.folderMinCells: Medium (6 x 8, with the tab allowance, at the reference cell) plus one cell
-    // each way for f2, the folder inside it, open (ruling E); across, f2's title bar (11 cells).
+    // each way for f2, the folder inside it, open; across, f2's title bar (11 cells).
     expect(boxOf(byId(rootOf(r), 'f1') as never)).toMatchObject({ w: 16, h: 9 });
     expect(byId(rootOf(resizeNode(d, 'f1', 2, 16)), 'f1').placement).toMatchObject({ w: 13, h: 16 });
     const r2 = resizeNode(d, 'f1', 20, 24);
@@ -611,7 +611,7 @@ describe('duplicateTab', () => {
   });
 });
 
-// THE first-free-place rule's shared cases, run by the server's tests too (decision 16):
+// THE first-free-place rule's shared cases, run by the server's tests too:
 // backend/internal/api/testdata/first_free_cell_cases.json.
 describe('firstFreeCell: the shared cases (first_free_cell_cases.json)', () => {
   it("gives the server's place for every case", () => {

@@ -265,7 +265,7 @@ func legacyGuesses(iconName string) map[string]bool {
 }
 
 // IconDisplayName is a built-in icon's name from its file or icon name: words split at - and _, each
-// with a capital, as HOPS has always named its app icons. The data rework's built-in catalogue
+// with a capital, as HOPS has always named its app icons. The built-in catalogue
 // (store.BuiltInIcon) names every built-in icon with it.
 func IconDisplayName(name string) string { return formatDisplayName(name) }
 

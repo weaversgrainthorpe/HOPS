@@ -144,10 +144,10 @@ const (
 // reloadAndRetry ends a refusal that only a broken editor (or a hand-made request) can cause.
 const reloadAndRetry = "reload the page and make the change again"
 
-// CheckDashboard is every rule a dashboard must keep before it is saved (design §4.3 step 1): the
-// tables' own rules, said in plain words naming the item; decision 4 (a value another choice hides is
+// CheckDashboard is every rule a dashboard must keep before it is saved: the
+// tables' own rules, said in plain words naming the item; no hidden value (a value another choice hides is
 // refused here; the editor drops it at Save, phase 3.2); and the layout rules the database can't hold
-// (design §2.3, layout_rules.go). It changes nothing. A refusal is a *Refusal.
+// (layout_rules.go). It changes nothing. A refusal is a *Refusal.
 func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 
 // checkDashboardWith is checkDashboard where what may stays as it is (keptChoices).
@@ -340,7 +340,7 @@ func (c *checker) look(where, kind, table string, l Look) {
 }
 
 // NoIconDrawn: a tab or item of kind (PlaceTab, or the item's kind) with the icon pointer icon draws no icon, so an
-// icon background or icon opacity would show on nothing (decision 4; Task 5.A3c, owner 2026-12-20). A link or remote
+// icon background or icon opacity would show on nothing (Task 5.A3c, owner 2026-12-20). A link or remote
 // script tile with nothing chosen draws the plain icon; with No icon ("none"), none. A tab and a note draw an icon only
 // when one is chosen. A folder's own icon has its own rules (its title, Show when closed), so it is never counted here.
 // The layout's rule is the same (tabs' and items' "no icon background or icon opacity without an icon").
@@ -634,7 +634,7 @@ func (c *checker) link(w, id string, l *Link) {
 var noteWords = map[string]string{"": "rounded", "plain": "rounded", "speech": "a speech bubble", "thought": "a thought bubble",
 	"sticky": "a sticky note", "pinned": "pinned", "taped": "taped", "index-card": "an index card"}
 
-// note checks a note's own values, and decision 4: each only where its shape uses it.
+// note checks a note's own values, and that each is there only where its shape uses it.
 func (c *checker) note(w string, n *Note) {
 	for _, f := range []struct{ col, value string }{
 		{"shape", n.Shape}, {"pin", n.Pin}, {"pin_colour", n.PinColor}, {"pin_metal", n.PinMetal},

@@ -54,7 +54,7 @@ export interface EditSession {
 /**
  * A cross-dashboard move, saved on both dashboards at once (transferAndRebase). Its Undo puts both
  * dashboards back exactly as they were before it, in one server transaction (undoTransfer), and is
- * offered only while that is safe (decision 5): this session is clean with an empty undo stack, and
+ * offered only while that is safe: this session is clean with an empty undo stack, and
  * neither dashboard has changed since the move (each must still be at `revisionAfter`; the server
  * checks it again). Redo is never offered for it.
  */

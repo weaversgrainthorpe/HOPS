@@ -9,7 +9,7 @@ import (
 )
 
 // A tile's opacity, textOpacity and iconOpacity survive a dashboard save, export and import unchanged. On the tables
-// (phase 3.9 b12w): the export imported as Keep both. Out-of-range values: decided in the data rework, the tables' save
+// here, the export imported as Keep both. Out-of-range values: the tables' save
 // refuses them (it names each) and a file's are brought into range as they come in, each listed under You may want to
 // look at (the upgrade's rows); never a refusal of the whole file.
 func TestTileOpacityFields_SaveExportImportRoundTrip(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 )
 
 // testdata/copy_name_cases.json is THE copy-naming rule's shared cases: the browser's copy
-// (frontend/src/lib/editor/copyName.ts) runs the same file (decision 16).
+// (frontend/src/lib/editor/copyName.ts) runs the same file.
 func TestCopyName_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/copy_name_cases.json")
 	if err != nil {

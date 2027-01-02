@@ -55,7 +55,7 @@ describe('BackendStatus header dot', () => {
 		expect(tip.textContent).toMatch(/v3\.0\.0/);
 		expect(tip.textContent).toMatch(/\d+ ?ms/);
 		expect(dot.getAttribute('aria-describedby')).toBe(tip.id);
-		// Its hover name is this tooltip (it starts with the name), marked as such; never a title too (rulebook 33).
+		// Its hover name is this tooltip (it starts with the name), marked as such; never a title too.
 		expect(tip.textContent).toContain('Connected to HOPS');
 		expect(dot.hasAttribute('data-hover-popup')).toBe(true);
 		expect(dot.hasAttribute('title')).toBe(false);

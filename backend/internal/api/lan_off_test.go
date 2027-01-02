@@ -17,7 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// The tests never ask the LAN anything (controller decision 5, Task R3.7b). A scan these tests start runs the
+// The tests never ask the LAN anything (Task R3.7b). A scan these tests start runs the
 // discovery engine, whose LAN senders are package variables there (its own tests swap them the same way,
 // discovery/lan_off_test.go). They are reached here by name (go:linkname), so nothing is added to HOPS for
 // it: each refuses, so a test scan's mDNS and SSDP multicast, SNMP sweep (UDP 161), reverse-name questions

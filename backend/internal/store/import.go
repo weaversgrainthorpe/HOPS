@@ -25,7 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The import of an export file (design §4.4, decision 17; phase 3.9 b3): the file's dashboards are ADDED as new
+// The import of an export file (phase 3.9 b3): the file's dashboards are ADDED as new
 // dashboards, beside the ones here, in one transaction (all or nothing). The rules:
 //   - Dashboards, tabs, folders and tiles get fresh ids. A dashboard whose name or address is taken here gets the
 //     Sample's clash rule (sampleplace.SampleTaken.Place): "Home (2)" at /home-2, then "(3)" and so on. They go after

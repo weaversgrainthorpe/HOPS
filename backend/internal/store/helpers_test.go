@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 )
 
-// Phase 1.8 (design §2.12, §4.9; decision 14; owner 2026-11-28: "Keep "added"", "Keep "last seen""): HOPS keeps
+// Phase 1.8 (owner 2026-11-28: "Keep "added"", "Keep "last seen""): HOPS keeps
 // the pairing, when it was added, when it was last seen, and what it said at its last hello, with when. Every
 // test runs on one connection (openTest).
 

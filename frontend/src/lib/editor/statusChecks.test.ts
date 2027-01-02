@@ -95,7 +95,7 @@ describe('isCheckableTile', () => {
   });
 });
 
-// THE checkable-tile rule's shared cases, run by the server's tests too (decision 16):
+// THE checkable-tile rule's shared cases, run by the server's tests too:
 // backend/internal/store/testdata/checkable_tile_cases.json.
 describe('isCheckableTile: the shared cases (checkable_tile_cases.json)', () => {
   it("gives the server's answer for every case", () => {
@@ -104,7 +104,7 @@ describe('isCheckableTile: the shared cases (checkable_tile_cases.json)', () => 
   });
 });
 
-// THE gate rule's shared cases, run by the server's store.CheckedTiles test too (decision 16):
+// THE gate rule's shared cases, run by the server's store.CheckedTiles test too:
 // backend/internal/store/testdata/status_checks_cases.json (conventions in its README). gatesAbove names the
 // outermost Disabled gate; with none, the tile's own setting decides.
 describe('gatesAbove and tileSetting: the shared gate cases (status_checks_cases.json)', () => {

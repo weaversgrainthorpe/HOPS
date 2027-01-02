@@ -1,7 +1,7 @@
 // What the UI rulebook says each role looks like, as CSS expressions the census resolves in each
 // theme (so `var(--text-secondary)` is compared with the measured colour in dark AND light).
 //
-// SOURCE: the FINAL rulebook, design/ui-rulebook.md (approved by the owner 2026-11-18). When the
+// SOURCE: the FINAL UI rulebook (approved by the owner 2026-11-18). When the
 // rulebook changes, update this one file from it.
 //
 // Only properties the rulebook states are listed. A role that isn't here is still measured and

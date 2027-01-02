@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// Facts about backups (design §2.8, §4.5; plan phase 1.6). Each backup file has one row in backups:
+// Facts about backups (phase 1.6). Each backup file has one row in backups:
 // when it was made (made_at, HOPS's clock), why, whether it is pinned (one value, Task 198), whether it
 // was found damaged, and its size; its picture set (backup_picture_sets, backup_set_pictures) lists the pictures it
 // needs, so a picture stays while any backup needs it (the sweep, usage.go). Backups needing the same pictures as the
@@ -98,7 +98,7 @@ type Backup struct {
 // RecordBackup writes a backup's row and its picture set (pictureSetFor) in one transaction, so a backup is
 // never listed without the pictures it needs. Its pin is written now, from its reason (StartsPinned),
 // and changed only by SetBackupPinned. A row the database refuses (a rule broken, a picture with no
-// row) writes nothing: the caller deletes the file and says so (design §4.5).
+// row) writes nothing: the caller deletes the file and says so.
 func RecordBackup(ctx context.Context, db *sql.DB, b NewBackup, pictures []string) (int64, error) {
 	if b.MadeAt <= 0 {
 		return 0, failure(backupRecordFailed, "recording "+trunc(b.FileName), errors.New("no time it was made"))
@@ -389,7 +389,7 @@ func PlanRotation(ctx context.Context, db *sql.DB, keep int) (*RotationPlan, err
 	return plan, nil
 }
 
-// BackupFiles compares the backups folder with the rows (design §2.8): neither is hidden.
+// BackupFiles compares the backups folder with the rows: neither is hidden.
 type BackupFiles struct {
 	// FilesWithNoRow: backup files in the folder with no row (copied in by hand, or left by a crash
 	// between writing the file and the row): listed below the backups, with Download (to add it back) and Delete.

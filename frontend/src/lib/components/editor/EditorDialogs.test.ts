@@ -480,7 +480,7 @@ describe('the idle timeout while a dialog is open', () => {
 
 describe('FolderEditModal background', () => {
   beforeEach(() => {
-    // The server's one list of backgrounds (rework 3.4: GET /api/backgrounds answers a PictureList, the page asked;
+    // The server's one list of backgrounds (GET /api/backgrounds answers a PictureList, the page asked;
     // GET /api/backgrounds/usage where each is used): Dark server racks is a built-in, and nothing is used.
     const racks = pictureRow('preset:network-grid.jpg', 'Dark server racks', {
       source: 'preset', category: 'network', categoryName: 'Network', entry: { ref: 'preset:network-grid.jpg', address: '/presets/network-grid.jpg' }

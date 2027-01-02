@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * THE size slider (UI rulebook 25): the five sizes as named stops. Its look is THE slider look,
-   * RangeField, shared with OpacitySlider (owner ruling on CA3-10): the name and the size in words above
+   * THE size slider: the five sizes as named stops. Its look is THE slider look,
+   * RangeField, shared with OpacitySlider (owner ruling): the name and the size in words above
    * the track, Reset to default (Medium, HOPS's default size), and the hint under it.
    */
   import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '#lib/layout/geometry.ts';

@@ -86,7 +86,7 @@ test.describe('built-in icons use their light or dark version', () => {
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
 		await picker.getByRole('searchbox', { name: 'Search' }).fill('pigallery2');
-		// The one list (rework 3.4): a row by its pointer, its picture in the row's head.
+		// The one list: a row by its pointer, its picture in the row's head.
 		const row = (scope: ReturnType<Page['locator']>, ref: string) => scope.getByRole('list', { name: 'Icons', exact: true }).locator(`:scope > li[data-picture-ref="${ref}"]`);
 		const base = row(picker, 'app:pigallery2').locator('.head img');
 		await expect(base).toBeVisible({ timeout: 15_000 });

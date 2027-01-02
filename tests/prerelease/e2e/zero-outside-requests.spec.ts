@@ -164,7 +164,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   await iconDlg.getByRole('button', { name: /Browse/ }).click();
   const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-  // The one Source drop-down (rework 3.4, owner 2026-11-29; its first choice "All icons" since 2026-12-04: All icons,
+  // The one Source drop-down (owner 2026-11-29; its first choice "All icons" since 2026-12-04: All icons,
   // Yours, All built-in, then each set). The old
   // Source buttons were the built-in icons' (All and five sources, one of them HOPS's own picks, which are now icons
   // of their sets): here All built-in and each built-in set, and All icons. Yours is left out: on a fresh HOPS it may
@@ -207,7 +207,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
 
   // 4. Settings › Icons and Settings › Backgrounds.
   await page.goto('/settings/icons');
-  // The one list (rework 3.4): the built-in icons are in it, with yours.
+  // The one list: the built-in icons are in it, with yours.
   const builtIn = page.getByRole('list', { name: 'Icons', exact: true });
   await expect(builtIn.locator(':scope > li[data-picture-ref]').filter({ hasText: 'Built-in' }).first()).toBeVisible({ timeout: 15_000 });
   await picturesSettled(builtIn);
@@ -254,7 +254,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   expect(refused, `loads from outside HOPS the page security policy refused: ${refused.join(', ')}`).toEqual([]);
 });
 
-// Split from the walk above (controller's ruling (c), 2026-12-02): an old export's outside picture addresses can't be
+// Split from the walk above: an old export's outside picture addresses can't be
 // in the wire form at all (a save refuses a picture HOPS doesn't have), so they arrive only through import.
 test('an old export\'s outside pictures: the import removes them, and the page never loads one', async ({ page, context }, testInfo) => {
   const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));

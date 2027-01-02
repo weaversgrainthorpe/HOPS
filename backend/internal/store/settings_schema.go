@@ -6,7 +6,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The settings table (design §2.7): one row, one typed column per setting, built from the settings
+// The settings table: one row, one typed column per setting, built from the settings
 // definitions (settings.Definitions: type, limits, choices), so each limit is written once. Empty
 // means "the default of the running HOPS"; a value means the admin chose it.
 

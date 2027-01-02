@@ -29,7 +29,7 @@ describe('PreviewThumb', () => {
 		expect(pop()!.textContent).toContain('Plex');
 		expect(pop()!.textContent).toContain('Dashboard Icons');
 		expect(btn().getAttribute('aria-expanded')).toBe('true');
-		// Its hover name is the popover, marked as such; never a title too (rulebook 33).
+		// Its hover name is the popover, marked as such; never a title too.
 		expect(btn().hasAttribute('data-hover-popup')).toBe(true);
 		expect(btn().hasAttribute('title')).toBe(false);
 		await fireEvent.mouseLeave(btn());

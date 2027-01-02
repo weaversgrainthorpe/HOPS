@@ -416,7 +416,7 @@ func contains(list []string, v string) bool {
 }
 
 // addresses writes what the rule that makes a dashboard's address from its name uses (the rule itself is two copies
-// with one shared case file, backend/internal/configdoc/testdata/address_from_name_cases.json: decision 16).
+// with one shared case file, backend/internal/configdoc/testdata/address_from_name_cases.json).
 func addresses(f *file) error {
 	f.line("//")
 	f.line("// What the rule that makes a new dashboard's address from its name uses (the rule itself is two copies with")

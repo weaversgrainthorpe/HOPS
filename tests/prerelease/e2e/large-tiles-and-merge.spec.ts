@@ -44,7 +44,7 @@ const box = async (l: Locator) => {
 
 type AnyNode = { id: string; kind: string; size?: string; placement?: unknown; folder?: { contentSize?: string; itemSizing?: string; items?: AnyNode[] } };
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab is placed by its corner.
+// The wire form, seeded through seedDashboard: a tile on a tab is placed by its corner.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
@@ -263,7 +263,7 @@ test.describe('merge works the same inside folders', () => {
     const order = find(sizes, s.id('sc-ff'))!.folder!.items!;
     expect(order.map((n) => n.id)[0]).toBe(s.id('sc-ff-1'));
     const sub = order[1];
-    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size.
     expect(sub).toMatchObject({ kind: 'folder', size: 'medium' });
     expect(sub.folder?.contentSize).toBeUndefined();
     expect(sub.folder!.items!.map((n) => n.id)).toEqual([s.id('sc-ff-2'), s.id('sc-big')]);
@@ -283,7 +283,7 @@ test.describe('merge works the same inside folders', () => {
     await saveDraft(page);
     const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.items;
     const order = find(sizes, s.id('sc-f-large'))!.folder!.items!;
-    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size.
     expect(order[0]).toMatchObject({ kind: 'folder', size: 'large' });
     expect(order[0].folder?.contentSize).toBeUndefined();
     expect(order[0].folder!.items!.map((n) => n.id)).toEqual([s.id('sc-lg-1'), s.id('sc-fa')]);
@@ -331,7 +331,7 @@ test.describe('merge works the same inside folders', () => {
     const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.items;
     const made = sizes.find((n) => n.kind === 'folder' && n.folder!.items!.map((c) => c.id).join() === [s.id('sc-fb'), s.id('sc-fa')].join());
     expect(made, 'a new folder [Medium B, Medium A] on the tab').toBeTruthy();
-    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size.
     expect(made).toMatchObject({ size: 'medium' });
     expect(made!.folder?.contentSize).toBeUndefined();
     expect(s.errors).toEqual([]);

@@ -104,7 +104,7 @@ describe('IconEditModal', () => {
 	});
 });
 
-// Controller ruling 2026-12-03: the name box's type-ahead asks the server for its own order (sort best: the exact
+// The name box's type-ahead asks the server for its own order (sort best: the exact
 // name or set name first, then names that start with what was typed, then the rest; store.ListIcons, tested in Go)
 // and shows the rows in the order sent; Settings › Icons' Sort by is not this.
 describe('IconEditModal: the type-ahead', () => {

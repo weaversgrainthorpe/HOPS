@@ -1,5 +1,5 @@
 /**
- * THE one way HOPS shows a date or a time (UI rulebook 54, TENETS.md tenets 12 "Dates, times and
+ * THE one way HOPS shows a date or a time (tenets 12 "Dates, times and
  * numbers" and 13 "One time zone"). No other file formats a date by hand: dateTimeGuard.test.ts fails
  * if one does, and the one-time-zone guard fails if this module reads the browser's own zone.
  *

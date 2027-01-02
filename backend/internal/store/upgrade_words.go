@@ -11,7 +11,7 @@ import (
 // The start-up upgrade's own listing lines and notices (phase 2.4), as facts like the rest of the listing
 // (convert_words.go): a kind, the old file in Old, the cause in Cause (for HOPS's log only: logListed), a reason key.
 
-// The kinds of what can go wrong after the commit (design §5.2 step 7, §5.3 "old files that couldn't be
+// The kinds of what can go wrong after the commit ("old files that couldn't be
 // removed"): the data is converted and in use either way.
 const (
 	// ChangeOldFileNotRemoved: an old file or folder (Old, its path in the data folder) HOPS couldn't delete.
@@ -52,7 +52,7 @@ const (
 
 // The upgrade's notices.
 const (
-	// upgradeNoticeKind: the listing (design §5.3), one per release upgraded to (its subject).
+	// upgradeNoticeKind: the listing, one per release upgraded to (its subject).
 	upgradeNoticeKind = "upgrade-changes"
 	// filesNotRemovedKind: what a start on the new form couldn't tidy (review 2, N3): HOPS's own temporary
 	// copies a stopped start left, and, after a start stopped after the commit, old files and the space not given
@@ -70,7 +70,7 @@ const StartPagePortKind = "start-page-port"
 
 // AddressNotNotedKind: HOPS couldn't note in its data folder the address it answers on (the last address that
 // worked), which a later start falls back on when it can't read its data or can't use the saved port; raised once
-// HOPS is up (cmd/hops addressNoteNotices), its Detail why (f1 ruling 2: never only logged).
+// HOPS is up (cmd/hops addressNoteNotices), its Detail why (never only logged).
 const AddressNotNotedKind = "address-not-noted"
 
 // StartPageWhere is where the page or HOPS answered: the port, and the Listen on choice (settings.ListenAll or

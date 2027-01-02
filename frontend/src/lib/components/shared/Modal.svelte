@@ -22,7 +22,7 @@
     /** Close callback function */
     onClose: () => void;
     /**
-     * One of the four dialog sizes (UI rulebook 31): small 420 px (sign-in, QR code, questions, Edit
+     * One of the four dialog sizes: small 420 px (sign-in, QR code, questions, Edit
      * picture), medium 560 px (the default: tile, folder, tab and most others), large 760 px (detector,
      * script output, compare), xlarge 1000 px (Dashboard, Background, the icon picker).
      */
@@ -42,7 +42,7 @@
     /** Called before close - return false to prevent closing (e.g. to close a nested modal first) */
     onBeforeClose?: () => boolean;
     /**
-     * Selector (inside the dialog) of the element to focus on open. Default: the first field of the body (rulebook 29),
+     * Selector (inside the dialog) of the element to focus on open. Default: the first field of the body,
      * or the first focusable element (the ×) of a dialog with none.
      */
     initialFocus?: string;

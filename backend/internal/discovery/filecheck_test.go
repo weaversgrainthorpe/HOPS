@@ -561,7 +561,7 @@ func TestFileCheckRedirectToDeadHome(t *testing.T) {
 	}
 }
 
-// F6 (controller ruling, fix round 1): the check follows one redirect, only
+// The check follows one redirect, only
 // to the same host, at any port or scheme. Another port on the same host is
 // followed (http to https and 80 to 443 work); another host is never opened,
 // nor its query; a second redirect is not followed.

@@ -8,7 +8,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Number of backups kept (Task 172 §5): a saved number HOPS can't use.
+// Number of backups kept (Task 172): a saved number HOPS can't use.
 
 func noticeByID(ns []notice, id string) *notice {
 	for _, n := range ns {
@@ -20,7 +20,7 @@ func noticeByID(ns []notice, id string) *notice {
 	return nil
 }
 
-// §5: a saved number HOPS can't use (outside the range this HOPS allows): HOPS uses 100, says so as a notice
+// A saved number HOPS can't use (outside the range this HOPS allows): HOPS uses 100, says so as a notice
 // and on Settings › Backups.
 func TestBackupCountUnreadable_SaidAsANoticeAndOnTheBackupsPage(t *testing.T) {
 	r, h, _ := tablesInstallRows(t, "v2_basic.v31.json", nil, map[string]string{rawSettingPrefix + "backup_count": "2"})

@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
 
   /**
-   * THE layout of one setting (UI rulebook "One setting's layout", Task 94), on Settings › Global settings and on
+   * THE layout of one setting (Task 94), on Settings › Global settings and on
    * Edit dashboard › Settings. On the left: the name (bold), its explanation under it, then any note or warning
    * (`.setting-note`), then any small print (`meta`). On the right: the control in a column of its own width, then
    * the row's buttons (Reset to default / Discard / Save) in a column of theirs, so controls and buttons line up

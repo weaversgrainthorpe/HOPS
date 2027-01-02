@@ -210,7 +210,7 @@ describe('Settings › Backgrounds', () => {
 		const details = a.querySelector('.details')!.textContent!.replace(/\s+/g, ' ');
 		expect(details).toContain('Servers');
 		expect(details).toContain('used by 1 dashboard, 1 tab and 1 folder');
-		// Its file and pixel sizes in its details line, as before the one list (R3.4 fifth-builder ruling), and in
+		// Its file and pixel sizes in its details line, as before the one list, and in
 		// its preview and Edit…: the bigger background test.
 		expect(details).toContain('2.0 MB, 1920×1080');
 		expect(within(a).getByRole('button', { name: 'Preview Attic rack room' })).toBeTruthy();
@@ -235,7 +235,7 @@ describe('Settings › Backgrounds', () => {
 		expect(grid.querySelector('img')?.getAttribute('src')).toBe(`${GRID}?v=testpresets`);
 		expect(grid.querySelector('.details')!.textContent).toContain('Built-in');
 		expect(usedOf(grid)).toBe('used by 1 tab');
-		// Built-ins get Edit… (rename, move: owner 2026-11-29, controller ruling 3), never Delete; its places have
+		// Built-ins get Edit… (rename, move: owner 2026-11-29), never Delete; its places have
 		// their own Locate and Edit….
 		const head = grid.querySelector('.head') as HTMLElement;
 		expect(within(head).getByRole('button', { name: 'Edit Dark server racks' }).title).toBe('Rename, or move to another category');
@@ -271,7 +271,7 @@ describe('Settings › Backgrounds', () => {
 		expect(refs()).toContain(PA);
 		expect(servers.some((r) => r.builtIn)).toBe(true);
 		expect(found()).toBe(`Found ${servers.length} of ${all}`);
-		// A short list has no count line under it (rulebook 47 as amended): "Found n of m" beside the search says it.
+		// A short list has no count line under it: "Found n of m" beside the search says it.
 		expect(pageList().querySelector('[data-showing]')).toBeNull();
 		// Search: the list narrows too; nothing matching says so plainly.
 		await fireEvent.change(within(bar).getByRole('combobox', { name: 'Category' }), { target: { value: '' } });
@@ -403,7 +403,7 @@ describe('Settings › Backgrounds', () => {
 		expect(img.parentElement!.classList.contains('wide')).toBe(true);
 		// The first thing in the dialog (the shared Edit background dialog's preview holds it).
 		expect(dlg.querySelector('form')!.firstElementChild).toBe(box);
-		// Its box keeps the background's own proportions, whatever the picture is doing (R3.4 fifth-builder ruling).
+		// Its box keeps the background's own proportions, whatever the picture is doing.
 		expect(img.parentElement!.style.aspectRatio.replace(/\s/g, '')).toBe('1920/1080');
 		expect(within(dlg).getByTestId('edit-facts').textContent).toContain('1920×1080 · 2.0 MB');
 	});
@@ -453,7 +453,7 @@ describe('Settings › Backgrounds', () => {
 		expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
 			'Home', 'Home › Media', 'Home › Media › Services'
 		]);
-		// What each kind of place shows once it is gone, each in its own sentence (R3.4 fifth-builder ruling).
+		// What each kind of place shows once it is gone, each in its own sentence.
 		expect(dlg.textContent).toContain(
 			"If you delete it: A dashboard shows its theme's plain background instead. A folder shows what is behind it. " +
 				'A slideshow goes on with its other backgrounds; one with none left shows what is behind it.'

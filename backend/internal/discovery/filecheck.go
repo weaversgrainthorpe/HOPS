@@ -539,7 +539,7 @@ type fileClients struct {
 	follow, noRedirect *http.Client
 }
 
-// newFileClients is the clients of zone's sites. An internet site's certificate is verified (owner ruling N1,
+// newFileClients is the clients of zone's sites. An internet site's certificate is verified (owner ruling,
 // 2026-12-12: verifiedTLS), redirects and icons included; a home site's isn't (home-made certificates are the
 // homelab norm).
 func newFileClients(fr *fileResolver, zone FileZone) fileClients {
@@ -1569,7 +1569,7 @@ func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTr
 		res.Paths = append(res.Paths, scanfacts.ResultPath{URL: p})
 	}
 	if ans.certNotValid {
-		// Its certificate isn't valid (owner ruling N1): named by its address
+		// Its certificate isn't valid (owner ruling 2026-12-12): named by its address
 		// (the name order with nothing from a page), no icon, no app. With no
 		// authorities on this computer HOPS couldn't check it: the check says so.
 		if noAuthorities() {

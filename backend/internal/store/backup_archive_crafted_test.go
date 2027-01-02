@@ -89,7 +89,7 @@ func changedDatabase(t *testing.T, raw []byte, change string) []byte {
 	return b
 }
 
-// Task 5.A4b §5: crafted archives are refused before anything is kept, each in plain words (the technical part in
+// Task 5.A4b: crafted archives are refused before anything is kept, each in plain words (the technical part in
 // the log): a path that leaves its folder, an absolute or drive path, a backslash or NUL in a name, a link, a device
 // or other non-plain entry, a name twice (zip has no hard links; a second entry of one name is the nearest, and is
 // refused), a picture outside the picture folders, a database that isn't HOPS's, and HOPS databases of a bad shape

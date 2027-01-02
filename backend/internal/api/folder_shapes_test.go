@@ -71,7 +71,7 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 			if got["shape"] != s {
 				t.Errorf("shape %s read back as %v", s, got["shape"])
 			}
-			// A shape with no tab has no tab position: left out and said (decision 4), never quietly.
+			// A shape with no tab has no tab position: left out and said, never quietly.
 			if got["tabPosition"] != p {
 				if got["tabPosition"] != nil || !strings.Contains(fmt.Sprint(resp["dropped"]), "tab position") {
 					t.Errorf("shape %s tabPosition %s read back as %v, answer %v", s, p, got["tabPosition"], resp)

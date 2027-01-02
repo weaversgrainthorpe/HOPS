@@ -246,7 +246,7 @@ test.describe('Sites from a file', () => {
 			await page.goto('/settings/discovery');
 			await expect(page.locator('.sub')).toContainText('From your file');
 
-			// Clear the check (held decision 2 "a"): it asks first, then the page says there is no scan.
+			// Clear the check: it asks first, then the page says there is no scan.
 			const clear = header.getByRole('button', { name: 'Clear', exact: true });
 			await expect(clear).toBeEnabled({ timeout: 30_000 });
 			await clear.click();

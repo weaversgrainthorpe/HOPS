@@ -380,7 +380,7 @@ test.describe('Time zone map', () => {
 				(ms) => `UTC+10 · ${hhmm(ms, 600)}${offsetOf('Australia/Sydney', ms) === 660 ? ` (${hhmm(ms, 660)} where summer time is on)` : ''}`
 			);
 			// Near the window's right edge: inside the window, and never squeezed by where it was before: one line, or as
-			// wide as every hover label may be (22rem, rulebook 33) when its words need more.
+			// wide as every hover label may be (22rem) when its words need more.
 			const tenBox = (await card.boundingBox())!;
 			const cap = await page.evaluate(() => 22 * parseFloat(getComputedStyle(document.documentElement).fontSize));
 			expect(tenBox.height <= oneLine + 1 || tenBox.width >= cap - 1, `one line, or ${cap} px wide (got ${tenBox.width} x ${tenBox.height})`).toBe(true);

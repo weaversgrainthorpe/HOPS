@@ -28,7 +28,7 @@ const NOTES: [string, Record<string, unknown>, { x: number; y: number; w: number
   ['pin-centre', { shape: 'pinned' }, { x: 16, y: 9, w: 8, h: 8 }],
   ['pin-left', { shape: 'pinned', notePinAt: 'left' }, { x: 24, y: 9, w: 8, h: 8 }],
   ['pin-right', { shape: 'pinned', notePinAt: 'right', pin: 'tack' }, { x: 32, y: 9, w: 8, h: 8 }],
-  // A centre pin never droops: a save drops its droop (decision 4), so it is seeded as a save leaves it.
+  // A centre pin never droops: a save drops its droop, so it is seeded as a save leaves it.
   ['pin-centre-droop', { shape: 'pinned' }, { x: 40, y: 9, w: 8, h: 8 }],
   // Drooping notes at the tab's left and right edges (the overhang meets the tab's edge), a small one and a wide one.
   ['droop-left', { shape: 'pinned', notePinAt: 'left', noteDroop: true, description: LONG }, { x: 0, y: 18, w: 8, h: 8 }],
@@ -46,7 +46,7 @@ function noteOf(look: Record<string, unknown>): { note: Note; item: Partial<Wire
 async function importAll(page: Page, context: BrowserContext) {
   const p = `npo${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  // The wire form (data rework §4.1), seeded through seedDashboard: a note on a tab keeps its own box (w, h).
+  // The wire form, seeded through seedDashboard: a note on a tab keeps its own box (w, h).
   const items: WireItem[] = NOTES.map(([k, look, pl]) => {
     const { note, item } = noteOf(look);
     const size = pl.w === 4 ? 'medium' : 'large';
@@ -302,7 +302,7 @@ test('the dialog sets each choice, only for its shape, and saves it', async ({ p
   await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
   const tile = (await readDashboard(page, f.dashId)).tabs[0].items.find((c) => c.id === f.id('dialog'))!;
   // What the Pinned shape shows is saved; the tail and fold set under the other shapes are hidden by it, so the save
-  // drops them and says so (decision 4).
+  // drops them and says so.
   expect(tile.note).toMatchObject({ shape: 'pinned', notePinAt: 'right', noteDroop: true });
   expect(tile.note).not.toHaveProperty('noteTail');
   expect(tile.note).not.toHaveProperty('noteFold');

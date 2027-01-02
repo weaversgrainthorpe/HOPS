@@ -365,7 +365,7 @@ func loadBuiltInRules() error {
 	return builtInRulesErr
 }
 
-// OldAppIconRow is a row of the icons table of a released HOPS (2.x, 3.0, 3.1), as the data rework's upgrade reads
+// OldAppIconRow is a row of the icons table of a released HOPS (2.x, 3.0, 3.1), as the upgrade to 3.2 reads
 // it (store's old-tables conversion).
 type OldAppIconRow struct {
 	ID, Name, Icon, Category, Color, ImageURL string
@@ -393,7 +393,7 @@ func AppIconUntouched(row OldAppIconRow) (file string, isApp, untouched bool, er
 }
 
 // BuiltInAppIcon is the name and category HOPS gives an app icon it ships (a Dashboard Icons logo, by
-// its file name without ".svg"), for the data rework's built-in catalogue (store.BuiltInIcon). The
+// its file name without ".svg"), for the built-in catalogue (store.BuiltInIcon). The
 // rules are this file's, applied against HOPS's own built-in categories (BuiltInIconCategories, every
 // one of them there), so the answer comes from the running HOPS and never from a database. A light or
 // dark copy (name-dark, name-light, whose logo ships too) is in its logo's category, as the icon lists

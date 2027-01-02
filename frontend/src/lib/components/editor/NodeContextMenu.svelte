@@ -282,7 +282,7 @@
   }
 
   /**
-   * The menu on an item that isn't ticked while other things are (Task 130, controller ruling): two clearly headed
+   * The menu on an item that isn't ticked while other things are (Task 130): two clearly headed
    * sections, and every action names its target, so nothing acts on what you didn't mean.
    *  - "Kilo": the item's own actions (Edit, Open/Minimise, Copy, Size, Fit, Status checks, Tick, Delete). None of them
    *    touches the ticks. The ones that would (Cut, Paste, Move or copy, Make a folder, Duplicate: they select or
@@ -660,7 +660,7 @@
     color: var(--color-error-text);
     font-size: var(--font-small);
   }
-  /* The item the menu is for, when it isn't selected (review R2): the focus ring's look (rulebook 59). */
+  /* The item the menu is for, when it isn't selected: the focus ring's look. */
   :global(.canvas-panel.editing [data-menu-for]) {
     outline: 2px solid var(--accent-solid);
     outline-offset: 2px;

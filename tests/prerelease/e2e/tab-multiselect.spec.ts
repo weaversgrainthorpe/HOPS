@@ -10,7 +10,7 @@ import type { Dashboard as WireDashboard, Item as WireItem } from '../../../fron
 let seq = 0;
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tile placed by its corner on the 48-column
+// The wire form, seeded through seedDashboard: a tile placed by its corner on the 48-column
 // grid, given in 3.1's 24-column cells (doubled).
 const tile = (id: string, name: string, x: number, y: number): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x: 2 * x, y: 2 * y },

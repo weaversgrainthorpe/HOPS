@@ -104,7 +104,7 @@ func TestFileCheckPhaseSaysTheLimit(t *testing.T) {
 	}
 }
 
-// Controller decision 2026-12-12 (c2b): the name of an address past the limit is never looked up; the address is
+// The name of an address past the limit is never looked up; the address is
 // listed under Not checked with the limit's reason. The limit counts the file's addresses in its order, before any
 // lookup.
 func TestFileCheckAddressLimitNamesNeverLookedUp(t *testing.T) {

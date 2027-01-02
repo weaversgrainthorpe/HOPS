@@ -10,7 +10,7 @@ import (
 
 // The browser's copies of the server's lists (frontend/src/lib/generated) are exactly what the
 // generator writes today: a Go list changed without `npm run twins` fails here (and in the
-// twins-generated guard), so the two sides can never drift (direction item 5c).
+// twins-generated guard), so the two sides can never drift.
 func TestGeneratedFilesAreCurrent(t *testing.T) {
 	files, err := Generate()
 	if err != nil {

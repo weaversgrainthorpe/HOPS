@@ -570,7 +570,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   });
   afterEach(() => { editMode.set(false); config.set(null); });
 
-  // Rework 3.4: the browser holds no icon library; the name is the entry's, as the server sent it with the dashboard.
+  // The browser holds no icon library; the name is the entry's, as the server sent it with the dashboard.
   it('names one of your icons from its entry: "Your icon: <name>"', async () => {
     open({ ...entry, icon: 'yours:7' });
     await tick();
@@ -578,7 +578,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   });
 
   // Controller ruling, 2026-12-01: a tile already showing one of your icons keeps its `yours:<id>` pointer untouched
-  // through edit and save (no address memory); a NEW pick from the picker is used as its pointer (rework 3.4, TileIconField.test).
+  // through edit and save (no address memory); a NEW pick from the picker is used as its pointer (TileIconField.test).
   it('a tile whose icon HOPS can\'t draw keeps its pointer through a no-pick Edit icon and Save (review 3 #1)', async () => {
     const { onSave } = open({ ...entry, icon: 'yours:404', name: 'NAS' });
     await tick();
@@ -605,7 +605,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   });
 });
 
-// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save holds the key absent.
+// Reset sets a look value absent and shows "Default"; the save holds the key absent.
 describe('the tile dialog: Reset shows Default and saves the key absent', () => {
   beforeEach(() => editMode.set(true));
   afterEach(() => editMode.set(false));

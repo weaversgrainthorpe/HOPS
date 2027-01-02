@@ -63,7 +63,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     }
   };
 
-  // The pictures tables (rework 3.4): a category is added by name (and its icon's pointer) and answers its ref; an
+  // The pictures tables: a category is added by name (and its icon's pointer) and answers its ref; an
   // upload goes into that category and answers its entry (its pointer, "yours:<id>"). The same bytes twice would be
   // one picture (no second copy), so the spare is a different picture.
   let iconRef = '';
@@ -107,7 +107,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     return { id: h.id, name: h.name ?? '' };
   });
 
-  // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+  // The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
   // corner (its Size its span); a folder's items are an ordered list with no placements.
   const tile = (id: string, name: string, x: number, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
     id: `census-${id}`, kind: 'link', name, icon: 'mdi:server', size: 'medium', placement: { x: (x % 6) * 6, y: Math.floor(x / 6) * 6 },

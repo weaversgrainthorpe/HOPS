@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-// Decision 4 at Save (owner, 2026-11-28: "Dropped when saved (Recommended)"; phase 3.2): a value that
+// Hidden values at Save (owner, 2026-11-28: "Dropped when saved (Recommended)"; phase 3.2): a value that
 // another choice hides is dropped when the dashboard is saved, and each drop is said back to the admin.
 // While editing, the draft and Undo still bring a choice back; once saved, it is gone. The rules are
 // CheckDashboard's decision-4 rules (check.go), which refuse a tree still holding such a value: DropHidden
-// clears exactly what those rules refuse, so a tree it has run on is never refused for decision 4.
+// clears exactly what those rules refuse, so a tree it has run on is never refused for a hidden value.
 
 // Dropped is one value DropHidden left out: where it was and what it was, in plain words.
 type Dropped struct {
@@ -21,7 +21,7 @@ type Dropped struct {
 // has a pin)".
 func (x Dropped) Plain() string { return x.Where + ": " + x.What }
 
-// DropHidden clears from d every value another of its choices hides (decision 4), and lists each. It
+// DropHidden clears from d every value another of its choices hides, and lists each. It
 // changes d in place; nil d drops nothing.
 func DropHidden(d *Dashboard) []Dropped {
 	if d == nil {

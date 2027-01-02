@@ -13,9 +13,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The data rework, phase 3.2a: dashboards saved to the new tables, each change one transaction.
+// Dashboards saved to the tables, each change one transaction.
 
-// wireOf is dashboard id as a signed-in read sends it (the §4.1 tree), to edit and send back.
+// wireOf is dashboard id as a signed-in read sends it (the tables' wire form), to edit and send back.
 func wireOf(t *testing.T, h http.Handler, session, id string) map[string]any {
 	t.Helper()
 	code, body, _ := getJSON(t, h, "/api/config/dashboard/"+id, session)
@@ -435,7 +435,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 	}
 }
 
-// Decision 4 at Save: what another choice hides is dropped and said back; the rest is saved.
+// At Save, what another choice hides is dropped and said back; the rest is saved.
 func TestTablesSaveDropsHiddenValues(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
@@ -461,7 +461,7 @@ func TestTablesSaveDropsHiddenValues(t *testing.T) {
 	}
 }
 
-// Decision 4 for a note (phase 3.2b step 8): the editor keeps a note's pin whatever its shape and sends it; saved as a
+// A note: the editor keeps its pin whatever its shape and sends it; saved as a
 // Speech bubble, the server drops the pin and its answer says so once, in the one wording; the rest is saved.
 func TestTablesSaveDropsSpeechBubblePin(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")

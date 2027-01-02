@@ -219,7 +219,7 @@ func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	// An absent or non-numeric revision is a malformed request (a page bug, never a user's doing), not a conflict:
-	// 400 developer_refusal, and nothing changes (controller's ruling N1, 2026-12-15, Task 3.12 b5f part 4).
+	// 400 developer_refusal, and nothing changes (Task 3.12 b5f part 4).
 	before := tablesDump(t, db)
 	for _, rev := range []any{nil, "2"} {
 		if code, resp = v3Put(c, "d1", second, rev); code != 400 || resp["code"] != devRefusalCode {

@@ -17,8 +17,8 @@ import (
 )
 
 // Notices are facts (kind + values), never sentences; the words come from code when shown (design
-// §2.9; owner item 5: "Store the fact, word it when shown"). Kinds are checked by HOPS's code, and an
-// unknown kind is kept and shown, never dropped (decision 12).
+// owner: "Store the fact, word it when shown"). Kinds are checked by HOPS's code, and an
+// unknown kind is kept and shown, never dropped.
 
 func TestRaisingANoticeAgainUpdatesItsOneRow(t *testing.T) {
 	db := created(t)

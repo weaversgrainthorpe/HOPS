@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Phase 3.3: Move to, Copy to and their Undo write two dashboards' rows in ONE transaction (design §4.3).
+// Phase 3.3: Move to, Copy to and their Undo write two dashboards' rows in ONE transaction.
 
 // moveAway is a and b of two() with tile "a" and folder "f" (with what it holds) moved from a's first tab to the
 // end of b's tab, below what is there.

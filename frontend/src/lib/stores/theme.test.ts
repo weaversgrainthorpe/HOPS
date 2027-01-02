@@ -192,7 +192,7 @@ describe('no colour wired to one preset', () => {
     const primary = app.match(/\.btn-primary \{[^}]*\}/)![0];
     expect(primary).toContain('var(--accent-solid)');
     expect(primary).toContain('var(--on-accent)');
-    // Button draws app.css's classes and keeps no copy of its own (rulebook 15).
+    // Button draws app.css's classes and keeps no copy of its own.
     expect(readFileSync(join(SRC, 'lib/components/shared/Button.svelte'), 'utf8')).not.toMatch(/\.btn-(primary|secondary|danger|warning) \{/);
   });
 });

@@ -561,7 +561,7 @@ export const STATES: CensusState[] = [
   { id: 'dash-census', kind: 'dashboard', title: 'Census dashboard (seeded: uploaded icon, remote script tile)', path: '/census', setup: onCensus },
   {
     id: 'q-delete-icon-in-use', sizes: EDIT_SIZES, kind: 'question', title: 'Delete an icon in use ("Delete anyway")', path: '/settings/icons',
-    // Your icons are the one list's Source Yours (rework 3.4): under Both the seeded icon is paged among the built-ins.
+    // Your icons are the one list's Source Yours: under Both the seeded icon is paged among the built-ins.
     setup: async (p) => { seeded('icon-in-use'); await settingsReady(p); await p.getByLabel('Source', { exact: true }).selectOption('yours'); await settled(p, 500); await p.getByRole('button', { name: 'Delete census-icon', exact: true }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {

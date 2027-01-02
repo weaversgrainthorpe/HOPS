@@ -10,7 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// The scrub (design §4.5; R17; decision 10; plan phase 1.6): what a backup copy never holds. Every
+// The scrub (R17; phase 1.6): what a backup copy never holds. Every
 // whole-database copy HOPS keeps as a backup or gives out goes through Scrub first; an error means the copy
 // may still hold something it mustn't, and the caller must not keep or send it. Wired since phase
 // 3.6a: every backup the store makes or gives out goes through it.
@@ -30,7 +30,7 @@ const (
 
 // scrubRules is every table's rule. Emptied: sign-ins, secrets, pairing codes and the admin row (R17: backups
 // hold nothing that can sign in or pair, not even the admin password; a restore asks for a new one), the status results
-// (decision 10: a restored dashboard shows "not checked yet"), and the carried tables (they would be stale
+// (a restored dashboard shows "not checked yet"), and the carried tables (they would be stale
 // copies, and a restore replaces them).
 var scrubRules = map[string]string{
 	"dashboards": scrubKeep, "tabs": scrubKeep, "items": scrubKeep, "folders": scrubKeep, "link_tiles": scrubKeep,
@@ -54,7 +54,7 @@ var scrubRules = map[string]string{
 	"scan_slow_host_ports": scrubKeep, "scan_file_entries": scrubKeep, "scan_warnings": scrubKeep,
 }
 
-// The keep (growth) rules (direction item 5b; owner: "Everything stored has a limit").
+// The keep (growth) rules (owner: "Everything stored has a limit").
 const (
 	keepOneRow       = "one row (id 1), never more"
 	keepUntilDeleted = "one row per thing the admin makes, until the admin deletes it"

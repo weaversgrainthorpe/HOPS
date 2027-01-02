@@ -20,7 +20,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
-// The settings service (design §2.7, plan phase 1.5): it reads and writes the one settings row and
+// The settings service (phase 1.5): it reads and writes the one settings row and
 // the three list tables (trusted_proxies, host_names, syslog_certificates). It is here, in the store, beside the
 // table it serves: the table is built here from the settings definitions (settings_schema.go), and
 // the key → column map, the refusal and failure types and the one-connection tests are here too, so
@@ -92,7 +92,7 @@ func (s *Settings) mustGet(key string) SettingValue {
 	return v
 }
 
-// SyslogOn: sending to a syslog server is On exactly when a server is set (decision 4: no separate
+// SyslogOn: sending to a syslog server is On exactly when a server is set (no separate
 // switch, so there is no server kept while syslog is Off).
 func (s *Settings) SyslogOn() bool {
 	v, _ := s.Get(settings.KeySyslogServer)

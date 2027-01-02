@@ -19,7 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Phase 1.5 (design §2.7): settings in one typed row. Empty means "the default" (one spelling only); a
+// Phase 1.5: settings in one typed row. Empty means "the default" (one spelling only); a
 // value means the admin chose it, even if it equals the default; Reset empties it. Every test runs on
 // one connection, as HOPS keeps it (openTest).
 
@@ -286,7 +286,7 @@ func TestALaterDefaultReachesOnlyWhatWasNotChosen(t *testing.T) {
 }
 
 func TestSyslogIsOnExactlyWhenAServerIsSet(t *testing.T) {
-	// Decision 4: no separate switch; clearing the server turns sending off, and nothing is kept for it.
+	// No separate switch; clearing the server turns sending off, and nothing is kept for it.
 	db := created(t)
 	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
 		t.Fatal(err)

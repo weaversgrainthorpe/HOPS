@@ -75,7 +75,7 @@
   let progressText = $derived(running && status ? runningPartText(status) : null);
   // The lines follow the Date and time style (a backup it couldn't check is named by its date, Task 187).
   let lines = $derived(last ? checkedLines(last, $dateStyle) : []);
-  /** Each line's icon by its meaning (UI rulebook 58); the words always say the state too. */
+  /** Each line's icon by its meaning; the words always say the state too. */
   const LINE_ICON: Record<LineTone, string> = {
     ok: 'mdi:check-circle-outline',
     warning: 'mdi:alert-outline',
@@ -360,7 +360,7 @@
     margin-top: 0.05rem;
   }
 
-  /* Colours by meaning (UI rulebook 2): healthy, a warning, damage. The text tokens, as the .alert-* icons
+  /* Colours by meaning: healthy, a warning, damage. The text tokens, as the .alert-* icons
      take them, so each icon keeps 3:1 or more in every theme (R10). */
   .tone-ok {
     color: var(--color-success-text);

@@ -208,7 +208,7 @@ func newCategoryFolderItem(name, icon string, tiles []*store.Item, newSize strin
 		return nil, ae
 	}
 	return &store.Item{ID: id, Kind: store.KindFolder, Name: name, Size: newSize, Icon: icon,
-		Folder: &store.Folder{Open: true, ItemSizing: "own", // own size: no one contents size (decision 4); boxed as Medium
+		Folder: &store.Folder{Open: true, ItemSizing: "own", // own size: no one contents size; boxed as Medium
 			Shape: configdoc.ShapeCreated, ShowTitle: true,
 			Items: tiles}}, nil
 }

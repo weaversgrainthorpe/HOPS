@@ -75,7 +75,7 @@ describe('GET /api/config', () => {
     err.mockRestore();
   });
 
-  // R3.6c list fix round 1: a line's group (its small heading in the upgrade's list) and the backup time it names. A
+  // A line's group (its small heading in the upgrade's list) and the backup time it names. A
   // group this page doesn't know (a page from another version, which VersionMismatchBanner says) is no group: the
   // banner still shows the line, under "You may want to look at".
   it('keeps a line\'s group and the backup time it names; a group it doesn\'t know is none, the line kept', async () => {

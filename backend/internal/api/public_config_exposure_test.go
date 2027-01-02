@@ -19,7 +19,7 @@ import (
 var viewerConfigKeys = map[string]bool{"format": true, "dashboards": true, "configRevision": true, "signedOutButtons": true,
 	"dateStyle": true, "timeZone": true, "partyCycle": true, "signedOutView": true, "allAdminOnly": true, "missing": true}
 
-// Task 5.A4b §3: with a backup made, a sticky admin notice standing (a failed start-up backup) and the admin signed
+// Task 5.A4b: with a backup made, a sticky admin notice standing (a failed start-up backup) and the admin signed
 // in elsewhere, a signed-out GET /api/config carries only the viewer's parts: no notices, no waiting restart
 // port, no backup's name, no data folder, no settings or discovery parts. The admin's own read of the same moment
 // carries the notice, so the test sees what it hides.

@@ -23,7 +23,7 @@ import (
 //go:linkname certFileQuery github.com/weaversgrainthorpe/HOPS/internal/discovery.fileQuery
 var certFileQuery func(context.Context, string, string) ([]netip.Addr, error)
 
-// An internet site whose security certificate isn't valid gets no icon at all (owner ruling N1; 3.7c re-check R1),
+// An internet site whose security certificate isn't valid gets no icon at all (owner ruling 2026-12-12),
 // not even the built-in icon named after its address: github.com has one, and Add makes its tile with no icon.
 // github.com is looked up as 127.0.0.2, which this test marks as the internet; its certificate is the test server's
 // own, which this computer doesn't trust. Nothing leaves this computer.

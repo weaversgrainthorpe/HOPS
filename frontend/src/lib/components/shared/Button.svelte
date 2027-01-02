@@ -5,7 +5,7 @@
 
   /** Any other button attribute (data-…, aria-expanded, title) passes straight through. */
   interface Props extends Omit<HTMLButtonAttributes, 'type' | 'class' | 'onclick' | 'disabled' | 'children' | 'form'> {
-    /** The kind (UI rulebook 15): primary for the one main action, danger to destroy, warning for a
+    /** The kind: primary for the one main action, danger to destroy, warning for a
      *  waiting restart, secondary for everything else. There is no "ghost". */
     variant?: 'primary' | 'secondary' | 'danger' | 'warning';
     /** small: rows, toolbars and notices (app.css .btn-sm); medium: dialog footers and title rows. */
@@ -77,7 +77,7 @@
 </button>
 
 <style>
-  /* The look is app.css's .btn-* (UI rulebook 15): this component keeps no copy of it. */
+  /* The look is app.css's .btn-*: this component keeps no copy of it. */
   /* How its words fit: app.css's one button rule (one line when they fit, wrapped and centred when not). */
 
   .loading {

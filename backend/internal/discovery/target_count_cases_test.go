@@ -7,7 +7,7 @@ import (
 )
 
 // testdata/target_count_cases.json is THE scan-targets count's shared cases: the New scan page's
-// copy (frontend/src/lib/settings/discoveryTargets.ts) runs the same file (decision 16).
+// copy (frontend/src/lib/settings/discoveryTargets.ts) runs the same file.
 func TestExpandTargets_SharedCounts(t *testing.T) {
 	raw, err := os.ReadFile("testdata/target_count_cases.json")
 	if err != nil {

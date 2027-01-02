@@ -123,7 +123,7 @@ export function draftShapeProblems(d: unknown): string[] {
 }
 
 /** Everything wrong with what a save sends: no key outside the generated types at all, none misplaced, none required left out, and nothing
- *  the server would drop because another choice hides it (decision 4; dropHidden.ts mirrors its DropHidden). */
+ *  the server would drop because another choice hides it (dropHidden.ts mirrors its DropHidden). */
 export function saveShapeProblems(body: unknown): string[] {
   const plain = JSON.parse(JSON.stringify(body)) as Obj;
   return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain), ...missingKeys('dashboard', plain),

@@ -77,7 +77,7 @@ export const SCAN_KIND: Record<string, string> = {
 };
 
 /**
- * The words beside a running job's ProgressBar (rulebook 52). A network scan: the count, then the
+ * The words beside a running job's ProgressBar. A network scan: the count, then the
  * server's phase. A file check counts one thing at a time, each from 0 (`progressOf`, from the server):
  * the names it looks up, then the addresses it checks. Its count is said on its own, so it is always
  * true ("Checked 3 of 12 addresses", never a sum of two kinds of step).
@@ -126,7 +126,7 @@ export function cancelToast(
 	return { kind: 'success', text: `Cancelled the ${noun}` };
 }
 
-/** The question before Clear (held decision 2 "a"): the latest scan's or check's results go; nothing else does. */
+/** The question before Clear: the latest scan's or check's results go; nothing else does. */
 export function clearScanQuestion(s: { source?: string }) {
 	return {
 		title: isFileScan(s) ? 'Clear the latest check?' : 'Clear the latest scan?',
@@ -159,7 +159,7 @@ export function nameNoSiteNote(r: Pick<ShownResult, 'noSiteName'>): string {
 }
 
 /**
- * For an internet site whose security certificate isn't valid (owner ruling N1, 2026-12-12): HOPS named it by its
+ * For an internet site whose security certificate isn't valid (owner ruling 2026-12-12): HOPS named it by its
  * address and took nothing from its page; says so, and what to do. Couldn't check isn't "isn't valid": the check's
  * warning certs-not-checked says HOPS's computer can't check any. Else ''.
  */

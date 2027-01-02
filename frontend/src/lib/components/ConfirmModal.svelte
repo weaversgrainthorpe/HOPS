@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE confirm question (UI rulebook 32): `confirm()` / `confirmChoice()` open it. A normal dialog, the
+   * THE confirm question: `confirm()` / `confirmChoice()` open it. A normal dialog, the
    * shared Modal at the small size: the title icon (a problem for a step that destroys something, a warning
    * for a warning, a question otherwise), the question as the title, the × at the top right, and Cancel then
    * the action in the footer. Enter never picks a danger button.
@@ -37,7 +37,7 @@
   // Cancel focused; a plain question opens on its main button.
   const opensOnCancel = $derived(style === 'danger' || style === 'warning');
 
-  // The outline status icons (rulebook 58): a problem for a step that destroys, a warning, or a question.
+  // The outline status icons: a problem for a step that destroys, a warning, or a question.
   const TITLE_ICON = { danger: 'mdi:alert-circle-outline', warning: 'mdi:alert-outline', primary: 'mdi:help-circle-outline' } as const;
 
   // Enter picks the main button wherever focus is, except a danger one: that has to be clicked (or
@@ -96,7 +96,7 @@
 {/if}
 
 <style>
-  /* The title icon in its meaning's colour (rulebook 2): a problem, a warning, or a question (the accent). */
+  /* The title icon in its meaning's colour: a problem, a warning, or a question (the accent). */
   :global(.confirm-danger .modal-header h2 > svg) { color: var(--color-error-text); }
   :global(.confirm-warning .modal-header h2 > svg) { color: var(--color-warning-text); }
   :global(.confirm-primary .modal-header h2 > svg) { color: var(--accent-text); }

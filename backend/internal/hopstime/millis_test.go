@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// A moment in the database is a whole number of milliseconds since 1970, UTC (the data rework,
-// fundamental 6); outside HOPS it is UTC text ending in Z.
+// A moment in the database is a whole number of milliseconds since 1970, UTC;
+// outside HOPS it is UTC text ending in Z.
 
 func TestNowMillisIsHOPSClockInMilliseconds(t *testing.T) {
 	before := time.Now().UnixMilli()

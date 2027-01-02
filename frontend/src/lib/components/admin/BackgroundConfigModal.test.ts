@@ -395,7 +395,7 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.getByLabelText(/^Background opacity/)).toBeInTheDocument();
   });
 
-  // Rework 3.4 (the "until phase 3.4" refusal goes): an upload made in the picker is used, by its pointer
+  // An upload made in the picker is used, by its pointer
   // (yours:<id>): every uploaded background joins the slideshow, and its entry is held for drawing.
   it('every upload made in a slideshow picker joins it, by its pointer; the slideshow keeps what it had', async () => {
     const api = await import('#lib/utils/api.ts');
@@ -475,7 +475,7 @@ describe('BackgroundConfigModal at every level', () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    // The whole list is the server's (rework 3.4): nothing is shown in its place, and nothing claims otherwise.
+    // The whole list is the server's: nothing is shown in its place, and nothing claims otherwise.
     expect(alert).toHaveTextContent("Couldn't load the backgrounds: HTTP 500.");
     expect(alert.textContent).not.toMatch(/are shown/);
     expect(alert.querySelector('button[data-action="retry"]')).not.toBeNull();

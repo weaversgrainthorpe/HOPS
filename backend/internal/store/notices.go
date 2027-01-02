@@ -14,7 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
+// Notices and one-time records (phase 1.6). A notice is a fact: its kind and values
 // (a subject the words name, a moment, a count, its technical side, and a list). The technical side is never shown
 // (owner, 2026-12-08: "failure technical details should go"): it is written to HOPS's log once, when what the notice
 // tells of has happened (LogNoticeDetail), and kept with the notice only for the kinds read back later (detailReadLater).
@@ -22,7 +22,7 @@ import (
 // wording fix reaches old notices. Dismiss deletes the row. A notice about a condition (the database is
 // damaged, a backup can't be read) is never stored: it is worked out from its fact each time.
 //
-// Kinds are checked by HOPS's code, not by a CHECK list (decision 12): RaiseNotice takes only a kind in
+// Kinds are checked by HOPS's code, not by a CHECK list: RaiseNotice takes only a kind in
 // noticeKinds, and a stored kind this HOPS doesn't know (written by a newer release, say) is kept and
 // shown as "a notice this HOPS doesn't recognise", never dropped.
 //
@@ -35,7 +35,7 @@ import (
 // tables' armed_notices and dismissed_notices are not read or written by HOPS (only the upgrade reads a released
 // one's dismissed_notices), and the database's health is db_health's.
 
-// What a notice is about, which decides whether a restore carries it (decision 10).
+// What a notice is about, which decides whether a restore carries it.
 const (
 	// AboutInstall: about this install (backups, restore, health, start-up problems): carried across a
 	// restore, like the backups list.
@@ -228,7 +228,7 @@ var noticeKinds = map[string]NoticeKind{
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
 	}},
-	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
+	// About the data: the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
 	// Its list: the listing's lines and the items the upgrade raised (report.go; round 29: one report). Items: init.
 	upgradeNoticeKind: {About: AboutData, Words: reportNoticeWords, Info: true},
@@ -241,7 +241,7 @@ var noticeKinds = map[string]NoticeKind{
 	// answers on once up (StartPagePortSubject); Detail: why (controller, 2026-12-06, review 3.6c list fixes Q1: told
 	// to the admin once HOPS is up, never only logged; review 3.6c list r2, N1: true whether the ports agree or not).
 	StartPagePortKind: {About: AboutInstall, Words: startPagePortWords, Info: true},
-	// Detail (logged): why the address couldn't be noted (f1 ruling 2).
+	// Detail (logged): why the address couldn't be noted.
 	AddressNotNotedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't note in its data folder the address it answers on now" + inBrackets(n.When) + ". HOPS works " +
 			"as usual; it only matters if a later start goes wrong: the page HOPS shows while it starts may then open at an " +
@@ -323,7 +323,7 @@ func lostOutcome(group string) string {
 	return "they are as the restored backup had them"
 }
 
-// unknownKindWords: a kind this HOPS doesn't know (decision 12).
+// unknownKindWords: a kind this HOPS doesn't know.
 func unknownKindWords(kind, when string) string {
 	return "This is a notice this HOPS doesn't recognise (its kind is " + quoted(kind) + prefixed(", raised ", when) + "); it may come from a newer " +
 		"release of HOPS, which can say what it means. Nothing to do here: dismiss it once you have read this"

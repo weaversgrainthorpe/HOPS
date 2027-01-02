@@ -278,7 +278,7 @@ describe('drag engine — dropping', () => {
     expect(copies).toHaveLength(1);
     expect(boxOf(copies[0] as never)).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);
-    expect(get(ticking)).toBe(false); // one copy is a single selection, not multi-select (decision 1)
+    expect(get(ticking)).toBe(false); // one copy is a single selection, not multi-select
 
     startMouseDrag(el, 50, 50);
     moveTo(450, 150);

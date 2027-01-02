@@ -10,7 +10,7 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// The tests never ask the LAN anything (controller decision 5, Task R3.7b): a scan in a test gets
+// The tests never ask the LAN anything (Task R3.7b): a scan in a test gets
 // no-network stand-ins for every question a scan sends onto the network around this computer: mDNS
 // and SSDP multicast, the SNMP sweep (UDP 161), the reverse-name (PTR) questions
 // and the check of the real router. Under them,

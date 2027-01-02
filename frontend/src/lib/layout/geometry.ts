@@ -163,7 +163,7 @@ export function nodeFit(p: GridBox, m: ContainerMetrics): TileFit {
 }
 
 /**
- * A stacked (phone) plan carries the canvas width: the tab is phoneColumns cells across it (ruling 7),
+ * A stacked (phone) plan carries the canvas width: the tab is phoneColumns cells across it,
  * its items in reading order at their spans, an open folder the full width (inPlace.phoneTabFlow).
  */
 export type CanvasPlan =
@@ -276,7 +276,7 @@ export const FOLDER_CHROME = {
  *    101 px) a Rounded folder at its minimum still shows one row of items at their size (it draws no tab), as 3.1's
  *    did; the looks with a tab draw them smaller there, and say so. Every converted 3.1 minimum box is exactly at the new one.
  * The folder minimum rules below are two copies (configdoc/layout.go) that both pass one shared file of
- * cases (decision 16).
+ * cases.
  */
 /**
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
@@ -300,7 +300,7 @@ export function levelItemSize(f: FolderItem): ItemSize {
  * a tile its size (its own, or `f`'s one size); a folder inside it the larger of its square and its own
  * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively, and never narrower than its
  * title bar needs: `barCells`, NESTED_BAR_MIN_CELLS), so a folder open inside always has room
- * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
+ * for one row of its tiles at their size and its whole title bar. Empty: one item of its
  * contents size. Twin of configdoc's MinFolder.itemsMin (Go, backend/internal/configdoc/layout.go; it always
  * counts NESTED_BAR_MIN_CELLS, InnerBarMinCells there; the renderer passes the fewer cells its bar needs at the
  * screen's real cell, inPlace.barMinCols).
@@ -508,7 +508,7 @@ export function folderTabRect(
 /*
  * Generated from the Go layout numbers, re-exported above:
  *  - NESTED_CHROME_CELLS: a folder open in place inside a folder on a tab: its chrome scales with the
- *    cells (ruling E) — ONE cell across (a 1px border and side padding, half a cell each side) and ONE
+ *    cells — ONE cell across (a 1px border and side padding, half a cell each side) and ONE
  *    cell down (its bar, 3/4 of a cell, and a 1px border and padding in the rest) around its items, at
  *    every screen width, so the room it needs is the same number of cells everywhere
  *    (configdoc.InnerChromeCells);
@@ -563,17 +563,17 @@ function pageOf(n: number, perPage: number, page: number): { pages: number; page
   return { pages, page: p, start, end: Math.min(n, start + perPage) };
 }
 
-// ---- phones (stacked): the tab's cells, fewer of them (ruling 7; Task 7: phones keep sizes)
+// ---- phones (stacked): the tab's cells, fewer of them (Task 7: phones keep sizes)
 
-/** A phone canvas this wide or narrower has PHONE_MIN_COLUMNS cells across (ruling 7). */
+/** A phone canvas this wide or narrower has PHONE_MIN_COLUMNS cells across. */
 export const PHONE_NARROW_PX = 480;
 /** The fewest cells across a phone tab has: a Medium (4) is a third of it, a Large (8) two thirds. */
 export const PHONE_MIN_COLUMNS = 12;
-/** A wider phone canvas has a cell about this wide (ruling 7: cells stay ~30 px). */
+/** A wider phone canvas has a cell about this wide (cells stay ~30 px). */
 export const PHONE_CELL_TARGET_PX = 32;
 
 /**
- * The cells across a tab on a phone (ruling 7): 12 at 480 px and narrower, else max(12, floor(w / 32)),
+ * The cells across a tab on a phone: 12 at 480 px and narrower, else max(12, floor(w / 32)),
  * so a cell stays about 30 px. Every item keeps its span of them (a tile its placement's, a folder's
  * items theirs); only an open folder is drawn the full width.
  */

@@ -8,10 +8,10 @@ import (
 	"strconv"
 )
 
-// The removed-pictures lists (design §2.13; Task 195, reworked; feature ruling "Removed pictures list"):
+// The removed-pictures lists (Task 195, reworked):
 // what an upgrade, a restore, an import or Check database's Remove couldn't keep, and where each was used,
 // named as it was then and with the ids of that thing (RemovalsNow reads them against today's data, for Locate).
-// Carried across a restore (decision 10). Shown on Settings › Database › Removed pictures.
+// Carried across a restore. Shown on Settings › Database › Removed pictures.
 //
 // Keep rule: kept until the admin deletes it there; a pass that removed nothing writes no row. The list
 // has no cap: it is bounded by what the old data held (new data can't hold an outside picture).

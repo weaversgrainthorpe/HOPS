@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 // the one list, so these check the server's table against its own data (one source: dashboard_icon_categories.json);
 // what each built-in shows (a copy in its logo's category, every built-in in a category, the counts adding up) is
 // tested where the list is made: backend/internal/store catalogue_test.go and picture_list_test.go. The old
-// "Symbols" and "Brands" groups went with the one Source list (controller ruling 1, 2026-12-03).
+// "Symbols" and "Brands" groups went with the one Source list.
 import { familyBase } from './iconVariant';
 
 const BACKEND = resolve(__dirname, '../../../../backend/internal/builtinicons');

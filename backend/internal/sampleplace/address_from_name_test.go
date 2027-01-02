@@ -34,7 +34,7 @@ func TestFreeAddressOfANameMatchesTheSharedCases(t *testing.T) {
 }
 
 // Beside dashboards already at `taken`, the clash rule gives each shared takenCase its `free` address: compared
-// case-exact, in its one form, by the owner's ruling (2026-12-17, Task 3.12 f2 ruling 1: beside /Lab a new /lab is
+// case-exact, in its one form, by the owner's ruling (2026-12-17, Task 3.12 f2: beside /Lab a new /lab is
 // free; beside /lab the next is /lab-2). The browser's suggestDashboardPath passes the same cases.
 func TestFreeAddressBesideTakenMatchesTheSharedCases(t *testing.T) {
 	b, err := os.ReadFile("../configdoc/testdata/address_from_name_cases.json")

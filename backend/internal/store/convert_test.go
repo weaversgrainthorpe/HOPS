@@ -359,7 +359,7 @@ func (m *meaning) look(id string, o configdoc.Obj, l Look, tile bool) {
 	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity")
 	m.same(id, "text opacity", o["textOpacity"], l.TextOpacity, "textOpacity")
 	m.same(id, "icon opacity", o["iconOpacity"], l.IconOpacity, "iconOpacity")
-	// Auto is the default, stored absent (decision 5): an old "auto" means the same as none.
+	// Auto is the default, stored absent: an old "auto" means the same as none.
 	oldText := o["textColor"]
 	if oldText == "auto" {
 		oldText = nil
@@ -718,7 +718,7 @@ func TestConvertListsEveryMapperDrop(t *testing.T) {
 			}
 			for _, w := range want {
 				if f, ok := strings.CutPrefix(w[1], "NEEDS:"); ok {
-					w[1] = f // the owner's and the controller's rulings of 2026-11-29: listed
+					w[1] = f // listed (rulings of 2026-11-29)
 				}
 				if listed[w] {
 					continue

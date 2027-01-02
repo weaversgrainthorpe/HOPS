@@ -21,7 +21,7 @@ func servedPicture(t *testing.T, endpoint, name, ctype string, data []byte) (cod
 	return code, body, served
 }
 
-// Task 5.A4b §4: an SVG can never run script or load anything from outside, however it tries: a <script>, an
+// Task 5.A4b: an SVG can never run script or load anything from outside, however it tries: a <script>, an
 // onload, a javascript: link, an outside picture or style. HOPS keeps the SVG as it was given (it doesn't edit it),
 // so the proof is how it is served: as image/svg+xml whatever the file was called, never sniffed, with the asset
 // CSP (default-src 'none' and sandbox: no script, no outside load, no form, no navigation), and the page only ever
@@ -74,7 +74,7 @@ func TestAnSVGCanNeverRunScriptOrLoadFromOutside(t *testing.T) {
 	}
 }
 
-// Task 5.A4b §4: a file's kind is told from its bytes. A web page or a script named as a picture is refused with
+// Task 5.A4b: a file's kind is told from its bytes. A web page or a script named as a picture is refused with
 // the reason in words, and a PNG named .svg is served as the PNG it is.
 func TestAPicturesKindIsItsBytesNotItsName(t *testing.T) {
 	for name, data := range map[string]string{

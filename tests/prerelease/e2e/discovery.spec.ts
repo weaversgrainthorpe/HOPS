@@ -101,7 +101,7 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
   await page.locator(`tbody[data-result-id="${id}"] button.edit-row`).click();
   const dlg = page.getByRole('dialog', { name: /^Edit the tile to add: / });
   await expect(dlg).toBeVisible();
-  // Owner ruling N5 (2026-12-12): Use the page's own icon is a shortcut like No icon, with No icon's look, beside it
+  // Owner ruling 2026-12-12: Use the page's own icon is a shortcut like No icon, with No icon's look, beside it
   // in the icon row.
   const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
   const summary = dlg.locator('.icon-summary');

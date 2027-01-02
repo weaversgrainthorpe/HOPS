@@ -14,7 +14,7 @@ const SHOT_TAG = process.env.HOPS_SHOTS_TAG || 'after';
 let seq = 0;
 const made: string[] = [];
 const computers: string[] = []; // paired by a test, removed after its dashboards (a computer a tile uses can't be removed)
-// The wire form (data rework §4.1), seeded through seedDashboard. A place is given in 3.1's 24-column cells and
+// The wire form, seeded through seedDashboard. A place is given in 3.1's 24-column cells and
 // doubled onto the 48-column grid; a tile is placed by its corner (its Size is its span).
 const tile = (id: string, name: string, size: WireItem['size'], box: { x: number; y: number } | null, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:home-assistant', size, ...(box ? { placement: { x: 2 * box.x, y: 2 * box.y } } : {}),

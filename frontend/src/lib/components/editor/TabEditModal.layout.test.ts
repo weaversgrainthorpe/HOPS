@@ -153,7 +153,7 @@ describe('TabEditModal Move or copy to… (A24-2)', () => {
   });
 });
 
-// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save passes it absent.
+// Reset sets a look value absent and shows "Default"; the save passes it absent.
 describe('the tab dialog: Reset shows Default and saves the key absent', () => {
   it('icon opacity and background opacity', async () => {
     const onSave = vi.fn();

@@ -79,7 +79,7 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 	}
 	addrNotNoted = ""
 	if err := safemode.RememberAddr(dataDir, serving.Port, serving.Listen); err != nil {
-		// Said to the admin once HOPS is up (addressNoteNotices), never only logged (f1 ruling 2).
+		// Said to the admin once HOPS is up (addressNoteNotices), never only logged.
 		slog.Warn("could not remember the address for the recovery page and the next start", "error", err)
 		addrNotNoted = err.Error()
 	}

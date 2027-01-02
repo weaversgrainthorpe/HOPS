@@ -620,7 +620,7 @@ describe('getHelperActions', () => {
 	});
 });
 
-// Phase 3.8 a5: Remove from HOPS has no Remove anyway (owner ruling 1.8). The refusal names the tiles.
+// Remove from HOPS has no Remove anyway. The refusal names the tiles.
 describe('removeHelperComputer', () => {
 	afterEach(() => vi.unstubAllGlobals());
 

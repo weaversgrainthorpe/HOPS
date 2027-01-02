@@ -28,7 +28,7 @@ func (e *StaleError) Detail() string {
 	return fmt.Sprintf("made from revision %d; the stored revision is %d", e.Base, e.Stored)
 }
 
-// SaveDashboard stores dashboard d (design §4.3), made from the stored revision baseRevision (0 for a new
+// SaveDashboard stores dashboard d, made from the stored revision baseRevision (0 for a new
 // dashboard), and answers with the stored dashboard, read back inside the same transaction. It is one
 // transaction, all or nothing:
 //   - d is checked first (CheckDashboard, with the stored copy for the rule that keeps a folder at the
@@ -40,7 +40,7 @@ func (e *StaleError) Detail() string {
 //     address); positions move in two steps (first to a free range, then to their places), so the order
 //     rules never trip mid-way;
 //   - a built-in icon or background gets its thin row on first use, and loses it when its last use goes
-//     unless the admin changed it (decision 2);
+//     unless the admin changed it;
 //   - the revision goes up by one; PRAGMA foreign_key_check runs before the commit.
 //
 // Any other failure is a *Failure. A dashboard's place in the list is kept (a new one goes last):
@@ -50,7 +50,7 @@ func SaveDashboard(ctx context.Context, db *sql.DB, d *Dashboard, baseRevision i
 }
 
 // saveConverted saves a new dashboard the converter made, inside q, the caller's transaction
-// (ConvertAndSave: the pictures and every dashboard in one transaction, design §5.2 step 6). Its link
+// (ConvertAndSave: the pictures and every dashboard in one transaction). Its link
 // tiles with no address came from the old data (listed by the converter), so they are accepted. The
 // caller commits or rolls back.
 func saveConverted(ctx context.Context, q querier, d *Dashboard) (*Tree, error) {
@@ -400,7 +400,7 @@ func (s *saver) newIDsFree(exists bool, oldTabs map[string]*Tab, oldItems map[st
 }
 
 // resolve turns every picture pointer of the tree into its row id: a built-in's thin row (added on first
-// use, decision 2), or a row of yours, which must still be there. It also checks each remote script tile's
+// use), or a row of yours, which must still be there. It also checks each remote script tile's
 // computer is paired.
 func (s *saver) resolve() error {
 	c := &checker{}
@@ -817,7 +817,7 @@ func (s *saver) writeBackgrounds(old *Dashboard) error {
 }
 
 // sweep removes the thin rows this save stopped using: a built-in nothing points at any more and the
-// admin hasn't changed (decision 2). Only rows the stored dashboard pointed at are looked at.
+// admin hasn't changed. Only rows the stored dashboard pointed at are looked at.
 func (s *saver) sweep() error {
 	refs, err := pictureReferences()
 	if err != nil {

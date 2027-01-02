@@ -581,7 +581,7 @@ describe('discovery row icons', () => {
     expect([cell(2).querySelector('img')?.getAttribute('width'), cell(2).querySelector('img')?.getAttribute('height')]).toEqual(['24', '24']);
     within(cell(3)).getByRole('img', { name: SITE_ICON_NOT_HELD });
     const blank = within(cell(4)).getByRole('img', { name: SITE_NO_ICON });
-    expect(blank.getAttribute('title')).toBeNull(); // rulebook 33: the HOPS hover card, never a native title
+    expect(blank.getAttribute('title')).toBeNull(); // the HOPS hover card, never a native title
     within(cell(5)).getByRole('img', { name: ROW_NO_ICON });
     // R1: never a picture from the site's address.
     expect(container.innerHTML).not.toContain('favicon.ico');
@@ -1517,7 +1517,7 @@ describe('discovery results from the gateway', () => {
   });
 });
 
-// Clear (held decision 2 "a"; E1): the latest scan's results go. It is off while the scan or check runs, with why; it
+// Clear: the latest scan's results go. It is off while the scan or check runs, with why; it
 // comes back when the job ends, without a reload. It asks first, in HOPS's one confirm dialog.
 describe('Clear', () => {
   const clr = () => screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement;

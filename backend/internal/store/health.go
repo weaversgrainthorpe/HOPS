@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// The database's health (design §2.8): one row, db_health, carried across a restore. Today it is
+// The database's health: one row, db_health, carried across a restore. Today it is
 // backups/.notices.json, beside the database so it never rolls back; carrying the row does the same.
 // "Found by" is one choice (DamageFoundBy). A damaged database is a condition, worked out from this row
-// each time it is shown, never stored as a notice (design §2.9).
+// each time it is shown, never stored as a notice.
 //
 // Keep rule: one row (id 1).
 

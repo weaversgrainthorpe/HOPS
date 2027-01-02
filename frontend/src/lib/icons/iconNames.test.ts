@@ -19,7 +19,7 @@ describe('full icon names list', () => {
 		}
 	});
 
-	// Typing a set name ("mdi:server-m") in the icon editor's name box asks the server's one list (rework 3.4): that
+	// Typing a set name ("mdi:server-m") in the icon editor's name box asks the server's one list: that
 	// it finds those icons is store TestListSearchMatchesABuiltInsSetName.
 
 	it('is a separate module the dashboard never imports (lazy chunk)', () => {

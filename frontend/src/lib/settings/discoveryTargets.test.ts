@@ -3,7 +3,7 @@ import cases from '../../../../backend/internal/discovery/testdata/target_count_
 import problems from '../../../../backend/internal/discovery/testdata/target_problem_cases.json';
 import { effectiveHostCount, scanSeenFrom, targetProblem, targetSets, targetsProblem } from './discoveryTargets';
 
-// THE scan-targets count's shared cases, run by the server's tests too (decision 16):
+// THE scan-targets count's shared cases, run by the server's tests too:
 // backend/internal/discovery/testdata/target_count_cases.json. The page keeps each target as a chip;
 // the server is sent them joined with commas.
 describe('the New scan count: the shared cases (target_count_cases.json)', () => {

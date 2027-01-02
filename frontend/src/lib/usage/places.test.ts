@@ -88,5 +88,5 @@ describe('group heading words', () => {
 	});
 });
 // The source tag (only where it adds to the category) is the one list's row words now: pictures/pictureList.test.ts
-// (shownTag). Search by a place that uses an entry is the server's (ruling 2: store TestListSearchMatchesWhereUsed),
+// (shownTag). Search by a place that uses an entry is the server's (store TestListSearchMatchesWhereUsed),
 // and the usage answer is the generated wire type, read as sent.

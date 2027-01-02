@@ -209,7 +209,7 @@ describe('HelpModal', () => {
     // matches only when it is one of the row's Other addresses (rowLinks; Task 7.27).
     // An address typed as its Tile address that a tile has is Already a tile, never a read-only Added (controller, 2026-12-12).
     expect(again[2]).toContain('such as the address you typed as its Tile address, one of its Other addresses or a tile\'s away link, stays in the list, unticked, marked Already a tile, and can still be changed.');
-    // An internet site whose certificate isn't valid gives nothing from its page (owner ruling N1).
+    // An internet site whose certificate isn't valid gives nothing from its page (owner ruling 2026-12-12).
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain("except from an internet site whose security certificate isn't valid");
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks up to 1,000 addresses from a file you already have');
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('sites on your home network and on the internet');

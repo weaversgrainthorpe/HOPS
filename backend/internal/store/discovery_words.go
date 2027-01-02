@@ -472,7 +472,7 @@ type warningContext struct {
 
 func reasonIn(detail string) string { return inBrackets(detail) }
 
-// warningKinds is every scan warning kind HOPS's code names (decision 12: no CHECK list), each with its
+// warningKinds is every scan warning kind HOPS's code names (no CHECK list), each with its
 // words: today's sentences, kind for kind.
 var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnNamesMissing: func(w Warning, _ warningContext) string {

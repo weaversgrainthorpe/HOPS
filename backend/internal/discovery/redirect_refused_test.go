@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
-// Task 5.A4b §1: every discovery client that follows redirects (the tile dialog's look-up, From address and the
+// Task 5.A4b: every discovery client that follows redirects (the tile dialog's look-up, From address and the
 // one-time picture copy, all lookupClient) refuses a redirect from an allowed address to a refused one at that
 // hop: an IP literal in any spelling by CheckRedirect, a name that resolves to one at the dial. The refused
 // address is never connected to (the stub resolver is asked once, for the name, and nothing answers it), and

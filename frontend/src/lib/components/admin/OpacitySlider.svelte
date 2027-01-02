@@ -2,7 +2,7 @@
   import RangeField from '../shared/RangeField.svelte';
 
   /**
-   * THE slider for an opacity or another amount on a scale (UI rulebook 25): a tile's,
+   * THE slider for an opacity or another amount on a scale: a tile's,
    * folder's or tab's background, text and icon opacity, a background's show-through, its overlay darkness
    * and (with `unit`) its overlay blur. One look, one Reset, the label tied to the input.
    *
@@ -81,7 +81,7 @@
     onSelect(undefined);
   }
 
-  // Decision 5 (phase 3.2b step 14): a value at its default is stored absent, and an absent one says "Default" (its
+  // A value at its default is stored absent, and an absent one says "Default" (its
   // track still shows where the default sits).
   const isDefault = $derived(!(typeof opacity === 'number' && Number.isFinite(opacity)));
   const valueText = $derived(

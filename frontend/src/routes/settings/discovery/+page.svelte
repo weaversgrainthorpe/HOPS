@@ -117,7 +117,7 @@
   let promoting = $state(false);
   let rescanning = $state(false);
 
-  // The search (SearchField, rulebook 28): name, address, host or category.
+  // The search (SearchField): name, address, host or category.
   let resultQuery = $state('');
   let resultSearchBox = $state<HTMLInputElement>();
   const visibleResults = $derived.by(() => {
@@ -406,7 +406,7 @@
     await refresh();
   }
 
-  // Clear (held decision 2 "a"): asks first; the page then shows the no-scan words.
+  // Clear: asks first; the page then shows the no-scan words.
   let clearing = $state(false);
   async function handleClear() {
     if (!scan) return;
@@ -1030,7 +1030,7 @@
     <div class:stale-data={!!loadError}>
 
     {#if running}
-      <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
+      <!-- One ProgressBar: its words hold the count and the phase, read out as they change. -->
       <div class="progress" data-testid="scan-progress">
         <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
           text={progressText(scan, live?.phase ?? '', live?.progressOf ?? '')} />
@@ -1239,7 +1239,7 @@
   }
   .list-notice span { flex: 1; }
   .mono { font-family: var(--font-mono); }
-  /* A web address in the normal font (rulebook decision 14), wrapping when long. */
+  /* A web address in the normal font, wrapping when long. */
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
   /* Your domain's summary: the warnings box's spacing. */

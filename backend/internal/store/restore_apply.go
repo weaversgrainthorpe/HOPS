@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// Applying a staged restore at start, before the database is opened (design §4.5 step 2; plan phase 3.6b).
+// Applying a staged restore at start, before the database is opened (phase 3.6b).
 
 // The steps a restore's apply goes through, for the admin's words when one fails.
 const (

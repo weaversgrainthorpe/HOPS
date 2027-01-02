@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Decision 5 (Task R3.7b): a scan started through the API in a test sends nothing onto the LAN. Every LAN
+// Task R3.7b: a scan started through the API in a test sends nothing onto the LAN. Every LAN
 // question it asks (mDNS, SSDP, SNMP, names) reaches a refusing stand-in (lan_off_test.go), on either build.
 func TestATestScanThroughTheAPISendsNothingOntoTheLAN(t *testing.T) {
 	withOwnNetworks(t, "192.0.2.1/24")

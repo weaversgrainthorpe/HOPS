@@ -1,4 +1,4 @@
-// The one Category list (owner ruling 2026-12-04, R3.4 checkpoint: "One list, no notes"; it replaces review ruling B13
+// The one Category list (owner ruling 2026-12-04: "One list, no notes"; it replaces the earlier list
 // and Task 149's second drop-down):
 // - one Category drop-down, "All categories (n)" first;
 // - a set chosen as Source that has categories of its own (the server sends setCategories) lists those, Other last,

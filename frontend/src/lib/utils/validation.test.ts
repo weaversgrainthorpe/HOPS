@@ -45,7 +45,7 @@ describe('validateNewPassword', () => {
   });
 });
 
-// THE new-password rule's shared cases, run by the server's tests too (decision 16):
+// THE new-password rule's shared cases, run by the server's tests too:
 // backend/internal/auth/testdata/new_password_cases.json.
 
 describe('validateNewPassword: the shared cases (new_password_cases.json)', () => {

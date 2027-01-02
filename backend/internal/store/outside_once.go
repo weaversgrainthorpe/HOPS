@@ -28,7 +28,7 @@ import (
 )
 
 // The one-time copy of outside pictures (tenet 10: "Copying in old pictures, once"; Task 195's rules; Task
-// 199's one retry; design §5.2 step 4). Old data can hold an icon or a background at another website's
+// 199's one retry). Old data can hold an icon or a background at another website's
 // address; HOPS tries once to copy each in, 30 seconds for each kind (backgrounds first, then icons, four at
 // a time). Any it can't copy is removed and listed with every place it was used (Write and Finish).
 //

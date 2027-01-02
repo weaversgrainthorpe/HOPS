@@ -9,8 +9,8 @@ import (
 )
 
 // A start whose data folder wouldn't take SQLite's fast way of saving (WAL: a network share, say) is a sticky warning
-// for the admin, in plain words with the folder and what to do (3.1's notice, its words rewritten: controller ruling
-// 2026-12-16); a start that got it says nothing.
+// for the admin, in plain words with the folder and what to do.
+// A start that got it says nothing.
 func TestASlowSavingDataFolderIsANotice(t *testing.T) {
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
 	find := func() *notice {

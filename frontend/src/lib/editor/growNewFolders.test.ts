@@ -1,4 +1,4 @@
-// Task 41 ruling 2: a copy of a folder stored below its minimum (an old save, kept at its size) is made big
+// Task 41: a copy of a folder stored below its minimum (an old save, kept at its size) is made big
 // enough for what's in it when the editor makes it — Duplicate, Paste, Copy, a copied tab — neighbours pushed
 // aside by the push-aside rules, and said. The original is untouched. A save refuses a NEW folder below its
 // minimum, so without this the copy could never be saved.

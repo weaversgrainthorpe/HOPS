@@ -4,7 +4,7 @@ import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
 // change to what an empty tab draws is caught without the proof's old release binaries.
 import { EMPTY_TAB_LINE, b16Css, emptyTabDrawn, tabCanvas } from '../upgrade/b16';
 
-// Task 5.B1b part 0 (controller's ruling, 2026-12-22): an empty tab's "No tiles yet." line (Task 5.A8c U1) is the one
+// Task 5.B1b part 0: an empty tab's "No tiles yet." line (Task 5.A8c U1) is the one
 // accepted difference from 3.1 on a tab with no items, and only that line. So an empty tab draws its line and nothing
 // else, and with exactly that line hidden its canvas takes no room, as 3.1 drew it. A tab with items draws no line.
 

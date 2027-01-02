@@ -17,7 +17,7 @@ var (
 )
 
 // Run names one started scan: a random token stored with it, which never repeats (also across Clear, at the
-// same clock value, or with the clock stepped back: review 1, ruling 1), and its start time.
+// same clock value, or with the clock stepped back), and its start time.
 type Run struct {
 	Token     int64
 	StartedAt int64

@@ -80,7 +80,7 @@ test.describe('backups keep their images', () => {
 	const backupsDialog = () => page.locator('#backups');
 	type Listed = { backups: { name: string }[]; leftovers: { pictureFiles: { name: string }[]; pictureFilesError?: string } };
 	const list = async () => (await (await page.request.get('/api/backups')).json()) as Listed;
-	// HOPS's pictures folder holds each picture once, named by its fingerprint (rework 3.4): pictures/<sha256>.<ext>.
+	// HOPS's pictures folder holds each picture once, named by its fingerprint: pictures/<sha256>.<ext>.
 	const pictureFile = (name: string) => path.join(dataDir, 'pictures', name);
 	const liveFile = () => pictureFile(iconFile);
 
@@ -132,7 +132,7 @@ test.describe('backups keep their images', () => {
 		return cfg.dashboards.find((d: { name: string }) => d.name === dashName) as { id: string; revision: number } | undefined;
 	}
 
-	/** Uploads an icon (the one door, rework 3.4): its pointer ("yours:<id>") and its address. */
+	/** Uploads an icon (the one door): its pointer ("yours:<id>") and its address. */
 	async function uploadIcon(name: string, file: string, bytes: Buffer) {
 		const up = await page.request.post('/api/icons/upload', {
 			headers: await csrf(),
@@ -143,7 +143,7 @@ test.describe('backups keep their images', () => {
 		return { ref: added.entry.ref, url: added.entry.address };
 	}
 
-	/** Deletes the uploaded icon at url although a tile uses it (the one list, rework 3.4: found among yours by its
+	/** Deletes the uploaded icon at url although a tile uses it (the one list: found among yours by its
 	 *  address, deleted by its pointer; ?clear=1 is "Delete anyway", which leaves the tile with no icon). */
 	async function deleteIcon(url: string) {
 		const r = await page.request.get('/api/icons?source=yours&size=200');

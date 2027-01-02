@@ -70,7 +70,7 @@
   });
 
   let saving = $state(false);
-  // Undo also takes back the last move to (or from) another dashboard, while that is safe (decision 5).
+  // Undo also takes back the last move to (or from) another dashboard, while that is safe.
   const undoesMove = $derived(($session?.undo.length ?? 0) === 0 && $crossMoveUndoable);
   const canUndo = $derived(($session?.undo.length ?? 0) > 0 || $crossMoveUndoable);
   const canRedo = $derived(($session?.redo.length ?? 0) > 0);

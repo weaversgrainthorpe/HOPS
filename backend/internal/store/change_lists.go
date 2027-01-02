@@ -2,7 +2,7 @@ package store
 
 import "slices"
 
-// The listing's facts (phase 2.4; controller's ruling NC1, 2026-11-29): one typed row per line in
+// The listing's facts (phase 2.4): one typed row per line in
 // upgrade_changes, worded when shown. Its CHECKs come from these Go lists, the one source for each.
 
 // ChangeKinds is every kind of listing line, in one list (batch-2 review W13): the document's (2.1), the old

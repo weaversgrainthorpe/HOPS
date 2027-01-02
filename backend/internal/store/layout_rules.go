@@ -6,7 +6,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// The layout rules the database can't hold (design §2.3), checked on the model before a save. They are
+// The layout rules the database can't hold, checked on the model before a save. They are
 // written here alone; an older file's document is read into the model and checked by these. Each rule:
 //   - inside the 48 columns, whole cells
 //   - a tile's box is its size's square, unless a note wider than that (a wide note)

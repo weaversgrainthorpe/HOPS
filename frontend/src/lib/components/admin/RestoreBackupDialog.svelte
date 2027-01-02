@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * THE Restore question (Task 187, owner 2026-11-27: "I suggest a new password be asked for, and the password is
-   * never stored in the backup file"). The confirm question's look (UI rulebook 32: a small Modal, the warning
+   * never stored in the backup file"). The confirm question's look (a small Modal, the warning
    * icon, Cancel then Restore in the footer), with the new admin password asked for twice, as Change password asks
    * it (the same rules and messages), so the restored HOPS has it from its first moment. The "Also affected" line
    * reads as the other questions' does (readAlsoAffected). The computers paired with the HOPS helper go back too: said

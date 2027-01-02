@@ -9,8 +9,8 @@ import (
 )
 
 // SampleConfig is the configuration a fresh install starts with (and a
-// factory reset restores): the 3.2 sample (design/specs/2026-11-20-sample-
-// dashboards-design.md). Two native v3 dashboards, always named so (owner,
+// factory reset restores): the 3.2 sample.
+// Two native v3 dashboards, always named so (owner,
 // 2026-12-09): Sample 3.2, /sample-3-2 (tabs Home, Homelab, Tiles, Folders and
 // Look: a calm Home of well-known public sites, then HOPS's features), and
 // Admin tools 3.2, /admin-tools-3-2, Admin only. Every

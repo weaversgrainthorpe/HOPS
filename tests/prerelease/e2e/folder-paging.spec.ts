@@ -12,7 +12,7 @@ const made: string[] = [];
 type AnyNode = { id: string; folder?: { items?: AnyNode[] } };
 let seq = 0;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// The wire form, seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const tile = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra

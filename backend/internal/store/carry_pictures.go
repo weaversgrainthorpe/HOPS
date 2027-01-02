@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The carry's picture lists (owner, 2026-12-05: "Keep them, as 3.1 did (Recommended)"; design decision 10 amended):
+// The carry's picture lists (owner, 2026-12-05: "Keep them, as 3.1 did (Recommended)"):
 // a restore keeps today's icons and backgrounds of yours that the backup doesn't have, each in its category (found
 // in the restored data by its name, or brought too), so Settings › Icons and Settings › Backgrounds still list them;
 // the restored dashboards just don't use them. One of yours is the backup's when the backup has its picture (the

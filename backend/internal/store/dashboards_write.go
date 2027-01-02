@@ -10,7 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// The dashboards' other writes (design §4.3, "the same pattern serves every other write"; phase 3.2): delete,
+// The dashboards' other writes ("the same pattern serves every other write"; phase 3.2): delete,
 // reorder and duplicate, each one transaction, all or nothing. Creating a dashboard is SaveDashboard with base
 // revision 0 (it goes last).
 
@@ -24,7 +24,7 @@ type IDRevision struct {
 // transaction: one that is gone is a *Failure wrapping ErrNoDashboard (naming it in Failure.Technical), one saved
 // again since is a *StaleError naming it (ID), and either deletes nothing. Everything on a deleted dashboard goes
 // with it (its tabs, tiles, folders, backgrounds and status results); a built-in's thin row it alone pointed at
-// goes too (decision 2).
+// goes too.
 func DeleteDashboards(ctx context.Context, db *sql.DB, list []IDRevision) error {
 	return dashTx(ctx, db, deleteFailed, func(q querier) error {
 		var icons, pictures []int64

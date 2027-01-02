@@ -8,7 +8,7 @@ import (
 )
 
 // testdata/duration_cases.json is THE words for a length of time: the browser's formatDuration
-// (frontend/src/lib/utils/dateTime.ts) runs the same file (decision 16).
+// (frontend/src/lib/utils/dateTime.ts) runs the same file.
 func TestDurationWords_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/duration_cases.json")
 	if err != nil {

@@ -69,7 +69,7 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 const NotInternetIconReason = "its address leads into your home network, and HOPS gets an internet site's icon only from the internet"
 
 // CertNotValidIconReason: why a picture wasn't fetched from an internet site whose security certificate isn't valid
-// (owner ruling N1, 2026-12-12; R17).
+// (owner ruling 2026-12-12; R17).
 const CertNotValidIconReason = "its site's security certificate isn't valid"
 
 // OwnNetworksIconReason: why a picture wasn't fetched from an address that isn't a private one, when HOPS couldn't read
@@ -80,7 +80,7 @@ const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the c
 // FetchInternetImage fetches u as FetchImage does, but only from the internet, as a file check fetches an internet
 // site's icon (3.7c review S1): u's name is looked up once and dialled only at its internet addresses, pinned
 // (never your home network, HOPS's own computer or the networks it is connected to: ownNetworks, read now), and
-// followed through one redirect at most, to the same name, its certificate verified (owner ruling N1). Add uses it
+// followed through one redirect at most, to the same name, its certificate verified (owner ruling 2026-12-12). Add uses it
 // for an internet site's page icon HOPS no longer holds. Refused: an *ImageFetchError whose Reason is
 // NotInternetIconReason, OwnNetworksIconReason, CertNotValidIconReason or, when HOPS couldn't check the certificate, why
 // (ErrCertNotChecked).

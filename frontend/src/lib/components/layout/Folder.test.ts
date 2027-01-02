@@ -1311,7 +1311,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
 
 describe('phone (stacked): the same component at full width', () => {
   it('an open folder spans the row at its stored height and pages its items; its items keep their size; a minimised one is a tile', async () => {
-    width = 500; // 15 phone cells of 33.3 px (ruling 7)
+    width = 500; // 15 phone cells of 33.3 px
     const { container } = await renderTab([folder('f', kids(30)), folder('m', kids(2), { folder: { open: false }, placement: { x: 0, y: 6, w: 6, h: 4 } })]);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-column: 1 / span 15');
     // Its stored height (12 cells) is its maximum: 30 Mediums page (the one paging rule).

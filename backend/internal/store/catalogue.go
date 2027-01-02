@@ -12,10 +12,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
-// The built-in catalogue (ruling "built-ins read from HOPS", owner 2026-11-27: "Built-ins read from
-// HOPS (Recommended)"; design §2.4). A built-in icon, background or category is named by its key and
+// The built-in catalogue (owner 2026-11-27: "Built-ins read from
+// HOPS (Recommended)"). A built-in icon, background or category is named by its key and
 // read from the running binary, in place, from the one list that already holds it; nothing here is a
-// copy, and nothing is ever written to the database but the key (a thin row, decision 2) and what the
+// copy, and nothing is ever written to the database but the key (a thin row) and what the
 // admin changed. So a new release's names and pictures reach every install.
 //
 // What it reads:
@@ -31,7 +31,7 @@ import (
 //     background categories (assets.BuiltInBackgroundCategories and the Uploads one), Discovery's
 //     (discovery.BuiltinCategories).
 
-// The three category lists (decision 15), by their table's name.
+// The three category lists, by their table's name.
 const (
 	IconCategories       = "icon_categories"
 	BackgroundCategories = "background_categories"

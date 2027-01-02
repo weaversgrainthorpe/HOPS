@@ -12,7 +12,7 @@
 //
 // Rules written as code that both sides run (where a folder pushes things aside, a folder's
 // minimum, …) are not generated: they are kept as two copies that both pass one shared file of
-// cases (decision 16, the named exception to item 5c).
+// cases (Ruling R28's exception).
 package main
 
 import (

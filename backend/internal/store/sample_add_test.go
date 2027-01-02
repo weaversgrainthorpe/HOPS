@@ -161,7 +161,7 @@ func TestASampleThatCantBeAddedIsTriedAgain(t *testing.T) {
 	}
 }
 
-// Task 5.B1b, S9 (the controller's ruling, 2026-12-22): "once" is once per HOPS. A restore of a backup made before 3.2
+// Task 5.B1b (2026-12-22): "once" is once per HOPS. A restore of a backup made before 3.2
 // converts it, and its first start adds the Sample only when this HOPS never had it; the restore's report doesn't
 // claim it otherwise.
 func TestRestoringABackupFromBefore32AddsTheSampleOnlyToAHOPSThatNeverHadIt(t *testing.T) {

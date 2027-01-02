@@ -334,7 +334,7 @@ function ghost(box: Box, label: string, kind: string): HTMLElement {
   el.setAttribute('aria-hidden', 'true');
   el.style.cssText = [
     'position:fixed', `left:${box.left}px`, `top:${box.top}px`, `width:${box.width}px`, `height:${box.height}px`,
-    // Below dialogs (ruling 3: no animation is ever drawn over one), above the page, navbar and toolbar.
+    // Below dialogs (no animation is ever drawn over one), above the page, navbar and toolbar.
     'box-sizing:border-box', 'pointer-events:none', 'z-index:calc(var(--z-modal, 1000) - 10)',
     'display:flex', 'align-items:center', 'justify-content:center', 'padding:0.25rem',
     'border-radius:0.75rem', 'border:2px solid var(--accent-solid)',

@@ -525,7 +525,7 @@
         changed since the check aren't marked.
       </p>
     {/if}
-    <!-- While it runs: one ProgressBar whose live words are the count (rulebook 52, as Discovery's
+    <!-- While it runs: one ProgressBar whose live words are the count (as Discovery's
          pages); after it, the result line. One live region at a time. -->
     <div class="summary" role={running && check.total > 0 ? undefined : 'status'} aria-live={running && check.total > 0 ? undefined : 'polite'} data-check-state={lostContact ? 'lost' : check.state}>
       {#if running && check.total > 0}
@@ -600,7 +600,7 @@
           Only tiles that can be turned on
         </label>
       </div>
-      <!-- The number found is beside the search box (SearchField, rulebook 47). -->
+      <!-- The number found is beside the search box (SearchField). -->
       {#if filtering(view)}
         <p class="showing"><Button variant="secondary" size="small" onclick={clearFilters}>Clear filters</Button></p>
       {/if}
@@ -686,7 +686,7 @@
       {/if}
     {/if}
 
-    <!-- Tiles set to open Inside HOPS (R3.6-IH): the same request read the site's answer. Those whose site doesn't let
+    <!-- Tiles set to open Inside HOPS: the same request read the site's answer. Those whose site doesn't let
          other pages show it, then those HOPS couldn't tell about (the reason on each row); each group only when it has a tile. -->
     {#if inside && inside.refused.length > 0}
       {@render insideGroup("Won't open inside HOPS", insideRefusedText(inside.refused.length), inside.refused, 'refused')}

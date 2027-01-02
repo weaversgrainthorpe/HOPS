@@ -91,7 +91,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 		await saveDashboard('lab', d, 3).catch(() => undefined);
 		const headers = calls.map((c) => (c.init.headers as Record<string, string>)[EDIT_LEASE_HEADER]);
 		expect(headers).toEqual(['tok', 'tok', undefined]);
-		// A save says which form it is in (the wire's format number, since the data rework's phase 3.2a).
+		// A save says which form it is in (the wire's format number).
 		expect(JSON.parse(String(calls[0].init.body)).format).toBe(READ_FORMAT);
 	});
 });

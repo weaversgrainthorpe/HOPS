@@ -8,7 +8,7 @@ import (
 )
 
 // testdata/new_password_cases.json is THE new-password rule's shared cases: the browser's copy
-// (frontend/src/lib/utils/validation.ts validateNewPassword) runs the same file (decision 16).
+// (frontend/src/lib/utils/validation.ts validateNewPassword) runs the same file.
 func TestValidateNewPassword_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/new_password_cases.json")
 	if err != nil {

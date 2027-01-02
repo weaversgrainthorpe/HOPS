@@ -362,7 +362,7 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     expect(d.note).toBeUndefined(); // a link tile has no note part
   });
 
-  // Decision 4 (phase 3.2b step 8): the draft keeps the pin whatever the shape. Saved as a Speech bubble, the pin is
+  // The draft keeps the pin whatever the shape. Saved as a Speech bubble, the pin is
   // sent as it is; the server drops it and its answer says so, in one wording (store.DropHidden).
   it('a pinned note saved as a Speech bubble still sends its pin (the server drops it and says so)', async () => {
     const onSave = open({ ...note, note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } });

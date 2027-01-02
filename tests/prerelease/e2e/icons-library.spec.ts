@@ -121,7 +121,7 @@ test.describe('uploaded icons are in the library', () => {
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
 		await picker.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
-		// One list (owner 2026-11-29): each row is marked Built-in, naming its set (R3.4 fifth-builder ruling c), or
+		// One list (owner 2026-11-29): each row is marked Built-in, naming its set, or
 		// with its origin; a built-in's ref is its name.
 		const row = picker.locator('[data-picture-ref="mdi:test-tube"]');
 		await expect(row).toBeVisible({ timeout: 15_000 });

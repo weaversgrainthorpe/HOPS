@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE one slider look (UI rulebook 25, owner ruling 2026-11-20 on consistency audit 3 CA3-10): a label
+   * THE one slider look (owner ruling 2026-11-20): a label
    * row with the name and the value on the left and a small Reset to default on the right, close above
    * the track; the track (the caller's range input, with its end words or stops) under it; then the
    * hint, linked to the input. OpacitySlider and SizeSlider both draw themselves in it, so every slider

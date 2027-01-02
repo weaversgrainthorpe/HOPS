@@ -58,7 +58,7 @@ func TestStartUpBackupChoice(t *testing.T) {
 			t.Fatalf("backups %v, want only the one safety backup", made)
 		}
 	})
-	// f1 ruling 3: a start whose upgrade uses again the safety backup a stopped earlier try made makes no start-up
+	// A start whose upgrade uses again the safety backup a stopped earlier try made makes no start-up
 	// backup beside it either: one upgrade start, one backup.
 	t.Run("after an upgrade that uses a stopped try's safety backup again, that backup is the start's", func(t *testing.T) {
 		path := olderData(t, "")

@@ -143,7 +143,7 @@ describe('flowFolder', () => {
       const b = s.open!;
       expect(b.inner.slots.map((x) => x.w), `${px}px`).toEqual([4, 4, 4, 4]); // Medium, as on its parent
       expect(b.inner.rows, `${px}px`).toBe(4); // one row of four: its maximum is 4 across
-      // Its chrome is one cell each way at every cell size (ruling E).
+      // Its chrome is one cell each way at every cell size.
       expect(b.innerCols + NESTED_CHROME_CELLS, `${px}px: width`).toBe(b.cols);
       expect(b.inner.rows + NESTED_CHROME_CELLS, `${px}px: height`).toBe(b.rows);
       expect(s.h).toBe(b.rows);
@@ -890,7 +890,7 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
     for (let p = 0; p < q0.pages; p++) {
       const walk = (slots: Slot[], rows: number, path: string): void => {
         for (const s of slots) {
-          // Never past its page (ruling E: a box at or above its minimum holds every level open, a row at least).
+          // Never past its page (a box at or above its minimum holds every level open, a row at least).
           if (s.y + s.h > rows) bad.push(`${tag} ${path}: ${s.node.id} ends at ${s.y + s.h} > ${rows}`);
           ids.push(s.node.id);
           if (!s.open) continue;

@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Moments in the database are whole numbers: milliseconds since 1970, UTC, from HOPS's own clock
-// (the data rework, fundamental 6). Outside HOPS (to the browser, an export, a file) a moment is UTC
+// Moments in the database are whole numbers: milliseconds since 1970, UTC, from HOPS's own clock.
+// Outside HOPS (to the browser, an export, a file) a moment is UTC
 // text ending in Z, always with three fraction digits: "2026-11-25T04:20:57.123Z".
 
 // MillisLayout is MillisText's layout.

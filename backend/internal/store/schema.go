@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// A Table is one CREATE TABLE of design §2, as Go values: its columns, the rules that join columns,
+// A Table is one CREATE TABLE, as Go values: its columns, the rules that join columns,
 // its keys and its indexes. Every table is STRICT (the database refuses a value of the wrong type).
 type Table struct {
 	Name    string
@@ -138,7 +138,7 @@ func yesNo(name, decl string) Col {
 	return Col{Name: name, Decl: decl, kind: ruleYesNo, Rule: "0 or 1", Expr: name + " IN (0, 1)"}
 }
 
-// colour is #rgb or #rrggbb, lower case (design §2.0).
+// colour is #rgb or #rrggbb, lower case.
 func colour(name string) Col {
 	return Col{Name: name, Decl: "TEXT", kind: ruleColour, Rule: "a colour, #rgb or #rrggbb in lower case",
 		Expr: name + " GLOB '#[0-9a-f][0-9a-f][0-9a-f]' OR " + name + " GLOB '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'"}

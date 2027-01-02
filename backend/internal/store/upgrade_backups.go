@@ -18,7 +18,7 @@ import (
 
 // The upgrade's backups (plan phase 3.6b): before its one transaction, each old backup is read once, one at a
 // time, from a work copy in the backups folder (upgradePrintWork), never from the user's file itself, into which no
-// picture names are ever written (the controller's ruling on S9, 2026-12-05); after the commit, a released HOPS's own
+// picture names are ever written (2026-12-05); after the commit, a released HOPS's own
 // backups lose only their sign-ins (cleanOlderBackups, below; owner, 2026-12-17):
 //
 //  1. unpacked (a released HOPS's .db, or the upgrade's own .db.gz safety backup) and checked;

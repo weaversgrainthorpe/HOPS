@@ -150,7 +150,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 }
 
 // Each kind of picture gets its own file ending; the entry goes in the category asked for, or the
-// list's built-in Uploads category (a thin row, decision 2).
+// list's built-in Uploads category (a thin row).
 func TestDoorKindsAndCategories(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)

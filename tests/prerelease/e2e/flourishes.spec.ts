@@ -26,7 +26,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; folder?: { items?: AnyNode[] } };
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
 // Every tile's status check is Off unless it says otherwise (written out). Only Stat has a dot, so the status
 // flourish measured below is Stat's alone.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}, statusCheck = false): WireItem => ({

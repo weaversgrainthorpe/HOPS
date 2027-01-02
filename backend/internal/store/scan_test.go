@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Discovery's latest scan (design §2.11; plan phase 1.7; Task 197): one scan at a time, no JSON, "Added"
+// Discovery's latest scan (phase 1.7; Task 197): one scan at a time, no JSON, "Added"
 // worked out live. Made-up addresses only.
 
 var discoveryScanTables = []string{"scan", "scan_hosts", "scan_results", "scan_result_paths", "scan_result_behind",
@@ -93,7 +93,7 @@ func TestStartingAScanRemovesThePreviousOneFirst(t *testing.T) {
 			t.Errorf("%s holds %d rows after a new start, want %d", table, n, want)
 		}
 	}
-	// The built-ins the old results used went with them (decision 2): their thin rows aren't left behind.
+	// The built-ins the old results used went with them: their thin rows aren't left behind.
 	for _, table := range []string{"detectors", "icons", "discovery_categories"} {
 		if n := count(t, db, `SELECT count(*) FROM `+table); n != 0 {
 			t.Errorf("%d thin rows left in %s", n, table)
@@ -515,7 +515,7 @@ func TestAWriteTheDatabaseWouldRefuseIsRefusedInPlainWords(t *testing.T) {
 	}
 }
 
-// Decision 12: a warning kind this HOPS doesn't know (a newer release wrote it) is shown, never dropped.
+// A warning kind this HOPS doesn't know (a newer release wrote it) is shown, never dropped.
 func TestAnUnknownWarningKindIsShownNeverDropped(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
@@ -799,7 +799,7 @@ BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	}
 }
 
-// Review 1, ruling 1: a run never repeats, also across Clear at the same clock value, so an old worker can't
+// A run never repeats, also across Clear at the same clock value, so an old worker can't
 // write into the new scan.
 func TestARunNeverRepeatsAcrossClear(t *testing.T) {
 	ctx := context.Background()
@@ -826,7 +826,7 @@ func TestARunNeverRepeatsAcrossClear(t *testing.T) {
 	}
 }
 
-// Review 1, ruling 13: a result whose category was deleted while the scan ran is kept, in Other, with
+// A result whose category was deleted while the scan ran is kept, in Other, with
 // today's note (never refused, never quietly moved).
 func TestAResultWhoseCategoryWentIsKeptInOtherWithANote(t *testing.T) {
 	ctx := context.Background()

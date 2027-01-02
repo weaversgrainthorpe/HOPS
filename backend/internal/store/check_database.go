@@ -21,7 +21,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// Check database on the new tables (design §4.7; phase 3.6d): what the database can't know by itself, in the parts
+// Check database on the new tables (phase 3.6d): what the database can't know by itself, in the parts
 // Settings › Database shows, each with its own state and counts (the answer keeps the page's shape:
 // dbcheck.CheckResult, one set of wire types and generated lists):
 //

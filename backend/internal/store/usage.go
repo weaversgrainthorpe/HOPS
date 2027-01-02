@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// "Where used", deleting an icon or background of yours, and the picture sweep (design §2.4).
+// "Where used", deleting an icon or background of yours, and the picture sweep.
 //
 // "Where used" is one query per column that points at the entry, and the columns are read from the
 // schema (referencesTo), never a walk of a document. Every such column has its words (useQueries) and
@@ -454,7 +454,7 @@ func removeWhy(err error) string {
 }
 
 // Sweep deletes every picture file, and its row, that no icon, no background and no backup uses (design
-// §2.4: one sweep, after the commit that dropped the last use; after a backup rotation too). A file an
+// One sweep, after the commit that dropped the last use; after a backup rotation too). A file an
 // add is still working on is never deleted. A file it can't delete is listed, never left quietly.
 func (p *Pictures) Sweep(ctx context.Context, db *sql.DB) (*Swept, error) {
 	s := p.sweep(ctx, db, nil)

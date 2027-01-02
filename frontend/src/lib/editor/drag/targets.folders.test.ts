@@ -462,7 +462,7 @@ describe('merge inside a folder', () => {
     expect(made.kind).toBe('folder');
     const cs = (nodeIn(before, 'F') as FolderItem).folder.contentSize ?? 'medium';
     expect(made).toMatchObject({ size: cs, folder: { itemSizing: 'own' } });
-    expect(made.folder.contentSize).toBeUndefined(); // decision 4: its items keep their own size, so no one size is kept
+    expect(made.folder.contentSize).toBeUndefined(); // its items keep their own size, so no one size is kept
     expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'a']);
     undo();
     expect(draft()).toEqual(before);

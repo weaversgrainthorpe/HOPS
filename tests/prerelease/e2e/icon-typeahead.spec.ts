@@ -148,7 +148,7 @@ test.describe('icon field is readable', () => {
 			// Task 166: the hint no longer sends anyone to iconify.design (only the sets HOPS includes work).
 			await expect(hint.locator('a')).toHaveCount(0);
 			// The upload hint (where uploads go, and where they are sorted: plain text, no link, Task 123) reads as well.
-			// The one upload line everywhere (R3.4 review ruling B5).
+			// The one upload line everywhere.
 			const up = dialog.getByTestId('icon-upload-hint');
 			await expect(up).toContainText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
 			await expect(up.locator('a')).toHaveCount(0);
@@ -196,7 +196,7 @@ test.describe('icon type-ahead', () => {
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
-		// The top 8 of the one icon list (Task 68b fix round 1; the server's list, R3.4), for names that are neither in
+		// The top 8 of the one icon list (Task 68b fix round 1; the server's list), for names that are neither in
 		// the page's own icons nor Icon library rows, so every picture is asked of HOPS after the pause.
 		await page.keyboard.type('mdi:account-c');
 		// Nothing is asked for while typing.
@@ -209,8 +209,8 @@ test.describe('icon type-ahead', () => {
 		const icons = () => options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		await expect(options).toHaveCount(8);
 		await expect(options.first()).toHaveAttribute('aria-selected', 'true');
-		// The type-ahead's order (Best match, R3.4 fifth-builder ruling a): prefix matches, shorter names first, then
-		// A–Z. Each suggestion is labelled by its name and carries its key (the one list's rows, R3.4).
+		// The type-ahead's order (Best match): prefix matches, shorter names first, then
+		// A–Z. Each suggestion is labelled by its name and carries its key (the one list's rows).
 		expect(await icons()).toEqual(['mdi:account-cog', 'mdi:account-card', 'mdi:account-cash', 'mdi:account-check',
 			'mdi:account-child', 'mdi:account-clock', 'mdi:account-cancel', 'mdi:account-circle']);
 		expect(await labels()).toEqual(['Account Cog', 'Account Card', 'Account Cash', 'Account Check', 'Account Child',
@@ -255,7 +255,7 @@ test.describe('icon type-ahead', () => {
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		await expect(options.first()).toBeVisible();
 		await page.waitForTimeout(1200); // well past the pause
-		// Each suggestion's key (its label is the icon's name, R3.4).
+		// Each suggestion's key (its label is the icon's name).
 		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		const names = requested.flatMap((r) => r.names);
 		expect(names).not.toContain('account-cowb');
@@ -278,7 +278,7 @@ test.describe('icon type-ahead', () => {
 		await expect(page.locator('#icon-preview-status')).toHaveText("Preview unavailable: HOPS couldn't send this icon. Reload the page; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).", { timeout: 15_000 });
 		await expect(page.locator('.icon-preview svg')).toHaveCount(0);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		// Each suggestion's key (its label is the icon's name, R3.4).
+		// Each suggestion's key (its label is the icon's name).
 		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		const names = new Set(requested.flatMap((r) => r.names));
 		expect(names.has('account-cowboy-hat')).toBe(true);
@@ -502,7 +502,7 @@ test.describe('icon type-ahead', () => {
 	}
 
 	test("a failure to read the icon list is said in the type-ahead, never shown as no matching icons", async ({ page, context }) => {
-		// The type-ahead reads the one icon list (GET /api/icons?q=…, R3.4); /api/icons/packaged is gone (R3.4 review N1).
+		// The type-ahead reads the one icon list (GET /api/icons?q=…); /api/icons/packaged is gone.
 		await page.route(/\/api\/icons\?.*\bq=/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the list is unreadable"}' }));
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();

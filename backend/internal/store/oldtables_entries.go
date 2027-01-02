@@ -13,15 +13,15 @@ import (
 )
 
 // The old lists → the new ones: icon categories, icons, detectors, the one-time records and the notices
-// (design §2.4, §2.9, §2.11, §5.2 step 3). Only released tables are read (oldtables.go).
+// Only released tables are read (oldtables.go).
 //
 //   - A built-in is read from HOPS (ruling "built-ins read from HOPS"): an old copy of a built-in becomes
 //     nothing when it is exactly as some release seeded it (releasedIconSeeds, releasedIconCategorySeeds,
 //     and for app icons today's "untouched" test, builtinicons.AppIconUntouched); when the admin had changed
-//     it, a thin row holds the changes (decision 2), listed as kept. Built-ins keep HOPS's order.
+//     it, a thin row holds the changes, listed as kept. Built-ins keep HOPS's order.
 //   - Yours become rows of yours. An icon of yours whose picture is a file is handed on (YourIconPictures)
 //     to phase 2.3, which reads the data folder and brings it in through the one door.
-//   - A detector of yours, or a built-in you changed, is stored whole (decision 9), a changed built-in with
+//   - A detector of yours, or a built-in you changed, is stored whole, a changed built-in with
 //     the fingerprint of the built-in it was made from: 3.1.0's, as today's StampLegacyOverrideBases gives
 //     (releases kept none), or none when that isn't known (NC3: "origin not known", shown out of date).
 //     A copy of a built-in this HOPS doesn't have becomes one of yours.
@@ -404,7 +404,7 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		}
 	}
 	if raw := strings.TrimSpace(r.text("favicon_hashes")); raw != "" && raw != "[]" {
-		fix(reasonFaviconGone, nil) // not read since 3.2 (design §2.11): dropped
+		fix(reasonFaviconGone, nil) // not read since 3.2: dropped
 	}
 	return d, true
 }
@@ -424,7 +424,7 @@ func isFingerprint(s string) bool {
 
 // ---- one-time records and notices ------------------------------------------------------------------
 
-// onceRecords: settings_once's released records → once_done names (design §5.2 step 3); any other record isn't
+// onceRecords: settings_once's released records → once_done names; any other record isn't
 // carried.
 func (c *oldConv) onceRecords() error {
 	for _, r := range c.d.rows["settings_once"] {
@@ -438,12 +438,12 @@ func (c *oldConv) onceRecords() error {
 	return nil
 }
 
-// The old one-time notices (design §9: "which old notice kinds are worth carrying", settled in phase 2.2):
+// The old one-time notices and which of them are carried (phase 2.2):
 //   - 2.x stored none.
 //   - 3.0 and 3.1 worked their notices out at each start; dismissed_notices only remembered which were
 //     dismissed: upload-defaults-moved-v3 (the upload limits moved to 3.0's defaults) and
 //     tile-sizes-medium-<hash> (sizes set to Medium, in memory only). Not carried: what they said is either
-//     said again by this listing (decision 6's settings) or was never stored. The upload move, if it was
+//     said again by this listing (the settings at old defaults) or was never stored. The upload move, if it was
 //     never dismissed, is listed here with what it moved, so it isn't lost unread.
 const uploadMoveNotice = "upload-defaults-moved-v3"
 

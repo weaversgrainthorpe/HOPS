@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Review L1 (2026-12-09; the data rework's fundamentals, one place per fact): the release the data came from is a fact
+// One place per fact (2026-12-09): the release the data came from is a fact
 // of the upgrade, not of each line. It is kept once, with the report (a notice_items fact, like its file's name), and
 // every line that names it reads it from there: the backups line, folders closed, each folder's text colour.
 

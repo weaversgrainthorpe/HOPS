@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The removed-pictures lists (design §2.13; Task 195, reworked): rows, no cap, the count worked out.
+// The removed-pictures lists (Task 195, reworked): rows, no cap, the count worked out.
 
 func TestARemovalIsListedWithEveryPictureAndUse(t *testing.T) {
 	db := created(t)

@@ -331,7 +331,7 @@ func TestBackupCountSetting(t *testing.T) {
 	}
 }
 
-// Task 172 §3.4, as the owner ruled again on 2026-12-05 ("what it actually had"): 3.0/3.1's three settings become the
+// Task 172, as the owner ruled again on 2026-12-05 ("what it actually had"): 3.0/3.1's three settings become the
 // one number, and the number is what the old settings actually kept: "Always keep the newest", capped by "Never keep
 // more than", inside 3–1000; "Also keep every backup newer than" doesn't change it. An "Always keep the newest" that
 // can't be read gives its old default, 10, and is said. (The upgrade's use of it: store's oldtables tests.)

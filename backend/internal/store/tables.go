@@ -7,7 +7,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Schema is every table of design §2, in the order Create makes them. Discovery's scan tables and the
+// Schema is every table, in the order Create makes them. Discovery's scan tables and the
 // detectors' three tables came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7";
 // "Yes, with the scan tables in 1.7"; discovery_tables.go).
 func Schema() ([]Table, error) {
@@ -42,11 +42,11 @@ func Schema() ([]Table, error) {
 // it, so an index would cost every save for nothing a home lab notices.
 const noIndex = "no index on purpose: small tables, read only to list what uses a row or when a delete checks them"
 
-// iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).
+// iconRule: icon_id is filled exactly when the choice is "icon".
 var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}
 
 // noIconLookRule: a tab, a tile and a note drawn with no icon keep no icon background or icon opacity, as there is no
-// icon for them (decision 4; Task 5.A3c, owner 2026-12-20; the save's NoIconDrawn). A link or remote script tile with
+// icon for them (Task 5.A3c, owner 2026-12-20; the save's NoIconDrawn). A link or remote script tile with
 // nothing chosen draws the plain icon, so it keeps them; a folder's own icon has its own rules.
 var noIconLookRule = func(table string) Check {
 	drawn := "icon_choice IS 'icon'"
@@ -65,7 +65,7 @@ func iconCols() []Col {
 	}
 }
 
-// lookCols are the look a tab, tile and folder share (design §2.2, §2.3): empty = the default.
+// lookCols are the look a tab, tile and folder share: empty = the default.
 func lookCols() []Col {
 	return append(iconCols(),
 		colour("icon_backing"),
@@ -76,7 +76,7 @@ func lookCols() []Col {
 		choice("text_colour", "TEXT", StoredTextColours))
 }
 
-// §2.1
+// Dashboards.
 func dashboardsTable() (Table, error) {
 	cols := []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 100),
@@ -86,12 +86,12 @@ func dashboardsTable() (Table, error) {
 		atLeast("position", "INTEGER NOT NULL UNIQUE", 0),
 		atLeast("revision", "INTEGER NOT NULL", 1),
 		yesNo("admin_only", "INTEGER NOT NULL DEFAULT 0"),
-		choice("new_item_size", "TEXT", Sizes), // empty = Medium (decision 5)
+		choice("new_item_size", "TEXT", Sizes), // empty = Medium
 		choice("header_left", "TEXT", HeaderLefts),
-		notEmpty("header_left_text", "TEXT"), // only with header_left own (decision 4)
+		notEmpty("header_left_text", "TEXT"), // only with header_left own
 		choice("header_title", "TEXT", HeaderTitles),
-		notEmpty("header_title_text", "TEXT"), // only with header_title own (decision 4); empty would be a second form of the name
-		// The dashboard's own settings: empty = the global setting (decision 7 for the first).
+		notEmpty("header_title_text", "TEXT"), // only with header_title own; empty would be a second form of the name
+		// The dashboard's own settings: empty = the global setting.
 		noted(custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
 			"status_checks_enabled IS NULL OR status_checks_enabled = 0"),
 			"empty or 0 only: a dashboard can turn checks off, never on against the global setting"),
@@ -119,7 +119,7 @@ func dashboardsTable() (Table, error) {
 }
 
 // dashboardOverrides are a dashboard's own settings with the same type and limits as the global one
-// (design §2.1), each built from its setting's definition.
+// each built from its setting's definition.
 var dashboardOverrides = []struct{ col, key string }{
 	{"status_interval_minutes", settings.KeyStatusCheckIntervalMinutes},
 	{"status_timeout_seconds", settings.KeyStatusCheckTimeoutSeconds},
@@ -127,7 +127,7 @@ var dashboardOverrides = []struct{ col, key string }{
 	{"animated_folder_backgrounds", settings.KeyFoldersAnimatedBackgrounds},
 }
 
-// §2.2
+// Tabs.
 func tabsTable() Table {
 	cols := []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 100), // one id space with the dashboard's tiles and folders
@@ -136,12 +136,12 @@ func tabsTable() Table {
 		noted(col("name", "TEXT NOT NULL"), untitledNote),
 	}
 	cols = append(cols, lookCols()...)
-	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0")) // decision 7
+	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0"))
 	return Table{Name: "tabs", Cols: cols, Checks: []Check{iconRule, noIconLookRule("tabs")},
 		Keys: []string{"UNIQUE (dashboard_id, position)"}} // its index serves reading a dashboard's tabs in order
 }
 
-// §2.3: every tile and folder has one parent, a tab or a folder, and a place among its siblings.
+// Every tile and folder has one parent, a tab or a folder, and a place among its siblings.
 func itemsTable() Table {
 	cols := []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 100),
@@ -153,7 +153,7 @@ func itemsTable() Table {
 		atLeast("position", "INTEGER NOT NULL", 0),
 		between("x", "INTEGER", 0, 47), // the tab's 48-column grid: tab level only
 		atLeast("y", "INTEGER", 0),
-		choice("size", "TEXT", Sizes), // empty = Medium (decision 5)
+		choice("size", "TEXT", Sizes), // empty = Medium
 		noted(col("name", "TEXT NOT NULL"), untitledNote),
 		col("description", "TEXT"),
 	}
@@ -197,10 +197,10 @@ func foldersTable() Table {
 		Checks: []Check{
 			{"open_w and open_h set together", "(open_w IS NULL) = (open_h IS NULL)"},
 			{"max_cols and max_rows set together", "(max_cols IS NULL) = (max_rows IS NULL)"},
-			// Decision 4: a tab position only on a shape with a tab (empty shape = Rounded, no tab).
+			// A tab position only on a shape with a tab (empty shape = Rounded, no tab).
 			{"a tab position only on a shape with a tab",
 				"tab_position IS NULL OR (shape IS NOT NULL AND shape IN (" + sqlList(FolderShapesWithTab) + "))"},
-			// Decision 4's one size for items that each keep their own is the model's rule only: it is
+			// The one size for items that each keep their own is the model's rule only: it is
 			// hidden only while the folder has items (owner, 2026-11-28, "Kept while empty"), which a
 			// row can't see.
 		}}
@@ -259,12 +259,12 @@ func noteTilesTable() Table {
 		atLeast("wide_h", "INTEGER", 1),
 	},
 		Keys: []string{kindKey},
-		// Decision 4: a value only where the note's shape uses it.
+		// A value only where the note's shape uses it.
 		Checks: []Check{
 			{"wide_w and wide_h set together", "(wide_w IS NULL) = (wide_h IS NULL)"},
 			{"a pin, its colour, metal and place, and a droop only on a pinned note",
 				"shape IS 'pinned' OR (pin IS NULL AND pin_colour IS NULL AND pin_metal IS NULL AND pin_place IS NULL AND droops = 0)"},
-			// Empty is the default place (centre), so it allows no droop either (decision 4).
+			// Empty is the default place (centre), so it allows no droop either.
 			{"a droop only with the pin at the left or right", "droops = 0 OR pin_place IS 'left' OR pin_place IS 'right'"},
 			{"tape only on a taped note", "shape IS 'taped' OR tape IS NULL"},
 			{"a tail only on a speech or thought bubble", "shape IS 'speech' OR shape IS 'thought' OR tail IS NULL"},
@@ -286,7 +286,7 @@ func scriptTilesTable() Table {
 	}, Keys: []string{kindKey}}
 }
 
-// §2.4
+// Pictures and their lists.
 func pictureFilesTable() Table {
 	return Table{Name: "picture_files", Cols: []Col{
 		custom("sha256", "TEXT PRIMARY KEY", "64 lower-case hex digits", "length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'"),
@@ -351,10 +351,10 @@ const iconCategoryCycle = "RESTRICT both ways with icon_categories.icon_id: a de
 // waitNote is the note on a tile's own wait (schema review #7): the same limit as the dashboard's and the global one.
 var waitNote = "1 to " + strconv.Itoa(configdoc.MaxTileTimeoutSeconds) + " seconds, the same limit as the dashboard's and the global wait"
 
-// CategoryLists names the three category tables (decision 15): the same shape, one definition.
+// CategoryLists names the three category tables: the same shape, one definition.
 var CategoryLists = []string{IconCategories, BackgroundCategories, DiscoveryCategories}
 
-// categoryTables is the one category definition (decision 15), made once for each list.
+// categoryTables is the one category definition, made once for each list.
 func categoryTables() []Table {
 	out := make([]Table, 0, len(CategoryLists))
 	for _, name := range CategoryLists {
@@ -379,7 +379,7 @@ func categoryTables() []Table {
 	return out
 }
 
-// §2.5: no row = what's behind; one row = this level's own background.
+// No row = what's behind; one row = this level's own background.
 func backgroundChoicesTable() Table {
 	return Table{Name: "background_choices", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
@@ -421,7 +421,7 @@ func slideshowPicturesTable() Table {
 	}, Keys: []string{"PRIMARY KEY (choice_id, position)"}}
 }
 
-// §2.6: left out of backups (decision 10). Only the outcome is stored; up or down is worked out from it
+// Left out of backups. Only the outcome is stored; up or down is worked out from it
 // ('ok' is up), so the two can't disagree (owner, 2026-11-28: "Store only the outcome").
 func tileStatusTable() Table {
 	return Table{Name: "tile_status", Cols: []Col{
@@ -462,7 +462,7 @@ func syslogCertificatesTable() Table {
 	}}
 }
 
-// §2.8: carried across a restore.
+// Carried across a restore.
 func backupsTable() Table {
 	return Table{Name: "backups", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
@@ -523,7 +523,7 @@ func backupSetPicturesTable() Table {
 
 // backupPictureNamesTable: for a backup an older HOPS made, which of its pictures each old picture address named
 // ("icons/router.png" → the picture it used), from that release's record, written at the upgrade (Task R3.6b, the
-// controller's ruling on S9: no names are written into the user's backup files). Restoring it, or downloading it, writes
+// no names are written into the user's backup files). Restoring it, or downloading it, writes
 // these into HOPS's own unpacked copy for the one-off conversion to read.
 func backupPictureNamesTable() Table {
 	return Table{Name: "backup_picture_names", Cols: []Col{
@@ -552,8 +552,8 @@ func dbHealthTable() Table {
 		}}
 }
 
-// §2.9: a notice is a fact; its words come from code. Its kinds are checked by HOPS's code, not a
-// CHECK list (decision 12).
+// A notice is a fact; its words come from code. Its kinds are checked by HOPS's code, not a
+// CHECK list.
 func noticesTable() Table {
 	return Table{Name: "notices", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
@@ -577,14 +577,14 @@ func noticeItemsTable() Table {
 		col("notice_id", "INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		col("subject", "TEXT NOT NULL"),
-		// What is true of the subject: a fact the notice's kind words (batch-2 review C7; decision 12, checked by
+		// What is true of the subject: a fact the notice's kind words (checked by
 		// HOPS's code). The words come from code when shown, never stored.
 		custom("kind", "TEXT NOT NULL", "a fact HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
 		col("detail", "TEXT"), // raw technical detail: written to HOPS's log (a restore's, once it is in place), never shown
 	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
 }
 
-// upgradeChangesTable: the upgrade's listing (design §5.3; phase 2.4, controller's ruling NC1), one typed fact
+// upgradeChangesTable: the upgrade's listing (phase 2.4), one typed fact
 // per line, worded by HOPS's code when shown (WordsFor), never a stored sentence and never JSON. The place's
 // names are kept as they were at the upgrade (phase 2.1: a later rename doesn't change history).
 func upgradeChangesTable() Table {
@@ -648,7 +648,7 @@ func onceDoneTable() Table {
 	}}
 }
 
-// §2.10
+// One-row facts, the admin and sign-ins.
 func dataFactsTable() Table {
 	return Table{Name: "data_facts", Cols: []Col{
 		oneRow(),
@@ -702,7 +702,7 @@ func versionCheckTable() Table {
 		}}
 }
 
-// §2.12
+// Paired helpers.
 func helpersTable() Table {
 	return Table{Name: "helpers", Cols: []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 64),
@@ -756,7 +756,7 @@ func helperMoveKeysTable() Table {
 	}}
 }
 
-// §2.13: carried across a restore (decision 10).
+// Carried across a restore.
 func pictureRemovalsTable() Table {
 	return Table{Name: "picture_removals", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),

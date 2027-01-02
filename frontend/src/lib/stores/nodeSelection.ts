@@ -162,7 +162,7 @@ export const liveSelection: Readable<string[]> = derived([state, session], ([st,
 });
 
 /**
- * Multi-select is on (decision 1): every tick box and the ticked row show. True while two or
+ * Multi-select is on: every tick box and the ticked row show. True while two or
  * more live items are selected, or one or more once anything was ticked, Ctrl/Cmd-clicked or
  * Select-all'd. A plain click's single selection is not ticking.
  */

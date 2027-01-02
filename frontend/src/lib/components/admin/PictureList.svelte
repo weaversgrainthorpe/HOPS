@@ -147,7 +147,7 @@
     { value: 'unused-first', label: 'Not used first' }
   ];
   // While a search is typed, Sort by gains Best match (the exact name, then names that start with it, then the rest:
-  // the server's sort=best) and starts on it; without a search it goes, back to Name (R3.4 fifth-builder ruling a).
+  // the server's sort=best) and starts on it; without a search it goes, back to Name.
   const SORTS = $derived(query.trim() ? [{ value: 'best', label: 'Best match' }, ...ORDERS] : ORDERS);
 
   /** Every change of the search goes through here, so the order follows it in the same step (one read, never two). */
@@ -274,7 +274,7 @@
 
   const rows = $derived(list?.rows ?? []);
   const sourceChoices = $derived((list?.sources ?? []).filter((s) => s.key !== '').map((s) => ({ id: s.key, name: s.label })));
-  // The Source list keeps the server's order (Yours, All built-in, then each set: controller ruling 2026-12-03),
+  // The Source list keeps the server's order (Yours, All built-in, then each set),
   // as every category list keeps its first ones (CategorySelect's firstIds), never A–Z.
   const sourceOrder = $derived(sourceChoices.map((s) => s.id));
   const sourceCounts = $derived(new Map((list?.sources ?? []).map((s) => [s.key, s.count])));
@@ -283,7 +283,7 @@
   const setChoices = $derived((list?.setCategories ?? []).map((c) => ({ id: c.name, name: c.name })));
   const setCounts = $derived(new Map((list?.setCategories ?? []).map((c) => [c.name, c.count])));
   const sourceName = $derived(list?.sources.find((s) => s.key === source)?.label ?? '');
-  // THE one Category list (owner ruling 2026-12-04, R3.4 checkpoint): a set chosen as Source that has categories of
+  // THE one Category list (owner ruling 2026-12-04): a set chosen as Source that has categories of
   // its own lists those ("Other" last); any other Source lists HOPS's categories. A category with nothing in it for
   // this Source is left out (a list of (0)s told nothing), except the one chosen, and Uploads and Discovered while
   // the Source is All or Yours (where a new picture goes). No notes about the counts: each count is just how many.
@@ -499,7 +499,7 @@
     if (goneMeanwhile()) return null;
     if (choosing && multiple) {
       // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
-      // said beside the upload's results, never dropped quietly (R3.4 review B2).
+      // said beside the upload's results, never dropped quietly.
       const notJoined: UploadOutcome[] = [];
       for (const a of added) {
         if (chosen.includes(a.entry.ref)) continue;
@@ -512,7 +512,7 @@
     } else if (choosing && !results.some((r) => !r.ok) && !replaced(choice)) {
       // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
       // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
-      // is said in a toast, as the picker closes (R3.4 review B4).
+      // is said in a toast, as the picker closes.
       const row = await rowOf(firstAdded.entry.ref);
       if (goneMeanwhile()) return null;
       if (row && choose(row, choice)) {

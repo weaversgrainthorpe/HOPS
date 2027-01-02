@@ -156,7 +156,7 @@
   // THE icon list's search (the server's one list: yours and every built-in, Settings › Icons' and the picker's),
   // its first rows; a read that fails is said under the box, never shown as "no icons".
   // Each answer is kept with the text it answers: rows or a failure of an older text never stand for the text typed
-  // now (R3.4 review B6): while a newer read waits there are no rows, and Enter picks nothing.
+  // now: while a newer read waits there are no rows, and Enter picks nothing.
   let suggestAnswer = $state<{ q: string; rows: PictureRow[]; sources: ListSource[]; error: string } | null>(null);
   $effect(() => {
     const q = iconSearch.trim();

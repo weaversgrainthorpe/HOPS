@@ -178,7 +178,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
-  // Task 130 (controller ruling after fix round 1): beside the ticks, the menu has two headed sections and every
+  // Task 130 (after fix round 1): beside the ticks, the menu has two headed sections and every
   // action names its target. Opening it never unticks anything.
   const section = (heading: string) => screen.getByRole('group', { name: heading });
   const inSection = (heading: string) => within(section(heading)).getAllByRole('menuitem').map((b) => b.textContent!.replace(/\s+/g, ' ').trim());

@@ -148,7 +148,7 @@
   const hadOwn = !!background?.kind;
   // One show-through opacity per level (call 2), 0–1, default 1.
   // svelte-ignore state_referenced_locally
-  // Absent (undefined) = the default, 1: Reset sets it absent (decision 5, phase 3.2b step 14).
+  // Absent (undefined) = the default, 1: Reset sets it absent.
   let surfaceOpacity = $state<number | undefined>(background?.opacity === undefined ? undefined : clamp01(background.opacity, 1));
   /** The table, live: the runtime context and the form's own state (see-through as the slider moves). */
   const caps = $derived(
@@ -202,7 +202,7 @@
   // has no CSS rule, so nothing animated.
   let effectiveTransition = $derived(transitionEffect === 'random' ? currentRandomTransition : transitionEffect);
   // svelte-ignore state_referenced_locally
-  // Absent = the default (DURATION_DEFAULT): its Reset sets it absent (decision 5).
+  // Absent = the default (DURATION_DEFAULT): its Reset sets it absent.
   let transitionDuration = $state<number | undefined>(background?.transitionDuration);
   // A stored interval outside the bounds (an old slideshow's 1 to 4 seconds, or over an hour) is shown clamped and
   // saved clamped, and the picker says so (never a silent change). A transition and its time are always ones HOPS can
@@ -212,7 +212,7 @@
     background?.kind === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
       ? background.interval : null;
   // svelte-ignore state_referenced_locally
-  // Absent = the defaults (0.7 and 10); Reset sets them absent (decision 5).
+  // Absent = the defaults (0.7 and 10); Reset sets them absent.
   let overlayOpacity = $state<number | undefined>(background?.overlayOpacity);
   // svelte-ignore state_referenced_locally
   let overlayBlur = $state<number | undefined>(background?.overlayBlur);
@@ -319,7 +319,7 @@
     // field the new type uses comes from the form). Fields the type doesn't use are kept.
     const owns = (changed: boolean) => typeChanged || changed;
     out.kind = backgroundType === 'color' ? 'colour' : backgroundType === 'image' ? 'picture' : 'slideshow';
-    // A colour has no fit (review 3 #2); Cover is the default, so it is written absent (decision 5).
+    // A colour has no fit; Cover is the default, so it is written absent.
     if (backgroundType !== 'color' && owns(backgroundFit !== initial.fit)) {
       if (backgroundFit === 'cover') delete out.fit;
       else out.fit = backgroundFit;
@@ -880,7 +880,7 @@
   }
 
   .onoff {
-    /* A choice beside its tick box: normal weight (rulebook 19). */
+    /* A choice beside its tick box: normal weight. */
     display: inline-flex !important;
     align-items: center;
     gap: 0.5rem;

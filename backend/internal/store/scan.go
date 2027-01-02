@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Discovery's latest scan as rows (design §2.11; plan phase 1.7; Task 197, owner: "Latest only, until next").
+// Discovery's latest scan as rows (phase 1.7; Task 197, owner: "Latest only, until next").
 // Only the latest scan or file check is kept: StartScan deletes the previous one's rows first, in a write of
 // their own before the new scan runs, so a failed, stopped or unstarted run never leaves an older one looking
 // current (R3), and Clear empties it. "Added" isn't stored: a result is Added while a tile has its address (R15).
@@ -167,7 +167,7 @@ func ClearScan(ctx context.Context, db *sql.DB) error {
 }
 
 // clearScan deletes every row of the scan tables inside q, then the thin rows of built-ins only the
-// results used (decision 2).
+// results used.
 func clearScan(ctx context.Context, q querier) error {
 	if _, err := deleteResults(ctx, q, `1`); err != nil {
 		return err
@@ -403,7 +403,7 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 			if ok {
 				cat = c
 			} else {
-				// Deleted while the scan ran: kept, in Other, with today's note (review 1, ruling 13).
+				// Deleted while the scan ran: kept, in Other, with today's note.
 				gone = 1
 			}
 		}

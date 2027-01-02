@@ -9,7 +9,7 @@ import { ADMIN_TEST_PASSWORD } from '../constants';
 let seq = 0;
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: 48-column grid tabs; a tab tile is placed by its
+// The wire form, seeded through seedDashboard: 48-column grid tabs; a tab tile is placed by its
 // corner, its Size its span; folder contents are an ordered list with no placements; a folder's box is `box`.
 const placement = (x: number, y: number, w: number, h: number): Required<Placement> => ({ x, y, w, h });
 /** A tile as it sits inside a folder: no placement. */
@@ -149,7 +149,7 @@ test.describe('editing changes in a real browser', () => {
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
     // /presets/network-grid.jpg (Dark server racks): one row in the background list (Settings › Backgrounds' one
-    // list, in choose mode; rework 3.4: a row by its pointer, "preset:<file>"), and every row a different background.
+    // list, in choose mode; a row by its pointer, "preset:<file>"), and every row a different background.
     const list = picker.locator('[data-picture-kind="background"]').getByRole('list', { name: 'Backgrounds', exact: true });
     const rows = list.locator(':scope > li[data-picture-ref="preset:network-grid.jpg"]');
     await picker.getByRole('searchbox', { name: 'Search' }).fill('Dark server racks');

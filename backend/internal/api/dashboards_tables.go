@@ -119,7 +119,7 @@ func formatRefusal() *apiError {
 }
 
 // saveDashboardInTables is PUT /api/dashboards/{id}: the whole dashboard, saved by comparison in one transaction
-// (store.SaveDashboard), after decision 4's drops (said back).
+// (store.SaveDashboard), after dropping what another choice hides (said back).
 func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request, id string) {
 	var body wireRequest
 	if ae := decodeBody(w, req, maxDashboardBodyBytes, &body); ae != nil {
@@ -321,7 +321,7 @@ func freeAddressFor(index []store.IndexEntry, path string) (string, *apiError) {
 // droppedListed is how many drops the answer's words name before "and N more" (R2: a capped list says so).
 const droppedListed = 10
 
-// droppedWords says what decision 4 left out of the save.
+// droppedWords says what the save left out because another choice hides it.
 func droppedWords(dropped []store.Dropped) string {
 	parts := make([]string, 0, droppedListed+1)
 	for i, x := range dropped {

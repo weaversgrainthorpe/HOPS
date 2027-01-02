@@ -1738,7 +1738,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		configError.set(null);
 	});
 
-	// Owner ruling 1.8: no Remove anyway. The in-use question names the tiles, each with Locate, and only says what to do.
+	// No Remove anyway. The in-use question names the tiles, each with Locate, and only says what to do.
 	it('two tiles use it: refused, both listed with their path and a Locate each, what to do, and no Remove anyway', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [
 			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', folder: { items: [ssh('t3', 'Reboot', 'a1')], open: false, showTitle: true, stopsStatusChecks: false } }])

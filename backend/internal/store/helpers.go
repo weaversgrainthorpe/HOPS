@@ -14,10 +14,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 )
 
-// Paired helpers (design §2.12, §4.9; plan phase 1.8). HOPS keeps only what is HOPS's: the pairing (the
+// Paired helpers (phase 1.8). HOPS keeps only what is HOPS's: the pairing (the
 // secret's hash and the Move key's public half), when the computer was added and last paired, when HOPS last
 // saw its link (owner, 2026-11-28: "Keep "last seen" (Recommended)"), and what it said at its last hello with
-// when (decision 14). Its scripts folder and scripts list live only on the helper; HOPS asks for them live
+// when. Its scripts folder and scripts list live only on the helper; HOPS asks for them live
 // (phase 3.8). A pairing code is stored as its hash, lasts an hour and works once (used_at).
 //
 // Moments are whole milliseconds from HOPS's clock (the caller passes hopstime.NowMillis()). Refusals are

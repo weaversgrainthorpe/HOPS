@@ -129,7 +129,7 @@ func (r *Router) transferInTables(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	// What a moved item holds that its new place hides (decision 4, e.g. a folder's most per page once it is on a
+	// What a moved item holds that its new place hides (e.g. a folder's most per page once it is on a
 	// tab) is left out, and said.
 	dropped := store.DropHidden(dst)
 	writes := []store.Write{{Dashboard: dst, Base: int64(sides[1].rev), CopyKept: kept}}

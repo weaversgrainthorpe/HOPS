@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Decision 5 (review of piece 3, #5): one spelling for each look. Auto is the default text colour, so it is stored
+// One spelling for each look. Auto is the default text colour, so it is stored
 // absent: a save that sends "auto" is refused in plain words, and the one-off upgrade reads an old "auto" as absent
 // without listing it.
 func TestTextColourAutoIsStoredAbsent(t *testing.T) {

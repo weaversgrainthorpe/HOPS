@@ -203,7 +203,7 @@ describe('apply / undo / redo', () => {
 		expect(nameA()).toBe('three');
 	});
 
-	// R3.4 review B9: a picked picture's entry goes into the draft's icons or backgrounds list to draw by: never a
+	// A picked picture's entry goes into the draft's icons or backgrounds list to draw by: never a
 	// change (not dirty), never an undo step, one entry per ref; Undo and Redo around a change keep it.
 	it('addPictureEntry: not a change, no undo step, one entry per ref, kept across Undo and Redo', () => {
 		begin('d');

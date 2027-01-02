@@ -20,7 +20,7 @@ func refusedWith(t *testing.T, err error, says string) {
 	plainWords(t, r.Plain())
 }
 
-// The three category lists are one piece of code (decision 15): the same rules, list by list.
+// The three category lists are one piece of code: the same rules, list by list.
 func TestCategoriesOneWayForThreeLists(t *testing.T) {
 	ctx := context.Background()
 	for _, list := range CategoryLists {

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The one category conversion (batch-2 review W5; decision 15 made the three category tables one definition):
+// The one category conversion (the three category tables are one definition):
 // the old tables' icon categories (phase 2.2) and the backgrounds list's categories (phase 2.3) both go through
 // it, so a category is converted, and its changes listed, the same way whichever list it is in.
 //   - A built-in category keeps only what the admin changed from what a release seeded (its name, its icon) on

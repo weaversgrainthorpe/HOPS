@@ -68,7 +68,7 @@ var fixture = []string{
 	`INSERT INTO picture_removals VALUES (1, 1, 'import', 'old.json', 0, 0)`,
 	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing')`,
 	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'the icon category "Mine"', NULL, NULL, NULL, 'icon_categories', 1)`,
-	// §2.11: a thin built-in, a changed built-in stored whole (decision 9) and one of yours.
+	// Detectors: a thin built-in, a changed built-in stored whole and one of yours.
 	`INSERT INTO detectors VALUES (1, 'core/plex', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, NULL, 1, 1),
 		(2, 'core/sonarr', 'Sonarr', 'TV', 'icon', 1, 1, '/web', 'high', 1, 1, '0123456789abcdef', 1, 2),
 		(3, NULL, 'My app', NULL, 'none', NULL, NULL, NULL, 'medium', 0, 1, NULL, 1, 1)`,
@@ -291,7 +291,7 @@ var tableCases = []badCase{
 	{"removed_picture_uses: at most one thing", "removed_picture_uses", "", "row_table = NULL, row_id = NULL, dashboard_id = 'd1', tab_id = 't1'"},
 	{"removed_picture_uses: row_table and row_id set together", "removed_picture_uses", "", "row_id = NULL"},
 	{"removed_picture_uses: row_table and row_id set together", "removed_picture_uses", "", "row_table = NULL"},
-	// §2.11
+	// Discovery's tables
 	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "intensity = NULL"},
 	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "ranges = NULL"},
 	{"scan: the file's facts exactly for a check of a file", "scan", "", "file_found = 1"},
@@ -456,13 +456,13 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 			t.Errorf("no case breaks the rule %q", n)
 		}
 	}
-	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
+	// Every CHECK of these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
 	// 368: phase 1.8 added "a helper that said hello has connected" (owner, 2026-11-28: "Keep "last seen"");
 	// 373: and the five shortened flags, each 0 or 1 (controller, 2026-11-28, review 1 finding 1);
 	// 377: icons and backgrounds each gained added_by and its rule with builtin_key (owner, 2026-11-29: "it
-	// will if we tag it if it is uploaded or discovered"; design §2.4);
-	// 387: upgrade_changes, the listing's lines as typed facts (phase 2.4, controller's ruling NC1, 2026-11-29):
+	// will if we tag it if it is uploaded or discovered");
+	// 387: upgrade_changes, the listing's lines as typed facts (phase 2.4, 2026-11-29):
 	// seq, kind, place_kind, place_part, reason, old_kind, new_kind, count and the two value-with-kind rules;
 	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_;
 	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4);
@@ -597,7 +597,7 @@ var fkCases = []fkCase{
 	{"helper_move_keys", "helper_id", "helpers", []string{`DELETE FROM items WHERE id = 's1'`}, `DELETE FROM helpers WHERE id = 'h1'`, false, `SELECT count(*) FROM helper_move_keys`},
 	{"removed_pictures", "removal_id", "picture_removals", nil, `DELETE FROM picture_removals WHERE id = 1`, false, `SELECT count(*) FROM removed_pictures`},
 	{"removed_picture_uses", "removal_id, position", "removed_pictures", nil, `DELETE FROM removed_pictures WHERE removal_id = 1`, false, `SELECT count(*) FROM removed_picture_uses`},
-	// §2.11
+	// Discovery's tables
 	{"scan_results", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_results WHERE host = '192.168.1.11'`},
 	{"scan_results", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 2`, true, `SELECT count(*) FROM scan_results WHERE detector_id = 2`},
 	{"scan_results", "category_id", "discovery_categories", []string{`UPDATE detectors SET category_id = NULL`}, `DELETE FROM discovery_categories WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE category_id = 1`},
@@ -701,7 +701,7 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 			t.Errorf("no case deletes the parent of %s → %s (ON DELETE %s)", id, k.parent, k.onDelete)
 		}
 	}
-	// 47: upgrade_changes → notices (phase 2.4, controller's ruling NC1); 48: upgrade_change_moved →
+	// 47: upgrade_changes → notices (phase 2.4); 48: upgrade_change_moved →
 	// upgrade_changes (Task R3.6b); 49: backup_picture_names → backups (Task R3.6b fix round, S9); 50: a backup's
 	// pictures as a shared set (Task 5.A7b: backup_pictures' two keys became backup_set_pictures' two and backups'
 	// picture_set_id).

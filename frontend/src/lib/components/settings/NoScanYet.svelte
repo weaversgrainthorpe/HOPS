@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Discovery's "no scan" state (held decision 2 "a", 3.7c c7): HOPS keeps no scan, because none was ever run or the
+   * Discovery's "no scan" state: HOPS keeps no scan, because none was ever run or the
    * last one was cleared. One wording, said by Settings › Discovery and by Diagnostics. Shown only when a read worked
    * and found no scan, never for a read that failed. The buttons it names are in Settings › Discovery's header; on any
    * other page (`elsewhere`) it says where they are, with a link there.

@@ -9,7 +9,7 @@ import type { Item as WireItem, Folder, Link } from '../../../frontend/src/lib/g
 
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// The wire form, seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `fpm${Date.now().toString(36)}`;

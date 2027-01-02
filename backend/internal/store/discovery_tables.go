@@ -8,12 +8,12 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Discovery's tables (design §2.11; plan phase 1.7), with the controller's rulings of 2026-11-28 (A–H):
+// Discovery's tables (phase 1.7), as settled on 2026-11-28:
 // a result may have no port (a passive answer); what the screens read of today's raw_fingerprint is columns
 // and two child tables; the page's own icon is its source address only (no picture is stored until Add);
 // one typed column per fact a file check's upload found; a slow machine that didn't run out of time; the
 // domain check's values; warnings_lost; warnings with a total and a detail. The scan's typed name ("label")
-// goes (owner, 2026-11-28: "Remove it"). scan_replaced goes too (controller, review 1 ruling 9: nothing has
+// goes (owner, 2026-11-28: "Remove it"). scan_replaced goes too (nothing has
 // written it since Task 110, and old scans are cleared at the upgrade).
 //
 // Keep rule (owner: "Everything stored has a limit"): only the latest scan or file check is kept. Starting
@@ -54,7 +54,7 @@ var fileFacts = []struct {
 	{"file_proxy_too_deep", false}, {"file_proxy_sites", false}, {"file_proxy_patterns", false},
 }
 
-// §2.11: at most one row, the latest scan or file check.
+// At most one row, the latest scan or file check.
 func scanTable() (Table, error) {
 	d, ok := definitionFor(settings.KeyDiscoveryMaxScanMinutes)
 	if !ok {
@@ -78,7 +78,7 @@ func scanTable() (Table, error) {
 		choice("failure", "TEXT", ScanFailures),
 		limit,
 		yesNo("warnings_lost", "INTEGER NOT NULL DEFAULT 0"), // a warning couldn't be saved (ruling G)
-		// The run a worker writes for: a random number that never repeats, also across Clear (review 1, ruling 1).
+		// The run a worker writes for: a random number that never repeats, also across Clear.
 		col("run_token", "INTEGER NOT NULL"),
 	}
 	var facts []string
@@ -126,7 +126,7 @@ func scanResultsTable() Table {
 		col("host", "TEXT NOT NULL REFERENCES scan_hosts(address) ON DELETE CASCADE"),
 		between("port", "INTEGER", 1, 65535), // empty: a passive answer with no port (SNMP, SSDP; ruling A)
 		notEmpty("url", "TEXT NOT NULL"),
-		// built-ins by thin row (decision 2)
+		// built-ins by thin row
 		noted(col("detector_id", "INTEGER NOT NULL REFERENCES detectors(id) ON DELETE RESTRICT"), noIndex),
 		choice("confidence", "TEXT NOT NULL", Confidences),
 		col("category_id", "INTEGER REFERENCES discovery_categories(id) ON DELETE RESTRICT"), // empty = Other
@@ -148,7 +148,7 @@ func scanResultsTable() Table {
 		// never from your home network (3.7c review S1).
 		yesNo("internet", "INTEGER NOT NULL DEFAULT 0"),
 		// A file check's row of an internet site whose security certificate isn't valid: named by its address, with
-		// nothing taken from its page (owner ruling N1, 2026-12-12).
+		// nothing taken from its page (owner ruling 2026-12-12).
 		yesNo("cert_not_valid", "INTEGER NOT NULL DEFAULT 0"),
 		yesNo("path_word", "INTEGER NOT NULL DEFAULT 0"),
 		choice("choice", "TEXT NOT NULL DEFAULT 'none'", ResultChoices),
@@ -180,7 +180,7 @@ func scanResultsTable() Table {
 		col("domain_target", "TEXT"),
 		between("domain_port", "INTEGER", 1, 65535),
 		yesNo("edited", "INTEGER NOT NULL DEFAULT 0"), // the results page's Edited mark (review 1, finding 4)
-		// Its category was deleted while the scan ran: it is in Other, with today's note (review 1, ruling 13).
+		// Its category was deleted while the scan ran: it is in Other, with today's note.
 		yesNo("category_gone", "INTEGER NOT NULL DEFAULT 0"),
 	)
 	return Table{Name: "scan_results", Cols: cols,
@@ -352,7 +352,7 @@ func scanFileEntriesTable() Table {
 }
 
 // scanWarningsTable: a scan's warnings as facts. Their kinds grow every release, so HOPS's code checks them,
-// not a CHECK list (decision 12); an unknown kind is shown, never dropped.
+// not a CHECK list; an unknown kind is shown, never dropped.
 func scanWarningsTable() Table {
 	return Table{Name: "scan_warnings", Cols: []Col{
 		atLeast("position", "INTEGER PRIMARY KEY", 0),
@@ -368,7 +368,7 @@ func scanWarningsTable() Table {
 
 // detectorsTable: a built-in that is used or switched off (a thin row: its key, and Off when you switched it off,
 // never a copy of HOPS's definition), or changed (your copy, stored whole, with the fingerprint of the built-in it
-// was changed from: decision 9), and yours.
+// was changed from), and yours.
 func detectorsTable() Table {
 	cols := []Col{
 		col("id", "INTEGER PRIMARY KEY"),

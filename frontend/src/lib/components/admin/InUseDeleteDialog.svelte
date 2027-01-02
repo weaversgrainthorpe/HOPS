@@ -7,7 +7,7 @@
    *   - every place that uses it, each with Locate where it can be shown;
    *   - "If you delete it: …", what those places show afterwards;
    *   - Cancel, or "Delete anyway".
-   * Refused (`refused`, a helper computer a tile uses: owner ruling 1.8, no Remove anyway): the same places, then
+   * Refused (`refused`, a helper computer a tile uses: no Remove anyway): the same places, then
    * what to do instead of what deleting does, and Cancel only. `more` counts the places HOPS named but didn't list.
    * Locate reveals the place, then closes the question (as Search's Locate does), so the place is never
    * left under the dialog, even when it is on this same page (an icon category on Settings › Icons).

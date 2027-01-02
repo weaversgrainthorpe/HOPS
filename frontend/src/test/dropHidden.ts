@@ -1,5 +1,5 @@
 // Twin of the server's store.DropHidden (backend/internal/store/drop_hidden.go), for tests only: the paths of every
-// value a save would leave out because another choice hides it (decision 4). The editor's output is checked with
+// value a save would leave out because another choice hides it. The editor's output is checked with
 // it, so an editor action whose save the server would trim fails in a unit test, not only on screen (review 4
 // follow-up, 2026-12-01). shared cases: backend/internal/store/testdata/drop_hidden_cases.json (read by
 // dropHidden.test.ts here and TestDropHiddenCases there).

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The measurements of design §6 (plan phase 1.3): a generated install of 50 dashboards and 3,000
+// The size and speed measurements (phase 1.3): a generated install of 50 dashboards and 3,000
 // tiles and folders, its database size, and the time and memory of Assemble and Save for a 200-item
 // and a 5,000-item dashboard. Run with:
 //   go test ./internal/store/ -run '^$' -bench . -benchmem

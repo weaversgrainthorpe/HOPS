@@ -12,7 +12,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
@@ -317,8 +317,8 @@ test('a nested folder: the minimum is the same on every drag, the refusal shows 
   const errors = await openEditing(page, f.path, f.id('t'));
   const fbox = node(page, f.id('f'));
   const cell = (await box(fbox)).width / 44; // 3.1's 22 wide, doubled
-  // geometry.folderMinCells: a Medium row, one inner chrome cell for each of the four levels inside (ruling
-  // E: room for each open), and the box's own 4 chrome rows.
+  // geometry.folderMinCells: a Medium row, one inner chrome cell for each of the four levels inside (room
+  // for each open), and the box's own 4 chrome rows.
   const MIN_H = 12;
 
   // 1. Taller than the minimum: no refusal on the way down to it; refused only at it.

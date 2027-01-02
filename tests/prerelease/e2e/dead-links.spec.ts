@@ -246,7 +246,7 @@ test.describe('dead-link report', () => {
     const box = page.getByTestId('check-all-links');
     await expect(box.locator('[data-provenance]')).toHaveText(/^Results of the check at \d\d:\d\d (today|yesterday) \(12 minutes ago\)\.$/);
     await expect(box.getByRole('button', { name: 'Check again' })).toBeVisible();
-    // Nothing narrows the list yet: no number found beside Search (rulebook 47, Task 74).
+    // Nothing narrows the list yet: no number found beside Search (Task 74).
     await expect(box.locator('[data-found]')).toHaveText('');
     await expect(box.locator(`[data-check-failed="${f.id('old')}"] [data-gone]`)).toContainText('Deleted after this check ran');
     await expect(box.locator(`[data-check-failed="${f.id('nas')}"] [data-moved]`)).toContainText('Moved since the check');

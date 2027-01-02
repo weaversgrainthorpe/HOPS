@@ -14,11 +14,11 @@ import (
 	"testing"
 )
 
-// The carry step (design §4.5 step 2b; plan phase 1.6): at the start after a restore was staged, before the
-// swap, working only on the staged file, reading the live one read-only. Owner (decision 10): carried — the
+// The carry step (phase 1.6): at the start after a restore was staged, before the
+// swap, working only on the staged file, reading the live one read-only. Owner: carried — the
 // backups list, pins, health, removed-pictures lists, install notices, the version check; rolled back with the
 // data — everything else (paired helpers too); left out — the status results. Owner (Q2, 2026-11-28): "Restore
-// anyway, say what was lost". Controller (review 1, ruling 2; review 2, R2-1): a restore clears db_health — the
+// anyway, say what was lost". A restore clears db_health — the
 // damage facts and the last full check were the replaced database's; the restored one is never fully checked.
 
 const sha4 = "4444444444444444444444444444444444444444444444444444444444444444"
@@ -239,7 +239,7 @@ LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-r
 WHERE n.kind = 'restore-report' ORDER BY i.position`, ItemComputerDropped+"|Paired after the backup", ItemComputerBack+"|Paired before the backup", "damaged-before-restore|full-check")
 	wantRows(t, db, `SELECT c.kind, c.old_value FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id
 WHERE n.kind = 'restore-report' ORDER BY c.seq`, ChangeListPictureMissing+"|Gone icon")
-	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the
+	// Rolled back with the data: dashboards, icons, data facts, paired helpers; the admin is the
 	// one the restore wrote.
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d2")
 	wantRows(t, db, `SELECT name FROM icons ORDER BY id`, "Old icon") // "Gone icon": its picture is gone, nothing used it

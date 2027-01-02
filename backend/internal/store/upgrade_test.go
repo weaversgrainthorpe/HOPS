@@ -625,7 +625,7 @@ func TestUpgradeEachRelease(t *testing.T) {
 				t.Fatal("no dashboards")
 			}
 			// stray.png, which no list named and nothing used, is one of yours the release kept with no icons-list entry:
-			// it is in Uploads under its file's name (controller ruling 2026-12-15: orphan icon files go to Uploads).
+			// it is in Uploads under its file's name (2026-12-15: orphan icon files go to Uploads).
 			wantRows(t, in.db, `SELECT name || ' ' || added_by FROM icons WHERE builtin_key IS NULL ORDER BY name`,
 				"Mine upload", "Outside address", "stray upload")
 			wantRows(t, in.db, `SELECT c.builtin_key FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE i.picture_sha256 = '`+
@@ -1450,7 +1450,7 @@ func TestListingValueOutOfFormIsRefused(t *testing.T) {
 	}
 }
 
-// Design §5.4 and review 1, #18: every converter fixture of a released form, end to end through the upgrade, with its
+// Every converter fixture of a released form, end to end through the upgrade, with its
 // release's schema. One already in this HOPS's layout is no release's data (R22): refused, as a newer
 // HOPS's is (TestUpgradeRefusesNewerData).
 func TestUpgradeEveryFixture(t *testing.T) {

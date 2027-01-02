@@ -18,7 +18,7 @@ func UnknownField(raw []byte) (field, where string, ok bool) {
 	return unknownIn(v, reflect.TypeOf(Dashboard{}), "the dashboard", nil, nil, false)
 }
 
-// MissingField finds the first field the model marks `wire:"required"` (a yes/no that is always stored, decision 5,
+// MissingField finds the first field the model marks `wire:"required"` (a yes/no that is always stored,
 // whose absent can't be told from false) that raw leaves out or sends as null, and says where, as UnknownField does.
 // A save that leaves one out is refused: it is never read as false, empty or no tabs (an empty list is a value).
 func MissingField(raw []byte) (field, where string, ok bool) {

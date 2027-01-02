@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Manage categories on Settings › Icons and on Settings › Backgrounds: THE Manage categories dialog
-   * (CategoryManagerDialog, decision 15, tenet 12) over the category tables (GET /api/icon-categories or
+   * (CategoryManagerDialog, tenet 12) over the category tables (GET /api/icon-categories or
    * /api/backgrounds/categories), so the two look and work exactly alike; only the kind differs. Your categories
    * with Edit… (name and icon) and Delete (where its contents go first), Add category, then HOPS's built-in ones.
    * Every change is saved as it is made; closing it is the page's cue to read its list again.

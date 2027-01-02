@@ -336,8 +336,8 @@ describe('TileIconField: a name typed instead of the icon in use (A24-9)', () =>
 	});
 });
 
-// Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. Rework
-// 3.4 (owner ruling): the picker gives a pointer, so a pick of one of yours from the picker is used as its pointer
+// A dashboard's tile, folder or tab holds ONE icon pointer.
+// Owner ruling: the picker gives a pointer, so a pick of one of yours from the picker is used as its pointer
 // (`yours:<id>`, with its entry), at once.
 describe('TileIconField holding a dashboard pointer', () => {
 	for (const what of ['this tile', 'this folder', 'this tab']) {
@@ -450,7 +450,7 @@ describe("TileIconField: a Discovery result's page icon", () => {
 		}
 	});
 
-	// Owner ruling N5 (2026-12-12): Use the page's own icon is a shortcut of the same kind as No icon, so it sits in the
+	// Owner ruling 2026-12-12: Use the page's own icon is a shortcut of the same kind as No icon, so it sits in the
 	// icon row beside No icon with exactly No icon's look (one shared shortcut button), never a second look under it.
 	it("Use the page's own icon sits in the icon row beside No icon, with No icon's look", () => {
 		render(TileIconField, { props: props('mdi:server', held) });

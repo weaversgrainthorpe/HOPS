@@ -7,7 +7,7 @@ import (
 )
 
 // AlreadyATile: a site Discovery's Add would add is already a tile on a dashboard. "Added" is worked out live
-// from the tiles' addresses (design §2.11, R15), never from a stored mark, so the same site is never added twice.
+// from the tiles' addresses (R15), never from a stored mark, so the same site is never added twice.
 type AlreadyATile struct {
 	ItemID string // the new tile that was refused
 	URL    string

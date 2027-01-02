@@ -40,7 +40,7 @@
    */
   const BACKUP_UPLOAD_TYPES = ['.zip', '.db', '.gz', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3', 'application/gzip'] as const;
 
-  // The list pages with THE shared Pager (rulebook 47), as Settings › Backgrounds' "Your backgrounds" does.
+  // The list pages with THE shared Pager, as Settings › Backgrounds' "Your backgrounds" does.
   const LIST_KEY = 'settings-backups';
   let listPage = $state(1);
   let listSize = $state(readPageSize(LIST_KEY));
@@ -364,7 +364,7 @@
   /**
    * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40:05", its time always to the second
    * (backupTime, owner 2026-12-05); one whose making time HOPS couldn't tell, by when it was added (backupFromWords).
-   * Two in the same second are told apart by what made them (approved design §4), and by their number when that is the
+   * Two in the same second are told apart by what made them, and by their number when that is the
    * same too (sameSecondWords).
    */
   function backupLabel(b: BackupRow): string {
@@ -1352,7 +1352,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* The page's explanation (Task 187): the lede's one look (rulebook 12) for every line, one small gap between. */
+  /* The page's explanation (Task 187): the lede's one look for every line, one small gap between. */
   .lede {
     display: flex;
     flex-direction: column;

@@ -7,29 +7,29 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// The dashboard model (design §4.1): one typed Go model, and the one JSON tree the browser gets and
+// The dashboard model: one typed Go model, and the one JSON tree the browser gets and
 // sends is this model written out. Every dashboard HOPS reads or saves goes through it.
 //
 // How the tree is written (the wire rules):
-//   - A value that may be empty in its table (NULL = the default, decision 5) is absent from the tree
+//   - A value that may be empty in its table (NULL = the default) is absent from the tree
 //     when it is at the default, so there is one spelling for "the default". A behaviour or safety
 //     switch (admin only, show title, a remote script tile's switches, a link's status check, the
 //     stops-status-checks switches, a folder's open, a note's droop) is always written, and so are
 //     the ids, names, places and lists.
 //   - Every field the read always writes (no omitempty) is `wire:"required"`: a save that leaves it
 //     out is refused by name (MissingField), never read as empty or false. A field written only when
-//     set is optional, absent meaning its default (controller's ruling, 2026-12-01;
+//     set is optional, absent meaning its default (
 //     api's TestWireRequiredAgrees keeps Go's tags, the read and the generated types in step).
 //   - Order is the order of the lists: tabs in order, each tab's items in order, a folder's items in
 //     order. Positions are not written; they are the place in the list.
-//   - Today's field names are kept wherever the meaning is unchanged (controller's ruling, 2026-11-28);
+//   - Today's field names are kept wherever the meaning is unchanged;
 //     a field whose meaning changed has a new name (kind, open, stopsStatusChecks, header.title).
-//   - ONE field per pointer to a picture (decision 2; fundamental 3, never two fields for one choice):
+//   - ONE field per pointer to a picture (fundamental 3, never two fields for one choice):
 //     an icon is "none" (No icon), a built-in's key ("mdi:home", "app:plex"), or "yours:<id>" (an icon
 //     of yours, by its row id); absent means nothing chosen (the plain icon). A background picture
 //     and each slideshow picture is a built-in key ("preset:<file>") or "yours:<id>". Storage keeps the
-//     design §2 shape (icon_choice + icon_id with real keys): Save turns a built-in key into its thin
-//     row's id, adding the row on first use and sweeping it when its last use goes (decision 2), and
+//     tables' shape (icon_choice + icon_id with real keys): Save turns a built-in key into its thin
+//     row's id, adding the row on first use and sweeping it when its last use goes, and
 //     Assemble writes keys for built-ins and "yours:<id>" for the admin's own.
 
 // Dashboard is one dashboard with everything on it.
@@ -39,7 +39,7 @@ type Dashboard struct {
 	Path     string `json:"path" wire:"required"`
 	Position int    `json:"position" wire:"required"` // its place in the dashboards list; Save keeps the stored one
 	Revision int64  `json:"revision" wire:"required"`
-	// AdminOnly is a safety switch: always stored (decision 5).
+	// AdminOnly is a safety switch: always stored.
 	AdminOnly   bool         `json:"adminOnly" wire:"required"`
 	NewItemSize string       `json:"newItemSize,omitempty" ts:"ItemSize"` // empty = Medium
 	Header      Header       `json:"header,omitzero"`
@@ -61,7 +61,7 @@ type Header struct {
 // DashSettings are the dashboard's own settings; each absent = follow the global setting. The keys
 // are today's (configdoc.SettingKeys).
 type DashSettings struct {
-	// StatusChecksEnabled is absent (follow the global) or false (checks off here): decision 7.
+	// StatusChecksEnabled is absent (follow the global) or false (checks off here).
 	StatusChecksEnabled        *bool `json:"statusChecksEnabled,omitempty"`
 	StatusCheckIntervalMinutes *int  `json:"statusCheckIntervalMinutes,omitempty"`
 	StatusCheckTimeoutSeconds  *int  `json:"statusCheckTimeoutSeconds,omitempty"`
@@ -85,7 +85,7 @@ type Tab struct {
 	ID   string `json:"id" wire:"required"`
 	Name string `json:"name" wire:"required"`
 	Look
-	StopsStatusChecks bool        `json:"stopsStatusChecks" wire:"required"` // decision 7
+	StopsStatusChecks bool        `json:"stopsStatusChecks" wire:"required"`
 	Background        *Background `json:"background,omitempty"`
 	Items             []*Item     `json:"items" wire:"required"`
 }
@@ -134,7 +134,7 @@ type Folder struct {
 	TabPosition string    `json:"tabPosition,omitempty" ts:"TabPosition"`
 	// MinimisedIcon is the closed folder's picture.
 	MinimisedIcon     string      `json:"minimisedIcon,omitempty" ts:"FolderMinimisedIcon"`
-	ShowTitle         bool        `json:"showTitle" wire:"required"` // always stored (decision 5): absent is refused, never read as false
+	ShowTitle         bool        `json:"showTitle" wire:"required"` // always stored: absent is refused, never read as false
 	StopsStatusChecks bool        `json:"stopsStatusChecks" wire:"required"`
 	Background        *Background `json:"background,omitempty"`
 	Items             []*Item     `json:"items" wire:"required"`
@@ -155,7 +155,7 @@ type Link struct {
 	AwayURL     string `json:"awayUrl,omitempty"`
 	OpenMode    string `json:"openMode,omitempty" ts:"OpenMode"` // empty = a new tab
 	StatusCheck bool   `json:"statusCheck" wire:"required"`
-	// The check's rules: only while StatusCheck is on (decision 4).
+	// The check's rules: only while StatusCheck is on.
 	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"` // empty = the global
 	MustContain    string      `json:"mustContain,omitempty"`
 	UpCodes        []CodeRange `json:"upCodes,omitempty"` // empty = the default codes
@@ -167,7 +167,7 @@ type CodeRange struct {
 	To   int `json:"to" wire:"required"`
 }
 
-// Note is a note tile's own part. Each value only where the shape uses it (decision 4).
+// Note is a note tile's own part. Each value only where the shape uses it.
 type Note struct {
 	Shape    string `json:"shape,omitempty" ts:"NoteShape"` // empty = Rounded
 	Pin      string `json:"pin,omitempty" ts:"NotePin"`
@@ -215,7 +215,7 @@ type Background struct {
 }
 
 // Tree is what Assemble gives and Save answers with: the dashboard, and the icons and background
-// pictures it points at, so the browser can draw them (design §4.2 step 6).
+// pictures it points at, so the browser can draw them.
 type Tree struct {
 	Dashboard   *Dashboard     `json:"dashboard"`
 	Icons       []PictureEntry `json:"icons"`
@@ -250,7 +250,7 @@ func parseYours(ref string) (int64, bool) {
 }
 
 // Whether a built-in key names a built-in this HOPS actually has is checked against the built-in
-// catalogue (catalogue.go, phase 1.4; design §4.3 step 1: "every icon and background id exists or is a
+// catalogue (catalogue.go, phase 1.4: "every icon and background id exists or is a
 // known built-in"): CheckDashboard refuses a key the running HOPS doesn't have. isIconKey below only
 // says whether a pointer is shaped like an icon's key.
 

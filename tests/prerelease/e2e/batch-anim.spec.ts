@@ -52,7 +52,7 @@ const runningOn = (page: Page, sel: string) =>
 
 let seq = 0;
 const made: string[] = [];
-// The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab placed by its corner on the
+// The wire form, seeded through seedDashboard: a tile on a tab placed by its corner on the
 // 48-column grid (its size sets its span).
 const kid = (id: string, name: string, x: number): WireItem => ({
 	id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y: 0 },

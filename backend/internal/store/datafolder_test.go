@@ -493,7 +493,7 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 	// icons/unused.png, which no list named and nothing used, is one of yours the release kept with no icons-list entry:
-	// it is in Uploads under its file's name, with no line (controller ruling 2026-12-15: orphan icon files go to
+	// it is in Uploads under its file's name, with no line (2026-12-15: orphan icon files go to
 	// Uploads at the upgrade, as 3.1 itself added them at its next start). One whose file's name is the random code 3.0
 	// and 3.1 gave every upload is named as 3.1 named an upload with no name, "Uploaded icon", never by the code (W7).
 	wantRows(t, run.db, `SELECT i.name || ' / ' || c.builtin_key || ' / ' || i.added_by FROM icons i JOIN icon_categories c ON c.id = i.category_id

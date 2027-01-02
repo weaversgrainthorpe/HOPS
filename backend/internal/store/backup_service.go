@@ -22,8 +22,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The backups list, the pin, Delete, the clean-up (rotation) and the picture sweep after it (design §2.8,
-// §4.5; plan phase 3.6a). Nothing is hidden: a backup file with no row, a row whose file is gone and a
+// The backups list, the pin, Delete, the clean-up (rotation) and the picture sweep after it (phase
+// 3.6a). Nothing is hidden: a backup file with no row, a row whose file is gone and a
 // picture file the sweep couldn't delete are each listed with Delete. What HOPS did by itself and couldn't
 // finish (a backup, a clean-up, a sweep) is kept as a typed fact (BackupFacts) and shown on Settings ›
 // Backups; phase 3.6c words those facts as notices.
@@ -103,7 +103,7 @@ type RotationFact struct {
 	Deleted int // how many it did delete
 }
 
-// SweepFact is the latest picture sweep that couldn't finish (design §2.4; the 1.4 review's finding 8): it
+// SweepFact is the latest picture sweep that couldn't finish: it
 // couldn't run (Failed), or it couldn't delete some files (NotRemoved; each is also found by looking at the
 // pictures folder, and listed with Delete). It goes when a later sweep finishes.
 type SweepFact struct {

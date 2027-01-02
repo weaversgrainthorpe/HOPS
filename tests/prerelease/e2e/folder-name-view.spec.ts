@@ -9,7 +9,7 @@ import type { Folder, Item as WireItem } from '../../../frontend/src/lib/generat
 
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// The wire form, seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const kid = (id: string, name: string, size: WireItem['size'] = 'small'): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size,

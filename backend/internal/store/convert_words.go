@@ -18,9 +18,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The upgrade's listing (design §5.3; owner: "the user should be informed of this change"): every
+// The upgrade's listing (owner: "the user should be informed of this change"): every
 // value the conversion dropped, clamped, converted or couldn't find is one Change. A Change is a FACT
-// (owner, item 5a: "Store the fact, word it when shown"; design §2.9): its kind, the place as names, the
+// (owner: "Store the fact, word it when shown"): its kind, the place as names, the
 // old data's field, a reason key and the values as data. It holds no sentence: WordsFor words it when it
 // is shown, so a wording fix (or, later, another language) reaches a listing already stored. Detail is
 // the technical side (the inner reference, the field and the values), for HOPS's log only (logListed; the screen
@@ -32,10 +32,10 @@ import (
 // The start-up upgrade (upgrade.go) keeps each as an upgrade_changes row of its upgrade-changes notice
 // (upgrade_changes.go), worded by WordsFor each time it is shown.
 
-// The kinds of change, one per group of design §5.3 (and the groups the middle step, configdoc's
+// The kinds of change, one per group of the listing (and the groups the middle step, configdoc's
 // MigrateV2WithLayout and UpgradeLayout, reports).
 const (
-	// ChangeHidden: a value another choice hides, not kept (decision 4: "Dropped when saved"). Reason
+	// ChangeHidden: a value another choice hides, not kept ("Dropped when saved"). Reason
 	// says what hid it.
 	ChangeHidden = "hidden-value"
 	// ChangeLeftovers: HOPS 2's leftovers removed (a count only: no detail is useful there).

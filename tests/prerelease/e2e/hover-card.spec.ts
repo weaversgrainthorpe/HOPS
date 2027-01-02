@@ -141,7 +141,7 @@ test('reduced motion: the popup appears without animation', async ({ page, conte
   await page.goto(f.path);
   await node(page, f.id('nas')).locator('button.entry').hover();
   await expect(card(page)).toBeVisible();
-  // One motion rule (Task 74, rulebook 60): app.css cuts every animation to 0.01 ms under reduced motion
+  // One motion rule (Task 74): app.css cuts every animation to 0.01 ms under reduced motion
   // (components no longer drop their own), so the popup's fade takes no visible time.
   const off = await motion();
   expect(off.name, 'the same animation, cut short').toBe(on.name);

@@ -278,7 +278,7 @@ func TestListBackgroundsSayABuiltInsSizes(t *testing.T) {
 	}
 }
 
-// Pi Zero (brief §3): the answer is one page, never the whole catalogue. Measured and said in the test's log.
+// Pi Zero: the answer is one page, never the whole catalogue. Measured and said in the test's log.
 func TestListAnswerSize(t *testing.T) {
 	ctx := context.Background()
 	db, p, _, _ := usedSetup(t)
@@ -323,7 +323,7 @@ func TestListCategoriesCarryTheirIcons(t *testing.T) {
 	}
 }
 
-// The search matches where an entry is used too (controller ruling 2, 2026-12-03: typing a tile's, tab's, folder's
+// The search matches where an entry is used too (2026-12-03: typing a tile's, tab's, folder's
 // or dashboard's name finds the icon it uses), as the old list's did.
 func TestListSearchMatchesWhereUsed(t *testing.T) {
 	ctx := context.Background()
@@ -379,7 +379,7 @@ func TestListSearchMatchesABuiltInsSetName(t *testing.T) {
 	}
 }
 
-// An entry just added or changed is never left unseen (controller ruling 2026-12-03): the list can be asked for the
+// An entry just added or changed is never left unseen (2026-12-03): the list can be asked for the
 // page that holds a given entry under the current filters (At); when the filters hide it, the answer says so and
 // names the category it is in; an entry HOPS doesn't have is said as not found, never as a page.
 func TestListAtGivesThePageThatHoldsAnEntry(t *testing.T) {

@@ -1,6 +1,6 @@
 import { fileDateStamp, toMoment } from './dateTime';
 /**
- * THE file download from the browser (UI rulebook 57): a Blob saved under a name.
+ * THE file download from the browser: a Blob saved under a name.
  * The object URL is revoked only well after the click, never straight away: some browsers would
  * otherwise cancel the download before it has started.
  */

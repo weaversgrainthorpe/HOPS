@@ -6,7 +6,7 @@ import type { Background, Tab as WireTab } from '../../../frontend/src/lib/gener
 // folder, see it listed under the background, its Locate goes there, Delete asks first and names the folder, and afterwards the
 // folder shows what is behind it (a delete anyway clears each place: rework 3.4). Task 48: one toolbar (as Settings ›
 // Icons), the list paged, the bigger background, and Edit… on a folder place saving straight to its dashboard. Since
-// rework 3.4 built-ins and yours are one list ("Your backgrounds" is its Source Yours), and built-ins have Edit….
+// built-ins and yours are one list ("Your backgrounds" is its Source Yours), and built-ins have Edit….
 
 let made: { dashId?: string; pictureRef?: string } = {};
 
@@ -137,7 +137,7 @@ test('Settings › Backgrounds: one toolbar, the one list paged, a built-in list
   // Paged at 50 by the shared pager.
   await expect(list(page).locator(':scope > li')).toHaveCount(50);
   await expect(page.getByRole('navigation', { name: 'Backgrounds pages' })).toBeVisible();
-  // One count (rulebook 47 as amended): "Found n of m" beside the search counts the one list; a short list has no
+  // One count: "Found n of m" beside the search counts the one list; a short list has no
   // count line under it, and no pager.
   await searchFor(page, 'Dark server racks');
   await expect(bar.locator('[data-found]')).toHaveText(/^Found \d+ of [\d,]+$/);
@@ -146,7 +146,7 @@ test('Settings › Backgrounds: one toolbar, the one list paged, a built-in list
   const grid = rowOf(page, 'preset:network-grid.jpg');
   await expect(grid).toHaveCount(1);
   await expect(grid.locator('.thumb img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/);
-  // A built-in has Edit… (rename, move: owner 2026-11-29, controller ruling 3), never Delete.
+  // A built-in has Edit… (rename, move: owner 2026-11-29), never Delete.
   await expect(grid.locator('.head').getByRole('button', { name: /^Edit/ })).toHaveCount(1);
   await expect(grid.locator('.head').getByRole('button', { name: /^Delete/ })).toHaveCount(0);
   // The bigger background: about 320 px wide, with its pixel and file size; Escape closes it. (Focus

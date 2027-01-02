@@ -109,7 +109,7 @@ func TestBuiltInNameNeverStored(t *testing.T) {
 	}
 }
 
-// A built-in key this HOPS doesn't have is refused at Save in plain words (design §4.3 step 1, "a known
+// A built-in key this HOPS doesn't have is refused at Save in plain words ("a known
 // built-in"; the phase 1.3 review's finding 12), and nothing is changed.
 func TestSaveRefusesAnUnknownBuiltIn(t *testing.T) {
 	runRefusals(t, []refusalCase{

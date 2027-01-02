@@ -379,7 +379,7 @@ describe('Check all links now', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
-    // Nothing narrows the list yet: no number found (rulebook 47).
+    // Nothing narrows the list yet: no number found.
     expect(document.querySelector('[data-found]')?.textContent).toBe('');
     const reason = screen.getByRole('combobox', { name: 'Reason' }) as HTMLSelectElement;
     await fireEvent.change(reason, { target: { value: 'http5' } });

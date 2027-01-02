@@ -267,7 +267,7 @@ describe('ImportModal', () => {
     expect(within(box).getByTestId('import-notes')).toHaveTextContent('The tile "A" on dashboard "Garage" (was "custom") is now Medium.');
   });
 
-  // Review 3.6c list r19, R19-3 (tenet 12, UI rulebook §30; About HOPS and Manage categories): a result only shows
+  // Tenet 12, as About HOPS and Manage categories: a result only shows
   // information, so the dialog has no footer then (no empty band under the card), only the ×; before a result the
   // footer holds Cancel and Import.
   it('after a result, green or amber, the dialog has no footer, only the ×; before one the footer holds Cancel and Import', async () => {

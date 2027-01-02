@@ -70,7 +70,7 @@ describe('the one set of action buttons', () => {
     expect(actionFor('Retry')).toBe('retry');
   });
 
-  // Clear (3.7c E1, held decision 2 "a"): the latest scan's results go for good, so it has Delete's danger look, with
+  // Clear: the latest scan's results go for good, so it has Delete's danger look, with
   // its own icon (the eraser) and busy word.
   it('Clear has the danger look, the eraser and "Clearing…"; a confirm dialog\'s Clear gets it too', () => {
     expect(ACTIONS.clear).toEqual({ icon: 'mdi:eraser', label: 'Clear', style: 'danger', busyLabel: 'Clearing…' });

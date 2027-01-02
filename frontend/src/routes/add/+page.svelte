@@ -316,7 +316,7 @@
       return;
     }
     const target = $layoutDoc ? findLayoutDashboard(dashboardId, $layoutDoc) : undefined;
-    // Said at the tree, where it is chosen (rulebook 5): nothing chosen, or the chosen place has gone.
+    // Said at the tree, where it is chosen: nothing chosen, or the chosen place has gone.
     if (!target || !tabId || treeGone || !treeSelected) {
       whereError = treeGone
         ? 'That place no longer exists. Choose another: open a dashboard and click a tab or folder.'

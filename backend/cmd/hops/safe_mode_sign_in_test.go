@@ -93,7 +93,7 @@ func TestSafeModeSignIn_NewFormWithNoSettingsRowUsesTheDefaults(t *testing.T) {
 	}
 }
 
-// Task 5.A4b §0.1: the recovery page's cookies are Secure by HOPS's own rule (api.SecureBehind, the main app's):
+// Task 5.A4b: the recovery page's cookies are Secure by HOPS's own rule (api.SecureBehind, the main app's):
 // over plain HTTP no, over TLS yes, and when a saved trusted proxy says X-Forwarded-Proto: https yes; the same
 // header from an address that isn't a trusted proxy is ignored. Shown on the page's real cookies, both of them.
 func TestSafeModeSignIn_CookiesSecureByTheMainAppsRule(t *testing.T) {

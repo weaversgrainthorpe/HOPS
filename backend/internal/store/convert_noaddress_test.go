@@ -236,7 +236,7 @@ func TestSaveKeepsAStoredPictureHOPSDoesntHave(t *testing.T) {
 }
 
 // testdata/checkable_tile_cases.json is THE checkable-tile rule's shared cases, in the wire form: the browser's copy
-// (frontend/src/lib/editor/statusChecks.ts isCheckableTile) runs the same file (decision 16). A link with no
+// (frontend/src/lib/editor/statusChecks.ts isCheckableTile) runs the same file. A link with no
 // address is never probed.
 func TestCheckableSharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/checkable_tile_cases.json")

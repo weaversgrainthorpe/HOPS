@@ -12,7 +12,7 @@ vi.mock('#lib/utils/api.ts', async () => {
 		getDashboardSettings: vi.fn(),
 		saveDashboard: vi.fn(),
 		listSettings: vi.fn(),
-		// The background list (the one PictureList, rework 3.4): none of yours, no built-ins needed here.
+		// The background list (the one PictureList): none of yours, no built-ins needed here.
 		getPictureList: vi.fn(async () => (await import('../../../test/pictureListFixture')).pictureList([])),
 		getPictureUsage: vi.fn(async () => (await import('../../../test/pictureListFixture')).pictureUsage()),
 		deletePicture: vi.fn()
@@ -188,7 +188,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(draft().background).toEqual({ kind: 'colour', color: '#3b82f6' });
 	});
 
-	// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default".
+	// Reset sets a look value absent and shows "Default".
 	it('Reset on the background\'s overlay darkness shows Default, and the save holds the key absent', async () => {
 		open();
 		await screen.findByText('Wait for an answer for');

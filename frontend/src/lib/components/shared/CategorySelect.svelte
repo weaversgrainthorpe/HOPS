@@ -31,7 +31,7 @@
     /** The count shown on the '' option, when given. */
     allCount?: number;
     firstIds?: readonly string[];
-    /** Listed after the rest A–Z (a set's "Other": R3.4 fifth-builder ruling b). */
+    /** Listed after the rest A–Z (a set's "Other"). */
     lastIds?: readonly string[];
   }
 

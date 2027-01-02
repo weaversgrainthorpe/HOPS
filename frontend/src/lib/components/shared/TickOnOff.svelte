@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A tick box with its On / Off word (rulebook 23): its name, then the box and the word, which always says what the
+   * A tick box with its On / Off word: its name, then the box and the word, which always says what the
    * box says. The name is the box's accessible name.
    */
   import Icon from '@iconify/svelte';

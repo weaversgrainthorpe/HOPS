@@ -25,7 +25,7 @@ func runTestScan(t *testing.T, intensity string) []scanfacts.Warning {
 	return d.warnings
 }
 
-// Decision 5 (Task R3.7b): an untagged test's passive or light scan sends nothing onto the LAN. Every LAN
+// Task R3.7b: an untagged test's passive or light scan sends nothing onto the LAN. Every LAN
 // question the scan asks goes to a stand-in, and no real sender is reached.
 func TestATestScanSendsNothingOntoTheLAN(t *testing.T) {
 	for _, intensity := range []string{IntensityPassive, IntensityLight} {

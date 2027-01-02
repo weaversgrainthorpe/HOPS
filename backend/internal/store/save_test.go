@@ -278,7 +278,7 @@ func TestSaveKindChange(t *testing.T) {
 	}
 }
 
-// Decision 4: a note's pin on a speech bubble is refused by the model, in plain words naming the
+// A note's pin on a speech bubble is refused by the model, in plain words naming the
 // note and the rule, and by the database.
 func TestDecision4RefusedByModelAndDatabase(t *testing.T) {
 	db := created(t)
@@ -486,7 +486,7 @@ func TestCheckRefusals(t *testing.T) {
 		}, `the dashboard "Home"`, "inside each other more than 12 deep"},
 		{"checks on", func(d *Dashboard) { b := true; d.Settings.StatusChecksEnabled = &b }, `the dashboard "Home"`, "not turned on here"},
 	})
-	// The cases decision 4 allows are allowed.
+	// The cases the hidden-value rules allow are allowed.
 	for name, edit := range map[string]func(d *Dashboard){
 		"tab position on a tab shape": func(d *Dashboard) { folder(d).Shape, folder(d).TabPosition = "simple-tab", "left" },
 		"icon shown closed": func(d *Dashboard) {

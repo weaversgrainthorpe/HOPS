@@ -581,7 +581,7 @@
     user-select: none;
   }
 
-  /* Tablets and narrow windows (1024 px and under, rulebook 61): the full layout, with a narrower
+  /* Tablets and narrow windows (1024 px and under): the full layout, with a narrower
      sidebar and less padding, so it fits down to 720 px, the narrowest window Settings shows in (Task 109;
      never sideways scrolling). */
   @media (max-width: 1024px) {

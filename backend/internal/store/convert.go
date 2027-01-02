@@ -23,8 +23,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The converter (design §5; plan phase 2.1): today's dashboards document, in any released form, into
-// the model, with every change listed (design §5.3).
+// The converter (phase 2.1): today's dashboards document, in any released form, into
+// the model, with every change listed.
 //
 //   - The middle step is today's in-memory pipeline, unchanged: 2.x through
 //     configdoc.MigrateV2WithLayout (with its closing layout report), 3.0/3.1 (layout 2)
@@ -33,7 +33,7 @@ import (
 //     wrote, is refused by the import: import_old.go).
 //   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
-//     choices; decision 4's hidden values dropped; the 2.x leftovers removed; a folder's
+//     choices; hidden values dropped; the 2.x leftovers removed; a folder's
 //     colour background removed (no released HOPS made one); colours to #rgb/#rrggbb or
 //     dropped; values clamped. Every one is a Change, a fact (convert_words.go): nothing is dropped
 //     quietly (R2). Every key of the document is taken as it is read, and a key nobody read is listed
@@ -102,7 +102,7 @@ type AddedPicture struct{ List, Name string }
 
 // ConvertAndSave converts doc (any released form) and saves every dashboard, all inside tx, the
 // transaction the caller gives (WithPictures's, whose add brings the pictures in): one transaction for
-// the pictures and every dashboard (design §5.2 step 6), so a refusal or a failure anywhere leaves
+// the pictures and every dashboard, so a refusal or a failure anywhere leaves
 // nothing (the caller rolls back). It answers each dashboard as stored.
 func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.Obj, pics OldPictures) (*Converted, []*Tree, error) {
 	conv, err := ConvertAny(doc, add, pics)
@@ -661,7 +661,7 @@ func (x *rd) unknown(field, readAs string, v any) {
 	x.c.note(ch)
 }
 
-// hidden lists a value decision 4 doesn't keep, and what hid it.
+// hidden lists a hidden value that isn't kept, and what hid it.
 func (x *rd) hidden(field, reason string, v any) {
 	ch := x.change(ChangeHidden, field)
 	ch.Reason, ch.Old = reason, fact(v)
@@ -980,7 +980,7 @@ func (c *converter) header(d *Dashboard, h *rd) {
 
 func (c *converter) dashSettings(d *Dashboard, s *rd) {
 	switch v := s.take("statusChecksEnabled"); v {
-	case nil, true: // follow the global (a dashboard can't turn checks on against it, decision 7)
+	case nil, true: // follow the global (a dashboard can't turn checks on against it)
 	case false:
 		off := false
 		d.Settings.StatusChecksEnabled = &off
@@ -1053,7 +1053,7 @@ func (c *converter) nameFits(x *rd, name string) {
 	}
 }
 
-// stops is a tab's or folder's status-check switch: false stops the checks here (decision 7). A value
+// stops is a tab's or folder's status-check switch: false stops the checks here. A value
 // of the wrong type stopped them too, so it still does, and is listed.
 func (c *converter) stops(x *rd) bool {
 	switch v := x.take("statusChecksEnabled"); v {
@@ -1204,7 +1204,7 @@ func (c *converter) notFor(x *rd, k, reason string) {
 }
 
 // look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link tile,
-// which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided
+// which has a No icon switch. iconHidden: a folder whose icon nothing shows, decided
 // before any picture is brought in, so nothing is added to Your icons for it.
 func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look {
 	l := Look{Icon: c.icon(x, tile, iconHidden)}
@@ -1224,7 +1224,7 @@ func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look 
 			l.IconOpacity = nil
 		}
 	}
-	// An old "auto" is the default, stored absent (decision 5): read as absent, with nothing to list.
+	// An old "auto" is the default, stored absent: read as absent, with nothing to list.
 	if x.o["textColor"] == "auto" {
 		x.take("textColor")
 	} else {
@@ -1467,7 +1467,7 @@ const convertFailed = "The conversion stopped and changed nothing, so HOPS keeps
 // ---- folders ----------------------------------------------------------------------------------
 
 func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent *Item, w0, h0 *int) error {
-	// Decision 4: a folder's icon nothing shows (its title hidden, and closed it shows what's inside),
+	// A folder's icon nothing shows (its title hidden, and closed it shows what's inside),
 	// decided before any picture is brought in for it.
 	minimised, _ := raw["minimisedIcon"].(string)
 	iconHidden := raw["showTitle"] == false && minimised != "own"

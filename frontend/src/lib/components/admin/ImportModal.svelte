@@ -170,7 +170,7 @@
 {/snippet}
 
 <!-- The footer holds Cancel and Import until the result; then the dialog only shows information, so it has no footer,
-     only the × (UI rulebook §30, as About HOPS and Manage categories; ScriptRunPopup passes its footer the same way). -->
+     only the × (as About HOPS and Manage categories; ScriptRunPopup passes its footer the same way). -->
 {#snippet importFooter()}
   <div class="modal-actions">
     {#if refused || emptyReading}
@@ -203,8 +203,8 @@
     </div>
   {/if}
 
-  <!-- Both result boxes are HOPS's one card (app.css .status-banner.boxed, rulebook 38; review 3.6c list r9, R9-2; owner
-       O1, 2026-12-07: the green one in its success tone): a bold title, the summary in the page's own colour, then the
+  <!-- Both result boxes are HOPS's one card (app.css .status-banner.boxed, owner
+       2026-12-07: the green one in its success tone): a bold title, the summary in the page's own colour, then the
        groups. -->
   {#if done}
     <div class="status-banner boxed tone-success lines result" role="status" data-testid="import-success">
@@ -421,7 +421,7 @@
 
   /* .btn-primary, .btn-secondary styles are defined globally in app.css */
 
-  /* A failed action: app.css .alert-error's look (rulebook 5); this only lays its icon beside the words. */
+  /* A failed action: app.css .alert-error's look; this only lays its icon beside the words. */
   .problem {
     display: flex;
     align-items: center;
@@ -429,8 +429,8 @@
     margin-bottom: 1rem;
   }
 
-  /* A result card: app.css .status-banner.boxed.lines's look (rulebook 38; shared with Discovery's warnings, review
-     3.6c list r10, R10-12); this only sets its place in the dialog. */
+  /* A result card: app.css .status-banner.boxed.lines's look (shared with Discovery's
+     warnings); this only sets its place in the dialog. */
   .result {
     margin-bottom: 1rem;
   }

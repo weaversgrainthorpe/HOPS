@@ -7,7 +7,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Task 5.A4b §2: a restore with a new admin password ends every earlier sign-in. A sign-in made before the backup
+// Task 5.A4b: a restore with a new admin password ends every earlier sign-in. A sign-in made before the backup
 // (so its row was in the live database the backup copied) and one made after it both stop working once the restore
 // is applied, and so does the old password; only the new password signs in. (The upgrade proof shows the old
 // password fails in the real program; this shows the old sign-ins fail too.)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// THE cells an item takes when it lands on a tab, shared with the browser's tabSpan (decision 16).
+// THE cells an item takes when it lands on a tab, shared with the browser's tabSpan.
 func TestTabSpanSharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/tab_span_cases.json")
 	if err != nil {

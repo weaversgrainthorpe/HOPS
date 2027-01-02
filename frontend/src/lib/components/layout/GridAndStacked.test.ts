@@ -99,7 +99,7 @@ describe('nested folders', () => {
   });
 
   // A folder open in place is drawn by the box's page grid at its engine slot, with exactly the chrome
-  // the engine assumes (NESTED_CHROME_CELLS: one cell each way, scaling with the cells — ruling E; no tab: Ruling D), and its
+  // the engine assumes (NESTED_CHROME_CELLS: one cell each way, scaling with the cells; no tab), and its
   // own items on its block's cells, each `frac` of a parent cell.
   it('a folder open in place: its block at its slot, its items on tracks of the parent cell (tiles keep their size)', async () => {
     const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { folder: { itemSizing: 'own' } });
@@ -126,7 +126,7 @@ describe('nested folders', () => {
     const flow = block.querySelector('.inplace-body [data-container-id="s"]') as HTMLElement;
     const iu = unitOf(slot.open!.inner.slots);
     expect(flow.style.gridTemplateColumns).toBe(`repeat(${Math.floor(slot.open!.innerCols / iu)}, ${Math.floor(iu * cell * 100) / 100}px)`);
-    // Its chrome is one cell each way (ruling E).
+    // Its chrome is one cell each way.
     expect(slot.open!.innerCols + NESTED_CHROME_CELLS).toBe(slot.w);
     expect(slot.open!.inner.rows + NESTED_CHROME_CELLS).toBe(slot.h);
     expect(block.querySelector('[data-folder-tab]')).toBeNull();
@@ -175,7 +175,7 @@ describe('phone stacking', () => {
     expect(container.querySelector('.container-grid')).toBeNull();
     expect(order(container)).toEqual(['col', 'exp', 'in2', 'in1', 't1', 't2']);
     const style = (id: string) => (container.querySelector(`[data-node-id="${id}"]`) as HTMLElement).getAttribute('style') ?? '';
-    // 767 px: 23 phone cells (ruling 7). The open folder is the full width on its own row at its stored
+    // 767 px: 23 phone cells. The open folder is the full width on its own row at its stored
     // height; the minimised one its square at its size; the tiles their spans.
     expect(style('exp')).toContain('grid-column: 1 / span 23; grid-row: 5 / span 8;');
     expect(style('col')).toContain('grid-column: 1 / span 4; grid-row: 1 / span 4;');

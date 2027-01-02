@@ -81,7 +81,7 @@
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
   let removed = $state<Record<string, true>>({});
-  // Remove from HOPS with tiles that run on it: refused (owner ruling 1.8: no Remove anyway), in the one in-use
+  // Remove from HOPS with tiles that run on it: refused (no Remove anyway), in the one in-use
   // question (InUseDeleteDialog), as an icon's: the tiles, each with Locate where HOPS can show it.
   let removing = $state<{ computer: Computer; places: Place[]; more: number; note: string } | null>(null);
   // A remove that failed after a plain confirm: said on the computer's entry until the next try.
@@ -841,7 +841,7 @@
                   onclick={() => toggleMenu(c.id)}
                 >Manage <Icon icon="mdi:chevron-down" width="16" /></Button>
                 {#if menuFor === c.id}
-                  <!-- A menu (rulebook 36): its jobs are menu items, moved between with the arrow keys. -->
+                  <!-- A menu: its jobs are menu items, moved between with the arrow keys. -->
                   <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKeydown}>
                     {#if platform && state !== 'uninstalled'}
                       <button type="button" role="menuitem" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
@@ -1140,7 +1140,7 @@
 {#if removing}
   {@const r = removing}
   <!-- The one in-use question (icons and pictures ask it the same way): the tiles, each with Locate. Refused: a
-       computer a tile uses can't be removed (owner ruling 1.8), so it says what to do, with no Remove anyway. -->
+       computer a tile uses can't be removed, so it says what to do, with no Remove anyway. -->
   <InUseDeleteDialog
     id="computer-in-use"
     title={`Can't remove "${r.computer.name}" from HOPS yet`}

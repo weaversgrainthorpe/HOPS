@@ -156,7 +156,7 @@ describe('showSafely (Task 31 fix round 1)', () => {
   });
 });
 
-// THE copy-naming rule's shared cases, run by the server's tests too (decision 16):
+// THE copy-naming rule's shared cases, run by the server's tests too:
 // backend/internal/api/testdata/copy_name_cases.json.
 describe('copyName: the shared cases (copy_name_cases.json)', () => {
   it("gives the server's name for every case", () => {

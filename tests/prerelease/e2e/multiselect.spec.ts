@@ -12,7 +12,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; name?: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } };
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
 const tile = (id: string, name: string, x: number, y: number): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y }, link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
@@ -487,7 +487,7 @@ test.describe('multi-select on a computer', () => {
     expect(await shownTicks()).toBe(2);
 
     // Right-click a tile inside the ticked folder: every tick stays. The menu has a section for it and one for the
-    // ticked items, each naming its target (Task 130, controller ruling).
+    // ticked items, each naming its target (Task 130).
     await node(page, f.id('k1')).click({ button: 'right' });
     const menu = page.getByRole('menu');
     const own = menu.getByRole('group', { name: '"Kilo"' });

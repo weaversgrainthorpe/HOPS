@@ -122,7 +122,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await searchFor(page, 'plex');
 		const plex = rowOf(page, 'app:plex');
 		await expect(plex).toBeVisible();
-		// First: while a search is typed the list is in Best match order (R3.4 fifth-builder ruling a).
+		// First: while a search is typed the list is in Best match order.
 		await expect(page.getByLabel('Sort by')).toHaveValue('best');
 		expect((await refs(page))[0]).toBe('app:plex');
 		// Its mark names its set (ruling c).
@@ -240,7 +240,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 			await expect(page.getByText('Nothing matches "zz-nothing-zz".')).toHaveCount(1);
 
 			await searchFor(page, 'plex');
-			// The count rule (rulebook 47 as amended 2026-11-19): the search says "Found n of m" across the one list;
+			// The count rule: the search says "Found n of m" across the one list;
 			// a short list shows no pager and no "Showing" line, a longer one pages ("Showing 1–x of n").
 			await expect(found(page)).toHaveText(/^Found [\d,]+ of [\d,]+$/);
 			const [matched, of] = ((await found(page).textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
@@ -340,7 +340,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & streaming'))).toMatch(/\([1-9][\d,]*\)$/);
-		// One list, no notes (owner 2026-12-04, replacing review ruling B13): under All icons the list holds exactly
+		// One list, no notes (owner 2026-12-04): under All icons the list holds exactly
 		// the server's categories with something in them, each with the server's count, plus Uploads and Discovered
 		// (where a new icon goes) even when empty. No line about a set's own categories, no note about the counts, and
 		// the server sends no setOnly or overlap.
@@ -408,7 +408,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 	});
 
 	test('the "All icons are inside HOPS" note states the real shipped counts', async ({ page }) => {
-		// The counts are the one list's Source counts (/api/icons/packaged is gone: R3.4 review N1).
+		// The counts are the one list's Source counts (/api/icons/packaged is gone).
 		const apps = await sourceCount(page, 'app');
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
 		expect(apps).toBeGreaterThan(2000);
@@ -461,7 +461,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(page.locator('[id$="-set-category"]')).toHaveCount(0);
 		await expect(sel.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
 		// The ones its set doesn't categorise are in "Other" within the set (owner 2026-11-29), listed last as "Not in a
-		// category" was (R3.4 fifth-builder ruling b).
+		// category" was.
 		await expect(sel.locator('option').last()).toHaveText(/^Other \([\d,]+\)$/);
 		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveText(`Animals (${fmt(animals.size)})`);
 		// Only categories with something in them: never a list of (0)s.
@@ -507,7 +507,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await openIcons(page);
 		const cat = page.getByLabel('Category', { exact: true });
 		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
-		// The old Brands group is gone (controller ruling 1, 2026-12-03).
+		// The old Brands group is gone.
 		await expect(cat.locator('option', { hasText: /^Brands / })).toHaveCount(0);
 		// Every Simple Icons icon (its Source count: the full list).
 		await chooseSource(page, 'Simple Icons');

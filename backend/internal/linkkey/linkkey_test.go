@@ -7,7 +7,7 @@ import (
 )
 
 // testdata/link_key_cases.json is THE "same address" rule: the browser's linkKey
-// (frontend/src/lib/settings/onDashboards.ts) runs the same file (decision 16; 3.7c review S3).
+// (frontend/src/lib/settings/onDashboards.ts) runs the same file.
 func TestKey_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/link_key_cases.json")
 	if err != nil {

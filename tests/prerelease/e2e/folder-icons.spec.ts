@@ -8,7 +8,7 @@ import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/
 let seq = 0;
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tab-level folder's
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tab-level folder's
 // placement its open box (closed too); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra

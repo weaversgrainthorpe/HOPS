@@ -25,10 +25,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// The start-up upgrade (design §5.2; plan phase 2.4): old data, in any released form, into the new model,
+// The start-up upgrade (phase 2.4): old data, in any released form, into the new model,
 // after the safety backup, all or nothing. Upgrade runs the steps in order:
 //
-//  1. Find the form (design §5.1). A newer or unknown one is refused, nothing changed. The new form (a
+//  1. Find the form. A newer or unknown one is refused, nothing changed. The new form (a
 //     data_facts row) has nothing to convert: only HOPS's own leftover temporary copies are removed (N3).
 //  2. The safety backup (Task 199, injected). If it fails, nothing is converted (tenet 9: "if that backup
 //     fails, the conversion is refused rather than attempted").
@@ -555,7 +555,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	return nil
 }
 
-// write is the one transaction's work (design §5.2 steps 5 and 6): it answers every listing line.
+// write is the one transaction's work: it answers every listing line.
 func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	ctx := u.ctx
 	if err := replaceTables(ctx, tx); err != nil {
@@ -701,7 +701,7 @@ func FindForm(ctx context.Context, db *sql.DB) (string, error) {
 	return form, err
 }
 
-// findForm is which data db holds (design §5.1) and, for an old form, its dashboards document. Reading changes
+// findForm is which data db holds and, for an old form, its dashboards document. Reading changes
 // nothing; a form HOPS doesn't know is refused.
 func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 	const itsDatabase = "HOPS couldn't read its database"
@@ -870,7 +870,7 @@ func keysSound(ctx context.Context, q querier) error {
 	return nil
 }
 
-// checkConverted is the conversion's own check (design §5.2 step 5): every dashboard, tab, tile, folder and note
+// checkConverted is the conversion's own check: every dashboard, tab, tile, folder and note
 // of the old document has its row (no released HOPS had anything the conversion leaves out: remote script tiles are new
 // in
 // 3.2), and no row is there that the document didn't hold.
@@ -967,7 +967,7 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj) error {
 // errStopped: a test stopped the tidy partway (upgradeStepForTest).
 var errStopped = errors.New("stopped by a test")
 
-// tidyOldFiles removes the old data folder's files exactly as the listing lines promised (design §5.2 step 7;
+// tidyOldFiles removes the old data folder's files exactly as the listing lines promised (
 // the 2.3 contract): the backgrounds list, the old pictures folders, the attic, the backup notices, the
 // pictures that came with added backups (each whole), and the record of each backup HOPS read. Unknown files
 // stay where they are. It runs after the commit (read is what 2.3 read), and again at a later start while the

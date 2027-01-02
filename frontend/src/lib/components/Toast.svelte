@@ -67,7 +67,7 @@
     max-width: 400px;
   }
 
-  /* UI rulebook 34: a status fill with the text and icon that are made for it (--on-status-solid), and the
+  /* A status fill with the text and icon that are made for it (--on-status-solid), and the
      information toast in the theme's accent (--accent-solid with --on-accent). */
   .toast {
     display: flex;

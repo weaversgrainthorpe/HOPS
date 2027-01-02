@@ -13,21 +13,21 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// The carry step of a restore (design §4.5 step 2b; plan phase 1.6). A restore is staged (the backup
+// The carry step of a restore (phase 1.6). A restore is staged (the backup
 // unpacked to hops.db.restore-pending, the new admin row written) and applied at the next start; before
 // the swap, Carry writes only the staged file, and reads the live one through connections of its own that
 // are READ-ONLY (mode=ro: the live file can't be written, nor its log folded in), so damage in the live file
-// can never reach the staged file's transaction (review 1, ruling 1). Its steps:
+// can never reach the staged file's transaction. Its steps:
 //
 //  1. checked:  the staged file is there, sound, in this HOPS's form, with its admin row; else refused;
-//  2. read:     each group of carried facts (decision 10) read from the live file on a fresh read-only
+//  2. read:     each group of carried facts read from the live file on a fresh read-only
 //     connection — backups (with their picture sets and picture_files), notices about the install (and kinds
 //     this HOPS doesn't know), health, removed pictures, the version check, that the 3.2 Sample was added — and the live highest revision,
 //     and the paired computers, which go back with the data and are only compared (restore_computers.go). A
 //     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
 //  3. one write step per group (named as the group), in one transaction on the staged file: its copy
 //     replaced with the live one. Health: cleared, damage and last full check alike (they were the replaced
-//     database's; review 1, ruling 2; review 2, R2-1), the damage kept as history in a notice. A staged file that can't take a
+//     database's), the damage kept as history in a notice. A staged file that can't take a
 //     group is refused, naming the backup;
 //  4. cleared:  sign-ins, secrets and status results emptied, whether or not the backup was scrubbed (R17, R3);
 //  5. lost-said: a line of the restore's report for each group lost, and for the save counts if they were guessed;
@@ -519,7 +519,7 @@ func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 }
 
 // writeHealth: the health record was the replaced database's, so the restored one starts with none — never
-// fully checked, not known to be damaged (review 1, ruling 2; review 2, R2-1: the full check
+// fully checked, not known to be damaged (the full check
 // too). Damage on record is kept as history in a notice. The restored database
 // is checked at the start (phase 3.6).
 func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
@@ -544,7 +544,7 @@ func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
 }
 
 // noticeFilter picks the live notices a restore carries: about the install, or of a kind this HOPS doesn't
-// know (decision 12: never dropped); never one the restore replaces with its own (R3).
+// know (never dropped); never one the restore replaces with its own (R3).
 func noticeFilter() string {
 	return `(kind IN (` + sqlList(installKinds()) + `) OR kind NOT IN (` + sqlList(knownKinds()) + `)) AND kind NOT IN (` +
 		sqlList(restoreReplaces) + `)`
@@ -617,7 +617,7 @@ func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
 }
 
 // checkStaged refuses a staged file that is damaged, not in this HOPS's form (an older one is converted
-// first, design §4.5 2a, phase 2), or without the admin row the restore wrote. It only reads.
+// first, phase 2), or without the admin row the restore wrote. It only reads.
 func checkStaged(ctx context.Context, q querier) error {
 	rows, err := q.QueryContext(ctx, `PRAGMA main.quick_check`)
 	if err != nil {

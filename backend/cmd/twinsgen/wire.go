@@ -57,7 +57,7 @@ func wire(f *file) error {
 }
 
 // wireRequired writes, for each saved struct, the fields a save must carry (Go's `wire:"required"` tags: every
-// field the read always writes, controller's ruling 2026-12-01), so the browser's tests can check a fixture or the
+// field the read always writes), so the browser's tests can check a fixture or the
 // editor's output for a left-out one at run time, from the same source as the server's refusal (MissingField).
 // The structs are every one the dashboard's tree reaches, walked from store.Dashboard as api's
 // TestWireRequiredAgrees walks it, so a new nested struct can't be left out (an embedded one, Look, is its own).

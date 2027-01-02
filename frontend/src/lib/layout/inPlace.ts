@@ -326,7 +326,7 @@ function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: n
   // Its tile grid is at most its maximum (R4, at every screen width): its tiles (and closed folders) keep
   // to maxTiles columns and rows of its own tiles (one of its largest items at least); its minimum's
   // extra width (its title bar, a folder open inside) is room in its outline, never more tiles a row
-  // (fix round 1, ruling I1). A folder open inside it may use the whole width and height.
+  // (fix round 1). A folder open inside it may use the whole width and height.
   let big = 1;
   for (const c of kids) big = Math.max(big, itemSpan(n, c));
   // On a phone its width is the full width (Task 7: maxTiles.cols is not used there; columns are what fits).
@@ -438,7 +438,7 @@ function pageLayout(f: FolderItem, cols: number, rows: number, fitR: number, cx:
  * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
  * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
  * are 3.1's exactly), paged by pageLayout; when its items do not all fit, the page bar takes PAGE_BAR_PX
- * off the height first. The box is drawn at its saved size, always (batch D, Ruling D: never taller for
+ * off the height first. The box is drawn at its saved size, always (batch D: never taller for
  * a folder open inside it): a folder open inside is in the flow of the pages — whole on the page where
  * it fits after the items before it, else on the next page, else a whole page of its own that pages its
  * items (`pageOf`); the items after it flow on and go to later pages. An item bigger than the box (its
@@ -474,8 +474,8 @@ export function pagedFolder(
   const realCols = whole(content.widthPx);
   // ONLY a box stored below its minimum (an old save; the UI can't make one) may have no room for its page
   // bar and a row of items, or for its navigator at its narrowest (‹ › at 24 px a part, which may use the
-  // box's side padding): it shows its first page without the bar and names what it can't show (fix round 1,
-  // ruling I2). A box at or above its minimum always keeps its page bar — every item reachable; its
+  // box's side padding): it shows its first page without the bar and names what it can't show (fix round 1).
+  // A box at or above its minimum always keeps its page bar — every item reachable; its
   // navigator shrinks instead, down to ‹ › (fix round 2).
   if (pageBar && opts?.belowMin && (whole(content.heightPx - PAGE_BAR_PX) < 1 || content.widthPx + FOLDER_CHROME.padXPx + 0.5 < 2 * PAGE_BAR_COMPACT.slotPx)) pageBar = false;
   const at = pageBar ? cells(content.heightPx - PAGE_BAR_PX) : full;
@@ -523,7 +523,7 @@ export function pagedFolder(
 export interface PhoneSlot { node: unknown; x: number; y: number; w: number; h: number }
 
 /**
- * A tab on a phone (ruling 7; Task 7: phones keep sizes): its items, in reading order, flow first-fit on
+ * A tab on a phone (Task 7: phones keep sizes): its items, in reading order, flow first-fit on
  * `cols` cells (phoneColumns), each keeping its span — a tile its placement's, a closed folder its square
  * at its size (its minimised placement) — so a Medium is a third of a 12-cell phone and a Large two thirds;
  * nothing is wider than the phone. An open folder on the tab (a box, `openRows` its stored height in

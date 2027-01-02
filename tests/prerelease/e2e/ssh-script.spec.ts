@@ -34,7 +34,7 @@ const SCRIPTS: Record<string, string> = {
 };
 
 type Tile = WireItem;
-// The wire form (data rework §4.1), seeded through seedDashboard: a remote script tile's settings are its `script`
+// The wire form, seeded through seedDashboard: a remote script tile's settings are its `script`
 // part, every yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless
 // `script` says otherwise.
 function scriptTile(id: string, name: string, computer: string, action: string, x: number, script: Partial<Script> = {}): Tile {

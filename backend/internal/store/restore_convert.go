@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// Converting an older backup at its restore (design §4.5 step 2a; plan phase 3.6b). The one-off converter is
+// Converting an older backup at its restore (phase 3.6b). The one-off converter is
 // the upgrade's own (upgrade.go: the old tables, the dashboards document, the pictures through the one door, the
 // one-time copy of outside pictures, tenet 10, listed with the event "restore"), run on the staged file, before
 // the carry and the swap. What differs is only where the old pictures are: a released HOPS kept them in icons/
@@ -26,7 +26,7 @@ import (
 //   - a backup added from an old archive got the table from the archive's pictures (phase 3.6a);
 //   - a backup HOPS already had at the upgrade: HOPS kept that release's record of the picture versions it uses
 //     in its own database (backup_picture_names, at the upgrade), and StageRestore writes it into the staged copy
-//     (nameOldPictures); the user's backup file is never written (the controller's ruling on S9).
+//     (nameOldPictures); the user's backup file is never written.
 //
 // An address the table doesn't name (a backup whose record couldn't tell which version a name had, or had no
 // record), or whose picture isn't in the pictures folder, is a picture the converter can't find: removed and

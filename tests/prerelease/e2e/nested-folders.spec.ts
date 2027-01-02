@@ -12,7 +12,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
@@ -116,7 +116,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const nb = await box(nf);
     inside(nb, body, 8, 'New folder in Services\' body');
     const hb = await box(header(nf));
-    // Its bar scales with the cells (ruling E: 3/4 of a cell, with its 1 px top border).
+    // Its bar scales with the cells (3/4 of a cell, with its 1 px top border).
     const cellPx = (await box(page.locator('.tab-canvas'))).width / 48;
     near(hb.height, cellPx * 0.75 - 1, 'compact bar (NESTED_CHROME_CELLS)');
     near(hb.y, nb.y + 1, 'the bar at the top, inside the 1 px border (no tab)');
@@ -124,7 +124,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const med = await box(node(page, f.id('tabmed')));
     for (const k of ['yt', 'gh', 'deeper']) {
       const kb = await box(node(page, f.id(k)));
-      // (its padding scales with the cells — ruling E: an eighth of a cell, and its 1 px border)
+      // (its padding scales with the cells: an eighth of a cell, and its 1 px border)
       inside(kb, nb, 2, `${k} inside New folder`);
       expect(kb.y).toBeGreaterThanOrEqual(hb.y + hb.height);
       near(kb.width, med.width, `${k} at its size`);
@@ -407,7 +407,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await check('editing');
     // The saved box is never changed by opening a sub-folder.
     const saved = (await readDashboard(page, f.dash)).tabs[0].items[0];
-    // As seeded, at its minimum: 11 high (ruling E: A, B and C open inside it each need a cell of chrome around a
+    // As seeded, at its minimum: 11 high (A, B and C open inside it each need a cell of chrome around a
     // Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (C's title bar is 11 cells, B and A a cell
     // of chrome each around it, and its own padding).
     expect(saved.placement).toEqual({ x: 0, y: 0, w: 15, h: 11 });

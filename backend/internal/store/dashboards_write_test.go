@@ -10,10 +10,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// Phase 3.2: decision 4 at Save, and the dashboards' other writes (delete, reorder, duplicate), each one
+// Phase 3.2: hidden values at Save, and the dashboards' other writes (delete, reorder, duplicate), each one
 // transaction, all or nothing.
 
-// hiddenEverywhere is sample() holding every value decision 4 drops.
+// hiddenEverywhere is sample() holding every hidden value a save drops.
 func hiddenEverywhere() *Dashboard {
 	d := sample()
 	d.Header = Header{LeftText: "Hi", TitleText: "Mine"} // the title shows the name: its own text is hidden
@@ -30,7 +30,7 @@ func hiddenEverywhere() *Dashboard {
 	return d
 }
 
-// Every value decision 4 drops is refused by CheckDashboard; DropHidden drops exactly those, says each, and the
+// Every hidden value a save drops is refused by CheckDashboard; DropHidden drops exactly those, says each, and the
 // tree then saves.
 func TestDropHiddenDropsWhatTheCheckRefuses(t *testing.T) {
 	d := hiddenEverywhere()

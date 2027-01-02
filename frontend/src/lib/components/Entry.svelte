@@ -584,7 +584,7 @@
 {/if}
 
 {#if showNoteText}
-  <!-- An information dialog: the note's whole text, closed with its × (UI rulebook 29, 30). -->
+  <!-- An information dialog: the note's whole text, closed with its ×. -->
   <Modal id="note-text-{entry.id}" title={entry.name || 'Note'} titleIcon="mdi:note-text-outline" size="small" onClose={() => (showNoteText = false)}>
     {#if entry.description}
       <p class="note-full" data-testid="note-full-text">{entry.description}</p>

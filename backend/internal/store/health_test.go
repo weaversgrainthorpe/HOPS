@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// db_health: one row, carried across a restore (design §2.8). Today in backups/.notices.json.
+// db_health: one row, carried across a restore. Today in backups/.notices.json.
 
 func TestHealthBeforeAnyCheckIsNeverChecked(t *testing.T) {
 	db := created(t)

@@ -23,7 +23,7 @@ func rootOf(d map[string]interface{}) map[string]interface{} {
 	return d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
 }
 
-// tablesTile is a Small tab-level link tile at cell x, y, in the tables' wire form (§4.1).
+// tablesTile is a Small tab-level link tile at cell x, y, in the tables' wire form.
 func tablesTile(id string, x, y int) map[string]any {
 	return map[string]any{"id": id, "kind": "link", "name": id, "size": "small",
 		"placement": map[string]any{"x": x, "y": y}, // a tile's box is its size's square
@@ -120,7 +120,7 @@ func TestV3Put_Rejections(t *testing.T) {
 		msg  string
 	}{
 		{"stale", base(), rev + 5, "d1", 409, "conflict"},
-		// No revision is a malformed request (controller's ruling N1, 2026-12-15): 400, nothing changed.
+		// No revision is a malformed request: 400, nothing changed.
 		{"missing revision", base(), nil, "d1", 400, devRefusalCode},
 		{"unknown", unknown, rev, "nope", 404, ""},
 		{"id mismatch", otherID, rev, "d1", 400, "does not match"},

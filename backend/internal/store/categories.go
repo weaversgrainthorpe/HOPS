@@ -12,14 +12,14 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// The three category lists (decision 15, owner 2026-11-28: "Three tables"): icon_categories,
+// The three category lists (owner 2026-11-28: "Three tables"): icon_categories,
 // background_categories and discovery_categories have the same columns and rules, and this is the one
 // piece of code for all three, written once over the list's name (tenet 12).
 //
 // A built-in category is read from HOPS (the built-in catalogue); its thin row exists only while
-// something of yours is in it (decision 2), and is removed when its last use goes. Built-in categories
+// something of yours is in it, and is removed when its last use goes. Built-in categories
 // can't be renamed, changed or deleted (as today: HOPS 3 refuses it, api/icons_manage.go
-// loadUserCategory; this settles design §9's open question for phase 1.4). Yours always has a name and a
+// loadUserCategory). Yours always has a name and a
 // place in the list (after the built-ins, which keep HOPS's order).
 
 // MaxCategories is the most categories of your own one list holds (today's limit, shared by the three
@@ -234,7 +234,7 @@ func nameFree(ctx context.Context, q querier, list, name string, except int64) e
 	return nil
 }
 
-// categoryIcon is a category's icon choice and icon row for icon (decision 3), adding a built-in's thin
+// categoryIcon is a category's icon choice and icon row for icon, adding a built-in's thin
 // row on first use.
 func categoryIcon(ctx context.Context, q querier, icon string) (any, any, error) {
 	switch icon {

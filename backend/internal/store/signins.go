@@ -16,7 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// SignIns is the admin's sign-in on the new form: the one admin row and the sessions table (design §2.10), with
+// SignIns is the admin's sign-in on the new form: the one admin row and the sessions table, with
 // auth's errors and words (ErrInvalidCredentials, ErrSessionStore, ErrSessionIdle, the password policy). It
 // lives here, not in auth, because the store uses auth's password rules (auth can't use the store back). Every moment is whole milliseconds, UTC, from
 // HOPS's clock (tenet 13); SQL never makes one. The sign-in limit (failed sign-ins per minute) is the server's,

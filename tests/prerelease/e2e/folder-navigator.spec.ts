@@ -12,7 +12,7 @@ import type { Item as WireItem, Folder } from '../../../frontend/src/lib/generat
 const made: string[] = [];
 let seq = 0;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: boxes given in 3.1's 24-column cells are doubled
+// The wire form, seeded through seedDashboard: boxes given in 3.1's 24-column cells are doubled
 // onto the 48-column grid; a folder's items are an ordered list with no placements.
 const tile = (id: string, name: string, size: WireItem['size'] = 'medium'): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size, link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }

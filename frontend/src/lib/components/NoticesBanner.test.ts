@@ -27,7 +27,7 @@ function cfg(): Config {
   return { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] };
 }
 
-// Review 3.6c list r4, R4-1 (controller ruling; R29 rule 1, a message about nothing of the reader's is not shown):
+// R29 rule 1, a message about nothing of the reader's is not shown:
 // HOPS 2's mixed-up ids, told apart at the upgrade, change nothing a person keeps or shares, so no banner says so; an
 // answer from an older server that still holds such a list shows nothing.
 describe('NoticesBanner: ids HOPS 2 had mixed up', () => {

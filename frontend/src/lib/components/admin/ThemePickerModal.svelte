@@ -200,7 +200,7 @@
 
       <section class="section">
         <h3 id="theme-recent-title">Recently used</h3>
-        <!-- A tick box with its On / Off word (rulebook 23); the heading is its name. -->
+        <!-- A tick box with its On / Off word; the heading is its name. -->
         <label class="recent-option">
           <input type="checkbox" bind:checked={showRecent} aria-labelledby="theme-recent-title" />
           <span>{showRecent ? 'On' : 'Off'}</span>

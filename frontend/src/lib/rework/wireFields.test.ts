@@ -11,8 +11,8 @@ import type { GridBox } from '#lib/types/layout.ts';
 import { WIRE_DASHBOARD_ANSWER_ONLY } from '#lib/generated/wire.ts';
 import { savedDashboard } from '#lib/utils/api.ts';
 
-// Every field a save sends is one the server knows (replaces known_fields.json and its test, data rework phase
-// 3.2; owner approval needed for the guard change). Since 3.2a a save is the design §4.1 tree, whose types are
+// Every field a save sends is one the server knows (replaces known_fields.json and its test,
+// in 3.2; owner approval needed for the guard change). Since 3.2a a save is a tree, whose types are
 // GENERATED from the server's Go model (#lib/generated/wire, R28), and the server refuses any other field by name
 // (backend/internal/api/dashboards_tables.go, decodeWireDashboard). So:
 //   - each `Required<…>` below has EVERY field of its generated type: a field the Go model gains or loses fails

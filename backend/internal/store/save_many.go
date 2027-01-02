@@ -45,7 +45,7 @@ type Write struct {
 	CopyKept  map[string]KeptBox
 }
 
-// SaveDashboards stores several dashboards in ONE transaction, all or nothing (design §4.3: Move to, Copy to and
+// SaveDashboards stores several dashboards in ONE transaction, all or nothing (Move to, Copy to and
 // their Undo, which work on two dashboards at once), each saved by comparison exactly as SaveDashboard saves one,
 // in the order given: the dashboard giving items or tabs away first, so the one receiving them finds their ids
 // free (one id space across every dashboard). unchanged are dashboards the change only reads (a copy's source):

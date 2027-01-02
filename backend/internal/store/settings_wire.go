@@ -116,7 +116,7 @@ type SettingsRuntime struct {
 type SettingsAnswer struct {
 	Settings []SettingRow    `json:"settings"`
 	Runtime  SettingsRuntime `json:"runtime"`
-	// SyslogOn: HOPS sends its log to a syslog server (a server is saved; decision 4).
+	// SyslogOn: HOPS sends its log to a syslog server (a server is saved).
 	SyslogOn bool `json:"syslogOn"`
 }
 

@@ -7,7 +7,7 @@
  * Only link tiles are checked. A tile is On (its link's statusCheck true) or Off.
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
  * tab, then its folders (outermost first). A tile is checked when it is On and every gate on its
- * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
+ * path is Enabled. A tab or folder with stopsStatusChecks is Disabled; the dashboard's own
  * gate is its settings.statusChecksEnabled false.
  */
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '#lib/types/layout.ts';

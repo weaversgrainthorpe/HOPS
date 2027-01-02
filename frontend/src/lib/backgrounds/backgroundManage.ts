@@ -1,7 +1,7 @@
 /**
  * Background words and checks shared by the screens (Settings › Backgrounds, the background picker, removed pictures,
  * Check database), kept out of the components so they can be tested on their own. The list itself is the server's
- * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
+ * (PictureList); every name here is plain text, nothing is HTML.
  */
 
 import { countWords, formatCount } from '#lib/utils/formatCount.ts';

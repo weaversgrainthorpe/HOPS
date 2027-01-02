@@ -1,5 +1,5 @@
 <script lang="ts">
-  // THE Copy button (UI rulebook 56): every copy to the clipboard in HOPS. A copy that
+  // THE Copy button: every copy to the clipboard in HOPS. A copy that
   // worked says so with a toast ("Copied the X") and its icon turns into a tick for a moment; one that
   // failed says why, with the one failure sentence (copyFailText), and shows no tick (never silent).
   // Where the result has a place on screen (Add to HOPS' note), `onresult` shows it there instead of a toast.

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Phase 1.6: facts about backups live in the database (design §2.8, §4.5). Every test here is on ONE
+// Phase 1.6: facts about backups live in the database. Every test here is on ONE
 // connection (openTest), as HOPS keeps it.
 
 const sha3 = "3333333333333333333333333333333333333333333333333333333333333333"

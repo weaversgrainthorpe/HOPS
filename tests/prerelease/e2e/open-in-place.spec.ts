@@ -11,7 +11,7 @@ let seq = 0;
 const made: string[] = [];
 type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
@@ -439,7 +439,7 @@ for (const width of [1920, 1280]) {
 }
 
 // Task 7 (CHECKPOINT E): phones keep sizes. A phone tab is 12 cells at 480 px and narrower, else about 32 px
-// cells (ruling 7); every tile keeps its span (Medium a third of a 12-cell phone, Large two thirds), a closed
+// cells; every tile keeps its span (Medium a third of a 12-cell phone, Large two thirds), a closed
 // folder is its square, an open folder (a box, or a folder open inside one, at every depth) takes the full
 // width on its own row with its height capped by its maximum (a box: its stored height; inside: maxTiles
 // rows), and what does not fit pages with the navigator. Phones are view only for sizes (no handles).

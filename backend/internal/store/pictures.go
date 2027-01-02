@@ -24,7 +24,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
-// The picture store (design §2.4; ruling "one picture, one id"). Every picture of yours (an icon or a
+// The picture store (one picture, one id). Every picture of yours (an icon or a
 // background) is one file in the data folder's pictures/ folder, named by its fingerprint
 // (pictures/<sha256>.<ext>), with one picture_files row. The same bytes are never stored twice:
 // identical means the same fingerprint, never "looks the same" (owner: "it must be identical").
@@ -196,7 +196,7 @@ func (a *Adder) Background(in NewPicture) (*Added, error) { return a.add(backgro
 
 // Kept brings in a picture only a backup needs (an older version of a picture an old backup used, from
 // the old attic): its file and its picture_files row, and no entry in a list, so it stays exactly as long as
-// a backup needs it (design §2.4: "a picture you delete stays exactly as long as a backup needs it, stored
+// a backup needs it ("a picture you delete stays exactly as long as a backup needs it, stored
 // once"; the sweep, usage.go). The same file arriving twice is one row. It answers the fingerprint.
 func (a *Adder) Kept(b []byte) (string, error) {
 	if a.closed {

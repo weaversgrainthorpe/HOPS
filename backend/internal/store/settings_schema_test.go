@@ -56,7 +56,7 @@ func checkLimits(t *testing.T, db *sql.DB, table, col string, d settings.Definit
 	default:
 		t.Errorf("setting %s has a type (%s) this test doesn't know", d.Key, d.Type)
 	}
-	ok(nil) // empty = the default (design §2.7)
+	ok(nil) // empty = the default
 }
 
 func TestSettingsLimitsEqualTheDefinitions(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSettingsLimitsEqualTheDefinitions(t *testing.T) {
 		checkLimits(t, db, "settings", col, d)
 	}
 	// 37 definitions: 34 columns; the trusted proxies, the other names and the syslog certificates are lists in their
-	// own tables. (Syslog's On/Off is no setting: it is "a server is set", decision 4.)
+	// own tables. (Syslog's On/Off is no setting: it is "a server is set".)
 	if n != 34 {
 		t.Errorf("%d settings have a column, want 34 (the table's 35 less helpers_address)", n)
 	}
@@ -110,7 +110,7 @@ func TestDashboardOverridesHaveTheGlobalLimits(t *testing.T) {
 	if len(dashboardOverrides) != 4 {
 		t.Errorf("%d dashboard overrides built from definitions, want 4", len(dashboardOverrides))
 	}
-	// Decision 7: a dashboard only turns checks off, or follows the global setting.
+	// A dashboard only turns checks off, or follows the global setting.
 	if err := tryValue(t, db, "dashboards", "status_checks_enabled", 0); err != nil {
 		t.Errorf("a dashboard can't turn checks off: %v", err)
 	}

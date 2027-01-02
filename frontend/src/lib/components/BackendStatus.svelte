@@ -12,9 +12,9 @@
   // A small status dot for the page header: green online, red offline (can't reach it),
   // amber degraded (reached, but it answered with an error), grey while checking. The version and
   // round-trip time live in a tooltip that hover, keyboard focus or a tap opens. Colour is never the
-  // only signal (ruling 2): a glyph inside the dot (tick / ! / cross) and the button's accessible
+  // only signal: a glyph inside the dot (tick / ! / cross) and the button's accessible
   // name say the state. Its hover name is that tooltip (it starts with the same words as the name), never
-  // a `title` too (rulebook 33): data-hover-popup marks it (utils/hoverCard.ts HOVER_POPUP_ATTR). The
+  // a `title` too: data-hover-popup marks it (utils/hoverCard.ts HOVER_POPUP_ATTR). The
   // fills are per-theme tokens, >= 3:1 on the navbar on every preset.
   // quietWhenOk: the page header shows no HOPS logo (left section hidden or custom text), so the dot
   // stays out of the way while the server is fine ('online', or 'checking' at start-up) and appears

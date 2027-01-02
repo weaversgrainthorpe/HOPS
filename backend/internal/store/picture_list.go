@@ -25,8 +25,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The one list of icons and the one list of backgrounds (owner 2026-11-29: "there is only one set of results";
-// design §2.4): Settings › Icons, Settings › Backgrounds and both pickers show every built-in and every one of
+// The one list of icons and the one list of backgrounds (owner 2026-11-29: "there is only one set of results"):
+// Settings › Icons, Settings › Backgrounds and both pickers show every built-in and every one of
 // yours in ONE list, fully mixed (Sort by applies to the whole list). A row says whether it is built in (from
 // `builtin_key`, nothing new stored) or, for yours, how it came in (`added_by`: Uploaded / Discovered / From an
 // address). One Source list: Both (the default), Yours, All built-in, each built-in set; a set's own categories
@@ -755,7 +755,7 @@ func (p *Pictures) listing(ctx context.Context, db *sql.DB, l pictureList, cat *
 	}
 
 	// The search, the category and the set category, then the order. The search matches where an entry is used
-	// too (controller ruling 2, 2026-12-03): read only when there is a search, and only for the entries in use.
+	// too (2026-12-03): read only when there is a search, and only for the entries in use.
 	needle := strings.ToLower(strings.TrimSpace(q.Search))
 	var usedText map[int64]string
 	if needle != "" && len(uses) > 0 {

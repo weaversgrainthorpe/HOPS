@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Task 5.A4b §1: every cloud-metadata address is refused in each odd spelling a resolver or a URL parser might
+// Task 5.A4b: every cloud-metadata address is refused in each odd spelling a resolver or a URL parser might
 // accept (IPv4-mapped, NAT64, IPv4-compatible, zone ids, octal, hex, a bare integer, short forms, IPv6 written
 // out in full), by Blocked, by CheckHost and by the Dialer (with no lookup: a literal never reaches DNS).
 func TestMetadataRefusedInEveryForm(t *testing.T) {

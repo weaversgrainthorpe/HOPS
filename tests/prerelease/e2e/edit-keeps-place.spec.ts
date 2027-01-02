@@ -25,7 +25,7 @@ interface Fixture {
   dash: string;
 }
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// The wire form, seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its Size its span); a folder's items are an ordered list with no placements.
 
 function kid(id: string, name: string, _order = 0): WireItem {
@@ -916,7 +916,7 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
     });
   }
 
-  // M6, changed by the owner's ruling 2026-11-20 (Task 107, "Full name when viewing"): in view mode the "−" always
+  // Changed by the owner's ruling 2026-11-20 (Task 107, "Full name when viewing"): in view mode the "−" always
   // shows, even on a very narrow bar (the name gives way first); the folder is also minimised by its name, whose
   // target stays at least 24 px wide.
   test('a very narrow bar shows its "−" in view mode, and still has a name to click, at least 24 px wide', async ({ page, context }) => {
@@ -938,7 +938,7 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
   });
 });
 
-// Task 40 re-review N2 and N4, coordinator ruling 2026-11-19 (R1), and Task 120 (the corner badge): every tick box on
+// Task 40 re-review and Task 120 (the corner badge): every tick box on
 // the tab (folders' on a tab and open in place, tab-shaped or not, and tiles') is a whole 24 x 24 px badge (smaller only
 // on a Small, Small+ or Medium item, clear of its text), never clipped nor covered (it is what lies at its centre and a third of its size round it), no two touch, and none lies over an edit
 // handle. Measured on the Showcase Grid tab, its nested folders opened in place, down to the smallest cells (16, 20 and

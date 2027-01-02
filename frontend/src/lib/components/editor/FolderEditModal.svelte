@@ -221,10 +221,10 @@
       opacity,
       textOpacity,
       iconOpacity,
-      // Auto is the default: stored absent (decision 5).
+      // Auto is the default: stored absent.
       textColor: textColor === 'auto' ? undefined : textColor,
       size,
-      // Its folder part: every value at its default is written absent (decision 5): 2 × 2, "All the same size",
+      // Its folder part: every value at its default is written absent: 2 × 2, "All the same size",
       // Rounded, Left and Medium contents. An unset key is cleared by editFolder.
       folder: {
         open,

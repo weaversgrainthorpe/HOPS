@@ -150,12 +150,12 @@
   --font-h1: 1.75rem;
   --font-h2: 1.25rem;
   --font-h3: 1.15rem;
-  /* The two small text sizes (UI rulebook 61), and nothing smaller. --font-small: hints, field errors,
+  /* The two small text sizes, and nothing smaller. --font-small: hints, field errors,
      alerts, information boxes, toasts. --font-tiny: badges, chip counts, the pager, small buttons,
      warning pop-ups. Text sizes outside app.css are 1rem and up, or one of these two. */
   --font-small: 0.875rem;
   --font-tiny: 0.8125rem;
-  /* THE monospace stack (rulebook 9): only for text typed or compared exactly, never web addresses. */
+  /* THE monospace stack: only for text typed or compared exactly, never web addresses. */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* Icon-size token: empty-state graphics. */
@@ -247,7 +247,7 @@ body {
   line-height: 1.6;
 }
 
-/* THE link (UI rulebook 1): underlined everywhere, in the accent text colour. Hover goes darker on light
+/* THE link: underlined everywhere, in the accent text colour. Hover goes darker on light
    themes and lighter on dark ones, so it only ever gains contrast (--accent-text is >= 4.5:1 on every
    preset). Visited looks the same. No component keeps a link style of its own (linkGuard.test.ts).
    In a layer, so it is the weakest rule there is: whatever has colours of its own (a menu item, the cog, a
@@ -613,7 +613,7 @@ a:focus-visible {
   line-height: 1.55;
 }
 
-/* THE hint (UI rulebook 4): a quiet note under its control saying what it takes or what happens. Grey and
+/* THE hint: a quiet note under its control saying what it takes or what happens. Grey and
    small, never italic, never inside a problem box. <small> under a field is a hint too. */
 .hint,
 :where(small) {
@@ -621,7 +621,7 @@ a:focus-visible {
   font-size: var(--font-small);
   font-style: normal;
 }
-/* THE range track (UI rulebook 25; OpacitySlider and SizeSlider): no field box around it (the global input
+/* THE range track (OpacitySlider and SizeSlider): no field box around it (the global input
    padding and border would add ~18px of empty space above and below the track), 24px tall so the thumb
    stays an easy target. */
 input[type="range"].range-control {
@@ -640,7 +640,7 @@ input[type="range"].range-control {
   margin-bottom: var(--space-2);
 }
 
-/* THE field label (UI rulebook 19): above its control, bold, 1rem, the page's text colour. A choice beside
+/* THE field label: above its control, bold, 1rem, the page's text colour. A choice beside
    a tick box or radio is normal weight. :where() keeps these weak, so a component that needs a different
    look for something that isn't a field label (a heading, a caption) still can. */
 :where(label, legend, .label, .label-text, .field-label) {
@@ -652,9 +652,9 @@ input[type="range"].range-control {
   font-weight: 400;
 }
 
-/* A list of settings, each a shared SettingRow (UI rulebook "One setting's layout"): Settings › Global settings
+/* A list of settings, each a shared SettingRow: Settings › Global settings
    and Edit dashboard › Settings. */
-/* A list of settings (SettingRow, UI rulebook 19a): one panel, a thin line between rows (Task 94c). Anything
+/* A list of settings (SettingRow): one panel, a thin line between rows (Task 94c). Anything
    else in the list (a line of text before some rows, Loading…, a load error) sits in the panel between them. */
 .setting-rows {
   display: flex;
@@ -746,7 +746,7 @@ p.muted {
   font-weight: 600;
 }
 
-/* THE motion rule (UI rulebook 60): every animation and transition in HOPS obeys the Animations setting
+/* THE motion rule: every animation and transition in HOPS obeys the Animations setting
    (Settings › Global settings › Look & motion), which the root layout puts on <html data-motion>:
      off    — nothing moves;
      on     — things move unless the device asks for reduced motion;
@@ -896,7 +896,7 @@ button[aria-busy="true"]:disabled {
 .btn-danger[aria-busy="true"]:disabled { background: var(--danger-solid); color: white; }
 .btn-warning[aria-busy="true"]:disabled { background: var(--warning-solid); color: white; }
 
-/* How a button's words fit (UI rulebook 61: no cut-off text; Task 74 fix round 4), for every button kind: the
+/* How a button's words fit (no cut-off text; Task 74 fix round 4), for every button kind: the
    shared Button, ActionButton and a link drawn as a button. Its words stay on one line when they fit and wrap,
    centred, when they don't, at any width. It is never wider than where it sits, and never narrower than its
    longest word (so a short label in a toolbar or row never breaks needlessly). A component that wants one line

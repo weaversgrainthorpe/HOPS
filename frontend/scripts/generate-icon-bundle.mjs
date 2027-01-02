@@ -61,7 +61,7 @@ const SERVER_NAMES_OUT = join(BACKEND_INTERNAL, 'iconnames', 'names.txt.gz');
 // #lib/icons/hopsIcons.ts. Written only when the set's content changed (compared entry by entry, not
 // by packed bytes), and checked by --check.
 const SERVER_SETS_DIR = join(BACKEND_INTERNAL, 'iconsets', 'sets');
-// Each set's own categories for the server (data rework phase 3.4, owner 2026-11-29: Material Design and Font
+// Each set's own categories for the server (owner 2026-11-29: Material Design and Font
 // Awesome icons are listed by their sets' own categories, from the packages' metadata; nothing guessed): one line
 // per categorised icon, "prefix:name<TAB>Category<TAB>Category…", sorted, gzipped (compared unzipped). Read in place
 // by backend/internal/iconsets (SetCategories); the one list of icons filters by them.

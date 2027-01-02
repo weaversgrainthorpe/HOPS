@@ -675,7 +675,7 @@ func (r *Router) setupRoutes() {
 
 	// The preset backgrounds, embedded in the program.
 	r.handle("/presets/", r.servePresets)
-	// The admin's own pictures, by fingerprint (data rework phase 3.1, tables_read.go).
+	// The admin's own pictures, by fingerprint (tables_read.go).
 	r.handle(picturesPrefix, r.servePictures)
 	// A dashboard named "Pictures" is at /pictures: that address (and "/pictures/", servePictures) is the page. Without
 	// a route of its own the mux would send it on to picturesPrefix.

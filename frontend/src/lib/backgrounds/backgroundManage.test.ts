@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { afterDeleteText, sizeText, backgroundTypeProblem } from './backgroundManage';
 
-// Rework 3.4: the list of backgrounds is the server's one list (PictureList). Its sorting, Category list, counts and
+// The list of backgrounds is the server's one list (PictureList). Its sorting, Category list, counts and
 // search are the server's (backend/internal/store picture_list_test.go); a row's facts and its missing file are
 // pictures/pictureList.test.ts; where each is used is the generated wire type, read as sent; a delete anyway clears
 // the places (store TestTablesBackgrounds), so no place is left showing a picture that can't load.

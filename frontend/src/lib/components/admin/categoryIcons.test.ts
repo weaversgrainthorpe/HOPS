@@ -9,7 +9,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // on the new category, where the icon field opens the one icon editor, titled with what the icon is for;
 // an upload there goes into Uploads with no question. In a picker no Edit dialog opens (one line says
 // where to add an icon later).
-// Rework 3.4 and 3.7b b13: a category of every kind (the category tables) holds its icon as a pointer, drawn from its
+// A category of every kind (the category tables) holds its icon as a pointer, drawn from its
 // entry (`entry`, ref "" for none).
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),

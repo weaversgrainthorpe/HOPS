@@ -1,4 +1,4 @@
-// Package store is HOPS's data in tables (the data rework, design §2): every table, column, key,
+// Package store is HOPS's data in tables (the data rework): every table, column, key,
 // rule and index, built in Go from the Go lists below, so each list is written once and the
 // database refuses any value outside it.
 //
@@ -29,13 +29,13 @@ var (
 	TextColours          = configdoc.TextColors
 )
 
-// StoredTextColours are the text colours a look stores: Auto is the default, so it is stored absent (decision 5:
+// StoredTextColours are the text colours a look stores: Auto is the default, so it is stored absent (
 // one spelling for each look). A save that sends "auto" is refused; the one-off upgrade reads an old "auto" as
 // absent. TextColours (with Auto) stays the choice the dialogs offer.
 var StoredTextColours = []string{"light", "dark"}
 
 // FolderShapesWithTab are the folder shapes that draw a tab above the body, so only these have a tab
-// position (decision 4). Every shape but Rounded today. Empty (no shape chosen) is Rounded. The
+// position. Every shape but Rounded today. Empty (no shape chosen) is Rounded. The
 // browser's copy (FOLDER_SHAPES_WITH_TAB) is generated from this (R28), and its hasTab reads it.
 var FolderShapesWithTab = []string{"simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon",
 	"folder-open"}
@@ -73,10 +73,10 @@ const (
 
 // The lists written here first. Open modes, background fits and background transitions were typed
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
-// here, and the browser's copy is generated from them (design §4.8).
+// here, and the browser's copy is generated from them.
 var (
 	// IconChoices: empty = nothing chosen (the plain icon), "none" = No icon, "icon" = the icon in
-	// icon_id (decision 3).
+	// icon_id.
 	IconChoices = []string{"none", "icon"}
 	// HeaderLefts: empty = the HOPS logo, "own" = the text in header_left_text, "none" = nothing on the left.
 	HeaderLefts = []string{"own", "none"}

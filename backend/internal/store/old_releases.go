@@ -5,11 +5,11 @@ package store
 // beside each table) and never changed: a release is what it was. Today's code never reads them for
 // anything but the upgrade.
 //
-//   - releasedSettingDefaults: decision 6 ("Equal to old default = not chosen"): a stored value equal to
+//   - releasedSettingDefaults: "Equal to old default = not chosen": a stored value equal to
 //     the default of the release that wrote it becomes "not chosen".
 //   - releasedIconCategorySeeds, releasedIconSeeds: the built-in icon categories and the generic icons
 //     each release seeded into its icons tables, so a built-in copy is kept only where the admin changed
-//     it (design §5.2 step 3). Where releases seeded different words, every one is listed.
+//     it. Where releases seeded different words, every one is listed.
 
 // releasedSettingDefaults are the defaults each released form seeded into app_settings, by key, in the
 // text form app_settings holds.

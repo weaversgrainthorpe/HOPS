@@ -91,7 +91,7 @@ describe('When open, its tiles are', () => {
   });
 });
 
-// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save holds the key absent.
+// Reset sets a look value absent and shows "Default"; the save holds the key absent.
 describe('the folder dialog: Reset shows Default and saves the key absent', () => {
   it('background opacity and text colour', async () => {
     const onSave = vi.fn();
@@ -107,7 +107,7 @@ describe('the folder dialog: Reset shows Default and saves the key absent', () =
   });
 });
 
-// Decision 5 (review 3 #5): every look value at its default is written absent: Rounded, Medium contents, Left tab.
+// Every look value at its default is written absent: Rounded, Medium contents, Left tab.
 describe('the folder dialog writes defaults absent', () => {
   it('a Rounded folder of Medium contents saves no shape and no contents size', async () => {
     const onSave = vi.fn();

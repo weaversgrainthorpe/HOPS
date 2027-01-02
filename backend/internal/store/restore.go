@@ -23,7 +23,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// Restoring a backup (design §4.5; plan phase 3.6b). A restore is staged now and applied at the next start,
+// Restoring a backup (phase 3.6b). A restore is staged now and applied at the next start,
 // before the database is opened (never under an open connection):
 //
 //  1. Stage (StageRestore): the backup's file is unpacked beside the database as hops.db.restore-pending.tmp,

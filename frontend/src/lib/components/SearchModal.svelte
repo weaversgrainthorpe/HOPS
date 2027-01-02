@@ -355,7 +355,7 @@
               </div>
               <div class="result-text">
                 <div class="result-name">{r.name}</div>
-                <!-- Cut short on a narrow screen: the whole line is its hover name (rulebook 33). -->
+                <!-- Cut short on a narrow screen: the whole line is its hover name. -->
                 <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry?.link?.url ? ` — ${r.entry.link.url}` : ''}`}>
                   {#if !scoped}{`${r.dashboardName} › `}{/if}<span class="result-path">{r.path}</span>
                   {#if r.entry?.link?.url}

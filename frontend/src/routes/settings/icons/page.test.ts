@@ -992,7 +992,7 @@ describe('/settings/icons', () => {
 		expect(document.body.textContent).not.toMatch(/Online only|needs the internet|need the internet/);
 	});
 
-	// R3.4 review B15: a set the list's answer doesn't count (one that couldn't be read is left out) is said by name,
+	// A set the list's answer doesn't count (one that couldn't be read is left out) is said by name,
 	// never dropped into a note that sounds complete.
 	it('a set missing from the Source counts is said by name', async () => {
 		server.sources = [
@@ -1042,7 +1042,7 @@ describe('/settings/icons', () => {
 			render(Page);
 			const l = await list();
 			expect(pcard('simple-icons:plex')).toBeTruthy();
-			// The mark names the set (R3.4 fifth-builder ruling c).
+			// The mark names the set.
 			expect(pcard('app:plex').textContent).toContain('Built-in · Dashboard Icons');
 			expect(pcard('app:docker').textContent).toContain('Docker');
 			expect(pcard('app:docker').textContent).toContain('Containers');
@@ -1143,7 +1143,7 @@ describe('/settings/icons', () => {
 			await fireEvent.change(cat, { target: { value: 'containers' } });
 			await waitFor(() => expect(lastAsk()).toMatchObject({ category: 'containers' }));
 			await waitFor(() => expect(keys()).toEqual(['yours:2', 'mdi:one', 'app:docker']));
-			// No count line under a short list (rulebook 47 as amended).
+			// No count line under a short list.
 			expect(document.querySelectorAll('[data-showing]')).toHaveLength(0);
 			// Spare holds nothing, so it is left out (owner ruling 2026-12-04: "One list, no notes").
 			expect(opts(cat)).not.toContain('Spare (0)');
@@ -1179,7 +1179,7 @@ describe('/settings/icons', () => {
 				}
 				await chooseSource('mdi');
 				// mdi:plex is in both Animal and Nature. The set's "Other" is listed last, after Zoo (as "Not in a category"
-				// was: R3.4 fifth-builder ruling b). HOPS's categories are not offered while the set's are.
+				// was). HOPS's categories are not offered while the set's are.
 				await waitFor(() => expect(opts(cat)).toEqual(['All categories (4)', 'Animal (2)', 'Nature (1)', 'Weather (1)', 'Zoo (1)', 'Other (1)']));
 				expect(screen.getAllByLabelText(/Category$/)).toHaveLength(1);
 				expect(document.querySelector('[id$="-set-category"]')).toBeNull();
@@ -1232,7 +1232,7 @@ describe('/settings/icons', () => {
 				await waitFor(() => expect(lastAsk()).toMatchObject({ q: '', source: '', category: '', setCategory: '' }));
 			});
 
-			// Controller ruling 2026-12-03: the sets' categories are inside HOPS since R3.4 step 1, so there is no Retry; a
+			// The sets' categories are inside HOPS, so there is no Retry; a
 			// read failure is the list's `problem` (said here in the server's words) and the admin notice (Go:
 			// TestIconSetCategoriesUnreadableIsAStickyNotice).
 			it("a set's categories that could not be read are said (the server's words, pointing to Settings › Logs), with no Retry; never an empty list or 0 counts", async () => {

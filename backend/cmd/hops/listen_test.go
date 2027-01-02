@@ -323,7 +323,7 @@ func TestOpenServingRaisesTheStartPageNoticeOnceHOPSListens(t *testing.T) {
 	}
 }
 
-// f1 ruling 2 (R2): when HOPS can't note the address it answers on in its data folder, the admin is told once HOPS
+// Ruling R2: when HOPS can't note the address it answers on in its data folder, the admin is told once HOPS
 // is up, with what it means and what to do, never only in the log; a start that notes it raises nothing.
 func TestOpenServingSaysWhenTheAddressCantBeNoted(t *testing.T) {
 	t.Cleanup(func() { addrNotNoted = "" })

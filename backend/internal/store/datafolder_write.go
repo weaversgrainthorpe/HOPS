@@ -19,7 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// Writing the data folder into the new model (design §2.4, §2.8, §2.13, §5.2 step 6). Write runs inside
+// Writing the data folder into the new model. Write runs inside
 // the conversion's one transaction (WithPictures's: tx and add), after the old tables (phase 2.2) and
 // before the dashboards document (phase 2.1), whose pictures Pictures answers; Finish runs last, in the same
 // transaction. Every picture of yours comes in through the one door with how it came in (added_by), each
@@ -701,7 +701,7 @@ var randomUploadName = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // brought in. A picture in the old icons folder that no list named and nothing used is one of yours HOPS 3.1 kept
 // with no entry in its icons list (an icon uploaded without a category, as its picker's "Add icon › Upload image"
 // did, and as HOPS 2 and imports left them; 3.1 added each to Uploads at its next start): it is added to your icons'
-// Uploads under its file's name, with no line (controller ruling 2026-12-15: orphan 3.1 icon files go to Uploads at
+// Uploads under its file's name, with no line (2026-12-15: orphan 3.1 icon files go to Uploads at
 // the upgrade, as 3.1 itself did). Any other file nothing used is listed as not kept.
 func (r *FolderConverted) unusedFiles() error {
 	for _, d := range []struct {

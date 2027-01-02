@@ -17,7 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 )
 
-// Phase 2.4, controller's ruling NC1: each listing line is a typed fact row, worded when shown. Every line a
+// Phase 2.4: each listing line is a typed fact row, worded when shown. Every line a
 // conversion makes reads back to the same words (and Details), whatever its values' types.
 
 // roundTrip stores changes as one notice's listing and reads them back as shown.

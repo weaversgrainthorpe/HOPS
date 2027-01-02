@@ -77,7 +77,7 @@
       : null;
   });
 
-  /** Why Add is off, said beside it (rulebook 18: a disabled button says why). */
+  /** Why Add is off, said beside it (a disabled button says why). */
   const whyNot = $derived.by((): string => {
     if (target) return '';
     if (mode === 'existing') return 'Choose a tab or folder above.';

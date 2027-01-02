@@ -225,7 +225,7 @@ func safetyBackupFor(db *sql.DB, path, running string) store.SafetyBackup {
 		made, _, err := store.OldSafetyBackup(db, path, upgradeReason(running))
 		if err == nil {
 			// Made at this start, or a stopped earlier try's used again: either way it is this upgrade start's
-			// backup, and main makes no start-up backup beside it (one upgrade start, one backup; f1 ruling 3).
+			// backup, and main makes no start-up backup beside it (one upgrade start, one backup).
 			store.SharedBackups(db, filepath.Dir(path)).NoteSafetyBackupOfOlderData()
 		}
 		return filepath.Base(made), err

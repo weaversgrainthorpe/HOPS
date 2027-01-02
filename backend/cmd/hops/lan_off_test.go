@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// The tests never ask the LAN anything (controller decision 5, Task R3.7b): the same stand-ins as the api
+// The tests never ask the LAN anything (Task R3.7b): the same stand-ins as the api
 // package's tests (internal/api/lan_off_test.go), for any scan HOPS started here would run. A scan runs the
 // discovery engine, whose LAN senders are package variables there (its own tests swap them the same way,
 // discovery/lan_off_test.go). They are reached here by name (go:linkname), so nothing is added to HOPS for

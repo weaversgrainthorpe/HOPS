@@ -312,7 +312,7 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await visit('/settings/dashboards', 'Dashboards');
   await sweep('Dashboards');
   await visit('/settings/icons', /Icons/);
-  // The one list (rework 3.4) is drawn with its built-in icons before the sweep.
+  // The one list is drawn with its built-in icons before the sweep.
   await expect(page.getByRole('list', { name: 'Icons', exact: true }).locator(':scope > li[data-picture-ref]').filter({ hasText: 'Built-in' }).first()).toBeVisible();
   await sweep('Icons');
   await visit('/settings/global', 'Global settings');

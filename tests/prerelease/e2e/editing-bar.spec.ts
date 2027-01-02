@@ -16,7 +16,7 @@ import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire'
 
 let seq = 0;
 const made: string[] = [];
-// The wire form (data rework §4.1), as the server holds it: a tab's 48-column grid, a Medium tile 4 x 4 cells
+// The wire form, as the server holds it: a tab's 48-column grid, a Medium tile 4 x 4 cells
 // and placed by its corner only; a folder's items are an ordered list with no placements.
 type Child = WireItem;
 

@@ -9,7 +9,7 @@ import { tickSpotPx } from '../tickInset';
 
 const made: string[] = [];
 
-// The wire form (data rework §4.1), seeded through seedDashboard: a note's look is its `note` part; on a tab it is
+// The wire form, seeded through seedDashboard: a note's look is its `note` part; on a tab it is
 // placed by its corner, keeping its own box (w, h) only when wider than its size (a save refuses one that isn't).
 const SPAN: Record<string, number> = { small: 2, medium: 4, large: 8 };
 function noteAt(id: string, name: string, size: 'small' | 'medium' | 'large', at: { x: number; y: number; w: number; h: number },
@@ -196,7 +196,7 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   await expect(dlg).toHaveCount(0);
   await saveDraft(page);
   saved = (await savedTiles(page, f.dashId)).find((t) => t.id === f.id('note')) as Record<string, unknown>;
-  // The Taped shape hides the pin, so the save drops it and says so (decision 4): it is no longer kept.
+  // The Taped shape hides the pin, so the save drops it and says so: it is no longer kept.
   expect([saved.shape, saved.tape, saved.pin, saved.pinColor]).toEqual(['taped', 'corners', undefined, undefined]);
 
   await page.reload();

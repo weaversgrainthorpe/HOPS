@@ -5,7 +5,7 @@ import { isAuthenticated } from '#lib/stores/auth.ts';
 import { everyLine } from '../../../test/everyLine';
 
 // R5: it says only what can be done. A right-click on it opens the menu of what is behind it, so it offers no Delete.
-// Round 20 (owner ruling 2026-11-30, R2 "Who is told why"; tenet 12, as ParkedDraftBanner decides it):
+// Owner ruling 2026-11-30 (R2 "Who is told why"; tenet 12, as ParkedDraftBanner decides it):
 // the why and the how-to are for the signed-in admin alone; a signed-out visitor sees only that it can't be shown.
 describe('a tile or folder that can\'t be shown', () => {
   afterEach(() => isAuthenticated.set(false));

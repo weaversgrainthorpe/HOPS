@@ -10,7 +10,7 @@ import (
 // survives export/import in JSON and YAML, and a value outside 1..12 (or not
 // whole) is refused with a 400 naming the folder and the field, never clamped.
 // On the tables: a folder inside a folder (the only one with a most per page: on a tab it is left out and said,
-// decision 4), from the fixture that has one; the refusal names it in plain words, the log the rule and the value.
+// as hidden values are), from the fixture that has one; the refusal names it in plain words, the log the rule and the value.
 func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 	_, router, db := tablesInstall(t, "v3_full_fields.json")
 	c := newClient(t, router)

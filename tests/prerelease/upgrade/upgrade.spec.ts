@@ -1639,7 +1639,7 @@ async function tabPlaces(): Promise<Places> {
 /**
  * B3: the candidate's tab-level items whose placement is not 3.1's doubled one. Each must be a folder
  * holding a folder made bigger (never smaller, its top edge kept, shifted left only at the tab edge) or
- * an item pushed down by the push rule (ruling K: same size, same x, lower); anything else is a problem (the proof fails, never accepts
+ * an item pushed down by the push rule (same size, same x, lower); anything else is a problem (the proof fails, never accepts
  * it). Returns the 3.1 placements of exactly those items (the restored pass serves them) and the items.
  */
 async function b3Restore(base: Places): Promise<{ places: Places; items: Accepted[]; problems: string[] }> {
@@ -2539,7 +2539,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	skipIds = new Set(own.map((d: any) => d.id as string));
 	if (which === '3.1.0') {
 		// 3.1.0's fresh install has its old Sample at /sample; the candidate's has the 3.2 pair at /sample-3-2 and
-		// /admin-tools-3-2 (R3.6c). An imported Sample (3.x's, 2.2.1's) would then clash in 3.1.0 only, which stores it
+		// /admin-tools-3-2. An imported Sample (3.x's, 2.2.1's) would then clash in 3.1.0 only, which stores it
 		// as "Sample (Imported)" at /sample-1, while the candidate keeps /sample: the same imported dashboard at two
 		// addresses. 3.1.0's own dashboards are never compared, so they are deleted first (its own DELETE, at their
 		// revisions): both builds then import into addresses and ids nothing else holds.
@@ -2750,7 +2750,7 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 
 	await start('new', dir, 'icons-candidate');
 	api = await Api.signIn();
-	// The candidate's one list (rework 3.4): your icons are its Source Yours, each by its pointer ("yours:<id>"), held
+	// The candidate's one list: your icons are its Source Yours, each by its pointer ("yours:<id>"), held
 	// in HOPS's picture store (no longer at the old /icons/ address). The used one is found through where it is used.
 	const yours = async () => ((await api.ok('GET', `/api/icons?source=yours&size=${200}`)) as PictureList).rows;
 	const rows = await yours();

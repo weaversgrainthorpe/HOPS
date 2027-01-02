@@ -26,7 +26,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The data rework, phase 3.1: dashboards read from the new tables.
+// Dashboards read from the tables.
 
 // tablesInstall is a HOPS whose dashboards are read from the tables made by upgrading fixture (a stored
 // document of any released form) as start-up does.
@@ -187,7 +187,7 @@ func wireDashboards(body map[string]any) []map[string]any {
 	return out
 }
 
-// Index plus one, from the tables: the chosen dashboard whole, in the §4.1 shape with the pictures it points
+// Index plus one, from the tables: the chosen dashboard whole, in the tables' wire form with the pictures it points
 // at; every other an index entry; the format number and the set's revision.
 func TestTablesReadIndexPlusOne(t *testing.T) {
 	_, h, _ := tablesInstall(t, "v2_messy.v31.json")

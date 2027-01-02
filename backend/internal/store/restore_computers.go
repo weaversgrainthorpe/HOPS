@@ -8,7 +8,7 @@ import (
 )
 
 // The computers paired with the HOPS helper after a restore (Task 9.64; owner, 2027-01-01). They go back with the data
-// (decision 10), and a helper stops for good once HOPS no longer knows its pairing, so the restore's report names each
+// and a helper stops for good once HOPS no longer knows its pairing, so the restore's report names each
 // computer whose pairing the restore changed. Two pairings are the same when their id and their secret are: a computer
 // added again has another id, or, when its helper was still there, the same id with another secret (PairHelper).
 

@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// The read side's wire (design §4.1, §4.2; phase 3.1): what GET /api/config sends about dashboards, written
+// The read side's wire (phase 3.1): what GET /api/config sends about dashboards, written
 // from the tables. The browser's types for it are generated from these structs (cmd/twinsgen, R28), so the
 // two can't drift.
 
-// ReadFormat is the one format number GET /api/config's answer carries for this wire form (design §4.1).
+// ReadFormat is the one format number GET /api/config's answer carries for this wire form.
 const ReadFormat = 1
 
 // IndexEntry is what a viewer reads of a dashboard that isn't open: the switcher, the "/" redirect, the
@@ -51,7 +51,7 @@ type WireDashboard struct {
 	SignedOutView bool `json:"signedOutView,omitempty"`
 }
 
-// WireConfig is GET /api/config's answer about the dashboards (design §4.1): each dashboard whole
+// WireConfig is GET /api/config's answer about the dashboards: each dashboard whole
 // (*WireDashboard) or as an index entry (*WireIndexEntry), and the read's global facts, computed per read and never
 // stored. The api package adds an admin's notices beside it (not layout). Its browser type is generated
 // (cmd/twinsgen): `dashboards` is the union its tsunion tag names.
@@ -172,7 +172,7 @@ func readIndex(ctx context.Context, q querier) ([]IndexEntry, error) {
 }
 
 // FillBuiltInAddresses gives each built-in entry (an app icon, a background preset) the address the running
-// HOPS serves its picture at, so the browser can draw it (design §4.2 step 6). A set icon has none: it is drawn
+// HOPS serves its picture at, so the browser can draw it. A set icon has none: it is drawn
 // from its set by key. A built-in this HOPS doesn't have keeps no address (the plain icon, or what's behind,
 // shows; Check database names it). err only when HOPS can't read its own lists.
 func FillBuiltInAddresses(icons, backgrounds []PictureEntry) error {

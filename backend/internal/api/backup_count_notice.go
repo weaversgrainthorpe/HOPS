@@ -17,7 +17,7 @@ import (
 var globalBackupsLink = &noticeLink{Href: "/settings/global#backups", Label: "Settings › Global settings › Backups"}
 
 // backupCountUnreadableNotice: the saved number couldn't be used, so HOPS
-// uses the default (never silently, §5).
+// uses the default (never silently).
 func (r *Router) backupCountUnreadableNotice() (notice, bool) {
 	if !settingUnusable(r.settings, settings.KeyBackupCount) {
 		return notice{}, false

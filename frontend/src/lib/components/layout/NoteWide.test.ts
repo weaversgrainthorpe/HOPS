@@ -245,7 +245,7 @@ describe('the safety net: a note whose text overflows says so (fix round 1)', ()
     expect(cell(container, 'sq').querySelector('.note-body')).toBeNull();
     expect(cell(container, 'sq').querySelector('[data-testid="note-more"]')).not.toBeNull();
   });
-  // Task 194 fix round 1 (controller's ruling, R9): More… is drawn in both modes in the same place; in edit mode a
+  // Task 194 fix round 1 (Ruling R9): More… is drawn in both modes in the same place; in edit mode a
   // click on it opens the note's full text as in view mode, without ticking or selecting the tile.
   it('in edit mode it still fades, and More… is there and opens all of the text without ticking the note', async () => {
     const { container, getByRole, findByTestId } = await editing([

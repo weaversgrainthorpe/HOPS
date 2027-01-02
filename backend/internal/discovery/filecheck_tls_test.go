@@ -24,7 +24,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// Owner ruling N1 (2026-12-12): a file check verifies the security certificate of every internet site (this
+// Owner ruling 2026-12-12: a file check verifies the security certificate of every internet site (this
 // computer's own certificate authorities, and the site's name), redirects included; a home site's isn't checked
 // (home-made certificates are the homelab norm). An internet site whose certificate isn't valid is still offered,
 // named by its address, with nothing taken from its page: no name, no icon, no recognised app. In these tests
@@ -174,7 +174,7 @@ func TestFileCheckVerifiesAnInternetSitesCertificate(t *testing.T) {
 	addsUp(t, notesOf(t, o).Summary)
 }
 
-// A site whose certificate isn't valid gets no icon at all (owner ruling N1; 3.7c re-check R1): not even the
+// A site whose certificate isn't valid gets no icon at all (owner ruling 2026-12-12): not even the
 // built-in icon named after its address, which a row with no icon of its own otherwise gets (siteIcon). github.com
 // (looked up as 127.0.0.2, here the internet) has a built-in icon.
 func TestFileCheckGivesASiteWhoseCertificateIsntValidNoBuiltInIcon(t *testing.T) {

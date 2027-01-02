@@ -55,7 +55,7 @@ export function clearDragOpens(): DragOpenLayer | null {
 }
 
 /**
- * Which folder inside a folder is open in place (plan ruling 4): per parent folder id, the id of its
+ * Which folder inside a folder is open in place: per parent folder id, the id of its
  * one open child folder. A viewing state only: never saved to the layout and never written to this
  * browser's storage, so a reload closes every inner folder. (A tab box's own open / minimised state is
  * folderView's, as before.) One map per dashboard.

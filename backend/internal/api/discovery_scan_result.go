@@ -23,7 +23,7 @@ import (
 
 // resultTile is the link tile Add makes from res: HOPS's name, address and description with the Edit… changes over
 // them, the icon pointer (Edit…'s, else the row's; "none" is No icon), how it opens, its away address, its status
-// check (its rules only while it is on, decision 4), its colours and opacities, and its size (Edit…'s, else
+// check (its rules only while it is on), its colours and opacities, and its size (Edit…'s, else
 // newSize, the dashboard's New item size). pageIcon: the tile's icon is the page's own picture (Edit…'s "page", or
 // the row's suggestion when it found no other), which Add saves through the one door; the item has no icon until
 // then.

@@ -5,7 +5,7 @@ import { named } from '#lib/utils/untitled.ts';
 /**
  * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom
  * of its body, below its items and its page bar, never over them. The box is drawn at its saved size in
- * view and edit mode alike (batch D, Ruling D: never taller), so its page is that much shorter. Several
+ * view and edit mode alike (batch D: never taller), so its page is that much shorter. Several
  * notes are stacked, all visible. There is never a "no room to open" note: a folder that does not fit
  * pages (inPlace.pagedFolder).
  * This module says which notes a box has, their words, and how tall the strip is (one source for the

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The property test (design §8, risk 4): random dashboards, saved, then changed at random and saved
+// The property test: random dashboards, saved, then changed at random and saved
 // again, many times. After every save the stored dashboard is exactly what was sent, nothing is left
 // behind (no item of no dashboard, no unused unchanged thin row), and every key holds.
 
@@ -122,7 +122,7 @@ func (g *gen) setKind(it *Item, kind string, depth int) {
 // layout places a tab's items one under another, each inside the grid, folders at a box big enough
 // for anything the generator makes, and the inner items with no place of their own.
 func layout(d *Dashboard) {
-	// A folder's icon is shown only by its title or its closed look (decision 4).
+	// A folder's icon is shown only by its title or its closed look.
 	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
 		if it.Folder != nil && !it.Folder.ShowTitle && it.Folder.MinimisedIcon != "own" {
 			it.Icon = ""

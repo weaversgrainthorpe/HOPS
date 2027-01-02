@@ -137,9 +137,9 @@
   // ruling, Task 38: the same folder is the same size, with the same items on the same pages, whether
   // editing or not). 3.1's render-only growth of a box too short at this screen's cell is gone: what does
   // not fit pages (inPlace.pagedFolder), and what can't be drawn at its size is drawn smaller and named
-  // (folderNotes). Nothing open inside a box, and none of its notes, draws it bigger either (Ruling D).
+  // (folderNotes). Nothing open inside a box, and none of its notes, draws it bigger either.
   /**
-   * A phone (Task 7, ruling 7): the tab's items in reading order on the phone's cells (metrics: phoneColumns
+   * A phone (Task 7): the tab's items in reading order on the phone's cells (metrics: phoneColumns
    * across), each at its span; an open folder the full width on its own row at its stored height
    * (inPlace.phoneTabFlow). Its place by its index in `ordered`.
    */

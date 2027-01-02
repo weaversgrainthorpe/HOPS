@@ -27,7 +27,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// The download archive and Add a backup from a file (design §4.5; plan phase 3.6a).
+// The download archive and Add a backup from a file (phase 3.6a).
 //
 // A backup downloads as one .zip: hops.db (the backup's database), the pictures it needs under pictures/
 // (each named by its fingerprint, as in HOPS's pictures folder) and manifest.json. The archive is built

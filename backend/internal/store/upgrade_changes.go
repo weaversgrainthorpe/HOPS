@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// The listing's lines as typed facts (design §5.3; phase 2.4, controller's ruling NC1, 2026-11-29): each Change
+// The listing's lines as typed facts (phase 2.4, 2026-11-29): each Change
 // is one upgrade_changes row of its notice, every field in a column of its own, worded by HOPS's code (WordsFor)
 // each time it is shown, so a wording fix (or, later, another language) reaches a listing already stored.
 // Never a stored sentence, never JSON.

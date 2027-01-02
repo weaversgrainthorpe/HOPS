@@ -23,7 +23,7 @@ import (
 // a warning notice where HOPS shows its other problems.
 
 // SyslogConfig is the sender's configuration from the saved settings.
-// Sending is On exactly when a server is saved (decision 4: no separate switch); the certificates are the
+// Sending is On exactly when a server is saved (there is no separate switch); the certificates are the
 // saved list, one PEM each.
 func SyslogConfig(svc *store.LiveSettings) syslogsend.Config {
 	min, _ := logbuf.ParseLevel(svc.Text(settings.KeySyslogMinLevel)) // always one of the setting's choices

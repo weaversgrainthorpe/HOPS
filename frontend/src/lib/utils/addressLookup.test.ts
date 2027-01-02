@@ -95,7 +95,7 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     expect(r.fields).toEqual({ name: 'Router', icon: 'yours:4' });
   });
 
-  // Phase 3.4 (R3.2b step 12 carry-over): a page's own icon is offered again, as the page's own icon (`found`, a
+  // A page's own icon is offered again, as the page's own icon (`found`, a
   // data: address), never as a pointer; it becomes one of your icons (`yours:<id>`) only when the tile is saved.
   it("a page's own icon is offered as the page's own (found), not as a pointer, and said where it goes", () => {
     const page: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
