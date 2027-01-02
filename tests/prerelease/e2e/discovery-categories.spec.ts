@@ -63,7 +63,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:flask');
   await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(iconDlg).toHaveCount(0);
-  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('Built-in icon: flask');
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toHaveCount(0);
   const list = s.getByRole('list', { name: 'Your categories' });
@@ -82,7 +82,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await iconDlg.getByRole('combobox', { name: /^Icon name/ }).fill('mdi:test-tube');
   await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(iconDlg).toHaveCount(0);
-  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('Built-in icon: test tube');
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toHaveCount(0);
   made.categoryName = categoryName;
@@ -166,7 +166,7 @@ test("the icon editor's Save, pressed while the suggestions are still loading, s
   expect(box, 'the Save button is drawn').toBeTruthy();
   await save.click({ position: { x: box!.width / 2, y: box!.height - 4 } });
   await expect(iconDlg).toHaveCount(0);
-  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('Built-in icon: test tube');
   // The held read is let go and answered, so nothing is left waiting when the test ends.
   const answered = page.waitForResponse((res) => suggestRead.test(res.url()));
   release();

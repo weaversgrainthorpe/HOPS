@@ -134,7 +134,7 @@ test.describe('uploaded icons are in the library', () => {
 		await row.getByRole('button', { name: 'Choose Test Tube', exact: true }).click();
 		await expect(picker).toHaveCount(0);
 		await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+		await expect(dlg.getByTestId('icon-summary-text')).toHaveText('Built-in icon: test tube');
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg).toHaveCount(0);
 		await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();

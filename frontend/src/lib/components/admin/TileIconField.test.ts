@@ -46,27 +46,42 @@ async function typeIn(value: string) {
 	return dlg;
 }
 
+// Task 9.98 (F6): a built-in icon is named in words, never by its code ("mdi:…").
+describe('TileIconField: a built-in icon is named in words', () => {
+	const said = () => screen.getByTestId('icon-summary-text').textContent?.trim();
+	it('a remote script tile\'s own icon', () => {
+		render(TileIconField, { props: { pointer: 'mdi:script-text-play-outline', pointerFor: 'this tile' } });
+		expect(said()).toBe('Built-in icon: script text play outline');
+	});
+	it('one from a set HOPS doesn\'t include is never called built-in: missing, and the note says why', () => {
+		const { container } = render(TileIconField, { props: { pointer: 'lucide:hard-drive', pointerFor: 'this tile' } });
+		expect(said()).toBe('Icon missing');
+		expect(screen.getByTestId('icon-set-not-included').textContent).toContain('"hard drive" is from an icon set HOPS doesn\'t include');
+		expect(container.textContent).not.toContain('lucide:');
+	});
+});
+
 describe('TileIconField: the icon dialog changes the field only on Save', () => {
 	it('Cancel keeps the old icon', async () => {
 		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: home');
 	});
 	it('the × keeps the old icon', async () => {
 		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Close' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: home');
 	});
 	it('Save takes the new icon', async () => {
 		render(TileIconField, { props: { pointer: 'mdi:home' } });
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
 	});
 });
 
@@ -111,7 +126,7 @@ describe('TileIconField: No icon in the icon editor', () => {
 		const dlg = await noIconInEditor();
 		await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await press(dlg, 'Save');
-		expect(words()).toBe('mdi:server');
+		expect(words()).toBe('Built-in icon: server');
 	});
 });
 
@@ -141,7 +156,7 @@ describe('TileIconField: an icon found while the icon editor is open', () => {
 		await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(words()).toContain('mdi:server');
+		expect(words()).toContain('Built-in icon: server');
 	});
 });
 
@@ -235,7 +250,7 @@ describe('TileIconField: a deleted picture where another icon takes its place', 
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
 	}
 	const cases = [
-		["a Discovery result's tile, with the icon HOPS found", { emptyPointer: 'mdi:server', page }, 'this tile', 'the icon HOPS found for it', 'mdi:server'],
+		["a Discovery result's tile, with the icon HOPS found", { emptyPointer: 'mdi:server', page }, 'this tile', 'the icon HOPS found for it', 'Built-in icon: server'],
 		["a Discovery result's tile, with its site's own icon", { emptyPointer: 'page', page }, 'this tile', "the page's own icon", "The page's own icon"],
 		// R26-1: HOPS's icon for it was one of yours (a detector's), and is the very one deleted.
 		["a Discovery result's tile, with its site's own icon, where the icon HOPS found is the one deleted", { emptyPointer: 'yours:1', page }, 'this tile', "the page's own icon", "The page's own icon"],
@@ -284,7 +299,7 @@ describe('TileIconField: a deleted picture where another icon takes its place', 
 		const edit = await deleteAlpha();
 		await fireEvent.input(within(edit).getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await leave(edit, 'Save');
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
 		expect(screen.queryByTestId('icon-deleted-note')).toBeNull();
 	});
 
@@ -317,7 +332,7 @@ describe('TileIconField: a name typed instead of the icon in use (A24-9)', () =>
 		expect(screen.queryByTestId('icon-deleted-notice')).toBeNull();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
 	});
 });
 
@@ -348,7 +363,7 @@ describe('TileIconField holding a dashboard pointer', () => {
 		const dlg = await typeIn('mdi:server');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
 	});
 });
 
@@ -404,7 +419,7 @@ describe("TileIconField: a Discovery result's page icon", () => {
 
 	it("another icon chosen: Use the page's own icon chooses it again", async () => {
 		render(TileIconField, { props: props('mdi:server', held) });
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
 		await fireEvent.click(screen.getByRole('button', { name: "Use the page's own icon" }));
 		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
 		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(held.address);
@@ -425,7 +440,7 @@ describe("TileIconField: a Discovery result's page icon", () => {
 	// Fix round b17 (a): a row's icon cleared by hand in Edit icon is what an empty icon is for a row, HOPS's own icon
 	// for it, so the field draws and names what Add gives, never "Default icon" while the tile would get another.
 	it("an icon cleared by hand in Edit icon is the row's own icon from HOPS, shown as such", async () => {
-		for (const [emptyPointer, words] of [['mdi:server', 'mdi:server'], ['page', "The page's own icon"], ['', 'Default icon']] as const) {
+		for (const [emptyPointer, words] of [['mdi:server', 'Built-in icon: server'], ['page', "The page's own icon"], ['', 'Default icon']] as const) {
 			const { unmount } = render(TileIconField, { props: { ...props('mdi:home', held), emptyPointer } });
 			const dlg = await typeIn('');
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));

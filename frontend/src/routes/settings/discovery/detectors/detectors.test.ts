@@ -177,6 +177,12 @@ describe('Manage detectors', () => {
     expect(screen.queryByText(SAME_FINDING)).toBeNull();
   });
 
+  it('Compare: a built-in symbol is named in words, and the same name from 2 icon sets is still marked as a difference (Task 9.98)', async () => {
+    m.listDetectors.mockResolvedValue(answer([myQnap({ icon: 'fa6-solid:hard-drive', builtInNow: qnap({ icon: 'mdi:hard-drive' }) })]));
+    render(Page);
+    expect((await compareRows()).Icon).toEqual(['Built-in icon: hard drive', 'Built-in icon: hard drive', 'differs']);
+  });
+
   it('Keep mine calls the keep endpoint and refreshes', async () => {
     m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate()]));
     m.keepChangedDetector.mockResolvedValue({ ok: true });

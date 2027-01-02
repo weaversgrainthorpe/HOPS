@@ -727,7 +727,7 @@ describe('editing a discovery row with the tile dialog', () => {
     expect((within(dlg).getByLabelText('Address *') as HTMLInputElement).value).toBe('https://10.0.0.5:8006/');
     expect((within(dlg).getByLabelText('Description') as HTMLInputElement).value).toBe('Hypervisor');
     // Its icon (the one HOPS found) and its link settings, as a tile's dialog has them (phase 3.7b b17).
-    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:printer');
+    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('Built-in icon: printer');
     expect((within(dlg).getByLabelText('Away address (optional)') as HTMLInputElement).value).toBe('');
     expect((within(dlg).getByLabelText('When clicked, open') as HTMLSelectElement).value).toBe('newtab');
     expect(within(dlg).getByRole('group', { name: 'Status check' })).toBeTruthy();

@@ -7,7 +7,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '#lib/icons/iconSets.ts';
-  import { iconUrlSummary } from '#lib/icons/iconManage.ts';
+  import { iconUrlSummary, setIconSummary } from '#lib/icons/iconManage.ts';
   import { drawnIcon, isYoursIcon, provideIconEntries } from '#lib/icons/iconPointer.ts';
   import Button from '#lib/components/shared/Button.svelte';
   import ActionButton from '#lib/components/shared/ActionButton.svelte';
@@ -343,7 +343,7 @@
     const drawn = drawnIcon(pointer, [icons]);
     if (drawn.missing) return ['Icon missing'];
     if (drawn.address) return [iconUrlSummary(drawn.address, isYoursIcon(pointer) ? icons.find((e) => e.ref === pointer)?.name : '')];
-    return drawn.name ? [drawn.name] : [];
+    return drawn.name ? [setIconSummary(drawn.name)] : [];
   }
 
   type CompareField = [string, (d: ListedDetector) => string[]];
@@ -565,12 +565,14 @@
         {@const exact = FIND_FIELDS.some(([l]) => l === label)}
         {@const mine = pick(comparing)}
         {@const theirs = comparing.builtInNow ? pick(comparing.builtInNow) : []}
+        <!-- 2 icon sets can have an icon of the same name: the icons themselves are compared too. -->
+        {@const differs = JSON.stringify(mine) !== JSON.stringify(theirs) || (label === 'Icon' && comparing.icon !== comparing.builtInNow?.icon)}
         {#if mine.length > 0 || theirs.length > 0}
           <div class="compare-label">{label}</div>
-          <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
+          <ul class="compare-col" class:differs>
             {#each theirs as t (t)}<li class:mono={exact}>{t}</li>{:else}<li class="muted">none</li>{/each}
           </ul>
-          <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
+          <ul class="compare-col" class:differs>
             {#each mine as t (t)}<li class:mono={exact}>{t}</li>{:else}<li class="muted">none</li>{/each}
           </ul>
         {/if}

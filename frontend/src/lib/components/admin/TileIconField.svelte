@@ -15,7 +15,7 @@
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import IconShortcutButton from '../editor/IconShortcutButton.svelte';
-  import { iconUrlSummary, DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
+  import { iconUrlSummary, setIconPlainName, setIconSummary, DISCOVERED_PLACE } from '#lib/icons/iconManage.ts';
   import { iconSetIncluded } from '#lib/icons/iconSets.ts';
   import { config } from '#lib/stores/config.ts';
   import { NO_ICON, PAGE_ICON, drawnIcon, entryLists, iconEntriesGetter, type PageIconChoice } from '#lib/icons/iconPointer.ts';
@@ -229,7 +229,7 @@
       {:else if curUrl}
         {iconUrlSummary(curUrl, pointerName)}
       {:else if curIcon}
-        <code>{curIcon}</code>
+        {setIconSummary(curIcon)}
       {:else if emptyIsNoIcon}
         No icon
       {:else}
@@ -278,7 +278,7 @@
 
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}
   <!-- Never fetched (Task 166): it shows HOPS's plain icon until another is chosen. -->
-  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{curIcon}" is from an icon set HOPS doesn't include, so it shows HOPS's plain icon. Click Edit icon and pick another.</p>
+  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{setIconPlainName(curIcon)}" is from an icon set HOPS doesn't include, so it shows HOPS's plain icon. Click Edit icon and pick another.</p>
 {/if}
 
 {#if open}
@@ -394,11 +394,6 @@
     flex: 1;
     color: var(--text-secondary);
     font-size: var(--font-small);
-  }
-
-  .icon-summary-text code {
-    font-family: var(--font-mono);
-    color: var(--text-primary);
   }
 
   .edit-cta {

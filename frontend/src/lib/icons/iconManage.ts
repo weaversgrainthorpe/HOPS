@@ -6,6 +6,7 @@ import type { UsePlace } from '#lib/generated/wire.ts';
 import { named } from '#lib/utils/untitled.ts';
 import { MAX_NAME_CHARS } from '#lib/generated/limits.ts';
 import { formatCount } from '#lib/utils/formatCount.ts';
+import { iconSetIncluded } from './iconSets.ts';
 
 /**
  * One place that shows an icon: the server's place, as sent (generated from store.UsePlace). A tile, folder, tab or
@@ -202,6 +203,13 @@ export function uploadTypeProblem(file: Pick<File, 'type' | 'name'>): string | n
 		? null
 		: `Not an image HOPS can use. Use ${ICON_UPLOAD_KINDS}.`;
 }
+
+/** A set icon's name in words, without its set and hyphens: "mdi:hard-drive" is "hard drive". */
+export const setIconPlainName = (name: string): string => name.slice(name.indexOf(':') + 1).replaceAll('-', ' ');
+
+/** The one-line description of an icon from a set, as iconUrlSummary's for a picture: never its code ("mdi:…"). */
+export const setIconSummary = (name: string): string =>
+	iconSetIncluded(name) ? `Built-in icon: ${setIconPlainName(name)}` : 'Icon missing';
 
 /**
  * The one-line description of an image icon shown by its address (iconUrl: the icon field's picture, the Add to HOPS

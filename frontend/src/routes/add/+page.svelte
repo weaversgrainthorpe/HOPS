@@ -40,7 +40,7 @@
   import type { PictureEntry } from '#lib/generated/wire.ts';
   import TileIconField from '#lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '#lib/icons/iconPointer.ts';
-  import { iconUrlSummary } from '#lib/icons/iconManage.ts';
+  import { iconUrlSummary, setIconSummary } from '#lib/icons/iconManage.ts';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '#lib/utils/addressLookup.ts';
   import { blankTile, tileProblem, withNewTile } from '#lib/editor/editorActions.ts';
   import { refusalWords } from '#lib/editor/treeOps.ts';
@@ -472,9 +472,9 @@
 
   /** The tile's details as text, to paste somewhere when the hand-off failed. */
   function detailsText(): string {
-    // Said by its plain name (a set icon's own, a built-in app icon's), never by its internal key.
+    // Said by its plain name (as the icon field says it), never by its internal key.
     const drawn = drawnIcon(icon, [tileIcons()]);
-    const shown = drawn.address ? iconUrlSummary(drawn.address) : drawn.missing ? '' : (drawn.name ?? '');
+    const shown = drawn.address ? iconUrlSummary(drawn.address) : drawn.missing ? '' : (drawn.name ? setIconSummary(drawn.name) : '');
     return [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
   }
   // The result shows in the note under the buttons (it has a place on screen: no toast as well); a failure

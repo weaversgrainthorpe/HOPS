@@ -70,7 +70,7 @@ describe('what differs between the copies is said in the tile dialog\'s words', 
   });
 
   it("each copy's icon, in the tile dialog's words: every kind reads differently, and never by a stored name (A24-12, R24-3)", async () => {
-    const pointers = ['app:plex', 'app:plexamp', 'yours:7', 'yours:8', 'yours:9', 'mdi:home', 'none', undefined];
+    const pointers = ['app:plex', 'app:plexamp', 'yours:7', 'yours:8', 'yours:9', 'mdi:home-outline', 'none', undefined];
     const t = (id: string, icon?: string) => { const { icon: _, ...rest } = tile(id, 'https://x.example.lan/'); return { ...rest, name: 'X', ...(icon ? { icon } : {}) }; };
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
@@ -84,7 +84,7 @@ describe('what differs between the copies is said in the tile dialog\'s words', 
     await vi.waitFor(() => expect(document.querySelectorAll('[data-dup-tile]')).toHaveLength(pointers.length));
     const said = [...document.querySelectorAll('[data-dup-tile]')].map((r) => r.querySelector('.detail')!.textContent);
     expect(said).toEqual([
-      'Dashboard icon: plex', 'Dashboard icon: plexamp', 'Your icon: Router', 'Your icon: Switch', 'Icon missing', 'Built-in icon: home', 'No icon', 'Default icon'
+      'Dashboard icon: plex', 'Dashboard icon: plexamp', 'Your icon: Router', 'Your icon: Switch', 'Icon missing', 'Built-in icon: home outline', 'No icon', 'Default icon'
     ]);
   });
 });

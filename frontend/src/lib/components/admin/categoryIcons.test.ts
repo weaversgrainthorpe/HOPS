@@ -258,7 +258,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			const { save } = section(kind);
 			await fireEvent.click(screen.getByRole('button', { name: 'Edit category Pets' }));
 			const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
-			expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:dog');
+			expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('Built-in icon: dog');
 			expect(within(dlg).getByRole('button', { name: 'No icon' })).toBeTruthy();
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
 			await chooseInEditor(`Icon for ${kind} category "Pets"`, 'mdi:server');

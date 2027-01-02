@@ -363,7 +363,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   it('No icon: a link tile becomes text only (saved as the pointer "none"); choosing an icon again undoes it', async () => {
     const { onSave } = open({ ...entry, icon: 'mdi:server' });
     await tick();
-    expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Built-in icon: server');
     await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
     await tick();
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('No icon');

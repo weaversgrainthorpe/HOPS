@@ -79,7 +79,7 @@ test('the tile dialog: a note keeps the icon it is given, and a note without one
   await page.locator(`[data-node-id="${f.id('iconed')}"]`).dblclick();
   const dlg = page.getByRole('dialog', { name: 'Edit note: Iconed note' });
   await expect(dlg.getByLabel('Body text')).toBeVisible();
-  await expect(dlg.getByRole('button', { name: /Edit icon/ })).toContainText('mdi:note-text');
+  await expect(dlg.getByRole('button', { name: /Edit icon/ })).toContainText('Built-in icon: note text');
   await dlg.getByLabel('Name *').fill('Iconed note 2');
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator(`[data-node-id="${f.id('iconed')}"] .tc-name`)).toHaveText('Iconed note 2');
