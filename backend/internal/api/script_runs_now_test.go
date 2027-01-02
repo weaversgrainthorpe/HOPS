@@ -236,3 +236,26 @@ func TestRunsCloseToVisitorsWhenTheTileCantBeRead(t *testing.T) {
 		t.Errorf("the admin's Stop: %d %s", w.Code, w.Body)
 	}
 }
+
+// A save that changes nothing of the tile a visitor follows: their stream goes on, each line sent once.
+func TestAnotherTilesChangeLeavesAVisitorsStream(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id), scriptTile("t2", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	visitor := g.follow(id, "")
+	f.says(id, 1, "line 1")
+	g.editTile("t2", setScript("signedInOnly", true))
+	f.says(id, 2, "line 2")
+	g.editTile("t2", nil)
+	f.ends(id, 3)
+	var got []string
+	for l := range visitor {
+		if strings.HasPrefix(l, "id: ") {
+			got = append(got, l)
+		}
+	}
+	if strings.Join(got, ",") != "id: 1,id: 2,id: 3" {
+		t.Errorf("the visitor was sent %v, want 1, 2 and the end, once each", got)
+	}
+}
